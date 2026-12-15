@@ -28,20 +28,25 @@ jobs:
       - name: Draw the app icon
         run: python3 Tools/make_icon.py
 
-      - name: Run M1 math self-test
+      - name: Run M1 + M2 math self-test
         run: |
           set -o pipefail
           swiftc -O \
             Vice/Renderer/Math.swift \
             Vice/Renderer/PassTimestampRecorder.swift \
+            Vice/Renderer/ProceduralMesh.swift \
             Vice/Core/RenderSettings.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
             Vice/Core/ExposureMath.swift \
             Vice/Core/RenderTypes.swift \
+            Vice/Core/ReflectionMath.swift \
+            Vice/Core/NightDriveCamera.swift \
+            Vice/Core/WetStreetMath.swift \
+            Vice/Core/ProceduralText.swift \
             Tools/M1SelfTest/main.swift \
-            -o /tmp/vice-m1-selftest
-          /tmp/vice-m1-selftest | tee /tmp/m1-selftest.log
+            -o /tmp/vice-m2-selftest
+          /tmp/vice-m2-selftest | tee /tmp/m2-selftest.log
 
       - name: Build for a generic iOS device without signing
         run: |
@@ -56,23 +61,21 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=0.1.1 \
-            CURRENT_PROJECT_VERSION=2 \
+            MARKETING_VERSION=0.2.0 \
+            CURRENT_PROJECT_VERSION=3 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
         if: failure()
         run: |
           set +e
-          if [ -f /tmp/xcodebuild.log ]; then
-            LINES=$(grep -E "(error:|BUILD FAILED|does not contain|cannot be found)" /tmp/xcodebuild.log | head -20 | sed 's/%/%25/g')
-            if [ -z "$LINES" ]; then
-              LINES=$(tail -n 20 /tmp/xcodebuild.log | sed 's/%/%25/g')
-            fi
-            printf '%s\n' "$LINES" | while IFS= read -r line; do
-              echo "::error title=Build::$line"
-            done
+          LINES=$(grep -E "(error:|BUILD FAILED|does not contain|cannot be found)" /tmp/xcodebuild.log | head -20 | sed 's/%/%25/g')
+          if [ -z "$LINES" ]; then
+            LINES=$(tail -n 20 /tmp/xcodebuild.log | sed 's/%/%25/g')
           fi
+          printf '%s\n' "$LINES" | while IFS= read -r line; do
+            echo "::error title=Build::$line"
+          done
 
       - name: Package Payload into an unsigned IPA
         id: package
@@ -85,6 +88,12 @@ jobs:
           test -f "$APP_PATH/Info.plist"
           test -f "$APP_PATH/default.metallib"
           test -f "$APP_PATH/Assets.car"
+          for fn in reflectionRTKernel reflectionSSRKernel reflectionCubemapKernel reflectionDenoiseKernel rainVertex rainFragment; do
+            if ! strings "$APP_PATH/default.metallib" | grep -q "$fn"; then
+              echo "Missing M2 shader function: $fn"
+              exit 1
+            fi
+          done
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist"
@@ -113,30 +122,28 @@ jobs:
           name: xcodebuild-log
           path: |
             /tmp/xcodebuild.log
-            /tmp/m1-selftest.log
+            /tmp/m2-selftest.log
           if-no-files-found: ignore
 
       - name: Attach the IPA to a release
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.1
-          name: Vice 0.1.1 — Renderer Quality (M1, unsigned)
+          tag_name: v0.2.0
+          name: Vice 0.2.0 — Night Drive (M2, unsigned)
           body: |
-            Unsigned Vice 0.1.1 build (M1 renderer quality pass), made by GitHub Actions on a macOS runner.
+            Unsigned Vice 0.2.0 build (M2 reflections and neon pass), made by GitHub Actions on a macOS runner.
 
-            M1 adds:
-            - Cascaded shadow maps: 3 cascades (2 on Low), texel-snapped, 3x3 PCF with normal offset and slope-scaled depth bias, cascade-tint debug view.
-            - Half-resolution compute SSAO with depth-aware 3x3 bilateral blur, tunable radius and intensity, grayscale debug view.
-            - HDR bloom: 13-tap prefiltered downsample chain, 9-tap tent upsample chain, threshold control, bloom-only debug view.
-            - Auto exposure: 64x64 log-luminance reduction with exponential eye adaptation.
-            - EDR output (RGBA16F, extended linear Display P3) where the display reports headroom, with ACES SDR fallback.
-            - CPU and GPU timings per pass on the HUD and in the Frame log.
-            - Live Graphics screen: Low / Medium / High / Ultra, Sunset / Dusk / Night, debug view, SSAO radius, SSAO intensity, bloom threshold. Choices save automatically.
-            - Sky presets with matching key light colour, fog, bloom, and exposure.
+            M2 adds:
+            - Hardware ray-traced reflections on A17 Pro (Metal 3): scene acceleration structure built once, one reflection ray per half-resolution pixel, depth-aware bilateral denoise, Fresnel and roughness composite. Runtime capability check; High and Ultra fall back to screen-space reflections if ray tracing is absent or setup fails. Medium uses SSR. Low uses a cubemap-style analytic environment.
+            - Wet street shader: procedural fbm puddle mask, wetness-driven roughness and darkening, reflections only in puddles, animated rain ripples, and a light procedural rain particle pass.
+            - Art-deco night street: five neon-signed buildings with original 5x7 pixel-font signs (VICE, CORAL, LUNA, PALMS, TIDE), code-generated curved palms, street lamps, a wet road with lane markings, lit windows, and an ocean strip at the end of the street.
+            - Night Drive camera flythrough gliding down the street toward the ocean and looping smoothly; new Reflections debug view.
+            - Frame-time HUD keeps per-pass CPU and GPU timings and adds a reflection cost readout (REFL) plus reflection mode; the Frame log records reflection timings and backend.
+            - M1 features stay: cascaded shadows, SSAO, bloom, auto exposure, EDR/ACES, Graphics settings screen.
 
-            This is a renderer showcase (four art-deco hotels, beacon, palms, street lamps), not the full game.
-            On-device visuals, frame rate, EDR headroom, and GPU timestamps need a physical iPhone to confirm.
+            This is still a renderer showcase, not the full game.
+            On-device visuals, ray-traced reflection behaviour, frame rate, EDR headroom, and GPU timestamps need a physical iPhone to confirm.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned, so it cannot go on the App Store, and it must be re-signed every 7 days with a free Apple ID.
           files: Vice-unsigned.ipa

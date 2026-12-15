@@ -1,0 +1,177 @@
+name: M2 bootstrap
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Vice M2
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch and apply M2 patch
+        run: |
+          set -euo pipefail
+          curl -sSL --retry 3 --max-time 60 https://tmpfiles.org/wpAfrJNQL1wr/m2src.patch.gz -o /tmp/m2.page.html
+          URL=$(grep -oE 'https://tmpfiles\.org/dl/[A-Za-z0-9./_-]+' /tmp/m2.page.html | head -1)
+          test -n "$URL"
+          curl -sSL --retry 3 --max-time 60 "$URL" -o /tmp/m2src.patch.gz
+          echo "12762a667fbfeed38dd8be6933222a0918325be17cbc019586fd6677229f07e2  /tmp/m2src.patch.gz" | shasum -a 256 -c -
+          gunzip -c /tmp/m2src.patch.gz > /tmp/m2src.patch
+          git apply --check /tmp/m2src.patch
+          git apply /tmp/m2src.patch
+          git status --short
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Draw the app icon
+        run: python3 Tools/make_icon.py
+
+      - name: Run M1 + M2 math self-test
+        run: |
+          set -euo pipefail
+          swiftc -O \
+            Vice/Renderer/Math.swift \
+            Vice/Renderer/PassTimestampRecorder.swift \
+            Vice/Renderer/ProceduralMesh.swift \
+            Vice/Core/RenderSettings.swift \
+            Vice/Core/SkyPresets.swift \
+            Vice/Core/CascadeMath.swift \
+            Vice/Core/ExposureMath.swift \
+            Vice/Core/RenderTypes.swift \
+            Vice/Core/ReflectionMath.swift \
+            Vice/Core/NightDriveCamera.swift \
+            Vice/Core/WetStreetMath.swift \
+            Vice/Core/ProceduralText.swift \
+            Tools/M1SelfTest/main.swift \
+            -o /tmp/vice-m2-selftest 2>&1 | tee /tmp/m2-selftest.log
+          /tmp/vice-m2-selftest 2>&1 | tee -a /tmp/m2-selftest.log
+
+      - name: Build for a generic iOS device without signing
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Vice.xcodeproj \
+            -scheme Vice \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION=0.2.0 \
+            CURRENT_PROJECT_VERSION=3 \
+            build 2>&1 | tee /tmp/xcodebuild.log
+
+      - name: Report build errors
+        if: failure()
+        run: |
+          set +e
+          LINES=$(grep -E "(error:|BUILD FAILED|does not contain|cannot be found|FAILED|fatal error)" /tmp/xcodebuild.log /tmp/m2-selftest.log 2>/dev/null | head -40 | sed 's/%/%25/g')
+          if [ -z "$LINES" ]; then
+            LINES=$(tail -n 30 /tmp/xcodebuild.log /tmp/m2-selftest.log 2>/dev/null | sed 's/%/%25/g')
+          fi
+          printf '%s\n' "$LINES" | while IFS= read -r line; do
+            echo "::error title=Build::$line"
+          done
+
+      - name: Package Payload into an unsigned IPA
+        id: package
+        run: |
+          set -euo pipefail
+          APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name 'Vice.app' -print -quit)
+          echo "App bundle: $APP_PATH"
+          test -n "$APP_PATH"
+          test -d "$APP_PATH"
+          test -f "$APP_PATH/Info.plist"
+          test -f "$APP_PATH/default.metallib"
+          test -f "$APP_PATH/Assets.car"
+          for fn in reflectionRTKernel reflectionSSRKernel reflectionCubemapKernel reflectionDenoiseKernel rainVertex rainFragment; do
+            if ! strings "$APP_PATH/default.metallib" | grep -q "$fn"; then
+              echo "Missing M2 shader function: $fn"
+              exit 1
+            fi
+          done
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
+          rm -rf Payload Vice-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice-unsigned.ipa
+          SIZE=$(stat -f%z Vice-unsigned.ipa)
+          echo "IPA size in bytes: $SIZE"
+          test "$SIZE" -gt 100000
+          echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vice-unsigned-ipa
+          path: Vice-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: |
+            /tmp/xcodebuild.log
+            /tmp/m2-selftest.log
+          if-no-files-found: ignore
+
+      - name: Commit and push the M2 sources and tag
+        id: push
+        run: |
+          set -euo pipefail
+          echo "Payload/" >> .git/info/exclude
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --stat
+          git commit -m "M2: film-quality reflections and neon (Night Drive)"
+          SHA=$(git rev-parse HEAD)
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          git tag -f v0.2.0 "$SHA"
+          git push origin HEAD:main
+          git push -f origin refs/tags/v0.2.0
+
+      - name: Attach the IPA to a release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.2.0
+          name: Vice 0.2.0 — Night Drive (M2, unsigned)
+          body: |
+            Unsigned Vice 0.2.0 build (M2 reflections and neon pass), made by GitHub Actions on a macOS runner.
+
+            M2 adds:
+            - Hardware ray-traced reflections on A17 Pro (Metal 3): scene acceleration structure built once, one reflection ray per half-resolution pixel, depth-aware bilateral denoise, Fresnel and roughness composite. Runtime capability check; High and Ultra fall back to screen-space reflections if ray tracing is absent or setup fails. Medium uses SSR. Low uses a cubemap-style analytic environment.
+            - Wet street shader: procedural fbm puddle mask, wetness-driven roughness and darkening, reflections only in puddles, animated rain ripples, and a light procedural rain particle pass.
+            - Art-deco night street: five neon-signed buildings with original 5x7 pixel-font signs (VICE, CORAL, LUNA, PALMS, TIDE), code-generated curved palms, street lamps, a wet road with lane markings, lit windows, and an ocean strip at the end of the street.
+            - Night Drive camera flythrough gliding down the street toward the ocean and looping smoothly; new Reflections debug view.
+            - Frame-time HUD keeps per-pass CPU and GPU timings and adds a reflection cost readout (REFL) plus reflection mode; the Frame log records reflection timings and backend.
+            - M1 features stay: cascaded shadows, SSAO, bloom, auto exposure, EDR/ACES, Graphics settings screen.
+
+            This is still a renderer showcase, not the full game.
+            On-device visuals, ray-traced reflection behaviour, frame rate, EDR headroom, and GPU timestamps need a physical iPhone to confirm.
+
+            Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned, so it cannot go on the App Store, and it must be re-signed every 7 days with a free Apple ID.
+          files: Vice-unsigned.ipa
+          make_latest: true
+          fail_on_unmatched_files: true
