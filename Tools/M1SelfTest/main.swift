@@ -100,8 +100,10 @@ checkNear(highSetup.texelSizes.w, 0.0, tolerance: 0.0001, "cascade texel w unuse
 
 for index in 0..<highSetup.matrices.count {
     let matrix = highSetup.matrices[index]
-    let column0 = matrix.columns.0
-    let invHalfExtent = simd_length(SIMD3<Float>(column0.x, column0.y, column0.z))
+    // Row 0's first three entries are (1 / halfExtent) * lightView row 0.
+    let invHalfExtent = simd_length(
+        SIMD3<Float>(matrix.columns.0.x, matrix.columns.1.x, matrix.columns.2.x)
+    )
     check(invHalfExtent.isFinite && invHalfExtent > 0.0, "cascade \(index) ortho scale finite")
     let halfExtent = 1.0 / max(invHalfExtent, 1e-6)
     let quarters = halfExtent * 4.0

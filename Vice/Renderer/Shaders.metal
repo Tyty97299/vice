@@ -280,9 +280,10 @@ static ShadowSample sampleShadowCascades(constant FrameUniforms &frame,
                         : ((cascade == 1u) ? frame.cascadeTexelSizes.y : frame.cascadeTexelSizes.z);
 
     // Recover the world size of one shadow texel from the orthographic matrix:
-    // |column 0| is 1 / halfExtent, so halfExtent = 1 / |column 0|.
-    float3 column0 = float3(lightVP[0].x, lightVP[0].y, lightVP[0].z);
-    float invHalfExtent = max(length(column0), 1.0e-6);
+    // the first three entries of row 0 are (1 / halfExtent) * lightView row 0,
+    // a unit vector, so their length is 1 / halfExtent.
+    float3 row0 = float3(lightVP[0].x, lightVP[1].x, lightVP[2].x);
+    float invHalfExtent = max(length(row0), 1.0e-6);
     float halfExtent = 1.0 / invHalfExtent;
     float texelWorld = 2.0 * halfExtent * invResolution;
 
