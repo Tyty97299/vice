@@ -1,0 +1,318 @@
+import UIKit
+
+/// In-game graphics panel. Changing a control updates the renderer live and
+/// saves the choice through the owning view controller.
+final class GraphicsSettingsOverlay: UIView {
+    var onSettingsChanged: ((RenderSettings) -> Void)?
+    var onClose: (() -> Void)?
+
+    private var settings = RenderSettings()
+
+    private let dimView = UIView()
+    private let card = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterialDark))
+    private let qualityControl = UISegmentedControl(items: GraphicsQuality.allCases.map { $0.title })
+    private let skyControl = UISegmentedControl(items: SkyPreset.allCases.map { $0.title })
+    private let debugControl = UISegmentedControl(items: DebugView.allCases.map { $0.title })
+    private let radiusSlider = UISlider()
+    private let intensitySlider = UISlider()
+    private let thresholdSlider = UISlider()
+    private let radiusValue = UILabel()
+    private let intensityValue = UILabel()
+    private let thresholdValue = UILabel()
+    private let qualitySummary = UILabel()
+    private let statusLabel = UILabel()
+    private let noteLabel = UILabel()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        setUp()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    // MARK: - Public
+
+    func show(settings: RenderSettings, status: String) {
+        let safe = settings.clamped()
+        self.settings = safe
+
+        qualityControl.selectedSegmentIndex = GraphicsQuality.allCases.firstIndex(of: safe.quality) ?? 0
+        skyControl.selectedSegmentIndex = SkyPreset.allCases.firstIndex(of: safe.sky) ?? 0
+        debugControl.selectedSegmentIndex = DebugView.allCases.firstIndex(of: safe.debugView) ?? 0
+        radiusSlider.value = safe.ssaoRadius
+        intensitySlider.value = safe.ssaoIntensity
+        thresholdSlider.value = safe.bloomThreshold
+
+        refreshLabels()
+        statusLabel.text = status
+        isHidden = false
+    }
+
+    func updateStatus(_ status: String) {
+        statusLabel.text = status
+    }
+
+    // MARK: - Layout
+
+    private func setUp() {
+        isHidden = true
+        accessibilityViewIsModal = true
+        backgroundColor = .clear
+
+        dimView.translatesAutoresizingMaskIntoConstraints = false
+        dimView.backgroundColor = UIColor.black.withAlphaComponent(0.48)
+        addSubview(dimView)
+
+        card.translatesAutoresizingMaskIntoConstraints = false
+        card.layer.cornerRadius = 26
+        card.layer.cornerCurve = .continuous
+        card.clipsToBounds = true
+        card.layer.borderWidth = 0.5
+        card.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
+        addSubview(card)
+
+        NSLayoutConstraint.activate([
+            dimView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            dimView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            dimView.topAnchor.constraint(equalTo: topAnchor),
+            dimView.bottomAnchor.constraint(equalTo: bottomAnchor),
+
+            card.centerXAnchor.constraint(equalTo: centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: centerYAnchor),
+            card.leadingAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            card.trailingAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            card.topAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.topAnchor, constant: 10),
+            card.bottomAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.bottomAnchor, constant: -10)
+        ])
+
+        let preferredWidth = card.widthAnchor.constraint(equalToConstant: 720)
+        preferredWidth.priority = UILayoutPriority(750)
+        preferredWidth.isActive = true
+
+        configureControls()
+        configureContent()
+    }
+
+    private func configureControls() {
+        qualityControl.addTarget(self, action: #selector(qualityChanged(_:)), for: .valueChanged)
+        skyControl.addTarget(self, action: #selector(skyChanged(_:)), for: .valueChanged)
+        debugControl.addTarget(self, action: #selector(debugChanged(_:)), for: .valueChanged)
+        qualityControl.accessibilityLabel = "Graphics quality"
+        skyControl.accessibilityLabel = "Time of day"
+        debugControl.accessibilityLabel = "Debug view"
+
+        for control in [qualityControl, skyControl, debugControl] {
+            control.selectedSegmentTintColor = UIColor.white.withAlphaComponent(0.22)
+            control.setTitleTextAttributes([
+                .foregroundColor: UIColor.white,
+                .font: UIFont.systemFont(ofSize: 12, weight: .semibold)
+            ], for: .normal)
+            control.setTitleTextAttributes([
+                .foregroundColor: UIColor.white,
+                .font: UIFont.systemFont(ofSize: 12, weight: .bold)
+            ], for: .selected)
+            control.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        }
+
+        radiusSlider.minimumValue = RenderSettings.ssaoRadiusRange.lowerBound
+        radiusSlider.maximumValue = RenderSettings.ssaoRadiusRange.upperBound
+        intensitySlider.minimumValue = RenderSettings.ssaoIntensityRange.lowerBound
+        intensitySlider.maximumValue = RenderSettings.ssaoIntensityRange.upperBound
+        thresholdSlider.minimumValue = RenderSettings.bloomThresholdRange.lowerBound
+        thresholdSlider.maximumValue = RenderSettings.bloomThresholdRange.upperBound
+
+        let sliderTint = UIColor(red: 0.42, green: 0.88, blue: 1.0, alpha: 1.0)
+        radiusSlider.minimumTrackTintColor = sliderTint
+        intensitySlider.minimumTrackTintColor = sliderTint
+        thresholdSlider.minimumTrackTintColor = sliderTint
+        radiusSlider.addTarget(self, action: #selector(sliderChanged(_:)), for: .valueChanged)
+        intensitySlider.addTarget(self, action: #selector(sliderChanged(_:)), for: .valueChanged)
+        thresholdSlider.addTarget(self, action: #selector(sliderChanged(_:)), for: .valueChanged)
+        radiusSlider.accessibilityLabel = "SSAO radius in metres"
+        intensitySlider.accessibilityLabel = "SSAO intensity"
+        thresholdSlider.accessibilityLabel = "Bloom threshold"
+        for slider in [radiusSlider, intensitySlider, thresholdSlider] {
+            slider.heightAnchor.constraint(equalToConstant: 30).isActive = true
+            slider.isContinuous = true
+        }
+
+        for label in [radiusValue, intensityValue, thresholdValue] {
+            label.font = UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+            label.textColor = .white
+            label.textAlignment = .right
+            label.setContentHuggingPriority(.required, for: .horizontal)
+            label.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
+
+        qualitySummary.numberOfLines = 0
+        qualitySummary.font = UIFont.systemFont(ofSize: 10, weight: .regular)
+        qualitySummary.textColor = UIColor(white: 1.0, alpha: 0.70)
+
+        statusLabel.numberOfLines = 0
+        statusLabel.font = UIFont.systemFont(ofSize: 10, weight: .medium)
+        statusLabel.textColor = UIColor(red: 0.62, green: 0.94, blue: 1.0, alpha: 0.95)
+
+        noteLabel.numberOfLines = 0
+        noteLabel.font = UIFont.systemFont(ofSize: 10, weight: .regular)
+        noteLabel.textColor = UIColor(white: 1.0, alpha: 0.58)
+        noteLabel.text = "Auto exposure adapts over time and resets from 1.0 each launch. Quality, sky, debug view, and slider values save automatically."
+    }
+
+    private func configureContent() {
+        let titleLabel = UILabel()
+        titleLabel.attributedText = NSAttributedString(
+            string: "GRAPHICS",
+            attributes: [
+                .font: UIFont.systemFont(ofSize: 20, weight: .heavy),
+                .foregroundColor: UIColor.white,
+                .kern: 2.5
+            ]
+        )
+        titleLabel.setContentHuggingPriority(.required, for: .horizontal)
+
+        let doneButton = UIButton(type: .system)
+        doneButton.setTitle("DONE", for: .normal)
+        doneButton.setTitleColor(.white, for: .normal)
+        doneButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .bold)
+        doneButton.backgroundColor = UIColor.white.withAlphaComponent(0.16)
+        doneButton.layer.cornerRadius = 16
+        doneButton.layer.cornerCurve = .continuous
+        doneButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        doneButton.widthAnchor.constraint(equalToConstant: 88).isActive = true
+        doneButton.accessibilityLabel = "Close graphics settings"
+        doneButton.addTarget(self, action: #selector(doneTapped), for: .touchUpInside)
+
+        let headerSpacer = UIView()
+        headerSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let header = UIStackView(arrangedSubviews: [titleLabel, headerSpacer, doneButton])
+        header.axis = .horizontal
+        header.alignment = .center
+        header.spacing = 10
+
+        // Left column: quality, sky preset, debug view.
+        let leftColumn = UIStackView(arrangedSubviews: [
+            makeSectionLabel("QUALITY"),
+            qualityControl,
+            qualitySummary,
+            makeSectionLabel("TIME OF DAY"),
+            skyControl,
+            makeSectionLabel("DEBUG VIEW"),
+            debugControl
+        ])
+        leftColumn.axis = .vertical
+        leftColumn.alignment = .fill
+        leftColumn.spacing = 6
+        leftColumn.setCustomSpacing(2, after: leftColumn.arrangedSubviews[1])
+        leftColumn.setCustomSpacing(10, after: leftColumn.arrangedSubviews[2])
+
+        // Right column: SSAO and bloom tuning.
+        let rightColumn = UIStackView(arrangedSubviews: [
+            makeSliderHeader("SSAO RADIUS", valueLabel: radiusValue),
+            radiusSlider,
+            makeSliderHeader("SSAO INTENSITY", valueLabel: intensityValue),
+            intensitySlider,
+            makeSliderHeader("BLOOM THRESHOLD", valueLabel: thresholdValue),
+            thresholdSlider,
+            noteLabel
+        ])
+        rightColumn.axis = .vertical
+        rightColumn.alignment = .fill
+        rightColumn.spacing = 4
+        rightColumn.setCustomSpacing(8, after: rightColumn.arrangedSubviews[1])
+        rightColumn.setCustomSpacing(8, after: rightColumn.arrangedSubviews[3])
+
+        let columns = UIStackView(arrangedSubviews: [leftColumn, rightColumn])
+        columns.axis = .horizontal
+        columns.alignment = .top
+        columns.spacing = 24
+        columns.distribution = .fillEqually
+
+        let content = UIStackView(arrangedSubviews: [header, statusLabel, columns])
+        content.axis = .vertical
+        content.alignment = .fill
+        content.spacing = 10
+        content.translatesAutoresizingMaskIntoConstraints = false
+        card.contentView.addSubview(content)
+
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor, constant: 20),
+            content.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor, constant: -20),
+            content.topAnchor.constraint(equalTo: card.contentView.topAnchor, constant: 14),
+            content.bottomAnchor.constraint(equalTo: card.contentView.bottomAnchor, constant: -16)
+        ])
+    }
+
+    private func makeSectionLabel(_ text: String) -> UILabel {
+        let label = UILabel()
+        label.attributedText = NSAttributedString(
+            string: text,
+            attributes: [
+                .font: UIFont.systemFont(ofSize: 9, weight: .bold),
+                .foregroundColor: UIColor(white: 1.0, alpha: 0.58),
+                .kern: 1.1
+            ]
+        )
+        return label
+    }
+
+    private func makeSliderHeader(_ title: String, valueLabel: UILabel) -> UIStackView {
+        let titleLabel = makeSectionLabel(title)
+        let spacer = UIView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let row = UIStackView(arrangedSubviews: [titleLabel, spacer, valueLabel])
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = 8
+        return row
+    }
+
+    private func refreshLabels() {
+        radiusValue.text = String(format: "%.2f m", settings.ssaoRadius)
+        intensityValue.text = String(format: "%.2f", settings.ssaoIntensity)
+        thresholdValue.text = String(format: "%.2f", settings.bloomThreshold)
+        qualitySummary.text = settings.quality.summary
+    }
+
+    // MARK: - Actions
+
+    @objc private func qualityChanged(_ sender: UISegmentedControl) {
+        let cases = GraphicsQuality.allCases
+        guard sender.selectedSegmentIndex >= 0, sender.selectedSegmentIndex < cases.count else { return }
+        settings.quality = cases[sender.selectedSegmentIndex]
+        pushSettings()
+    }
+
+    @objc private func skyChanged(_ sender: UISegmentedControl) {
+        let cases = SkyPreset.allCases
+        guard sender.selectedSegmentIndex >= 0, sender.selectedSegmentIndex < cases.count else { return }
+        settings.sky = cases[sender.selectedSegmentIndex]
+        pushSettings()
+    }
+
+    @objc private func debugChanged(_ sender: UISegmentedControl) {
+        let cases = DebugView.allCases
+        guard sender.selectedSegmentIndex >= 0, sender.selectedSegmentIndex < cases.count else { return }
+        settings.debugView = cases[sender.selectedSegmentIndex]
+        pushSettings()
+    }
+
+    @objc private func sliderChanged(_ sender: UISlider) {
+        settings.ssaoRadius = radiusSlider.value
+        settings.ssaoIntensity = intensitySlider.value
+        settings.bloomThreshold = thresholdSlider.value
+        pushSettings()
+    }
+
+    @objc private func doneTapped() {
+        onClose?()
+    }
+
+    private func pushSettings() {
+        let safe = settings.clamped()
+        settings = safe
+        refreshLabels()
+        onSettingsChanged?(safe)
+    }
+}
