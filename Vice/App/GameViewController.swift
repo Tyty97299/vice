@@ -19,6 +19,7 @@ struct HUDModel {
     let qualityTitle: String
     let skyTitle: String
     let debugTitle: String
+    let reflectionTitle: String
     let edrActive: Bool
     let edrHeadroom: Float
 }
@@ -285,11 +286,22 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         } else {
             edrText = "SDR output on Low quality"
         }
+        let reflectionText: String
+        switch renderer.reflectionBackend {
+        case .rayTraced:
+            reflectionText = "Reflections: RT (hardware ray tracing)"
+        case .screenSpace:
+            reflectionText = renderer.capabilities.supportsRayTracing
+                ? "Reflections: SSR fallback (RT setup failed)"
+                : "Reflections: SSR fallback (no ray tracing)"
+        case .cubemap:
+            reflectionText = "Reflections: cubemap"
+        }
         let timingText = renderer.gpuPassTimingSupported
             ? "GPU pass timestamps ready"
             : "No GPU pass timestamps: CPU encode times only"
         let rtText = renderer.capabilities.supportsRayTracing ? "HW RT capable" : "no HW RT"
-        return "\(edrText) · \(timingText) · \(rtText)"
+        return "\(reflectionText) · \(edrText) · \(timingText) · \(rtText)"
     }
 
     private func updateOverlayStatus() {
@@ -327,6 +339,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
                 qualityTitle: settings.quality.title,
                 skyTitle: settings.sky.title,
                 debugTitle: settings.debugView.title,
+                reflectionTitle: renderer.reflectionBackend.title,
                 edrActive: edrActive,
                 edrHeadroom: edrHeadroom
             )
@@ -351,28 +364,34 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         let worstText = String(format: "%.2f", sample.worstMs)
         let source = timing.gpuPassTimingAvailable ? "gpu" : "cpu"
         let gpuPassText = timing.gpuPassTimingAvailable ? "on" : "off"
+        guard let renderer = renderer else { return }
+        let reflMode = renderer.reflectionBackend.rawValue
+        let reflTitle = renderer.reflectionBackend.title
+        let hwRTText = renderer.capabilities.supportsRayTracing ? "on" : "off"
+        let rtReadyText = renderer.rayTracingReady ? "ready" : "fallback"
         let edrText = edrActive ? "on" : "off"
         let headroomText = String(format: "%.2f", edrHeadroom)
         let exposureText = String(format: "%.3f", timing.exposure)
         let avgLumText = String(format: "%.4f", timing.averageLuminance)
         let targetText = String(format: "%.3f", timing.targetExposure)
         let scaleText = String(format: "%.2f", settings.quality.renderScale)
-        let radiusText = String(format: "%.2f", settings.ssaoRadius)
-        let intensityText = String(format: "%.2f", settings.ssaoIntensity)
-        let thresholdText = String(format: "%.2f", settings.bloomThreshold)
         let message = "frame_stats fps=\(fpsText) interval_ms=\(intervalText) worst_ms=\(worstText) "
             + "cpu_ms=\(msText(timing.cpuMs)) gpu_ms=\(msText(timing.gpuMs)) "
             + "gpu_pass_timing=\(gpuPassText) pass_ms_source=\(source) "
-            + "gpu_passes_ms shdw=\(pass(.shadow, gpu: true)) scen=\(pass(.scene, gpu: true)) "
+            + "gpu_passes_ms shdw=\(pass(.shadow, gpu: true)) scen=\(pass(.scene, gpu: true)) refl=\(pass(.reflections, gpu: true)) "
             + "ssao=\(pass(.ssao, gpu: true)) blur=\(pass(.ssaoBlur, gpu: true)) "
             + "bloom=\(pass(.bloom, gpu: true)) expo=\(pass(.exposure, gpu: true)) tone=\(pass(.toneMap, gpu: true)) "
-            + "cpu_passes_ms shdw=\(pass(.shadow, gpu: false)) scen=\(pass(.scene, gpu: false)) "
+            + "cpu_passes_ms shdw=\(pass(.shadow, gpu: false)) scen=\(pass(.scene, gpu: false)) refl=\(pass(.reflections, gpu: false)) "
             + "ssao=\(pass(.ssao, gpu: false)) blur=\(pass(.ssaoBlur, gpu: false)) "
             + "bloom=\(pass(.bloom, gpu: false)) expo=\(pass(.exposure, gpu: false)) tone=\(pass(.toneMap, gpu: false)) "
+            + "reflection_ms cpu=\(pass(.reflections, gpu: false)) gpu=\(pass(.reflections, gpu: true)) "
+            + "reflection_mode=\(reflMode) reflection_label=\(reflTitle) hw_rt=\(hwRTText) rt_state=\(rtReadyText) "
             + "exposure=\(exposureText) avg_lum=\(avgLumText) target_exposure=\(targetText) "
             + "quality=\(settings.quality.rawValue) sky=\(settings.sky.rawValue) debug=\(settings.debugView.rawValue) "
             + "edr=\(edrText) edr_headroom=\(headroomText) render_scale=\(scaleText) "
-            + "ssao_radius=\(radiusText) ssao_intensity=\(intensityText) bloom_threshold=\(thresholdText) "
+            + "ssao_radius=\(String(format: "%.2f", settings.ssaoRadius)) "
+            + "ssao_intensity=\(String(format: "%.2f", settings.ssaoIntensity)) "
+            + "bloom_threshold=\(String(format: "%.2f", settings.bloomThreshold)) "
             + "frames=\(String(sample.frameCount))"
         frameLogger.info("\(message, privacy: .public)")
     }
@@ -426,10 +445,18 @@ final class GameHUDView: UIView {
         let exposure = String(format: "%.2f", model.exposure)
         let radius = String(format: "%.2f", model.ssaoRadius)
         let threshold = String(format: "%.2f", model.bloomThreshold)
-        tuneLabel.text = "AUTO EXP \(exposure)  ·  AO \(radius) m  ·  BLOOM \(threshold)  ·  \(model.debugTitle.uppercased())"
+        let reflEntry = model.passes.first(where: { $0.kind == .reflections })
+        let reflRaw = model.gpuPassAvailable ? (reflEntry?.gpuMs ?? reflEntry?.cpuMs) : reflEntry?.cpuMs
+        let reflCost: String
+        if let reflRaw = reflRaw, reflRaw.isFinite {
+            reflCost = String(format: "%.2f ms", reflRaw)
+        } else {
+            reflCost = "--"
+        }
+        tuneLabel.text = "AUTO EXP \(exposure)  ·  AO \(radius) m  ·  BLOOM \(threshold)  ·  REFL \(reflCost)  ·  \(model.debugTitle.uppercased())"
 
         let output = model.edrActive ? String(format: "EDR %.1fx", model.edrHeadroom) : "SDR"
-        modeLabel.text = "\(model.qualityTitle.uppercased())  ·  \(model.skyTitle.uppercased())  ·  \(output)"
+        modeLabel.text = "\(model.qualityTitle.uppercased())  ·  \(model.skyTitle.uppercased())  ·  \(output)  ·  REFL \(model.reflectionTitle)"
     }
 
     func setHardwareRayTracing(_ available: Bool) {
@@ -474,9 +501,9 @@ final class GameHUDView: UIView {
         )
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        titleLabel.accessibilityLabel = "Vice, M1 renderer quality build"
+        titleLabel.accessibilityLabel = "Vice, M2 Night Drive build"
 
-        editionLabel.text = "M1"
+        editionLabel.text = "M2"
         editionLabel.font = UIFont.systemFont(ofSize: 9, weight: .bold)
         editionLabel.textColor = UIColor(white: 1.0, alpha: 0.78)
         editionLabel.backgroundColor = UIColor.white.withAlphaComponent(0.12)
@@ -489,11 +516,11 @@ final class GameHUDView: UIView {
             editionLabel.heightAnchor.constraint(equalToConstant: 20)
         ])
 
-        subtitleLabel.text = "MARISOL · 1987"
+        subtitleLabel.text = "NIGHT DRIVE · OCEAN DRIVE"
         subtitleLabel.font = UIFont.systemFont(ofSize: 9, weight: .medium)
         subtitleLabel.textColor = UIColor(white: 1.0, alpha: 0.62)
 
-        modeLabel.text = "HIGH · SUNSET · SDR"
+        modeLabel.text = "HIGH · NIGHT · SDR · REFL RT"
         modeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
         modeLabel.textColor = UIColor(red: 0.62, green: 0.94, blue: 1.0, alpha: 0.92)
         modeLabel.adjustsFontSizeToFitWidth = true

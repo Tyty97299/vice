@@ -23,6 +23,10 @@
 		C1C0DE00000000000000000E /* RenderSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000000F /* RenderSettings.swift */; };
 		C1C0DE00000000000000000F /* RenderTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000010 /* RenderTypes.swift */; };
 		C1C0DE000000000000000010 /* SkyPresets.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000011 /* SkyPresets.swift */; };
+		C1C0DE000000000000000011 /* ReflectionMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000012 /* ReflectionMath.swift */; };
+		C1C0DE000000000000000012 /* NightDriveCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000013 /* NightDriveCamera.swift */; };
+		C1C0DE000000000000000013 /* WetStreetMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000014 /* WetStreetMath.swift */; };
+		C1C0DE000000000000000014 /* ProceduralText.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000015 /* ProceduralText.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -44,6 +48,10 @@
 		B1C0DE00000000000000000F /* RenderSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderSettings.swift; sourceTree = "<group>"; };
 		B1C0DE000000000000000010 /* RenderTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderTypes.swift; sourceTree = "<group>"; };
 		B1C0DE000000000000000011 /* SkyPresets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkyPresets.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000012 /* ReflectionMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReflectionMath.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000013 /* NightDriveCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightDriveCamera.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000014 /* WetStreetMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WetStreetMath.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000015 /* ProceduralText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProceduralText.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -117,6 +125,10 @@
 				B1C0DE00000000000000000F /* RenderSettings.swift */,
 				B1C0DE000000000000000010 /* RenderTypes.swift */,
 				B1C0DE000000000000000011 /* SkyPresets.swift */,
+				B1C0DE000000000000000012 /* ReflectionMath.swift */,
+				B1C0DE000000000000000013 /* NightDriveCamera.swift */,
+				B1C0DE000000000000000014 /* WetStreetMath.swift */,
+				B1C0DE000000000000000015 /* ProceduralText.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -213,6 +225,10 @@
 				C1C0DE00000000000000000E /* RenderSettings.swift in Sources */,
 				C1C0DE00000000000000000F /* RenderTypes.swift in Sources */,
 				C1C0DE000000000000000010 /* SkyPresets.swift in Sources */,
+				C1C0DE000000000000000011 /* ReflectionMath.swift in Sources */,
+				C1C0DE000000000000000012 /* NightDriveCamera.swift in Sources */,
+				C1C0DE000000000000000013 /* WetStreetMath.swift in Sources */,
+				C1C0DE000000000000000014 /* ProceduralText.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -281,7 +297,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/Vice-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -289,7 +305,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.1;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tyty97299.vice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -305,7 +321,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/Vice-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -313,7 +329,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.1;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tyty97299.vice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

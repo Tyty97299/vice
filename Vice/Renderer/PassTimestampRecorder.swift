@@ -17,7 +17,9 @@ enum PassStamp {
     static let exposureEnd = 11
     static let toneStart = 12
     static let toneEnd = 13
-    static let sampleCount = 14
+    static let reflectionStart = 14
+    static let reflectionEnd = 15
+    static let sampleCount = 16
 }
 
 /// Owns a small ring of timestamp counter sample buffers. Each in-flight frame

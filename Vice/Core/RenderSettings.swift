@@ -85,12 +85,21 @@ enum GraphicsQuality: String, CaseIterable {
         }
     }
 
+    /// Reflection backend this tier picks when hardware ray tracing exists.
+    var reflectionSummary: String {
+        switch self {
+        case .low: return "cubemap reflections"
+        case .medium: return "screen-space reflections"
+        case .high, .ultra: return "ray-traced reflections with SSR fallback"
+        }
+    }
+
     /// One-line description shown in the graphics screen.
     var summary: String {
         let sizes = shadowResolutions.prefix(shadowCascadeCount).map { String($0) }.joined(separator: "/")
         let output = allowsEDR ? "EDR when supported" : "SDR output"
         let scale = Int((renderScale * 100.0).rounded())
-        return "\(shadowCascadeCount) shadow cascades (\(sizes) px), \(ssaoSamples) SSAO samples, \(bloomMipCount) bloom mips, \(scale)% render scale, \(output). Shadow range \(Int(shadowDistance)) m."
+        return "\(shadowCascadeCount) shadow cascades (\(sizes) px), \(ssaoSamples) SSAO samples, \(bloomMipCount) bloom mips, \(scale)% render scale, \(output), \(reflectionSummary). Shadow range \(Int(shadowDistance)) m."
     }
 }
 
@@ -100,6 +109,7 @@ enum DebugView: Int, CaseIterable {
     case shadows = 1
     case ambientOcclusion = 2
     case bloom = 3
+    case reflections = 4
 
     var title: String {
         switch self {
@@ -107,6 +117,7 @@ enum DebugView: Int, CaseIterable {
         case .shadows: return "Shadows"
         case .ambientOcclusion: return "SSAO"
         case .bloom: return "Bloom"
+        case .reflections: return "Reflections"
         }
     }
 }
@@ -115,7 +126,7 @@ enum DebugView: Int, CaseIterable {
 /// `GraphicsSettingsStore`.
 struct RenderSettings: Equatable {
     var quality: GraphicsQuality = .high
-    var sky: SkyPreset = .sunset
+    var sky: SkyPreset = .night
     var debugView: DebugView = .off
     var ssaoRadius: Float = 0.55
     var ssaoIntensity: Float = 1.25

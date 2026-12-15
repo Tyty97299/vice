@@ -157,7 +157,7 @@ final class GraphicsSettingsOverlay: UIView {
         noteLabel.numberOfLines = 0
         noteLabel.font = UIFont.systemFont(ofSize: 10, weight: .regular)
         noteLabel.textColor = UIColor(white: 1.0, alpha: 0.58)
-        noteLabel.text = "Auto exposure adapts over time and resets from 1.0 each launch. Quality, sky, debug view, and slider values save automatically."
+        noteLabel.text = "Quality picks reflections: High and Ultra use hardware ray tracing when available, then SSR. Medium uses SSR. Low uses a cubemap. Wet puddles, rain, and Night Drive stay on. Auto exposure adapts over time. Choices save automatically."
     }
 
     private func configureContent() {

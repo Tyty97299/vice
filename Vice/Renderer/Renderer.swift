@@ -46,14 +46,17 @@ private struct CameraState {
     let fovY: Float
 }
 
-/// M1 renderer frame graph, in encoder order:
+/// M2 renderer frame graph, in encoder order:
 ///   1. Shadow cascades (2 or 3 depth maps, texel snapped).
-///   2. HDR scene pass: sky preset + PBR mesh with cascaded shadows and fog.
-///   3. SSAO at half resolution from scene depth.
-///   4. Depth-aware bilateral SSAO blur at half resolution.
-///   5. Bloom: 13-tap prefiltered downsample chain, then 9-tap tent upsample chain.
-///   6. Auto exposure: 64x64 log-luminance reduction with eye adaptation.
-///   7. Tone map + composite (AO, bloom, ACES, optional EDR) into the drawable.
+///   2. HDR scene pass: sky preset + PBR wet-street mesh + rain streaks.
+///   3. Half-resolution reflections: hardware ray tracing, screen-space
+///      fallback, or cubemap fallback, then a depth-aware bilateral denoise.
+///   4. SSAO at half resolution from scene depth.
+///   5. Depth-aware bilateral SSAO blur at half resolution.
+///   6. Bloom: 13-tap prefiltered downsample chain, then 9-tap tent upsample chain.
+///   7. Auto exposure: 64x64 log-luminance reduction with eye adaptation.
+///   8. Tone map + composite (AO, wet reflections with Fresnel/roughness, bloom,
+///      ACES, optional EDR) into the drawable.
 /// Every pass reports CPU encode time and, when supported, GPU pass timestamps.
 final class Renderer {
     static let sdrPixelFormat: MTLPixelFormat = .bgra8Unorm_srgb
@@ -63,12 +66,16 @@ final class Renderer {
     private static let shadowPixelFormat: MTLPixelFormat = .depth32Float
     private static let aoPixelFormat: MTLPixelFormat = .r16Float
     private static let bloomPixelFormat: MTLPixelFormat = .rgba16Float
+    private static let reflectionPixelFormat: MTLPixelFormat = .rgba16Float
     private static let maxCascades = CascadeMath.maxCascades
     private static let telemetryBufferCount = 4
+    private static let rainStreakCount = 720
 
     let device: MTLDevice
     let capabilities: DeviceCapabilities
     let gpuPassTimingSupported: Bool
+    private(set) var reflectionBackend: ReflectionBackend = .cubemap
+    private(set) var rayTracingReady = false
     private(set) var outputPixelFormat: MTLPixelFormat
     private(set) var settings: RenderSettings
     private(set) var latestTiming = FrameTimingSnapshot.empty
@@ -85,9 +92,16 @@ final class Renderer {
     private let bloomDownsamplePipeline: MTLComputePipelineState
     private let bloomUpsamplePipeline: MTLComputePipelineState
     private let autoExposurePipeline: MTLComputePipelineState
+    private let reflectionSSRPipeline: MTLComputePipelineState
+    private let reflectionCubemapPipeline: MTLComputePipelineState
+    private let reflectionDenoisePipeline: MTLComputePipelineState
+    private let rainPipeline: MTLRenderPipelineState
     private let skyDepthState: MTLDepthStencilState
     private let meshDepthState: MTLDepthStencilState
     private let shadowDepthState: MTLDepthStencilState
+    private let rainDepthState: MTLDepthStencilState
+    private var reflectionRTPipeline: MTLComputePipelineState?
+    private var reflectionAccelerationStructure: MTLAccelerationStructure?
     private let vertexBuffer: MTLBuffer
     private let indexBuffer: MTLBuffer
     private let indexCount: Int
@@ -98,6 +112,8 @@ final class Renderer {
     private var shadowTextures: [MTLTexture] = []
     private var sceneTexture: MTLTexture?
     private var depthTexture: MTLTexture?
+    private var reflectionRawTexture: MTLTexture?
+    private var reflectionBlurTexture: MTLTexture?
     private var ssaoRawTexture: MTLTexture?
     private var ssaoBlurTexture: MTLTexture?
     private var bloomResultTexture: MTLTexture?
@@ -147,6 +163,12 @@ final class Renderer {
             vertexFunction: "meshVertex", fragmentFunction: "meshFragment",
             colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat
         )
+        let rainPipeline = try Renderer.makeRenderPipeline(
+            device: device, library: library, label: "Rain",
+            vertexFunction: "rainVertex", fragmentFunction: "rainFragment",
+            colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
+            blending: true
+        )
         let toneMapPipeline = try Renderer.makeRenderPipeline(
             device: device, library: library, label: "Tone Map",
             vertexFunction: "toneMapVertex", fragmentFunction: "toneMapFragment",
@@ -155,6 +177,7 @@ final class Renderer {
         self.shadowPipeline = shadowPipeline
         self.skyPipeline = skyPipeline
         self.meshPipeline = meshPipeline
+        self.rainPipeline = rainPipeline
         self.toneMapPipeline = toneMapPipeline
 
         self.ssaoPipeline = try Renderer.makeComputePipeline(
@@ -172,6 +195,15 @@ final class Renderer {
         self.autoExposurePipeline = try Renderer.makeComputePipeline(
             device: device, library: library, function: "autoExposureKernel", label: "Auto Exposure"
         )
+        self.reflectionSSRPipeline = try Renderer.makeComputePipeline(
+            device: device, library: library, function: "reflectionSSRKernel", label: "Reflection SSR"
+        )
+        self.reflectionCubemapPipeline = try Renderer.makeComputePipeline(
+            device: device, library: library, function: "reflectionCubemapKernel", label: "Reflection Cubemap"
+        )
+        self.reflectionDenoisePipeline = try Renderer.makeComputePipeline(
+            device: device, library: library, function: "reflectionDenoiseKernel", label: "Reflection Denoise"
+        )
 
         self.skyDepthState = try Renderer.makeDepthState(
             device: device, label: "Sky Depth (test, no write)", compare: .always, write: false
@@ -182,8 +214,11 @@ final class Renderer {
         self.shadowDepthState = try Renderer.makeDepthState(
             device: device, label: "Shadow Depth (less, write)", compare: .less, write: true
         )
+        self.rainDepthState = try Renderer.makeDepthState(
+            device: device, label: "Rain Depth (lessEqual, no write)", compare: .lessEqual, write: false
+        )
 
-        let mesh = ProceduralMesh.showcaseScene()
+        let mesh = ProceduralMesh.nightDriveScene()
         guard !mesh.vertices.isEmpty, !mesh.indices.isEmpty else {
             throw RendererError.geometryEmpty
         }
@@ -232,9 +267,86 @@ final class Renderer {
             telemetryBuffers.append(buffer)
         }
         self.exposureTelemetryBuffers = telemetryBuffers
+
+        // M2: build the reflection acceleration structure once when hardware
+        // ray tracing exists. Any failure falls back cleanly to SSR.
+        if capabilities.supportsRayTracing,
+           let rtKernel = library.makeFunction(name: "reflectionRTKernel"),
+           let rtPipeline = try? device.makeComputePipelineState(function: rtKernel) {
+            self.reflectionRTPipeline = rtPipeline
+            let accelerationStructure = Renderer.buildAccelerationStructure(
+                device: device,
+                commandQueue: queue,
+                vertexBuffer: vertexBuffer,
+                indexBuffer: indexBuffer,
+                indexCount: mesh.indices.count
+            )
+            self.reflectionAccelerationStructure = accelerationStructure
+            self.rayTracingReady = accelerationStructure != nil
+        } else {
+            self.rayTracingReady = false
+        }
+        self.reflectionBackend = ReflectionMath.resolveBackend(
+            quality: initialSettings.quality,
+            rayTracingAvailable: capabilities.supportsRayTracing,
+            rayTracingReady: self.rayTracingReady
+        )
+        logger.notice(
+            "Reflection backend=\(self.reflectionBackend.rawValue, privacy: .public) hw_rt=\(self.capabilities.supportsRayTracing, privacy: .public) rt_ready=\(self.rayTracingReady, privacy: .public)"
+        )
     }
 
     // MARK: - Pipeline helpers
+
+    /// Builds a primitive acceleration structure over the whole static scene.
+    /// Returns nil if any Metal resource or command fails, so callers keep the
+    /// screen-space fallback instead of crashing.
+    private static func buildAccelerationStructure(
+        device: MTLDevice,
+        commandQueue: MTLCommandQueue,
+        vertexBuffer: MTLBuffer,
+        indexBuffer: MTLBuffer,
+        indexCount: Int
+    ) -> MTLAccelerationStructure? {
+        guard indexCount >= 3 else { return nil }
+        let geometry = MTLAccelerationStructureTriangleGeometryDescriptor()
+        geometry.vertexBuffer = vertexBuffer
+        geometry.vertexBufferOffset = 0
+        geometry.vertexStride = MemoryLayout<MeshVertex>.stride
+        geometry.vertexFormat = .float3
+        geometry.indexBuffer = indexBuffer
+        geometry.indexBufferOffset = 0
+        geometry.indexType = .uint32
+        geometry.triangleCount = indexCount / 3
+
+        let descriptor = MTLPrimitiveAccelerationStructureDescriptor()
+        descriptor.geometryDescriptors = [geometry]
+        let sizes = device.accelerationStructureSizes(descriptor: descriptor)
+        guard sizes.accelerationStructureSize > 0 else { return nil }
+        guard let accelerationStructure = device.makeAccelerationStructure(
+            size: sizes.accelerationStructureSize
+        ) else {
+            return nil
+        }
+        let scratchLength = max(sizes.buildScratchBufferSize, 256)
+        guard let scratchBuffer = device.makeBuffer(length: scratchLength, options: .storageModePrivate),
+              let commandBuffer = commandQueue.makeCommandBuffer(),
+              let encoder = commandBuffer.makeAccelerationStructureCommandEncoder() else {
+            return nil
+        }
+        encoder.label = "Vice Scene Acceleration Structure"
+        encoder.build(
+            accelerationStructure: accelerationStructure,
+            descriptor: descriptor,
+            scratchBuffer: scratchBuffer,
+            scratchBufferOffset: 0
+        )
+        encoder.endEncoding()
+        commandBuffer.commit()
+        commandBuffer.waitUntilCompleted()
+        guard commandBuffer.status == .completed else { return nil }
+        return accelerationStructure
+    }
 
     private static func makeRenderPipeline(
         device: MTLDevice,
@@ -243,7 +355,8 @@ final class Renderer {
         vertexFunction: String,
         fragmentFunction: String,
         colorPixelFormat: MTLPixelFormat,
-        depthPixelFormat: MTLPixelFormat?
+        depthPixelFormat: MTLPixelFormat?,
+        blending: Bool = false
     ) throws -> MTLRenderPipelineState {
         guard let vertex = library.makeFunction(name: vertexFunction) else {
             throw RendererError.functionMissing(vertexFunction)
@@ -256,6 +369,17 @@ final class Renderer {
         descriptor.vertexFunction = vertex
         descriptor.fragmentFunction = fragment
         descriptor.colorAttachments[0].pixelFormat = colorPixelFormat
+        if blending {
+            // Additive RGB for rain streaks; keep the destination alpha so the
+            // wetness mask written by the mesh pass stays intact.
+            descriptor.colorAttachments[0].isBlendingEnabled = true
+            descriptor.colorAttachments[0].rgbBlendOperation = .add
+            descriptor.colorAttachments[0].alphaBlendOperation = .add
+            descriptor.colorAttachments[0].sourceRGBBlendFactor = .one
+            descriptor.colorAttachments[0].destinationRGBBlendFactor = .one
+            descriptor.colorAttachments[0].sourceAlphaBlendFactor = .zero
+            descriptor.colorAttachments[0].destinationAlphaBlendFactor = .one
+        }
         if let depthPixelFormat = depthPixelFormat {
             descriptor.depthAttachmentPixelFormat = depthPixelFormat
         }
@@ -402,6 +526,11 @@ final class Renderer {
         let clamped = settings.clamped()
         let qualityChanged = clamped.quality != self.settings.quality
         self.settings = clamped
+        reflectionBackend = ReflectionMath.resolveBackend(
+            quality: clamped.quality,
+            rayTracingAvailable: capabilities.supportsRayTracing,
+            rayTracingReady: rayTracingReady
+        )
         if qualityChanged {
             if let shadows = Renderer.makeShadowTextures(device: device, quality: clamped.quality) {
                 shadowTextures = shadows
@@ -433,6 +562,8 @@ final class Renderer {
 
         guard let sceneTexture = sceneTexture,
               let depthTexture = depthTexture,
+              let reflectionRawTexture = reflectionRawTexture,
+              let reflectionBlurTexture = reflectionBlurTexture,
               let ssaoRawTexture = ssaoRawTexture,
               let ssaoBlurTexture = ssaoBlurTexture,
               let bloomResultTexture = bloomResultTexture,
@@ -637,10 +768,97 @@ final class Renderer {
             indexBuffer: indexBuffer,
             indexBufferOffset: 0
         )
+        // Light rain streaks in the same HDR pass (additive, depth tested).
+        sceneEncoder.setDepthStencilState(rainDepthState)
+        sceneEncoder.setRenderPipelineState(rainPipeline)
+        sceneEncoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 0)
+        sceneEncoder.drawPrimitives(
+            type: .triangle,
+            vertexStart: 0,
+            vertexCount: Renderer.rainStreakCount * 6
+        )
         sceneEncoder.endEncoding()
         cpuTimes[.scene] = (CACurrentMediaTime() - sceneCPUStart) * 1000.0
 
-        // 3. SSAO at half resolution.
+        // 3. Reflections at half resolution: trace (RT, SSR, or cubemap) then denoise.
+        let reflectionCPUStart = CACurrentMediaTime()
+        let reflectionWidth = reflectionRawTexture.width
+        let reflectionHeight = reflectionRawTexture.height
+        var reflectionUniforms = ReflectionUniforms()
+        reflectionUniforms.viewProjection = viewProjection
+        reflectionUniforms.invViewProjection = invViewProjection
+        reflectionUniforms.view = viewMatrix
+        reflectionUniforms.projection = projectionMatrix
+        reflectionUniforms.invProjection = invProjection
+        reflectionUniforms.cameraPosition = SIMD4<Float>(camera.eye.x, camera.eye.y, camera.eye.z, 1.0)
+        reflectionUniforms.params0 = SIMD4<Float>(
+            Float(renderWidth), Float(renderHeight), Float(reflectionWidth), Float(reflectionHeight)
+        )
+        reflectionUniforms.params1 = SIMD4<Float>(elapsed, 0.0, 120.0, 0.03)
+        reflectionUniforms.params2 = SIMD4<Float>(2.5, Float(settings.debugView.rawValue), 1.35, 0.0)
+
+        let traceDescriptor = MTLComputePassDescriptor()
+        if let stampBuffer = stampBuffer {
+            Renderer.attachComputeTimestamps(
+                traceDescriptor, buffer: stampBuffer, start: PassStamp.reflectionStart, end: MTLCounterDontSample
+            )
+        }
+        guard let traceEncoder = commandBuffer.makeComputeCommandEncoder(descriptor: traceDescriptor) else {
+            return
+        }
+        traceEncoder.setTexture(sceneTexture, index: 0)
+        traceEncoder.setTexture(depthTexture, index: 1)
+        traceEncoder.setTexture(reflectionRawTexture, index: 2)
+        traceEncoder.setBytes(&reflectionUniforms, length: MemoryLayout<ReflectionUniforms>.stride, index: 0)
+        if reflectionBackend == .rayTraced,
+           let rtPipeline = reflectionRTPipeline,
+           let accelerationStructure = reflectionAccelerationStructure {
+            traceEncoder.label = "Reflections RT"
+            traceEncoder.setComputePipelineState(rtPipeline)
+            traceEncoder.setAccelerationStructure(accelerationStructure, bufferIndex: 1)
+            traceEncoder.setBuffer(vertexBuffer, offset: 0, index: 2)
+            traceEncoder.setBuffer(indexBuffer, offset: 0, index: 3)
+            traceEncoder.setBytes(&frameUniforms, length: uniformStride, index: 4)
+        } else if reflectionBackend == .cubemap {
+            traceEncoder.label = "Reflections Cubemap"
+            traceEncoder.setComputePipelineState(reflectionCubemapPipeline)
+            traceEncoder.setBytes(&frameUniforms, length: uniformStride, index: 1)
+        } else {
+            // Medium, or High/Ultra without a ready ray-tracing setup.
+            traceEncoder.label = "Reflections SSR"
+            traceEncoder.setComputePipelineState(reflectionSSRPipeline)
+            traceEncoder.setBytes(&frameUniforms, length: uniformStride, index: 1)
+            reflectionBackend = .screenSpace
+        }
+        traceEncoder.dispatchThreadgroups(
+            MTLSize(width: (reflectionWidth + 7) / 8, height: (reflectionHeight + 7) / 8, depth: 1),
+            threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1)
+        )
+        traceEncoder.endEncoding()
+
+        let denoiseDescriptor = MTLComputePassDescriptor()
+        if let stampBuffer = stampBuffer {
+            Renderer.attachComputeTimestamps(
+                denoiseDescriptor, buffer: stampBuffer, start: MTLCounterDontSample, end: PassStamp.reflectionEnd
+            )
+        }
+        guard let denoiseEncoder = commandBuffer.makeComputeCommandEncoder(descriptor: denoiseDescriptor) else {
+            return
+        }
+        denoiseEncoder.label = "Reflection Bilateral Denoise"
+        denoiseEncoder.setComputePipelineState(reflectionDenoisePipeline)
+        denoiseEncoder.setTexture(reflectionRawTexture, index: 0)
+        denoiseEncoder.setTexture(depthTexture, index: 1)
+        denoiseEncoder.setTexture(reflectionBlurTexture, index: 2)
+        denoiseEncoder.setBytes(&reflectionUniforms, length: MemoryLayout<ReflectionUniforms>.stride, index: 0)
+        denoiseEncoder.dispatchThreadgroups(
+            MTLSize(width: (reflectionWidth + 7) / 8, height: (reflectionHeight + 7) / 8, depth: 1),
+            threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1)
+        )
+        denoiseEncoder.endEncoding()
+        cpuTimes[.reflections] = (CACurrentMediaTime() - reflectionCPUStart) * 1000.0
+
+        // 4. SSAO at half resolution.
         let ssaoCPUStart = CACurrentMediaTime()
         let halfWidth = ssaoRawTexture.width
         let halfHeight = ssaoRawTexture.height
@@ -828,6 +1046,8 @@ final class Renderer {
         presentEncoder.setFragmentTexture(ssaoBlurTexture, index: 1)
         presentEncoder.setFragmentTexture(bloomResultTexture, index: 2)
         presentEncoder.setFragmentTexture(exposureWriteTexture, index: 3)
+        presentEncoder.setFragmentTexture(reflectionBlurTexture, index: 4)
+        presentEncoder.setFragmentTexture(depthTexture, index: 5)
         presentEncoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         presentEncoder.endEncoding()
         cpuTimes[.toneMap] = (CACurrentMediaTime() - toneCPUStart) * 1000.0
@@ -884,6 +1104,7 @@ final class Renderer {
         if !targetsDirty,
            width == targetWidth, height == targetHeight,
            sceneTexture != nil, depthTexture != nil,
+           reflectionRawTexture != nil, reflectionBlurTexture != nil,
            ssaoRawTexture != nil, ssaoBlurTexture != nil, bloomResultTexture != nil {
             return true
         }
@@ -907,17 +1128,28 @@ final class Renderer {
         aoDescriptor.usage = [.shaderRead, .shaderWrite]
         aoDescriptor.storageMode = .private
 
+        let reflectionDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: Renderer.reflectionPixelFormat,
+            width: max(1, width / 2), height: max(1, height / 2), mipmapped: false
+        )
+        reflectionDescriptor.usage = [.shaderRead, .shaderWrite]
+        reflectionDescriptor.storageMode = .private
+
         guard let newScene = device.makeTexture(descriptor: colorDescriptor),
               let newDepth = device.makeTexture(descriptor: depthDescriptor),
               let newRawAO = device.makeTexture(descriptor: aoDescriptor),
-              let newBlurAO = device.makeTexture(descriptor: aoDescriptor) else {
-            logger.error("Could not allocate scene, depth, or AO targets at \(width)x\(height).")
+              let newBlurAO = device.makeTexture(descriptor: aoDescriptor),
+              let newRawReflection = device.makeTexture(descriptor: reflectionDescriptor),
+              let newBlurReflection = device.makeTexture(descriptor: reflectionDescriptor) else {
+            logger.error("Could not allocate scene, depth, AO, or reflection targets at \(width)x\(height).")
             return false
         }
         newScene.label = "Scene HDR RGBA16F"
         newDepth.label = "Scene Depth32F"
         newRawAO.label = "SSAO Raw Half-Res"
         newBlurAO.label = "SSAO Blurred Half-Res"
+        newRawReflection.label = "Reflection Raw Half-Res"
+        newBlurReflection.label = "Reflection Denoised Half-Res"
 
         let mipCount = max(2, min(settings.quality.bloomMipCount, 8))
         var newDown: [MTLTexture] = []
@@ -953,6 +1185,8 @@ final class Renderer {
 
         sceneTexture = newScene
         depthTexture = newDepth
+        reflectionRawTexture = newRawReflection
+        reflectionBlurTexture = newBlurReflection
         ssaoRawTexture = newRawAO
         ssaoBlurTexture = newBlurAO
         bloomDownTextures = newDown
@@ -993,6 +1227,7 @@ final class Renderer {
             let ranges: [(PassKind, Int, Int)] = [
                 (.shadow, PassStamp.shadowStart, PassStamp.shadowEnd),
                 (.scene, PassStamp.sceneStart, PassStamp.sceneEnd),
+                (.reflections, PassStamp.reflectionStart, PassStamp.reflectionEnd),
                 (.ssao, PassStamp.ssaoStart, PassStamp.ssaoEnd),
                 (.ssaoBlur, PassStamp.blurStart, PassStamp.blurEnd),
                 (.bloom, PassStamp.bloomStart, PassStamp.bloomEnd),
@@ -1030,20 +1265,16 @@ final class Renderer {
     // MARK: - Camera
 
     private func makeCamera(elapsed: Float) -> CameraState {
-        let orbit = 0.42 + elapsed * 0.07
-        let radius: Float = 14.5
-        let eye = Float3(
-            sinf(orbit) * radius,
-            4.1 + 0.25 * sinf(elapsed * 0.21),
-            cosf(orbit) * radius
+        // M2 Night Drive flythrough: glides down the art-deco street toward the ocean.
+        let pose = NightDriveCamera.pose(at: elapsed)
+        return CameraState(
+            eye: pose.eye,
+            target: pose.target,
+            forward: pose.forward,
+            right: pose.right,
+            up: pose.up,
+            fovY: pose.fovY
         )
-        let target = Float3(0.0, 2.5, 0.0)
-        let worldUp = Float3(0.0, 1.0, 0.0)
-        let forward = simd_normalize(target - eye)
-        let right = simd_normalize(simd_cross(forward, worldUp))
-        let up = simd_cross(right, forward)
-        let fovY: Float = 55.0 * Float.pi / 180.0
-        return CameraState(eye: eye, target: target, forward: forward, right: right, up: up, fovY: fovY)
     }
 
     // MARK: - Timestamp attachments

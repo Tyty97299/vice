@@ -91,10 +91,27 @@ struct ExposureUniforms {
     var params1: SIMD4<Float> = SIMD4<Float>(2.2, 1.1, 1.0, 0)
 }
 
+/// Uniforms for reflection trace and denoise kernels (384 bytes).
+struct ReflectionUniforms {
+    var viewProjection: simd_float4x4 = matrix_identity_float4x4
+    var invViewProjection: simd_float4x4 = matrix_identity_float4x4
+    var view: simd_float4x4 = matrix_identity_float4x4
+    var projection: simd_float4x4 = matrix_identity_float4x4
+    var invProjection: simd_float4x4 = matrix_identity_float4x4
+    var cameraPosition: SIMD4<Float> = SIMD4<Float>(0, 2, 10, 1)
+    /// x = full width, y = full height, z = reflection width, w = reflection height.
+    var params0: SIMD4<Float> = SIMD4<Float>(1920, 1080, 960, 540)
+    /// x = time seconds, y = unused, z = max ray distance, w = normal bias.
+    var params1: SIMD4<Float> = SIMD4<Float>(0, 0, 120, 0.03)
+    /// x = denoise depth sigma, y = debug view, z = reflection strength, w = unused.
+    var params2: SIMD4<Float> = SIMD4<Float>(2.5, 0, 1.35, 0)
+}
+
 /// Render passes that report CPU and GPU timings.
 enum PassKind: String, CaseIterable {
     case shadow = "shdw"
     case scene = "scen"
+    case reflections = "refl"
     case ssao = "ssao"
     case ssaoBlur = "blur"
     case bloom = "bloom"
@@ -105,6 +122,7 @@ enum PassKind: String, CaseIterable {
         switch self {
         case .shadow: return "SHDW"
         case .scene: return "SCEN"
+        case .reflections: return "REFL"
         case .ssao: return "SSAO"
         case .ssaoBlur: return "BLUR"
         case .bloom: return "BLM"

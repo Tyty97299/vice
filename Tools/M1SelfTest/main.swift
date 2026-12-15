@@ -2,9 +2,12 @@ import Darwin
 import Foundation
 import simd
 
-// M1 pure-math self-test. Runs on macOS CI with swiftc, without a simulator or
-// a Metal device. It checks the Swift/Metal uniform layouts, cascade fitting
-// and texel snapping, sky presets, auto-exposure math, and the settings store.
+// M1 + M2 pure-math self-test. Runs on macOS CI with swiftc, without a
+// simulator or a Metal device. It checks the Swift/Metal uniform layouts,
+// cascade fitting and texel snapping, sky presets, auto-exposure math, the
+// settings store, reflection selection and shading math, wet street puddles
+// and ripples, procedural neon text, the Night Drive camera path, and the
+// generated street mesh.
 
 var totalChecks = 0
 var failures: [String] = []
@@ -38,8 +41,11 @@ checkEqual(MemoryLayout<SSAOUniforms>.stride, 240, "SSAOUniforms stride is 240")
 checkEqual(MemoryLayout<SSAOBlurUniforms>.stride, 48, "SSAOBlurUniforms stride is 48")
 checkEqual(MemoryLayout<BloomUniforms>.stride, 32, "BloomUniforms stride is 32")
 checkEqual(MemoryLayout<ExposureUniforms>.stride, 32, "ExposureUniforms stride is 32")
-checkEqual(PassKind.allCases.count, 7, "seven timed passes")
-checkEqual(PassStamp.sampleCount, 14, "fourteen GPU timestamp samples")
+checkEqual(MemoryLayout<ReflectionUniforms>.stride, 384, "ReflectionUniforms stride is 384")
+checkEqual(PassKind.allCases.count, 8, "eight timed passes")
+checkEqual(PassStamp.sampleCount, 16, "sixteen GPU timestamp samples")
+checkEqual(PassStamp.reflectionStart, 14, "reflection timestamp start")
+checkEqual(PassStamp.reflectionEnd, 15, "reflection timestamp end")
 
 // MARK: - Camera and cascade math
 
@@ -261,6 +267,8 @@ checkEqual(reloaded, custom, "settings survive save and reload in a new store")
 
 for quality in GraphicsQuality.allCases {
     check(!quality.title.isEmpty && !quality.summary.isEmpty, "\(quality.rawValue) has title and summary")
+    check(!quality.reflectionSummary.isEmpty, "\(quality.rawValue) has reflection summary")
+    check(quality.summary.contains(quality.reflectionSummary), "\(quality.rawValue) summary names its reflection mode")
     check(quality.shadowResolutions.count == 3, "\(quality.rawValue) has three shadow resolution entries")
     check(quality.shadowCascadeCount == 2 || quality.shadowCascadeCount == 3, "\(quality.rawValue) uses 2 or 3 cascades")
     check(quality.bloomMipCount >= 2 && quality.bloomMipCount <= 8, "\(quality.rawValue) bloom mip count in range")
@@ -301,10 +309,262 @@ checkEqual(invalidLoad.quality, .high, "invalid quality string falls back to hig
 checkEqual(invalidLoad.debugView, .off, "invalid debug view falls back to off")
 defaults.removePersistentDomain(forName: suiteName)
 
+// MARK: - M2 reflection selection and math
+
+checkEqual(RenderSettings().sky, SkyPreset.night, "default sky is night for the neon street")
+checkEqual(RenderSettings().quality, GraphicsQuality.high, "default quality is high")
+checkEqual(DebugView.allCases.count, 5, "five debug views")
+checkEqual(DebugView.reflections.rawValue, 4, "reflection debug view raw value")
+checkEqual(DebugView.reflections.title, "Reflections", "reflection debug view title")
+checkEqual(ReflectionBackend.allCases.count, 3, "three reflection backends")
+checkEqual(ReflectionMath.preferredBackend(for: .low), .cubemap, "low prefers cubemap reflections")
+checkEqual(ReflectionMath.preferredBackend(for: .medium), .screenSpace, "medium prefers screen-space reflections")
+checkEqual(ReflectionMath.preferredBackend(for: .high), .rayTraced, "high prefers ray-traced reflections")
+checkEqual(ReflectionMath.preferredBackend(for: .ultra), .rayTraced, "ultra prefers ray-traced reflections")
+checkEqual(
+    ReflectionMath.resolveBackend(quality: .high, rayTracingAvailable: true, rayTracingReady: true),
+    .rayTraced, "high uses ray tracing when ready"
+)
+checkEqual(
+    ReflectionMath.resolveBackend(quality: .ultra, rayTracingAvailable: true, rayTracingReady: false),
+    .screenSpace, "ultra falls back to SSR when ray tracing setup fails"
+)
+checkEqual(
+    ReflectionMath.resolveBackend(quality: .high, rayTracingAvailable: false, rayTracingReady: false),
+    .screenSpace, "high falls back to SSR without ray tracing"
+)
+checkEqual(
+    ReflectionMath.resolveBackend(quality: .medium, rayTracingAvailable: true, rayTracingReady: true),
+    .screenSpace, "medium uses SSR even with ray tracing"
+)
+checkEqual(
+    ReflectionMath.resolveBackend(quality: .low, rayTracingAvailable: true, rayTracingReady: true),
+    .cubemap, "low uses cubemap even with ray tracing"
+)
+
+let straightUp = ReflectionMath.reflect(SIMD3<Float>(0.0, -1.0, 0.0), normal: SIMD3<Float>(0.0, 1.0, 0.0))
+checkNear(straightUp.x, 0.0, tolerance: 0.0001, "straight down reflection X")
+checkNear(straightUp.y, 1.0, tolerance: 0.0001, "straight down reflection goes up")
+checkNear(straightUp.z, 0.0, tolerance: 0.0001, "straight down reflection Z")
+let grazingIncident = simd_normalize(SIMD3<Float>(0.3, -1.0, -0.4))
+let grazingReflected = ReflectionMath.reflect(grazingIncident, normal: SIMD3<Float>(0.0, 1.0, 0.0))
+checkNear(simd_length(grazingReflected), 1.0, tolerance: 0.0001, "sloped reflection is unit length")
+checkNear(simd_dot(grazingReflected, SIMD3<Float>(0.0, 1.0, 0.0)), -grazingIncident.y, tolerance: 0.0001, "reflection mirrors the vertical component")
+let nanReflection = ReflectionMath.reflect(SIMD3<Float>(.nan, 0, 0), normal: SIMD3<Float>(0, 1, 0))
+check(
+    nanReflection.x.isFinite && nanReflection.y.isFinite && nanReflection.z.isFinite
+        && abs(simd_length(nanReflection) - 1.0) < 0.001,
+    "reflection handles NaN incident"
+)
+
+checkNear(ReflectionMath.fresnelSchlick(cosTheta: 1.0), 0.04, tolerance: 0.0001, "fresnel at normal incidence")
+checkNear(ReflectionMath.fresnelSchlick(cosTheta: 0.0), 1.0, tolerance: 0.0001, "fresnel at grazing incidence")
+check(ReflectionMath.fresnelSchlick(cosTheta: 0.9) > 0.04, "fresnel rises toward grazing")
+let fresnelNaN = ReflectionMath.fresnelSchlick(cosTheta: .nan)
+check(fresnelNaN >= 0.0 && fresnelNaN <= 1.0, "fresnel clamps NaN")
+check(ReflectionMath.roughnessAttenuation(roughness: 0.035) > ReflectionMath.roughnessAttenuation(roughness: 0.55), "roughness attenuates reflections")
+check(ReflectionMath.roughnessAttenuation(roughness: .nan) >= 0.0, "roughness attenuation handles NaN")
+let mirrorWeight = ReflectionMath.reflectionWeight(fresnel: 0.04, roughness: 0.035, wetness: 1.0)
+let dampWeight = ReflectionMath.reflectionWeight(fresnel: 0.04, roughness: 0.42, wetness: 1.0)
+check(mirrorWeight > 0.0 && mirrorWeight <= 2.0, "mirror reflection weight in range")
+check(mirrorWeight > dampWeight, "mirror reflection weight exceeds damp weight")
+checkEqual(ReflectionMath.reflectionWeight(fresnel: 0.04, roughness: 0.035, wetness: 0.0), 0.0, "dry surface has no reflection weight")
+check(ReflectionMath.reflectionWeight(fresnel: .nan, roughness: .nan, wetness: .nan).isFinite, "reflection weight handles NaN")
+let halfRes = ReflectionMath.reflectionResolution(renderWidth: 1920, renderHeight: 1080)
+checkEqual(halfRes.width, 960, "reflection width is half resolution")
+checkEqual(halfRes.height, 540, "reflection height is half resolution")
+let tinyRes = ReflectionMath.reflectionResolution(renderWidth: 1, renderHeight: 1)
+checkEqual(tinyRes.width, 1, "reflection width never below one")
+checkEqual(tinyRes.height, 1, "reflection height never below one")
+checkNear(ReflectionMath.bilateralWeight(depthDifference: 0.0, sigma: 2.5), 1.0, tolerance: 0.0001, "denoise weight at equal depth is one")
+check(ReflectionMath.bilateralWeight(depthDifference: 3.0, sigma: 2.5) < ReflectionMath.bilateralWeight(depthDifference: 0.4, sigma: 2.5), "denoise weight falls with depth gap")
+check(ReflectionMath.bilateralWeight(depthDifference: .nan, sigma: .nan).isFinite, "denoise weight handles NaN")
+
+// MARK: - M2 wet street, text, camera, and scene
+
+var puddleSamples = 0
+var puddleHits = 0
+var puddleInRange = true
+for ix in 0..<60 {
+    for iz in 0..<80 {
+        let x = -7.5 + 15.0 * Float(ix) / 59.0
+        let z = -64.0 + 114.0 * Float(iz) / 79.0
+        let mask = WetStreetMath.puddleMask(x: x, z: z)
+        if !mask.isFinite || mask < 0.0 || mask > 1.0 {
+            puddleInRange = false
+        }
+        if mask > 0.5 {
+            puddleHits += 1
+        }
+        puddleSamples += 1
+    }
+}
+let puddleCoverage = Float(puddleHits) / Float(puddleSamples)
+check(puddleInRange, "puddle mask stays in 0...1 across the road")
+check(puddleCoverage > 0.15 && puddleCoverage < 0.65, "puddle coverage is useful on the road (got \(puddleCoverage))")
+checkNear(WetStreetMath.puddleMask(x: 1.3, z: -12.7), WetStreetMath.puddleMask(x: 1.3, z: -12.7), tolerance: 0.0, "puddle mask is deterministic")
+checkEqual(WetStreetMath.puddleMask(x: .nan, z: 0.0), 0.0, "puddle mask handles NaN")
+checkEqual(WetStreetMath.puddleMask(x: 0.0, z: .infinity), 0.0, "puddle mask handles infinity")
+
+var rippleMax = Float(0.0)
+var rippleFinite = true
+let rippleA = WetStreetMath.rippleGradient(x: 0.7, z: -9.2, time: 1.3)
+let rippleB = WetStreetMath.rippleGradient(x: 0.7, z: -9.2, time: 1.9)
+for ix in 0..<40 {
+    for iz in 0..<40 {
+        let x = -7.5 + 15.0 * Float(ix) / 39.0
+        let z = -40.0 + 60.0 * Float(iz) / 39.0
+        let g = WetStreetMath.rippleGradient(x: x, z: z, time: 2.7)
+        if !g.x.isFinite || !g.y.isFinite {
+            rippleFinite = false
+        }
+        rippleMax = max(rippleMax, simd_length(g))
+    }
+}
+check(rippleFinite, "rain ripple gradient is finite")
+check(rippleMax > 0.02, "rain ripple gradient is active")
+check(rippleMax < 2.0, "rain ripple gradient stays bounded (got \(rippleMax))")
+check(simd_length(rippleA - rippleB) > 0.0001, "rain ripples animate over time")
+let rippleNaN = WetStreetMath.rippleGradient(x: .nan, z: 0.0, time: 1.0)
+check(rippleNaN.x == 0.0 && rippleNaN.y == 0.0, "ripple gradient handles NaN")
+
+var glyphsValid = true
+for character in ProceduralText.supportedCharacters() {
+    guard let rows = ProceduralText.glyph(for: character) else {
+        glyphsValid = false
+        continue
+    }
+    if rows.count != ProceduralText.glyphHeight {
+        glyphsValid = false
+    }
+    for row in rows where row.count != ProceduralText.glyphWidth {
+        glyphsValid = false
+    }
+    if ProceduralText.litCells(for: String(character)).isEmpty {
+        glyphsValid = false
+    }
+}
+check(glyphsValid, "all neon glyphs have 7 rows of 5 cells and lit cells")
+checkEqual(ProceduralText.columnCount(for: ""), 0, "empty text has zero columns")
+checkEqual(ProceduralText.columnCount(for: "VICE"), 23, "VICE column count")
+checkEqual(ProceduralText.columnCount(for: "CORAL"), 29, "CORAL column count")
+for word in ["VICE", "CORAL", "LUNA", "PALMS", "TIDE"] {
+    let cells = ProceduralText.litCells(for: word)
+    let columns = ProceduralText.columnCount(for: word)
+    check(!cells.isEmpty, "\(word) has lit neon cells")
+    check(cells.allSatisfy { $0.column >= 0 && $0.column < columns && $0.row >= 0 && $0.row < ProceduralText.glyphHeight }, "\(word) cells stay inside the sign")
+    check(Set(cells.map { "\($0.column),\($0.row)" }).count == cells.count, "\(word) has no duplicate lit cells")
+}
+check(ProceduralText.glyph(for: "?") == nil, "unknown glyph returns nil")
+
+let driveStart = NightDriveCamera.pose(at: 0.0)
+let driveMid = NightDriveCamera.pose(at: NightDriveCamera.period * 0.5)
+let driveEnd = NightDriveCamera.pose(at: NightDriveCamera.period)
+checkNear(driveStart.eye.z, NightDriveCamera.nearZ, tolerance: 0.01, "night drive starts at the near end")
+checkNear(driveMid.eye.z, NightDriveCamera.farZ, tolerance: 0.01, "night drive reaches the ocean end")
+checkNear(driveEnd.eye.z, NightDriveCamera.nearZ, tolerance: 0.05, "night drive loops back smoothly")
+checkNear(driveStart.travel, 0.0, tolerance: 0.0001, "night drive travel starts at 0")
+checkNear(driveMid.travel, 1.0, tolerance: 0.0001, "night drive travel peaks at 1")
+check(driveMid.eye.x > -NightDriveCamera.streetHalfWidth + 1.0 && driveMid.eye.x < NightDriveCamera.streetHalfWidth - 1.0, "night drive stays over the road")
+check(driveMid.eye.y > 1.5 && driveMid.eye.y < 3.5, "night drive eye height is street level")
+var driveValid = true
+var driveMinZ = Float.greatestFiniteMagnitude
+var driveMaxZ = -Float.greatestFiniteMagnitude
+var driveSteps = 0
+var driveTime: Float = 0.0
+while driveTime <= NightDriveCamera.period {
+    let pose = NightDriveCamera.pose(at: driveTime)
+    if !pose.eye.x.isFinite || !pose.eye.y.isFinite || !pose.eye.z.isFinite || !pose.fovY.isFinite {
+        driveValid = false
+    }
+    if abs(pose.eye.x) > NightDriveCamera.streetHalfWidth - 1.0 {
+        driveValid = false
+    }
+    if pose.eye.y < 1.4 || pose.eye.y > 3.4 {
+        driveValid = false
+    }
+    if pose.eye.z < NightDriveCamera.farZ - 1.0 || pose.eye.z > NightDriveCamera.nearZ + 1.0 {
+        driveValid = false
+    }
+    if abs(simd_length(pose.forward) - 1.0) > 0.001 || abs(simd_length(pose.right) - 1.0) > 0.001 || abs(simd_length(pose.up) - 1.0) > 0.001 {
+        driveValid = false
+    }
+    if abs(simd_dot(pose.forward, pose.right)) > 0.001 || abs(simd_dot(pose.forward, pose.up)) > 0.001 {
+        driveValid = false
+    }
+    if simd_dot(pose.target - pose.eye, pose.forward) < 10.0 {
+        driveValid = false
+    }
+    if pose.travel < 0.0 || pose.travel > 1.0 {
+        driveValid = false
+    }
+    driveMinZ = min(driveMinZ, pose.eye.z)
+    driveMaxZ = max(driveMaxZ, pose.eye.z)
+    driveSteps += 1
+    driveTime += 0.5
+}
+check(driveValid && driveSteps > 80, "night drive poses stay finite, on the road, and oriented along the street")
+check(driveMaxZ - driveMinZ > 70.0, "night drive covers more than 70 m of street")
+check(simd_distance(driveEnd.eye, driveStart.eye) < 0.08, "night drive start and end poses match")
+let nanPose = NightDriveCamera.pose(at: .nan)
+check(nanPose.eye.x.isFinite && nanPose.eye.y.isFinite && nanPose.eye.z.isFinite, "night drive handles NaN time")
+
+let scene = ProceduralMesh.nightDriveScene()
+checkEqual(ProceduralMesh.buildingCount, 5, "scene has five buildings")
+checkEqual(ProceduralMesh.signCount, 5, "scene has five neon signs")
+checkEqual(ProceduralMesh.palmCount, 8, "scene has eight palms")
+checkEqual(ProceduralMesh.lampCount, 14, "scene has fourteen lamps")
+check(scene.vertices.count > 2000, "street scene has detailed geometry (\(scene.vertices.count) vertices)")
+check(scene.indices.count % 3 == 0, "street scene indices are whole triangles")
+check(scene.indices.count > 3000, "street scene has enough triangles (\(scene.indices.count / 3))")
+var meshFinite = true
+var normalsUnit = true
+var indicesInRange = true
+var sceneMinX = Float.greatestFiniteMagnitude
+var sceneMaxX = -Float.greatestFiniteMagnitude
+var sceneMinY = Float.greatestFiniteMagnitude
+var sceneMaxY = -Float.greatestFiniteMagnitude
+var sceneMinZ = Float.greatestFiniteMagnitude
+var sceneMaxZ = -Float.greatestFiniteMagnitude
+var wetVertices = 0
+var waterVertices = 0
+var neonVertices = 0
+var litWindowVertices = 0
+for vertex in scene.vertices {
+    if !vertex.position.x.isFinite || !vertex.position.y.isFinite || !vertex.position.z.isFinite || !vertex.color.x.isFinite || !vertex.params.y.isFinite {
+        meshFinite = false
+    }
+    if abs(simd_length(vertex.normal) - 1.0) > 0.01 {
+        normalsUnit = false
+    }
+    sceneMinX = min(sceneMinX, vertex.position.x); sceneMaxX = max(sceneMaxX, vertex.position.x)
+    sceneMinY = min(sceneMinY, vertex.position.y); sceneMaxY = max(sceneMaxY, vertex.position.y)
+    sceneMinZ = min(sceneMinZ, vertex.position.z); sceneMaxZ = max(sceneMaxZ, vertex.position.z)
+    if vertex.params.w == 1.0 { wetVertices += 1 }
+    if vertex.params.w == 2.0 { waterVertices += 1 }
+    if vertex.params.z > 4.0 { neonVertices += 1 }
+    if vertex.params.z > 0.2 && vertex.params.z < 1.0 { litWindowVertices += 1 }
+}
+for index in scene.indices where Int(index) >= scene.vertices.count {
+    indicesInRange = false
+}
+check(meshFinite, "street scene vertices are finite")
+check(normalsUnit, "street scene normals are unit length")
+check(indicesInRange, "street scene indices stay in range")
+check(wetVertices > 0, "street scene has wet-street material vertices")
+check(waterVertices > 0, "street scene has water material vertices")
+check(neonVertices > 200, "street scene has neon and lamp emissive vertices (\(neonVertices))")
+check(litWindowVertices > 20, "street scene has lit window vertices (\(litWindowVertices))")
+check(sceneMinX < -20.0 && sceneMaxX > 20.0, "street scene spans wide enough for the ocean strip")
+check(sceneMinZ < -200.0, "street scene includes the far ocean strip")
+check(sceneMaxZ > 45.0, "street scene road starts behind the camera")
+check(sceneMaxY > 18.0, "street scene buildings are tall")
+check(sceneMinY < 0.5, "street scene reaches the road and ocean level")
+
 if failures.isEmpty {
-    print("M1 self-test passed: \(totalChecks) checks")
+    print("M1+M2 self-test passed: \(totalChecks) checks")
 } else {
-    print("M1 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    print("M1+M2 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }
