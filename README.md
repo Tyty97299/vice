@@ -8,26 +8,39 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: First Light (0.1.0)
+## Status: Renderer Quality (0.1.1 / M1)
 
-This repository currently holds the first-pass renderer scaffold:
+This repository currently holds the M1 renderer showcase. The full game is not
+built yet.
 
-- An HDR sky pass: striped retro sun, sunset gradient, ocean glints, horizon haze.
-- One lit procedural mesh: an original stepped art-deco beacon with PBR
-  metallic-roughness shading and emissive neon belts.
-- A slowly orbiting camera.
-- ACES tone mapping from an `RGBA16Float` HDR target into an sRGB drawable.
-- Real hardware capability logging: Apple GPU family, hardware ray-tracing
-  support, and the recommended Metal working-set size.
-- Frame-time measurement and an on-screen glass HUD. Frame statistics are logged
-  every second to the `Frame` category of the `os_log` subsystem
-  `com.tyty97299.vice`.
-- Landscape-only iPhone app, bundle id `com.tyty97299.vice`, minimum iOS 18.0.
-- GitHub Actions workflow that builds an unsigned IPA on `macos-26`, uploads it
-  as an artifact, and attaches it to a GitHub Release.
+On screen:
 
-The game itself is not built yet. The city, driving, touch controls, traffic,
-police, missions, audio, shadows, SSAO, bloom, and ray-traced reflections are
+- A procedural coastal diorama: four original art-deco hotels with neon trim,
+  an art-deco beacon, palms, and street lamps on a tiled ground plane.
+- Cascaded shadow maps: 3 cascades (2 on Low), frustum-slice fit, half-extent
+  quantization, light-space texel snapping, 3x3 PCF, normal offset, and
+  slope-scaled depth bias.
+- Half-resolution compute SSAO with a depth-aware bilateral blur and tunable
+  radius and intensity.
+- HDR bloom: 13-tap prefiltered downsample chain and 9-tap tent upsample chain,
+  with a threshold control.
+- Auto exposure: 64x64 log-luminance reduction with exponential eye adaptation.
+- EDR output (`RGBA16F`, extended linear Display P3) when the display reports
+  headroom, with ACES tone mapping kept as the SDR fallback.
+- Three sky/time presets (Sunset, Dusk, Night), each with its own key light
+  colour, rim light, fog colour and density, sky gradient, stars, bloom, and
+  exposure key.
+- Per-pass CPU and GPU timings on the HUD and in the `Frame` log, plus a
+  Graphics screen (bottom-right **GRAPHICS** button) with Low / Medium / High /
+  Ultra quality, sky preset, debug view (Off, Shadows, SSAO, Bloom), SSAO
+  radius, SSAO intensity, and bloom threshold. Choices save in `UserDefaults`
+  and apply live.
+
+GPU per-pass timings use `MTLCounterSampleBuffer` timestamps when the GPU
+supports them; otherwise the HUD and log show CPU encode times and say so. High
+is the default quality tier.
+
+The city, driving, touch controls, traffic, police, missions, and audio are
 planned in [docs/PLAN.md](docs/PLAN.md).
 
 ## Requirements
@@ -69,7 +82,9 @@ draws the app icon with `Tools/make_icon.py`, builds an unsigned app, packs
 `Payload/Vice.app` into `Vice-unsigned.ipa`, checks that the bundle contains
 `Info.plist`, `default.metallib`, and `Assets.car`, uploads the IPA as the
 `Vice-unsigned-ipa` artifact, and attaches it to the release tagged
-`v0.1.0-first-light`.
+`v0.1.1`. Before building, it compiles and runs `Tools/M1SelfTest/main.swift`
+on macOS to check uniform layouts, cascade snapping, sky presets, exposure math,
+and settings persistence.
 
 Install the unsigned IPA with Sideloadly or AltStore from a computer, signed
 with your own Apple ID. It cannot go on the App Store, and a free Apple ID needs
@@ -78,12 +93,13 @@ a re-sign every 7 days. No paid entitlements or push notifications are used.
 ## Layout
 
 ```
-Vice/App/             app delegate, Metal view controller, glass HUD
-Vice/Renderer/        Metal renderer, shaders, math, procedural mesh, capabilities,
-                      frame metrics
+Vice/App/             app delegate, Metal view controller, graphics screen, HUD
+Vice/Core/            pure math and settings shared by renderer and self-test
+Vice/Renderer/        Metal renderer, shaders, pass timestamps, math, procedural
+                      mesh, capabilities, frame metrics
 Vice/Assets.xcassets/ app icon, accent colour, launch background
 Config/               Info.plist
-Tools/                Python asset generators
+Tools/                Python asset generators and the M1 math self-test
 docs/PLAN.md          game design, architecture, asset strategy, milestones
 .github/workflows/    macOS unsigned-IPA CI
 Vice.xcodeproj/       Xcode project and shared scheme
@@ -91,10 +107,13 @@ Vice.xcodeproj/       Xcode project and shared scheme
 
 ## What is verified
 
-- GitHub Actions on macOS builds the unsigned IPA (see the latest workflow run).
-- The renderer has not been profiled on a physical iPhone yet. The frame
-  numbers shown on a device are measured intervals; the 60 fps target on iPhone
-  15 Pro will be confirmed in the next rendering milestone.
+- GitHub Actions on macOS compiles the app, packages the unsigned IPA, and runs
+  the M1 math self-test (see the latest workflow run).
+- The packaged IPA is inspected after download: the Mach-O is arm64, the bundle
+  version is 0.1.1, and `default.metallib` contains the M1 shader functions.
+- The renderer has not been run on a physical iPhone yet. On-device visuals,
+  the 60 fps target, EDR headroom, GPU timestamp support, and thermal behavior
+  must be confirmed on an iPhone 15 Pro or newer.
 
 ## Documentation
 
