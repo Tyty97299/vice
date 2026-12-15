@@ -12,6 +12,8 @@ enum RendererError: LocalizedError {
     case pipelineFailed(String)
     case depthStateUnavailable
     case bufferAllocationFailed(String)
+    case targetAllocationFailed(String)
+    case geometryEmpty
 
     var errorDescription: String? {
         switch self {
@@ -22,69 +24,105 @@ enum RendererError: LocalizedError {
         case .functionMissing(let name):
             return "The shader function '\(name)' is missing."
         case .pipelineFailed(let detail):
-            return "A render pipeline could not be created: \(detail)"
+            return "A pipeline could not be created: \(detail)"
         case .depthStateUnavailable:
             return "Metal could not create a depth-stencil state."
         case .bufferAllocationFailed(let name):
             return "The \(name) buffer could not be allocated."
+        case .targetAllocationFailed(let name):
+            return "The \(name) texture could not be allocated."
+        case .geometryEmpty:
+            return "The procedural showcase scene is empty."
         }
     }
 }
 
-/// Keep this layout in lockstep with SceneUniforms in Shaders.metal (304 bytes):
-/// 2 matrices + 11 float4 fields.
-struct SceneUniforms {
-    var viewProjection: simd_float4x4 = matrix_identity_float4x4
-    var model: simd_float4x4 = matrix_identity_float4x4
-    var cameraPosition: SIMD4<Float> = SIMD4<Float>(0, 2, 8, 1)
-    var cameraRight: SIMD4<Float> = SIMD4<Float>(1, 0, 0, 0)
-    var cameraUp: SIMD4<Float> = SIMD4<Float>(0, 1, 0, 0)
-    var cameraForward: SIMD4<Float> = SIMD4<Float>(0, 0, -1, 0)
-    var sunDirection: SIMD4<Float> = SIMD4<Float>(0, 0.16, -1, 0)
-    var keyLightDirection: SIMD4<Float> = SIMD4<Float>(0, 1, 0, 0)
-    var keyLightColor: SIMD4<Float> = SIMD4<Float>(3, 2, 1, 1)
-    var rimLightColor: SIMD4<Float> = SIMD4<Float>(3, 1.5, 0.6, 1)
-    var skyAmbient: SIMD4<Float> = SIMD4<Float>(0.2, 0.24, 0.4, 1)
-    var groundAmbient: SIMD4<Float> = SIMD4<Float>(0.1, 0.055, 0.075, 1)
-    var misc: SIMD4<Float> = SIMD4<Float>(0, 0.466, 1, 1)
+private struct CameraState {
+    let eye: Float3
+    let target: Float3
+    let forward: Float3
+    let right: Float3
+    let up: Float3
+    let fovY: Float
 }
 
-/// First-pass Metal renderer:
-///   1. Scene pass into an RGBA16F HDR target: analytic sky + lit PBR beacon.
-///   2. Tone-map pass into the drawable: ACES + exposure, sRGB output.
-/// Shadows, SSAO, bloom, and ray-traced reflections join this graph next.
+/// M1 renderer frame graph, in encoder order:
+///   1. Shadow cascades (2 or 3 depth maps, texel snapped).
+///   2. HDR scene pass: sky preset + PBR mesh with cascaded shadows and fog.
+///   3. SSAO at half resolution from scene depth.
+///   4. Depth-aware bilateral SSAO blur at half resolution.
+///   5. Bloom: 13-tap prefiltered downsample chain, then 9-tap tent upsample chain.
+///   6. Auto exposure: 64x64 log-luminance reduction with eye adaptation.
+///   7. Tone map + composite (AO, bloom, ACES, optional EDR) into the drawable.
+/// Every pass reports CPU encode time and, when supported, GPU pass timestamps.
 final class Renderer {
-    static let drawablePixelFormat: MTLPixelFormat = .bgra8Unorm_srgb
-
+    static let sdrPixelFormat: MTLPixelFormat = .bgra8Unorm_srgb
+    static let edrPixelFormat: MTLPixelFormat = .rgba16Float
     private static let scenePixelFormat: MTLPixelFormat = .rgba16Float
     private static let depthPixelFormat: MTLPixelFormat = .depth32Float
+    private static let shadowPixelFormat: MTLPixelFormat = .depth32Float
+    private static let aoPixelFormat: MTLPixelFormat = .r16Float
+    private static let bloomPixelFormat: MTLPixelFormat = .rgba16Float
+    private static let maxCascades = CascadeMath.maxCascades
+    private static let telemetryBufferCount = 4
 
     let device: MTLDevice
     let capabilities: DeviceCapabilities
+    let gpuPassTimingSupported: Bool
+    private(set) var outputPixelFormat: MTLPixelFormat
+    private(set) var settings: RenderSettings
+    private(set) var latestTiming = FrameTimingSnapshot.empty
+    private(set) var edrHeadroom: Float = 1.0
 
+    private let library: MTLLibrary
     private let commandQueue: MTLCommandQueue
+    private let shadowPipeline: MTLRenderPipelineState
     private let skyPipeline: MTLRenderPipelineState
     private let meshPipeline: MTLRenderPipelineState
-    private let toneMapPipeline: MTLRenderPipelineState
+    private var toneMapPipeline: MTLRenderPipelineState
+    private let ssaoPipeline: MTLComputePipelineState
+    private let ssaoBlurPipeline: MTLComputePipelineState
+    private let bloomDownsamplePipeline: MTLComputePipelineState
+    private let bloomUpsamplePipeline: MTLComputePipelineState
+    private let autoExposurePipeline: MTLComputePipelineState
     private let skyDepthState: MTLDepthStencilState
     private let meshDepthState: MTLDepthStencilState
+    private let shadowDepthState: MTLDepthStencilState
     private let vertexBuffer: MTLBuffer
     private let indexBuffer: MTLBuffer
     private let indexCount: Int
-
-    private let scenePassDescriptor = MTLRenderPassDescriptor()
+    private let timestampRecorder: PassTimestampRecorder
     private let startTime: CFTimeInterval
     private let logger = Logger(subsystem: "com.tyty97299.vice", category: "Renderer")
 
+    private var shadowTextures: [MTLTexture] = []
     private var sceneTexture: MTLTexture?
     private var depthTexture: MTLTexture?
+    private var ssaoRawTexture: MTLTexture?
+    private var ssaoBlurTexture: MTLTexture?
+    private var bloomResultTexture: MTLTexture?
+    private var bloomDownTextures: [MTLTexture] = []
+    private var bloomUpTextures: [MTLTexture] = []
+    private var exposureTextures: [MTLTexture] = []
+    private var exposureReadIndex = 0
+    private var exposureTelemetryBuffers: [MTLBuffer] = []
+    private var latestExposureTelemetry = SIMD4<Float>(1.0, 0.0, 1.0, 0.0)
+    private var lastAppliedGPUFameID: UInt64 = 0
     private var targetWidth = 0
     private var targetHeight = 0
+    private var targetsDirty = true
+    private var lastFrameTime: CFTimeInterval
+    private var frameCounter: UInt64 = 0
 
-    init(device: MTLDevice) throws {
+    init(device: MTLDevice, settings: RenderSettings = RenderSettings()) throws {
         self.device = device
         self.capabilities = DeviceCapabilities(device: device)
-        self.startTime = CACurrentMediaTime()
+        let initialSettings = settings.clamped()
+        self.settings = initialSettings
+        self.outputPixelFormat = Renderer.sdrPixelFormat
+        let now = CACurrentMediaTime()
+        self.startTime = now
+        self.lastFrameTime = now
 
         guard let queue = device.makeCommandQueue() else {
             throw RendererError.commandQueueUnavailable
@@ -94,102 +132,111 @@ final class Renderer {
         guard let library = device.makeDefaultLibrary() else {
             throw RendererError.libraryUnavailable
         }
+        self.library = library
 
-        let sky = try Renderer.makePipeline(
-            device: device,
-            library: library,
-            label: "Sky",
-            vertexFunction: "skyVertex",
-            fragmentFunction: "skyFragment",
-            colorPixelFormat: Renderer.scenePixelFormat,
-            depthPixelFormat: Renderer.depthPixelFormat
+        let shadowPipeline = try Renderer.makeDepthOnlyPipeline(
+            device: device, library: library, label: "Shadow Depth", vertexFunction: "shadowVertex"
         )
-        let mesh = try Renderer.makePipeline(
-            device: device,
-            library: library,
-            label: "PBR Mesh",
-            vertexFunction: "meshVertex",
-            fragmentFunction: "meshFragment",
-            colorPixelFormat: Renderer.scenePixelFormat,
-            depthPixelFormat: Renderer.depthPixelFormat
+        let skyPipeline = try Renderer.makeRenderPipeline(
+            device: device, library: library, label: "Sky",
+            vertexFunction: "skyVertex", fragmentFunction: "skyFragment",
+            colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat
         )
-        let toneMap = try Renderer.makePipeline(
-            device: device,
-            library: library,
-            label: "Tone Map",
-            vertexFunction: "toneMapVertex",
-            fragmentFunction: "toneMapFragment",
-            colorPixelFormat: Renderer.drawablePixelFormat,
-            depthPixelFormat: nil
+        let meshPipeline = try Renderer.makeRenderPipeline(
+            device: device, library: library, label: "PBR Mesh",
+            vertexFunction: "meshVertex", fragmentFunction: "meshFragment",
+            colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat
         )
-        self.skyPipeline = sky
-        self.meshPipeline = mesh
-        self.toneMapPipeline = toneMap
+        let toneMapPipeline = try Renderer.makeRenderPipeline(
+            device: device, library: library, label: "Tone Map",
+            vertexFunction: "toneMapVertex", fragmentFunction: "toneMapFragment",
+            colorPixelFormat: Renderer.sdrPixelFormat, depthPixelFormat: nil
+        )
+        self.shadowPipeline = shadowPipeline
+        self.skyPipeline = skyPipeline
+        self.meshPipeline = meshPipeline
+        self.toneMapPipeline = toneMapPipeline
 
-        let skyDepthDescriptor = MTLDepthStencilDescriptor()
-        skyDepthDescriptor.label = "Sky Depth (no write)"
-        skyDepthDescriptor.depthCompareFunction = .always
-        skyDepthDescriptor.isDepthWriteEnabled = false
-        guard let skyDepth = device.makeDepthStencilState(descriptor: skyDepthDescriptor) else {
-            throw RendererError.depthStateUnavailable
+        self.ssaoPipeline = try Renderer.makeComputePipeline(
+            device: device, library: library, function: "ssaoKernel", label: "SSAO"
+        )
+        self.ssaoBlurPipeline = try Renderer.makeComputePipeline(
+            device: device, library: library, function: "ssaoBlurKernel", label: "SSAO Blur"
+        )
+        self.bloomDownsamplePipeline = try Renderer.makeComputePipeline(
+            device: device, library: library, function: "bloomDownsample", label: "Bloom Downsample"
+        )
+        self.bloomUpsamplePipeline = try Renderer.makeComputePipeline(
+            device: device, library: library, function: "bloomUpsample", label: "Bloom Upsample"
+        )
+        self.autoExposurePipeline = try Renderer.makeComputePipeline(
+            device: device, library: library, function: "autoExposureKernel", label: "Auto Exposure"
+        )
+
+        self.skyDepthState = try Renderer.makeDepthState(
+            device: device, label: "Sky Depth (test, no write)", compare: .always, write: false
+        )
+        self.meshDepthState = try Renderer.makeDepthState(
+            device: device, label: "Mesh Depth (less, write)", compare: .less, write: true
+        )
+        self.shadowDepthState = try Renderer.makeDepthState(
+            device: device, label: "Shadow Depth (less, write)", compare: .less, write: true
+        )
+
+        let mesh = ProceduralMesh.showcaseScene()
+        guard !mesh.vertices.isEmpty, !mesh.indices.isEmpty else {
+            throw RendererError.geometryEmpty
         }
-        self.skyDepthState = skyDepth
-
-        let meshDepthDescriptor = MTLDepthStencilDescriptor()
-        meshDepthDescriptor.label = "Mesh Depth (less, write)"
-        meshDepthDescriptor.depthCompareFunction = .less
-        meshDepthDescriptor.isDepthWriteEnabled = true
-        guard let meshDepth = device.makeDepthStencilState(descriptor: meshDepthDescriptor) else {
-            throw RendererError.depthStateUnavailable
-        }
-        self.meshDepthState = meshDepth
-
-        let meshData = ProceduralMesh.artDecoBeacon()
-        let vertexBufferLength = meshData.vertices.count * MemoryLayout<MeshVertex>.stride
-        let indexBufferLength = meshData.indices.count * MemoryLayout<UInt16>.stride
-
-        guard let vertexBuffer = meshData.vertices.withUnsafeBufferPointer({ buffer -> MTLBuffer? in
+        let vertexLength = mesh.vertices.count * MemoryLayout<MeshVertex>.stride
+        let indexLength = mesh.indices.count * MemoryLayout<UInt32>.stride
+        guard let vertexBuffer = mesh.vertices.withUnsafeBufferPointer({ buffer -> MTLBuffer? in
             guard let base = buffer.baseAddress else { return nil }
-            return device.makeBuffer(
-                bytes: UnsafeRawPointer(base),
-                length: vertexBufferLength,
-                options: .storageModeShared
-            )
+            return device.makeBuffer(bytes: UnsafeRawPointer(base), length: vertexLength, options: .storageModeShared)
         }) else {
             throw RendererError.bufferAllocationFailed("vertex")
         }
-        vertexBuffer.label = "Art Deco Beacon Vertices"
-        self.vertexBuffer = vertexBuffer
-
-        guard let indexBuffer = meshData.indices.withUnsafeBufferPointer({ buffer -> MTLBuffer? in
+        vertexBuffer.label = "M1 Showcase Vertices"
+        guard let indexBuffer = mesh.indices.withUnsafeBufferPointer({ buffer -> MTLBuffer? in
             guard let base = buffer.baseAddress else { return nil }
-            return device.makeBuffer(
-                bytes: UnsafeRawPointer(base),
-                length: indexBufferLength,
-                options: .storageModeShared
-            )
+            return device.makeBuffer(bytes: UnsafeRawPointer(base), length: indexLength, options: .storageModeShared)
         }) else {
             throw RendererError.bufferAllocationFailed("index")
         }
-        indexBuffer.label = "Art Deco Beacon Indices"
+        indexBuffer.label = "M1 Showcase Indices"
+        self.vertexBuffer = vertexBuffer
         self.indexBuffer = indexBuffer
-        self.indexCount = meshData.indices.count
+        self.indexCount = mesh.indices.count
 
-        // Scene pass: clear once, store HDR colour, discard depth after use.
-        scenePassDescriptor.colorAttachments[0].loadAction = .clear
-        scenePassDescriptor.colorAttachments[0].storeAction = .store
-        scenePassDescriptor.colorAttachments[0].clearColor = MTLClearColor(
-            red: 0.012,
-            green: 0.010,
-            blue: 0.026,
-            alpha: 1.0
-        )
-        scenePassDescriptor.depthAttachment.loadAction = .clear
-        scenePassDescriptor.depthAttachment.storeAction = .dontCare
-        scenePassDescriptor.depthAttachment.clearDepth = 1.0
+        let recorder = PassTimestampRecorder(device: device)
+        self.timestampRecorder = recorder
+        self.gpuPassTimingSupported = recorder.isAvailable
+
+        guard let shadows = Renderer.makeShadowTextures(device: device, quality: initialSettings.quality) else {
+            throw RendererError.targetAllocationFailed("shadow maps")
+        }
+        self.shadowTextures = shadows
+
+        guard let exposureA = Renderer.makeExposureTexture(device: device, label: "Exposure A"),
+              let exposureB = Renderer.makeExposureTexture(device: device, label: "Exposure B") else {
+            throw RendererError.targetAllocationFailed("exposure state")
+        }
+        self.exposureTextures = [exposureA, exposureB]
+
+        let telemetryLength = MemoryLayout<SIMD4<Float>>.stride
+        var telemetryBuffers: [MTLBuffer] = []
+        for index in 0..<Renderer.telemetryBufferCount {
+            guard let buffer = device.makeBuffer(length: telemetryLength, options: .storageModeShared) else {
+                throw RendererError.bufferAllocationFailed("exposure telemetry \(index)")
+            }
+            buffer.label = "Exposure Telemetry \(index)"
+            telemetryBuffers.append(buffer)
+        }
+        self.exposureTelemetryBuffers = telemetryBuffers
     }
 
-    private static func makePipeline(
+    // MARK: - Pipeline helpers
+
+    private static func makeRenderPipeline(
         device: MTLDevice,
         library: MTLLibrary,
         label: String,
@@ -204,7 +251,6 @@ final class Renderer {
         guard let fragment = library.makeFunction(name: fragmentFunction) else {
             throw RendererError.functionMissing(fragmentFunction)
         }
-
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.label = label
         descriptor.vertexFunction = vertex
@@ -213,7 +259,6 @@ final class Renderer {
         if let depthPixelFormat = depthPixelFormat {
             descriptor.depthAttachmentPixelFormat = depthPixelFormat
         }
-
         do {
             return try device.makeRenderPipelineState(descriptor: descriptor)
         } catch {
@@ -221,162 +266,828 @@ final class Renderer {
         }
     }
 
-    /// Renders one frame. Called from the MTKView delegate on the main thread.
+    private static func makeDepthOnlyPipeline(
+        device: MTLDevice,
+        library: MTLLibrary,
+        label: String,
+        vertexFunction: String
+    ) throws -> MTLRenderPipelineState {
+        guard let vertex = library.makeFunction(name: vertexFunction) else {
+            throw RendererError.functionMissing(vertexFunction)
+        }
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.label = label
+        descriptor.vertexFunction = vertex
+        descriptor.fragmentFunction = nil
+        descriptor.depthAttachmentPixelFormat = shadowPixelFormat
+        do {
+            return try device.makeRenderPipelineState(descriptor: descriptor)
+        } catch {
+            throw RendererError.pipelineFailed("\(label): \(error.localizedDescription)")
+        }
+    }
+
+    private static func makeComputePipeline(
+        device: MTLDevice,
+        library: MTLLibrary,
+        function: String,
+        label: String
+    ) throws -> MTLComputePipelineState {
+        guard let kernel = library.makeFunction(name: function) else {
+            throw RendererError.functionMissing(function)
+        }
+        do {
+            return try device.makeComputePipelineState(function: kernel)
+        } catch {
+            throw RendererError.pipelineFailed("\(label): \(error.localizedDescription)")
+        }
+    }
+
+    private static func makeDepthState(
+        device: MTLDevice,
+        label: String,
+        compare: MTLCompareFunction,
+        write: Bool
+    ) throws -> MTLDepthStencilState {
+        let descriptor = MTLDepthStencilDescriptor()
+        descriptor.label = label
+        descriptor.depthCompareFunction = compare
+        descriptor.isDepthWriteEnabled = write
+        guard let state = device.makeDepthStencilState(descriptor: descriptor) else {
+            throw RendererError.depthStateUnavailable
+        }
+        return state
+    }
+
+    private static func makeShadowTextures(device: MTLDevice, quality: GraphicsQuality) -> [MTLTexture]? {
+        let count = max(1, min(quality.shadowCascadeCount, quality.shadowResolutions.count))
+        var textures: [MTLTexture] = []
+        textures.reserveCapacity(count)
+        for index in 0..<count {
+            let resolution = max(256, quality.shadowResolutions[index])
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: shadowPixelFormat,
+                width: resolution,
+                height: resolution,
+                mipmapped: false
+            )
+            descriptor.usage = [.renderTarget, .shaderRead]
+            descriptor.storageMode = .private
+            guard let texture = device.makeTexture(descriptor: descriptor) else {
+                return nil
+            }
+            texture.label = "Shadow Cascade \(index) \(resolution)x\(resolution)"
+            textures.append(texture)
+        }
+        return textures.isEmpty ? nil : textures
+    }
+
+    private static func makeExposureTexture(device: MTLDevice, label: String) -> MTLTexture? {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .r32Float,
+            width: 1,
+            height: 1,
+            mipmapped: false
+        )
+        descriptor.usage = [.shaderRead, .shaderWrite]
+        descriptor.storageMode = .shared
+        guard let texture = device.makeTexture(descriptor: descriptor) else {
+            return nil
+        }
+        texture.label = label
+        var initial: Float = 1.0
+        withUnsafeBytes(of: &initial) { raw in
+            if let base = raw.baseAddress {
+                texture.replace(
+                    region: MTLRegionMake2D(0, 0, 1, 1),
+                    mipmapLevel: 0,
+                    withBytes: base,
+                    bytesPerRow: MemoryLayout<Float>.stride
+                )
+            }
+        }
+        return texture
+    }
+
+    // MARK: - Live settings and output format
+
+    /// Switches the drawable format between SDR (sRGB, ACES fallback) and EDR
+    /// (RGBA16F, linear extended range). Returns false and keeps the old format
+    /// if the new pipeline cannot be created.
+    func setOutputPixelFormat(_ format: MTLPixelFormat) -> Bool {
+        guard format == Renderer.sdrPixelFormat || format == Renderer.edrPixelFormat else {
+            return false
+        }
+        if format == outputPixelFormat {
+            return true
+        }
+        do {
+            let pipeline = try Renderer.makeRenderPipeline(
+                device: device, library: library, label: "Tone Map",
+                vertexFunction: "toneMapVertex", fragmentFunction: "toneMapFragment",
+                colorPixelFormat: format, depthPixelFormat: nil
+            )
+            toneMapPipeline = pipeline
+            outputPixelFormat = format
+            return true
+        } catch {
+            logger.error("Could not switch output pixel format: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    /// Applies new settings live. Resolution-dependent targets are rebuilt on
+    /// the next draw; uniform-only settings take effect immediately.
+    func apply(settings: RenderSettings) {
+        let clamped = settings.clamped()
+        let qualityChanged = clamped.quality != self.settings.quality
+        self.settings = clamped
+        if qualityChanged {
+            if let shadows = Renderer.makeShadowTextures(device: device, quality: clamped.quality) {
+                shadowTextures = shadows
+            } else {
+                logger.error("Could not rebuild shadow maps for quality \(clamped.quality.rawValue, privacy: .public).")
+            }
+            targetsDirty = true
+        }
+    }
+
+    func setEDRHeadroom(_ value: Float) {
+        edrHeadroom = value.isFinite ? min(max(value, 1.0), 4.0) : 1.0
+    }
+
+    // MARK: - Draw
+
     func draw(in view: MTKView) {
         guard let drawable = view.currentDrawable,
               let presentPass = view.currentRenderPassDescriptor else {
             return
         }
+        let outputWidth = Int(view.drawableSize.width.rounded())
+        let outputHeight = Int(view.drawableSize.height.rounded())
+        guard outputWidth > 0, outputHeight > 0 else { return }
 
-        let width = drawable.texture.width
-        let height = drawable.texture.height
-        guard width > 0, height > 0, updateTargetsIfNeeded(width: width, height: height) else {
-            return
-        }
+        let renderWidth = max(1, Int((Float(outputWidth) * settings.quality.renderScale).rounded()))
+        let renderHeight = max(1, Int((Float(outputHeight) * settings.quality.renderScale).rounded()))
+        guard ensureTargets(width: renderWidth, height: renderHeight) else { return }
+
         guard let sceneTexture = sceneTexture,
+              let depthTexture = depthTexture,
+              let ssaoRawTexture = ssaoRawTexture,
+              let ssaoBlurTexture = ssaoBlurTexture,
+              let bloomResultTexture = bloomResultTexture,
+              !shadowTextures.isEmpty,
+              exposureTextures.count == 2,
+              !exposureTelemetryBuffers.isEmpty,
               let commandBuffer = commandQueue.makeCommandBuffer() else {
             return
         }
 
-        let aspect = Float(width) / Float(max(height, 1))
-        let elapsed = Float(CACurrentMediaTime() - startTime)
-        var uniforms = makeUniforms(aspect: aspect, time: elapsed)
-        let uniformLength = MemoryLayout<SceneUniforms>.stride
+        let drawStart = CACurrentMediaTime()
+        let elapsed = Float(drawStart - startTime)
+        let deltaTime = Float(min(max(drawStart - lastFrameTime, 0.0), 0.1))
+        lastFrameTime = drawStart
+        frameCounter &+= 1
+        let frameID = frameCounter
 
-        // Pass 1: sky and mesh into the HDR scene target.
-        guard let sceneEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: scenePassDescriptor) else {
-            return
+        let timestampSlot = timestampRecorder.acquire()
+        let stampBuffer = timestampSlot?.buffer
+        var didCommit = false
+        defer {
+            // If an encoder fails before commit, return the timestamp slot.
+            if !didCommit, let slot = timestampSlot {
+                timestampRecorder.release(slot.index)
+            }
         }
+
+        let sky = settings.sky.state
+        let aspect = Float(outputWidth) / Float(max(outputHeight, 1))
+        let camera = makeCamera(elapsed: elapsed)
+        let viewMatrix = makeLookAt(eye: camera.eye, target: camera.target, up: Float3(0.0, 1.0, 0.0))
+        let projectionMatrix = makePerspective(
+            fovYRadians: camera.fovY,
+            aspect: aspect,
+            nearZ: 0.1,
+            farZ: 220.0
+        )
+        let viewProjection = projectionMatrix * viewMatrix
+        let invViewProjection = simd_inverse(viewProjection)
+        let invProjection = simd_inverse(projectionMatrix)
+
+        let keyDirection = simd_normalize(sky.keyDirection)
+        let sunDirection = simd_normalize(sky.sunDirection)
+        let cascadeSetup = CascadeMath.fitCascades(
+            cameraPosition: camera.eye,
+            cameraRight: camera.right,
+            cameraUp: camera.up,
+            cameraForward: camera.forward,
+            fovYRadians: camera.fovY,
+            aspect: aspect,
+            nearPlane: 0.1,
+            shadowDistance: settings.quality.shadowDistance,
+            lambda: 0.65,
+            lightDirection: keyDirection,
+            resolutions: Array(settings.quality.shadowResolutions.prefix(settings.quality.shadowCascadeCount))
+        )
+
+        var frameUniforms = FrameUniforms()
+        frameUniforms.viewProjection = viewProjection
+        frameUniforms.view = viewMatrix
+        frameUniforms.projection = projectionMatrix
+        frameUniforms.invViewProjection = invViewProjection
+        frameUniforms.invProjection = invProjection
+        frameUniforms.model = matrix_identity_float4x4
+        frameUniforms.lightViewProjection0 = cascadeSetup.matrices[0]
+        frameUniforms.lightViewProjection1 = cascadeSetup.matrices[1]
+        frameUniforms.lightViewProjection2 = cascadeSetup.matrices[2]
+        frameUniforms.cameraPosition = SIMD4<Float>(camera.eye.x, camera.eye.y, camera.eye.z, 1.0)
+        frameUniforms.cameraRight = SIMD4<Float>(camera.right.x, camera.right.y, camera.right.z, 0.0)
+        frameUniforms.cameraUp = SIMD4<Float>(camera.up.x, camera.up.y, camera.up.z, 0.0)
+        frameUniforms.cameraForward = SIMD4<Float>(camera.forward.x, camera.forward.y, camera.forward.z, 0.0)
+        frameUniforms.sunDirection = SIMD4<Float>(sunDirection.x, sunDirection.y, sunDirection.z, 0.0)
+        frameUniforms.keyLightDirection = SIMD4<Float>(keyDirection.x, keyDirection.y, keyDirection.z, 0.0)
+        frameUniforms.keyLightColor = SIMD4<Float>(sky.keyColor, 1.0)
+        frameUniforms.rimLightColor = SIMD4<Float>(sky.rimColor, 1.0)
+        frameUniforms.skyAmbient = SIMD4<Float>(sky.skyAmbient, 1.0)
+        frameUniforms.groundAmbient = SIMD4<Float>(sky.groundAmbient, 1.0)
+        frameUniforms.misc = SIMD4<Float>(elapsed, tanf(camera.fovY * 0.5), aspect, deltaTime)
+        frameUniforms.fogColor = SIMD4<Float>(sky.fogColor, sky.fogDensity)
+        frameUniforms.fogParams = SIMD4<Float>(sky.fogHeightFalloff, 0.0, Float(settings.debugView.rawValue), 0.9)
+        frameUniforms.skyHorizonColor = SIMD4<Float>(sky.horizonColor, 1.0)
+        frameUniforms.skyMiddleColor = SIMD4<Float>(sky.middleColor, 1.0)
+        frameUniforms.skyZenithColor = SIMD4<Float>(sky.zenithColor, 1.0)
+        frameUniforms.sunLowColor = SIMD4<Float>(sky.sunLowColor, 1.0)
+        frameUniforms.sunHighColor = SIMD4<Float>(sky.sunHighColor, 1.0)
+        frameUniforms.oceanNearColor = SIMD4<Float>(sky.oceanNearColor, 1.0)
+        frameUniforms.oceanFarColor = SIMD4<Float>(sky.oceanFarColor, 1.0)
+        frameUniforms.hazeColor = SIMD4<Float>(sky.hazeColor, 1.0)
+        frameUniforms.skyParams = SIMD4<Float>(sky.sunRadius, sky.starIntensity, sky.sunIntensity, 0.0)
+        frameUniforms.cascadeSplits = cascadeSetup.splits
+        frameUniforms.cascadeTexelSizes = cascadeSetup.texelSizes
+        frameUniforms.shadowParams = SIMD4<Float>(0.00035, 1.6, 1.0, 0.0)
+        frameUniforms.bloomParams = SIMD4<Float>(sky.bloomIntensity, settings.bloomThreshold, 0.0, 0.0)
+        frameUniforms.exposureParams = SIMD4<Float>(
+            sky.exposureBias,
+            edrHeadroom,
+            outputPixelFormat == Renderer.edrPixelFormat ? 1.0 : 0.0,
+            sky.exposureKey
+        )
+
+        let uniformStride = MemoryLayout<FrameUniforms>.stride
+        var cpuTimes: [PassKind: Double] = [:]
+
+        // 1. Shadow cascades.
+        let shadowCPUStart = CACurrentMediaTime()
+        let cascadeCount = min(shadowTextures.count, settings.quality.shadowCascadeCount)
+        for cascadeIndex in 0..<cascadeCount {
+            let shadowTexture = shadowTextures[cascadeIndex]
+            let pass = MTLRenderPassDescriptor()
+            pass.depthAttachment.texture = shadowTexture
+            pass.depthAttachment.loadAction = .clear
+            pass.depthAttachment.storeAction = .store
+            pass.depthAttachment.clearDepth = 1.0
+            if let stampBuffer = stampBuffer {
+                var startIndex = MTLCounterDontSample
+                var endIndex = MTLCounterDontSample
+                if cascadeIndex == 0 {
+                    startIndex = PassStamp.shadowStart
+                }
+                if cascadeIndex == cascadeCount - 1 {
+                    endIndex = PassStamp.shadowEnd
+                }
+                Renderer.attachRenderTimestamps(
+                    pass, buffer: stampBuffer, start: startIndex, end: endIndex, useVertexEnd: true
+                )
+            }
+            guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
+            encoder.label = "Shadow Cascade \(cascadeIndex)"
+            encoder.setViewport(MTLViewport(
+                originX: 0.0, originY: 0.0,
+                width: Double(shadowTexture.width), height: Double(shadowTexture.height),
+                znear: 0.0, zfar: 1.0
+            ))
+            encoder.setScissorRect(MTLScissorRect(
+                x: 0, y: 0, width: shadowTexture.width, height: shadowTexture.height
+            ))
+            encoder.setDepthStencilState(shadowDepthState)
+            encoder.setRenderPipelineState(shadowPipeline)
+            encoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
+            encoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 1)
+            var cascadeIndexValue = UInt32(cascadeIndex)
+            encoder.setVertexBytes(&cascadeIndexValue, length: MemoryLayout<UInt32>.stride, index: 2)
+            encoder.drawIndexedPrimitives(
+                type: .triangle,
+                indexCount: indexCount,
+                indexType: .uint32,
+                indexBuffer: indexBuffer,
+                indexBufferOffset: 0
+            )
+            encoder.endEncoding()
+        }
+        cpuTimes[.shadow] = (CACurrentMediaTime() - shadowCPUStart) * 1000.0
+
+        // 2. HDR scene pass: sky first, then the lit PBR mesh with shadows.
+        let sceneCPUStart = CACurrentMediaTime()
+        let scenePass = MTLRenderPassDescriptor()
+        scenePass.colorAttachments[0].texture = sceneTexture
+        scenePass.colorAttachments[0].loadAction = .clear
+        scenePass.colorAttachments[0].storeAction = .store
+        scenePass.colorAttachments[0].clearColor = MTLClearColor(red: 0.012, green: 0.010, blue: 0.026, alpha: 1.0)
+        scenePass.depthAttachment.texture = depthTexture
+        scenePass.depthAttachment.loadAction = .clear
+        scenePass.depthAttachment.storeAction = .store
+        scenePass.depthAttachment.clearDepth = 1.0
+        if let stampBuffer = stampBuffer {
+            Renderer.attachRenderTimestamps(
+                scenePass,
+                buffer: stampBuffer,
+                start: PassStamp.sceneStart,
+                end: PassStamp.sceneEnd,
+                useVertexEnd: false
+            )
+        }
+        guard let sceneEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: scenePass) else { return }
         sceneEncoder.label = "Scene HDR"
+        sceneEncoder.setViewport(MTLViewport(
+            originX: 0.0, originY: 0.0,
+            width: Double(renderWidth), height: Double(renderHeight),
+            znear: 0.0, zfar: 1.0
+        ))
+        sceneEncoder.setScissorRect(MTLScissorRect(x: 0, y: 0, width: renderWidth, height: renderHeight))
 
         sceneEncoder.setDepthStencilState(skyDepthState)
         sceneEncoder.setRenderPipelineState(skyPipeline)
-        sceneEncoder.setFragmentBytes(&uniforms, length: uniformLength, index: 0)
+        sceneEncoder.setFragmentBytes(&frameUniforms, length: uniformStride, index: 0)
         sceneEncoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
 
         sceneEncoder.setDepthStencilState(meshDepthState)
         sceneEncoder.setRenderPipelineState(meshPipeline)
         sceneEncoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
-        sceneEncoder.setVertexBytes(&uniforms, length: uniformLength, index: 1)
-        sceneEncoder.setFragmentBytes(&uniforms, length: uniformLength, index: 0)
+        sceneEncoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 1)
+        sceneEncoder.setFragmentBytes(&frameUniforms, length: uniformStride, index: 0)
+        let fallbackShadow = shadowTextures[cascadeCount - 1]
+        for index in 0..<Renderer.maxCascades {
+            let texture = index < cascadeCount ? shadowTextures[index] : fallbackShadow
+            sceneEncoder.setFragmentTexture(texture, index: index)
+        }
         sceneEncoder.drawIndexedPrimitives(
             type: .triangle,
             indexCount: indexCount,
-            indexType: .uint16,
+            indexType: .uint32,
             indexBuffer: indexBuffer,
             indexBufferOffset: 0
         )
         sceneEncoder.endEncoding()
+        cpuTimes[.scene] = (CACurrentMediaTime() - sceneCPUStart) * 1000.0
 
-        // Pass 2: tone map the HDR scene into the sRGB drawable.
-        guard let presentEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: presentPass) else {
+        // 3. SSAO at half resolution.
+        let ssaoCPUStart = CACurrentMediaTime()
+        let halfWidth = ssaoRawTexture.width
+        let halfHeight = ssaoRawTexture.height
+        let ssaoDescriptor = MTLComputePassDescriptor()
+        if let stampBuffer = stampBuffer {
+            Renderer.attachComputeTimestamps(
+                ssaoDescriptor, buffer: stampBuffer, start: PassStamp.ssaoStart, end: PassStamp.ssaoEnd
+            )
+        }
+        guard let ssaoEncoder = commandBuffer.makeComputeCommandEncoder(descriptor: ssaoDescriptor) else { return }
+        ssaoEncoder.label = "SSAO Half-Res"
+        ssaoEncoder.setComputePipelineState(ssaoPipeline)
+        ssaoEncoder.setTexture(depthTexture, index: 0)
+        ssaoEncoder.setTexture(ssaoRawTexture, index: 1)
+        var ssaoUniforms = SSAOUniforms()
+        ssaoUniforms.view = viewMatrix
+        ssaoUniforms.projection = projectionMatrix
+        ssaoUniforms.invProjection = invProjection
+        ssaoUniforms.params0 = SIMD4<Float>(
+            settings.ssaoRadius, 0.025, settings.ssaoIntensity, Float(settings.quality.ssaoSamples)
+        )
+        ssaoUniforms.params1 = SIMD4<Float>(
+            Float(renderWidth), Float(renderHeight), Float(halfWidth), Float(halfHeight)
+        )
+        ssaoEncoder.setBytes(&ssaoUniforms, length: MemoryLayout<SSAOUniforms>.stride, index: 0)
+        ssaoEncoder.dispatchThreadgroups(
+            MTLSize(width: (halfWidth + 7) / 8, height: (halfHeight + 7) / 8, depth: 1),
+            threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1)
+        )
+        ssaoEncoder.endEncoding()
+        cpuTimes[.ssao] = (CACurrentMediaTime() - ssaoCPUStart) * 1000.0
+
+        // 4. Depth-aware bilateral blur.
+        let blurCPUStart = CACurrentMediaTime()
+        let blurDescriptor = MTLComputePassDescriptor()
+        if let stampBuffer = stampBuffer {
+            Renderer.attachComputeTimestamps(
+                blurDescriptor, buffer: stampBuffer, start: PassStamp.blurStart, end: PassStamp.blurEnd
+            )
+        }
+        guard let blurEncoder = commandBuffer.makeComputeCommandEncoder(descriptor: blurDescriptor) else { return }
+        blurEncoder.label = "SSAO Depth-Aware Blur"
+        blurEncoder.setComputePipelineState(ssaoBlurPipeline)
+        blurEncoder.setTexture(ssaoRawTexture, index: 0)
+        blurEncoder.setTexture(depthTexture, index: 1)
+        blurEncoder.setTexture(ssaoBlurTexture, index: 2)
+        var blurUniforms = SSAOBlurUniforms()
+        blurUniforms.params0 = SIMD4<Float>(
+            Float(halfWidth), Float(halfHeight), Float(renderWidth), Float(renderHeight)
+        )
+        blurUniforms.params1 = SIMD4<Float>(0.1, 220.0, 2.5, 0.0)
+        blurEncoder.setBytes(&blurUniforms, length: MemoryLayout<SSAOBlurUniforms>.stride, index: 0)
+        blurEncoder.dispatchThreadgroups(
+            MTLSize(width: (halfWidth + 7) / 8, height: (halfHeight + 7) / 8, depth: 1),
+            threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1)
+        )
+        blurEncoder.endEncoding()
+        cpuTimes[.ssaoBlur] = (CACurrentMediaTime() - blurCPUStart) * 1000.0
+
+        // 5. Bloom: 13-tap downsample chain, then 9-tap tent upsample chain.
+        let bloomCPUStart = CACurrentMediaTime()
+        let mipCount = bloomDownTextures.count
+        if mipCount >= 2, bloomUpTextures.count == mipCount - 1 {
+            let downDescriptor = MTLComputePassDescriptor()
+            if let stampBuffer = stampBuffer {
+                Renderer.attachComputeTimestamps(
+                    downDescriptor, buffer: stampBuffer, start: PassStamp.bloomStart, end: MTLCounterDontSample
+                )
+            }
+            guard let downEncoder = commandBuffer.makeComputeCommandEncoder(descriptor: downDescriptor) else { return }
+            downEncoder.label = "Bloom Downsample 13-tap"
+            downEncoder.setComputePipelineState(bloomDownsamplePipeline)
+            for level in 0..<mipCount {
+                let source = (level == 0) ? sceneTexture : bloomDownTextures[level - 1]
+                let destination = bloomDownTextures[level]
+                var uniforms = BloomUniforms()
+                uniforms.params0 = SIMD4<Float>(
+                    1.0 / Float(max(source.width, 1)),
+                    1.0 / Float(max(source.height, 1)),
+                    settings.bloomThreshold,
+                    level == 0 ? 1.0 : 0.0
+                )
+                uniforms.params1 = SIMD4<Float>(0.0, 0.0, 0.0, 0.0)
+                downEncoder.setTexture(source, index: 0)
+                downEncoder.setTexture(destination, index: 1)
+                downEncoder.setBytes(&uniforms, length: MemoryLayout<BloomUniforms>.stride, index: 0)
+                downEncoder.dispatchThreadgroups(
+                    MTLSize(width: (destination.width + 7) / 8, height: (destination.height + 7) / 8, depth: 1),
+                    threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1)
+                )
+                if level < mipCount - 1 {
+                    downEncoder.memoryBarrier(scope: .textures)
+                }
+            }
+            downEncoder.endEncoding()
+
+            let upDescriptor = MTLComputePassDescriptor()
+            if let stampBuffer = stampBuffer {
+                Renderer.attachComputeTimestamps(
+                    upDescriptor, buffer: stampBuffer, start: MTLCounterDontSample, end: PassStamp.bloomEnd
+                )
+            }
+            guard let upEncoder = commandBuffer.makeComputeCommandEncoder(descriptor: upDescriptor) else { return }
+            upEncoder.label = "Bloom Upsample Tent 9-tap"
+            upEncoder.setComputePipelineState(bloomUpsamplePipeline)
+            for level in stride(from: mipCount - 2, through: 0, by: -1) {
+                let source = (level == mipCount - 2) ? bloomDownTextures[mipCount - 1] : bloomUpTextures[level + 1]
+                let base = bloomDownTextures[level]
+                let destination = bloomUpTextures[level]
+                var uniforms = BloomUniforms()
+                uniforms.params0 = SIMD4<Float>(
+                    1.0 / Float(max(source.width, 1)),
+                    1.0 / Float(max(source.height, 1)),
+                    0.0, 0.0
+                )
+                uniforms.params1 = SIMD4<Float>(1.0, 1.0, 0.0, 0.0)
+                upEncoder.setTexture(source, index: 0)
+                upEncoder.setTexture(base, index: 1)
+                upEncoder.setTexture(destination, index: 2)
+                upEncoder.setBytes(&uniforms, length: MemoryLayout<BloomUniforms>.stride, index: 0)
+                upEncoder.dispatchThreadgroups(
+                    MTLSize(width: (destination.width + 7) / 8, height: (destination.height + 7) / 8, depth: 1),
+                    threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1)
+                )
+                if level > 0 {
+                    upEncoder.memoryBarrier(scope: .textures)
+                }
+            }
+            upEncoder.endEncoding()
+        }
+        cpuTimes[.bloom] = (CACurrentMediaTime() - bloomCPUStart) * 1000.0
+
+        // 6. Auto exposure: average log luminance and eye adaptation.
+        let exposureCPUStart = CACurrentMediaTime()
+        let exposureWriteIndex = 1 - exposureReadIndex
+        let exposureReadTexture = exposureTextures[exposureReadIndex]
+        let exposureWriteTexture = exposureTextures[exposureWriteIndex]
+        let telemetryIndex = timestampSlot?.index ?? Int(frameID % UInt64(exposureTelemetryBuffers.count))
+        let telemetryBuffer = exposureTelemetryBuffers[telemetryIndex]
+        let exposureDescriptor = MTLComputePassDescriptor()
+        if let stampBuffer = stampBuffer {
+            Renderer.attachComputeTimestamps(
+                exposureDescriptor, buffer: stampBuffer, start: PassStamp.exposureStart, end: PassStamp.exposureEnd
+            )
+        }
+        guard let exposureEncoder = commandBuffer.makeComputeCommandEncoder(descriptor: exposureDescriptor) else {
             return
         }
+        exposureEncoder.label = "Auto Exposure"
+        exposureEncoder.setComputePipelineState(autoExposurePipeline)
+        exposureEncoder.setTexture(sceneTexture, index: 0)
+        exposureEncoder.setTexture(exposureReadTexture, index: 1)
+        exposureEncoder.setTexture(exposureWriteTexture, index: 2)
+        var exposureUniforms = ExposureUniforms()
+        exposureUniforms.params0 = SIMD4<Float>(deltaTime, sky.exposureKey, 0.25, 4.0)
+        exposureUniforms.params1 = SIMD4<Float>(2.2, 1.1, 1.0, 0.0)
+        exposureEncoder.setBytes(&exposureUniforms, length: MemoryLayout<ExposureUniforms>.stride, index: 0)
+        exposureEncoder.setBuffer(telemetryBuffer, offset: 0, index: 1)
+        exposureEncoder.dispatchThreadgroups(
+            MTLSize(width: 1, height: 1, depth: 1),
+            threadsPerThreadgroup: MTLSize(width: 256, height: 1, depth: 1)
+        )
+        exposureEncoder.endEncoding()
+        cpuTimes[.exposure] = (CACurrentMediaTime() - exposureCPUStart) * 1000.0
+        exposureReadIndex = exposureWriteIndex
+
+        // 7. Tone map, composite, and present.
+        let toneCPUStart = CACurrentMediaTime()
+        if let stampBuffer = stampBuffer {
+            Renderer.attachRenderTimestamps(
+                presentPass,
+                buffer: stampBuffer,
+                start: PassStamp.toneStart,
+                end: PassStamp.toneEnd,
+                useVertexEnd: false
+            )
+        } else {
+            Renderer.clearRenderTimestamps(presentPass)
+        }
+        guard let presentEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: presentPass) else { return }
         presentEncoder.label = "Tone Map"
         presentEncoder.setRenderPipelineState(toneMapPipeline)
+        presentEncoder.setFragmentBytes(&frameUniforms, length: uniformStride, index: 0)
         presentEncoder.setFragmentTexture(sceneTexture, index: 0)
-        presentEncoder.setFragmentBytes(&uniforms, length: uniformLength, index: 0)
+        presentEncoder.setFragmentTexture(ssaoBlurTexture, index: 1)
+        presentEncoder.setFragmentTexture(bloomResultTexture, index: 2)
+        presentEncoder.setFragmentTexture(exposureWriteTexture, index: 3)
         presentEncoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         presentEncoder.endEncoding()
+        cpuTimes[.toneMap] = (CACurrentMediaTime() - toneCPUStart) * 1000.0
 
-        commandBuffer.addCompletedHandler { [logger] completed in
-            if let error = completed.error {
-                logger.error("GPU command buffer failed: \(error.localizedDescription, privacy: .public)")
+        let totalCPU = (CACurrentMediaTime() - drawStart) * 1000.0
+        let passes = PassKind.allCases.map { kind in
+            PassTiming(kind: kind, cpuMs: cpuTimes[kind] ?? 0.0, gpuMs: nil)
+        }
+        latestTiming = FrameTimingSnapshot(
+            cpuMs: max(totalCPU, 0.0),
+            gpuMs: latestTiming.gpuMs,
+            passes: passes,
+            gpuPassTimingAvailable: stampBuffer != nil,
+            exposure: Double(latestExposureTelemetry.x),
+            averageLuminance: Double(latestExposureTelemetry.y),
+            targetExposure: Double(latestExposureTelemetry.z)
+        )
+
+        commandBuffer.addCompletedHandler { [weak self] completed in
+            let gpuStart = completed.gpuStartTime
+            let gpuEnd = completed.gpuEndTime
+            var gpuTotalMs: Double? = nil
+            if gpuStart > 0.0, gpuEnd > gpuStart {
+                let ms = (gpuEnd - gpuStart) * 1000.0
+                if ms.isFinite, ms >= 0.0 {
+                    gpuTotalMs = ms
+                }
+            }
+            let stamps: [UInt64]?
+            if let stampBuffer = stampBuffer {
+                stamps = PassTimestampRecorder.resolveTimestamps(stampBuffer)
+            } else {
+                stamps = nil
+            }
+            DispatchQueue.main.async {
+                self?.finishFrame(
+                    frameID: frameID,
+                    slotIndex: timestampSlot?.index,
+                    stamps: stamps,
+                    gpuTotalMs: gpuTotalMs,
+                    telemetryBuffer: telemetryBuffer
+                )
             }
         }
         commandBuffer.present(drawable)
         commandBuffer.commit()
+        didCommit = true
     }
 
-    private func updateTargetsIfNeeded(width: Int, height: Int) -> Bool {
-        if width == targetWidth, height == targetHeight,
-           sceneTexture != nil, depthTexture != nil {
+    // MARK: - Targets
+
+    private func ensureTargets(width: Int, height: Int) -> Bool {
+        guard width > 0, height > 0 else { return false }
+        if !targetsDirty,
+           width == targetWidth, height == targetHeight,
+           sceneTexture != nil, depthTexture != nil,
+           ssaoRawTexture != nil, ssaoBlurTexture != nil, bloomResultTexture != nil {
             return true
         }
 
-        let safeWidth = max(1, width)
-        let safeHeight = max(1, height)
-
         let colorDescriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: Renderer.scenePixelFormat,
-            width: safeWidth,
-            height: safeHeight,
-            mipmapped: false
+            pixelFormat: Renderer.scenePixelFormat, width: width, height: height, mipmapped: false
         )
         colorDescriptor.usage = [.renderTarget, .shaderRead]
         colorDescriptor.storageMode = .private
 
         let depthDescriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: Renderer.depthPixelFormat,
-            width: safeWidth,
-            height: safeHeight,
-            mipmapped: false
+            pixelFormat: Renderer.depthPixelFormat, width: width, height: height, mipmapped: false
         )
-        depthDescriptor.usage = .renderTarget
+        depthDescriptor.usage = [.renderTarget, .shaderRead]
         depthDescriptor.storageMode = .private
 
-        guard let newSceneTexture = device.makeTexture(descriptor: colorDescriptor),
-              let newDepthTexture = device.makeTexture(descriptor: depthDescriptor) else {
-            logger.error("Could not allocate HDR or depth targets at \(safeWidth)x\(safeHeight).")
+        let aoDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: Renderer.aoPixelFormat,
+            width: max(1, width / 2), height: max(1, height / 2), mipmapped: false
+        )
+        aoDescriptor.usage = [.shaderRead, .shaderWrite]
+        aoDescriptor.storageMode = .private
+
+        guard let newScene = device.makeTexture(descriptor: colorDescriptor),
+              let newDepth = device.makeTexture(descriptor: depthDescriptor),
+              let newRawAO = device.makeTexture(descriptor: aoDescriptor),
+              let newBlurAO = device.makeTexture(descriptor: aoDescriptor) else {
+            logger.error("Could not allocate scene, depth, or AO targets at \(width)x\(height).")
             return false
         }
-        newSceneTexture.label = "Scene HDR RGBA16F"
-        newDepthTexture.label = "Scene Depth32F"
+        newScene.label = "Scene HDR RGBA16F"
+        newDepth.label = "Scene Depth32F"
+        newRawAO.label = "SSAO Raw Half-Res"
+        newBlurAO.label = "SSAO Blurred Half-Res"
 
-        sceneTexture = newSceneTexture
-        depthTexture = newDepthTexture
-        targetWidth = safeWidth
-        targetHeight = safeHeight
+        let mipCount = max(2, min(settings.quality.bloomMipCount, 8))
+        var newDown: [MTLTexture] = []
+        var newUp: [MTLTexture] = []
+        newDown.reserveCapacity(mipCount)
+        newUp.reserveCapacity(mipCount - 1)
+        var bloomWidth = max(1, width / 2)
+        var bloomHeight = max(1, height / 2)
+        for level in 0..<mipCount {
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: Renderer.bloomPixelFormat, width: bloomWidth, height: bloomHeight, mipmapped: false
+            )
+            descriptor.usage = [.shaderRead, .shaderWrite]
+            descriptor.storageMode = .private
+            guard let texture = device.makeTexture(descriptor: descriptor) else {
+                logger.error("Could not allocate bloom level \(level).")
+                return false
+            }
+            texture.label = "Bloom Down \(level) \(bloomWidth)x\(bloomHeight)"
+            newDown.append(texture)
+            if level < mipCount - 1 {
+                guard let upTexture = device.makeTexture(descriptor: descriptor) else {
+                    logger.error("Could not allocate bloom upsample level \(level).")
+                    return false
+                }
+                upTexture.label = "Bloom Up \(level) \(bloomWidth)x\(bloomHeight)"
+                newUp.append(upTexture)
+            }
+            bloomWidth = max(1, bloomWidth / 2)
+            bloomHeight = max(1, bloomHeight / 2)
+        }
+        guard let firstUp = newUp.first else { return false }
 
-        scenePassDescriptor.colorAttachments[0].texture = newSceneTexture
-        scenePassDescriptor.depthAttachment.texture = newDepthTexture
+        sceneTexture = newScene
+        depthTexture = newDepth
+        ssaoRawTexture = newRawAO
+        ssaoBlurTexture = newBlurAO
+        bloomDownTextures = newDown
+        bloomUpTextures = newUp
+        bloomResultTexture = firstUp
+        targetWidth = width
+        targetHeight = height
+        targetsDirty = false
         return true
     }
 
-    private func makeUniforms(aspect: Float, time: Float) -> SceneUniforms {
-        // A slow orbit around the beacon. Landscape phones see a wide slice of
-        // the sky, with the sun drifting through the frame as the camera moves.
-        let orbit = 0.38 + time * 0.10
-        let radius: Float = 8.8
+    // MARK: - Frame completion
+
+    private func finishFrame(
+        frameID: UInt64,
+        slotIndex: Int?,
+        stamps: [UInt64]?,
+        gpuTotalMs: Double?,
+        telemetryBuffer: MTLBuffer
+    ) {
+        defer {
+            if let slotIndex = slotIndex {
+                timestampRecorder.release(slotIndex)
+            }
+        }
+        guard frameID >= lastAppliedGPUFameID else { return }
+        lastAppliedGPUFameID = frameID
+
+        // Shared-memory telemetry written by the exposure kernel.
+        let telemetry = telemetryBuffer.contents().load(as: SIMD4<Float>.self)
+        if telemetry.x.isFinite, telemetry.x > 0.0 {
+            latestExposureTelemetry = telemetry
+        }
+
+        var timing = latestTiming
+        timing.gpuMs = gpuTotalMs
+        if let stamps = stamps {
+            let ranges: [(PassKind, Int, Int)] = [
+                (.shadow, PassStamp.shadowStart, PassStamp.shadowEnd),
+                (.scene, PassStamp.sceneStart, PassStamp.sceneEnd),
+                (.ssao, PassStamp.ssaoStart, PassStamp.ssaoEnd),
+                (.ssaoBlur, PassStamp.blurStart, PassStamp.blurEnd),
+                (.bloom, PassStamp.bloomStart, PassStamp.bloomEnd),
+                (.exposure, PassStamp.exposureStart, PassStamp.exposureEnd),
+                (.toneMap, PassStamp.toneStart, PassStamp.toneEnd)
+            ]
+            var anyGPU = false
+            for index in timing.passes.indices {
+                let kind = timing.passes[index].kind
+                if let range = ranges.first(where: { $0.0 == kind }) {
+                    let measured = PassTimestampRecorder.milliseconds(stamps, from: range.1, to: range.2)
+                    timing.passes[index].gpuMs = measured
+                    if measured != nil {
+                        anyGPU = true
+                    }
+                }
+            }
+            timing.gpuPassTimingAvailable = anyGPU
+        } else {
+            timing.gpuPassTimingAvailable = false
+        }
+
+        if latestExposureTelemetry.x.isFinite, latestExposureTelemetry.x > 0.0 {
+            timing.exposure = Double(latestExposureTelemetry.x)
+            if latestExposureTelemetry.y.isFinite {
+                timing.averageLuminance = Double(latestExposureTelemetry.y)
+            }
+            if latestExposureTelemetry.z.isFinite {
+                timing.targetExposure = Double(latestExposureTelemetry.z)
+            }
+        }
+        latestTiming = timing
+    }
+
+    // MARK: - Camera
+
+    private func makeCamera(elapsed: Float) -> CameraState {
+        let orbit = 0.42 + elapsed * 0.07
+        let radius: Float = 14.5
         let eye = Float3(
             sinf(orbit) * radius,
-            2.95 + 0.32 * sinf(time * 0.27),
+            4.1 + 0.25 * sinf(elapsed * 0.21),
             cosf(orbit) * radius
         )
-        let target = Float3(0.0, 2.28, 0.0)
+        let target = Float3(0.0, 2.5, 0.0)
         let worldUp = Float3(0.0, 1.0, 0.0)
-
         let forward = simd_normalize(target - eye)
         let right = simd_normalize(simd_cross(forward, worldUp))
         let up = simd_cross(right, forward)
+        let fovY: Float = 55.0 * Float.pi / 180.0
+        return CameraState(eye: eye, target: target, forward: forward, right: right, up: up, fovY: fovY)
+    }
 
-        let fovY: Float = 50.0 * Float.pi / 180.0
-        let tanHalfFov = tanf(fovY * 0.5)
-        let projection = makePerspective(
-            fovYRadians: fovY,
-            aspect: aspect,
-            nearZ: 0.1,
-            farZ: 120.0
-        )
-        let view = makeLookAt(eye: eye, target: target, up: worldUp)
+    // MARK: - Timestamp attachments
 
-        let sunDirection = simd_normalize(Float3(-0.45, 0.16, -0.88))
-        let keyDirection = simd_normalize(Float3(-0.45, 0.62, 0.64))
+    private static func attachRenderTimestamps(
+        _ descriptor: MTLRenderPassDescriptor,
+        buffer: MTLCounterSampleBuffer,
+        start: Int,
+        end: Int,
+        useVertexEnd: Bool
+    ) {
+        guard let attachment = descriptor.sampleBufferAttachments[0] else { return }
+        attachment.sampleBuffer = buffer
+        if useVertexEnd {
+            attachment.startOfVertexSampleIndex = start
+            attachment.endOfVertexSampleIndex = end
+            attachment.startOfFragmentSampleIndex = MTLCounterDontSample
+            attachment.endOfFragmentSampleIndex = MTLCounterDontSample
+        } else {
+            attachment.startOfVertexSampleIndex = start
+            attachment.endOfVertexSampleIndex = MTLCounterDontSample
+            attachment.startOfFragmentSampleIndex = MTLCounterDontSample
+            attachment.endOfFragmentSampleIndex = end
+        }
+    }
 
-        var uniforms = SceneUniforms()
-        uniforms.viewProjection = projection * view
-        uniforms.model = matrix_identity_float4x4
-        uniforms.cameraPosition = SIMD4<Float>(eye.x, eye.y, eye.z, 1.0)
-        uniforms.cameraRight = SIMD4<Float>(right.x, right.y, right.z, 0.0)
-        uniforms.cameraUp = SIMD4<Float>(up.x, up.y, up.z, 0.0)
-        uniforms.cameraForward = SIMD4<Float>(forward.x, forward.y, forward.z, 0.0)
-        uniforms.sunDirection = SIMD4<Float>(sunDirection.x, sunDirection.y, sunDirection.z, 0.0)
-        uniforms.keyLightDirection = SIMD4<Float>(keyDirection.x, keyDirection.y, keyDirection.z, 0.0)
-        uniforms.keyLightColor = SIMD4<Float>(3.20, 1.85, 1.10, 1.0)
-        uniforms.rimLightColor = SIMD4<Float>(3.80, 1.45, 0.62, 1.0)
-        uniforms.skyAmbient = SIMD4<Float>(0.20, 0.24, 0.40, 1.0)
-        uniforms.groundAmbient = SIMD4<Float>(0.10, 0.055, 0.075, 1.0)
-        uniforms.misc = SIMD4<Float>(time, tanHalfFov, aspect, 1.0)
-        return uniforms
+    private static func clearRenderTimestamps(_ descriptor: MTLRenderPassDescriptor) {
+        guard let attachment = descriptor.sampleBufferAttachments[0] else { return }
+        attachment.sampleBuffer = nil
+        attachment.startOfVertexSampleIndex = MTLCounterDontSample
+        attachment.endOfVertexSampleIndex = MTLCounterDontSample
+        attachment.startOfFragmentSampleIndex = MTLCounterDontSample
+        attachment.endOfFragmentSampleIndex = MTLCounterDontSample
+    }
+
+    private static func attachComputeTimestamps(
+        _ descriptor: MTLComputePassDescriptor,
+        buffer: MTLCounterSampleBuffer,
+        start: Int,
+        end: Int
+    ) {
+        guard let attachment = descriptor.sampleBufferAttachments[0] else { return }
+        attachment.sampleBuffer = buffer
+        attachment.startOfEncoderSampleIndex = start
+        attachment.endOfEncoderSampleIndex = end
     }
 }
