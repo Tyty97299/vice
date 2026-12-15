@@ -1,11 +1,20 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// Keep this layout in lockstep with SceneUniforms in Renderer.swift.
-// 2 matrices (128 bytes) + 11 float4 fields (176 bytes) = 304 bytes.
-struct SceneUniforms {
+// Keep every struct below in lockstep with Vice/Core/RenderTypes.swift.
+// M1SelfTest checks the Swift strides: Frame 1008, SSAO 240, Blur 48,
+// Bloom 32, Exposure 32.
+
+struct FrameUniforms {
     float4x4 viewProjection;
+    float4x4 view;
+    float4x4 projection;
+    float4x4 invViewProjection;
+    float4x4 invProjection;
     float4x4 model;
+    float4x4 lightViewProjection0;
+    float4x4 lightViewProjection1;
+    float4x4 lightViewProjection2;
     float4 cameraPosition;
     float4 cameraRight;
     float4 cameraUp;
@@ -16,8 +25,48 @@ struct SceneUniforms {
     float4 rimLightColor;
     float4 skyAmbient;
     float4 groundAmbient;
-    // x = elapsed seconds, y = tan(fovY / 2), z = aspect, w = exposure
-    float4 misc;
+    float4 misc;            // x time, y tanHalfFov, z aspect, w frame dt
+    float4 fogColor;        // rgb fog colour, a density
+    float4 fogParams;       // x height falloff, y unused, z debug view, w SSAO strength
+    float4 skyHorizonColor;
+    float4 skyMiddleColor;
+    float4 skyZenithColor;
+    float4 sunLowColor;
+    float4 sunHighColor;
+    float4 oceanNearColor;
+    float4 oceanFarColor;
+    float4 hazeColor;
+    float4 skyParams;       // x sun radius, y star intensity, z sun intensity, w unused
+    float4 cascadeSplits;   // x,y,z far distance per cascade, w cascade count
+    float4 cascadeTexelSizes; // x,y,z 1/resolution, w unused
+    float4 shadowParams;    // x depth bias, y normal bias scale, z PCF radius, w unused
+    float4 bloomParams;     // x bloom intensity, y bloom threshold, z/w unused
+    float4 exposureParams;  // x exposure bias, y EDR headroom, z EDR on, w exposure key
+};
+
+struct SSAOUniforms {
+    float4x4 view;
+    float4x4 projection;
+    float4x4 invProjection;
+    float4 params0; // radius, bias, intensity, samples
+    float4 params1; // fullW, fullH, aoW, aoH
+    float4 params2;
+};
+
+struct SSAOBlurUniforms {
+    float4 params0; // aoW, aoH, fullW, fullH
+    float4 params1; // near, far, depthSigma, unused
+    float4 params2;
+};
+
+struct BloomUniforms {
+    float4 params0; // srcTexelX, srcTexelY, threshold, applyThreshold
+    float4 params1; // downWeight, upWeight, unused, unused
+};
+
+struct ExposureUniforms {
+    float4 params0; // dt, key, minExposure, maxExposure
+    float4 params1; // brightenSpeed, darkenSpeed, autoEnabled, unused
 };
 
 // Keep in lockstep with MeshVertex in ProceduralMesh.swift (64 bytes).
@@ -41,9 +90,18 @@ struct MeshOut {
     float4 params;
 };
 
-static float2 fullScreenNDC(uint vertexID) {
-    uint x = (vertexID << 1) & 2u;
-    uint y = vertexID & 2u;
+struct ShadowOut {
+    float4 position [[position]];
+};
+
+struct ShadowSample {
+    float visibility;
+    uint cascade;
+};
+
+static float2 fullScreenNDC(uint id) {
+    uint x = (id << 1) & 2u;
+    uint y = id & 2u;
     return float2(static_cast<float>(x), static_cast<float>(y)) * 2.0 - 1.0;
 }
 
@@ -57,31 +115,35 @@ vertex FullScreenOut skyVertex(uint vertexID [[vertex_id]]) {
 }
 
 fragment float4 skyFragment(FullScreenOut in [[stage_in]],
-                            constant SceneUniforms &scene [[buffer(0)]]) {
-    float tanHalfFov = scene.misc.y;
-    float aspect = scene.misc.z;
+                            constant FrameUniforms &frame [[buffer(0)]]) {
+    float debugView = frame.fogParams.z;
+    // Shadow debug view uses a flat dark backdrop so cascade colours read clearly.
+    if (debugView > 0.5 && debugView < 1.5) {
+        return float4(0.012, 0.014, 0.022, 1.0);
+    }
 
-    float3 dir = normalize(scene.cameraForward.xyz
-                           + scene.cameraRight.xyz * (in.ndc.x * aspect * tanHalfFov)
-                           + scene.cameraUp.xyz * (in.ndc.y * tanHalfFov));
+    float tanHalfFov = frame.misc.y;
+    float aspect = frame.misc.z;
+    float time = frame.misc.x;
+
+    float3 dir = normalize(frame.cameraForward.xyz
+                           + frame.cameraRight.xyz * (in.ndc.x * aspect * tanHalfFov)
+                           + frame.cameraUp.xyz * (in.ndc.y * tanHalfFov));
     float y = dir.y;
-    float3 sunDir = normalize(scene.sunDirection.xyz);
+    float3 sunDir = normalize(frame.sunDirection.xyz);
+    float sunIntensity = frame.skyParams.z;
 
-    // Upper sky: hot horizon, magenta middle, deep indigo zenith. Values are
-    // scene-linear HDR so the tone mapper has real headroom to work with.
-    float3 horizonColor = float3(1.14, 0.31, 0.145);
-    float3 middleColor = float3(0.46, 0.07, 0.36);
-    float3 zenithColor = float3(0.018, 0.028, 0.145);
-    float3 color = mix(horizonColor, middleColor, smoothstep(0.0, 0.19, y));
-    color = mix(color, zenithColor, smoothstep(0.12, 0.64, y));
+    // Scene-linear HDR sky gradient.
+    float3 color = mix(frame.skyHorizonColor.rgb, frame.skyMiddleColor.rgb, smoothstep(0.0, 0.19, y));
+    color = mix(color, frame.skyZenithColor.rgb, smoothstep(0.12, 0.64, y));
 
-    // Broad warm bloom around the sun.
+    // Warm halo around the sun or moon.
     float sunDot = saturate(dot(dir, sunDir));
-    color += float3(1.0, 0.30, 0.12) * pow(sunDot, 5.0) * 0.28;
-    color += float3(1.0, 0.52, 0.22) * pow(sunDot, 42.0) * 0.60;
+    color += frame.hazeColor.rgb * pow(sunDot, 5.0) * 0.28 * sunIntensity;
+    color += frame.hazeColor.rgb * pow(sunDot, 42.0) * 0.60 * sunIntensity;
 
-    // Retro sun disc with horizontal cut bands in the lower half.
-    float sunRadius = 0.108;
+    // Striped retro disc. At night this is a small pale moon.
+    float sunRadius = max(frame.skyParams.x, 0.01);
     float cosRadius = cos(sunRadius);
     float disc = smoothstep(cosRadius, cosRadius + 0.0012, dot(dir, sunDir));
     float relY = (y - sunDir.y) / sunRadius;
@@ -89,53 +151,184 @@ fragment float4 skyFragment(FullScreenOut in [[stage_in]],
     float gap = smoothstep(0.27, 0.32, depth) * (1.0 - smoothstep(0.37, 0.42, depth));
     gap += smoothstep(0.50, 0.56, depth) * (1.0 - smoothstep(0.63, 0.69, depth));
     gap += smoothstep(0.76, 0.82, depth) * (1.0 - smoothstep(0.90, 1.02, depth));
-    float sunShape = disc * (1.0 - saturate(gap));
-    float3 sunLow = float3(4.6, 1.20, 0.46);
-    float3 sunHigh = float3(5.0, 3.10, 1.05);
-    float3 sunColor = mix(sunLow, sunHigh, smoothstep(-0.85, 0.65, relY));
+    float sunShape = disc * (1.0 - saturate(gap)) * sunIntensity;
+    float3 sunColor = mix(frame.sunLowColor.rgb, frame.sunHighColor.rgb, smoothstep(-0.85, 0.65, relY));
     color += sunColor * sunShape;
 
-    // Calm ocean below the horizon with a broken sun reflection.
+    // Ocean below the horizon with a broken sun/moon reflection.
     float oceanMask = 1.0 - smoothstep(-0.018, 0.012, y);
-    float3 oceanNear = float3(0.095, 0.050, 0.155);
-    float3 oceanFar = float3(0.010, 0.016, 0.048);
     float oceanDepth = 1.0 - smoothstep(-0.42, 0.0, y);
-    float3 ocean = mix(oceanNear, oceanFar, oceanDepth);
+    float3 ocean = mix(frame.oceanNearColor.rgb, frame.oceanFarColor.rgb, oceanDepth);
 
     float3 reflected = normalize(float3(dir.x, -dir.y, dir.z));
     float glint = saturate(dot(reflected, sunDir));
-    ocean += float3(1.80, 0.62, 0.24) * pow(glint, 46.0) * 1.15;
-    ocean += float3(1.0, 0.34, 0.15) * pow(glint, 7.0) * 0.12;
+    ocean += frame.sunHighColor.rgb * pow(glint, 46.0) * 0.23 * sunIntensity;
+    ocean += frame.hazeColor.rgb * pow(glint, 7.0) * 0.12 * sunIntensity;
 
     float ripple = 0.5 + 0.5 * sin(dir.x * 140.0 + sin(y * 210.0));
-    ocean += float3(1.0, 0.42, 0.20) * pow(glint, 18.0) * ripple * 0.16;
+    ocean += frame.hazeColor.rgb * pow(glint, 18.0) * ripple * 0.16 * sunIntensity;
     color = mix(color, ocean, oceanMask);
 
-    // Warm haze right at the horizon line.
+    // Stars, two scales, only when the preset asks for them.
+    float starAmount = frame.skyParams.y;
+    if (starAmount > 0.001 && y > 0.02) {
+        float3 star = float3(0.0);
+        for (int layer = 0; layer < 2; ++layer) {
+            float scale = (layer == 0) ? 90.0 : 160.0;
+            float2 st = dir.xz / (abs(dir.y) + 0.28) * scale;
+            float2 cell = floor(st);
+            float2 local = fract(st) - 0.5;
+            float layerOffset = float(layer) * 17.31;
+            float h = fract(sin(dot(cell + float2(layerOffset, layerOffset * 0.37),
+                                    float2(12.9898, 78.233))) * 43758.5453);
+            float2 offset = (float2(fract(h * 13.7), fract(h * 71.3)) - 0.5) * 0.55;
+            float d = length(local - offset);
+            float threshold = (layer == 0) ? 0.955 : 0.940;
+            float brightness = smoothstep(0.085, 0.0, d) * step(threshold, h);
+            float twinkle = 0.65 + 0.35 * sin(time * (1.5 + h * 3.0) + h * 40.0);
+            float layerWeight = (layer == 0) ? 1.0 : 0.55;
+            star += float3(0.78, 0.86, 1.0) * brightness * twinkle * layerWeight;
+        }
+        color += star * starAmount * smoothstep(0.02, 0.25, y);
+    }
+
+    // Warm or cool haze right at the horizon line.
     float haze = exp(-abs(y) * 46.0);
-    color += float3(1.0, 0.42, 0.20) * haze * 0.32;
-    return float4(color, 1.0);
+    color += frame.hazeColor.rgb * haze * 0.32;
+
+    return float4(max(color, float3(0.0)), 1.0);
 }
 
-// MARK: - PBR mesh
-
-#define VICE_PI 3.14159265359
+// MARK: - Geometry
 
 vertex MeshOut meshVertex(uint vertexID [[vertex_id]],
                           device const MeshVertex *vertices [[buffer(0)]],
-                          constant SceneUniforms &scene [[buffer(1)]]) {
+                          constant FrameUniforms &frame [[buffer(1)]]) {
     MeshVertex v = vertices[vertexID];
-    float4 worldPosition = scene.model * float4(v.position, 1.0);
-    float4 worldNormal = scene.model * float4(v.normal, 0.0);
+    float4 worldPosition = frame.model * float4(v.position, 1.0);
+    float4 worldNormal = frame.model * float4(v.normal, 0.0);
 
     MeshOut out;
-    out.position = scene.viewProjection * worldPosition;
+    out.position = frame.viewProjection * worldPosition;
     out.worldPosition = worldPosition.xyz;
     out.worldNormal = worldNormal.xyz;
     out.color = v.color;
     out.params = v.params;
     return out;
 }
+
+vertex ShadowOut shadowVertex(uint vertexID [[vertex_id]],
+                              device const MeshVertex *vertices [[buffer(0)]],
+                              constant FrameUniforms &frame [[buffer(1)]],
+                              constant uint &cascadeIndex [[buffer(2)]]) {
+    MeshVertex v = vertices[vertexID];
+    float4x4 lightVP = frame.lightViewProjection2;
+    if (cascadeIndex == 0u) {
+        lightVP = frame.lightViewProjection0;
+    } else if (cascadeIndex == 1u) {
+        lightVP = frame.lightViewProjection1;
+    }
+    ShadowOut out;
+    out.position = lightVP * frame.model * float4(v.position, 1.0);
+    return out;
+}
+
+// MARK: - Cascaded shadows
+
+static float4x4 lightMatrixForCascade(constant FrameUniforms &frame, uint cascade) {
+    if (cascade == 0u) {
+        return frame.lightViewProjection0;
+    }
+    if (cascade == 1u) {
+        return frame.lightViewProjection1;
+    }
+    return frame.lightViewProjection2;
+}
+
+// 3x3 PCF with normal offset and slope-scaled depth bias. The normal offset
+// removes acne on slopes that face away from the light; the depth bias grows
+// as N.L falls, which is the grazing-angle case where depth error is largest.
+static ShadowSample sampleShadowCascades(constant FrameUniforms &frame,
+                                         float3 worldPos,
+                                         float3 normal,
+                                         float3 keyLightDir,
+                                         depth2d<float, access::sample> shadow0,
+                                         depth2d<float, access::sample> shadow1,
+                                         depth2d<float, access::sample> shadow2) {
+    ShadowSample result;
+    result.visibility = 1.0;
+    result.cascade = 0u;
+
+    float cascadeCount = frame.cascadeSplits.w;
+    float distanceToCamera = length(worldPos - frame.cameraPosition.xyz);
+    uint cascade = 0u;
+    if (cascadeCount > 1.5 && distanceToCamera > frame.cascadeSplits.x) {
+        cascade = 1u;
+    }
+    if (cascadeCount > 2.5 && distanceToCamera > frame.cascadeSplits.y) {
+        cascade = 2u;
+    }
+    float maxSplit = (cascadeCount > 2.5) ? frame.cascadeSplits.z
+                    : ((cascadeCount > 1.5) ? frame.cascadeSplits.y : frame.cascadeSplits.x);
+    if (distanceToCamera > maxSplit) {
+        return result;
+    }
+    result.cascade = cascade;
+
+    float4x4 lightVP = lightMatrixForCascade(frame, cascade);
+    float invResolution = (cascade == 0u) ? frame.cascadeTexelSizes.x
+                        : ((cascade == 1u) ? frame.cascadeTexelSizes.y : frame.cascadeTexelSizes.z);
+
+    // Recover the world size of one shadow texel from the orthographic matrix:
+    // |column 0| is 1 / halfExtent, so halfExtent = 1 / |column 0|.
+    float3 column0 = float3(lightVP[0].x, lightVP[0].y, lightVP[0].z);
+    float invHalfExtent = max(length(column0), 1.0e-6);
+    float halfExtent = 1.0 / invHalfExtent;
+    float texelWorld = 2.0 * halfExtent * invResolution;
+
+    float NdotL = saturate(dot(normal, keyLightDir));
+    float normalOffset = texelWorld * frame.shadowParams.y * (1.0 + (1.0 - NdotL) * 2.0);
+    float3 offsetPos = worldPos + normal * normalOffset;
+
+    float4 clip = lightVP * float4(offsetPos, 1.0);
+    if (clip.w <= 0.00001) {
+        return result;
+    }
+    float3 ndc = clip.xyz / clip.w;
+    float2 uv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || ndc.z < 0.0 || ndc.z > 1.0) {
+        return result;
+    }
+
+    float slopeBias = frame.shadowParams.x * (1.0 + (1.0 - NdotL) * 2.5);
+    float compareDepth = ndc.z - slopeBias;
+    float pcfStep = invResolution * frame.shadowParams.z;
+
+    constexpr sampler shadowSampler(coord::normalized,
+                                    filter::linear,
+                                    address::clamp_to_edge,
+                                    compare_func::less_equal);
+
+    float sum = 0.0;
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            float2 sampleUV = uv + float2(float(dx), float(dy)) * pcfStep;
+            if (cascade == 0u) {
+                sum += shadow0.sample_compare(shadowSampler, sampleUV, compareDepth);
+            } else if (cascade == 1u) {
+                sum += shadow1.sample_compare(shadowSampler, sampleUV, compareDepth);
+            } else {
+                sum += shadow2.sample_compare(shadowSampler, sampleUV, compareDepth);
+            }
+        }
+    }
+    result.visibility = sum / 9.0;
+    return result;
+}
+
+// MARK: - PBR mesh
+
+#define VICE_PI 3.14159265359
 
 static float3 evaluateDirectLight(float3 normal,
                                   float3 viewDir,
@@ -175,9 +368,12 @@ static float3 evaluateDirectLight(float3 normal,
 }
 
 fragment float4 meshFragment(MeshOut in [[stage_in]],
-                             constant SceneUniforms &scene [[buffer(0)]]) {
+                             constant FrameUniforms &frame [[buffer(0)]],
+                             depth2d<float, access::sample> shadow0 [[texture(0)]],
+                             depth2d<float, access::sample> shadow1 [[texture(1)]],
+                             depth2d<float, access::sample> shadow2 [[texture(2)]]) {
     float3 normal = normalize(in.worldNormal);
-    float3 toCamera = scene.cameraPosition.xyz - in.worldPosition;
+    float3 toCamera = frame.cameraPosition.xyz - in.worldPosition;
     float3 viewDir = toCamera / max(length(toCamera), 1.0e-5);
     float NdotV = saturate(dot(normal, viewDir));
     float NdotVClamped = max(NdotV, 1.0e-4);
@@ -187,43 +383,383 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
     float roughness = clamp(in.params.y, 0.045, 1.0);
     float emissiveStrength = max(in.params.z, 0.0);
 
+    float3 keyDir = normalize(frame.keyLightDirection.xyz);
+    float3 sunDir = normalize(frame.sunDirection.xyz);
+
+    ShadowSample shadow = sampleShadowCascades(frame, in.worldPosition, normal, keyDir, shadow0, shadow1, shadow2);
+
+    float debugView = frame.fogParams.z;
+    if (debugView > 0.5 && debugView < 1.5) {
+        // Shadow debug view: red, green, blue = near, middle, far cascade,
+        // shaded by the PCF visibility factor.
+        float3 tint = float3(0.36, 0.52, 1.0);
+        if (shadow.cascade == 0u) {
+            tint = float3(1.0, 0.32, 0.28);
+        } else if (shadow.cascade == 1u) {
+            tint = float3(0.32, 0.95, 0.48);
+        }
+        float shade = 0.22 + 0.78 * shadow.visibility;
+        return float4(tint * shade, 1.0);
+    }
+
     float3 F0 = mix(float3(0.04), baseColor, metallic);
     float3 diffuseColor = baseColor * (1.0 - metallic);
 
-    // Warm key light from the front-left and the sunset rim from behind.
-    float3 color = evaluateDirectLight(
+    // Direct key light and sunset rim light are shadowed. Emissive and ambient
+    // stay unshadowed so neon still glows at night.
+    float3 direct = evaluateDirectLight(
         normal, viewDir, F0, diffuseColor, roughness, NdotVClamped,
-        normalize(scene.keyLightDirection.xyz), scene.keyLightColor.rgb
+        keyDir, frame.keyLightColor.rgb
     );
-    color += evaluateDirectLight(
+    direct += evaluateDirectLight(
         normal, viewDir, F0, diffuseColor, roughness, NdotVClamped,
-        normalize(scene.sunDirection.xyz), scene.rimLightColor.rgb
+        sunDir, frame.rimLightColor.rgb
     );
+    float3 color = direct * shadow.visibility;
 
-    // Hemisphere ambient for the diffuse response.
+    // Hemisphere ambient.
     float hemisphere = normal.y * 0.5 + 0.5;
-    float3 ambient = mix(scene.groundAmbient.rgb, scene.skyAmbient.rgb, hemisphere);
+    float3 ambient = mix(frame.groundAmbient.rgb, frame.skyAmbient.rgb, hemisphere);
 
     // Roughness-aware Fresnel for ambient specular.
     float3 fresnel = F0 + (max(float3(1.0 - roughness), F0) - F0) * pow(1.0 - NdotV, 5.0);
     float3 diffuseAmbient = (float3(1.0) - fresnel) * diffuseColor;
     color += diffuseAmbient * ambient;
 
-    // A compact analytic environment reflection. The real renderer replaces
-    // this with probes, SSR, and hardware ray-traced reflections on A17 Pro.
+    // Compact analytic environment reflection. M2 replaces this with probes,
+    // SSR, and hardware ray-traced reflections on A17 Pro.
     float3 reflectionDir = reflect(-viewDir, normal);
     float envBlend = saturate(reflectionDir.y * 0.5 + 0.5);
-    float3 envColor = mix(scene.groundAmbient.rgb, scene.skyAmbient.rgb, envBlend) * 1.35;
-    envColor += float3(1.0, 0.35, 0.18) * pow(1.0 - abs(reflectionDir.y), 5.0) * 0.45;
+    float3 envColor = mix(frame.groundAmbient.rgb, frame.skyAmbient.rgb, envBlend) * 1.35;
+    envColor += frame.hazeColor.rgb * pow(1.0 - abs(reflectionDir.y), 5.0) * 0.40;
     color += envColor * fresnel * (1.0 - roughness * 0.75);
 
-    // Neon belts and the tower crown.
+    // Neon belts, lamp lanterns, and other emissive surfaces.
     color += baseColor * emissiveStrength;
 
-    return float4(color, 1.0);
+    // Exponential height fog. Colours and density come from the sky preset.
+    float fogDistance = length(toCamera);
+    float heightAtten = exp(-max(in.worldPosition.y, 0.0) * frame.fogParams.x);
+    float fogFactor = saturate(1.0 - exp(-fogDistance * frame.fogColor.a * heightAtten));
+    color = mix(color, frame.fogColor.rgb, fogFactor);
+
+    return float4(max(color, float3(0.0)), 1.0);
 }
 
-// MARK: - Tone mapping
+// MARK: - SSAO
+
+static float3 unprojectView(float2 uv,
+                            float depth,
+                            float4x4 invProjection) {
+    float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    float4 view = invProjection * float4(ndc, depth, 1.0);
+    return view.xyz / max(abs(view.w), 1.0e-6) * (view.w < 0.0 ? -1.0 : 1.0);
+}
+
+kernel void ssaoKernel(texture2d<float, access::sample> depthTex [[texture(0)]],
+                       texture2d<float, access::write> outTexture [[texture(1)]],
+                       constant SSAOUniforms &u [[buffer(0)]],
+                       uint2 gid [[thread_position_in_grid]]) {
+    uint aoWidth = uint(u.params1.z);
+    uint aoHeight = uint(u.params1.w);
+    if (gid.x >= aoWidth || gid.y >= aoHeight) {
+        return;
+    }
+
+    float2 aoSize = float2(float(aoWidth), float(aoHeight));
+    float2 fullSize = float2(u.params1.x, u.params1.y);
+    float2 uv = (float2(float(gid.x), float(gid.y)) + 0.5) / aoSize;
+    constexpr sampler depthSampler(coord::normalized,
+                                   filter::nearest,
+                                   address::clamp_to_edge);
+
+    float centerDepth = depthTex.sample(depthSampler, uv).r;
+    if (centerDepth >= 0.9999) {
+        outTexture.write(float4(1.0), gid);
+        return;
+    }
+
+    float3 viewPos = unprojectView(uv, centerDepth, u.invProjection);
+    float2 fullTexel = 1.0 / fullSize;
+
+    float depthRight = depthTex.sample(depthSampler, uv + float2(fullTexel.x, 0.0)).r;
+    float depthUp = depthTex.sample(depthSampler, uv - float2(0.0, fullTexel.y)).r;
+    float3 posRight = unprojectView(uv + float2(fullTexel.x, 0.0), depthRight, u.invProjection);
+    float3 posUp = unprojectView(uv - float2(0.0, fullTexel.y), depthUp, u.invProjection);
+    float3 normal = cross(posRight - viewPos, posUp - viewPos);
+    float normalLength = length(normal);
+    if (normalLength > 0.00001) {
+        normal /= normalLength;
+    } else {
+        normal = float3(0.0, 0.0, 1.0);
+    }
+
+    float radius = max(u.params0.x, 0.01);
+    float bias = max(u.params0.y, 0.0);
+    float intensity = max(u.params0.z, 0.01);
+    int sampleCount = clamp(int(u.params0.w), 1, 32);
+
+    // Interleaved gradient noise rotates the hemisphere per pixel.
+    float noise = fract(52.9829189 * fract(dot(float2(float(gid.x), float(gid.y)),
+                                               float2(0.06711056, 0.00583715))));
+    float noiseAngle = noise * 6.2831853;
+
+    float3 upAxis = abs(normal.z) < 0.99 ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
+    float3 tangent = normalize(cross(upAxis, normal));
+    float3 bitangent = cross(normal, tangent);
+
+    float occlusion = 0.0;
+    for (int i = 0; i < sampleCount; ++i) {
+        float fi = (float(i) + 0.5) / float(sampleCount);
+        float angle = float(i) * 2.39996323 + noiseAngle;
+        float radial = sqrt(fi);
+        float3 hemisphere = float3(cos(angle) * radial,
+                                   sin(angle) * radial,
+                                   sqrt(max(0.0, 1.0 - fi)));
+        hemisphere *= mix(0.25, 1.0, fi);
+        float3 tbn = float3(
+            tangent.x * hemisphere.x + bitangent.x * hemisphere.y + normal.x * hemisphere.z,
+            tangent.y * hemisphere.x + bitangent.y * hemisphere.y + normal.y * hemisphere.z,
+            tangent.z * hemisphere.x + bitangent.z * hemisphere.y + normal.z * hemisphere.z
+        );
+
+        float3 sampleView = viewPos + tbn * radius;
+        float4 clip = u.projection * float4(sampleView, 1.0);
+        if (clip.w <= 0.0001) {
+            continue;
+        }
+        float2 sampleUV = float2(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5);
+        if (sampleUV.x < 0.0 || sampleUV.x > 1.0 || sampleUV.y < 0.0 || sampleUV.y > 1.0) {
+            continue;
+        }
+        float sampleRaw = depthTex.sample(depthSampler, sampleUV).r;
+        if (sampleRaw >= 0.9999) {
+            continue;
+        }
+        float3 occluder = unprojectView(sampleUV, sampleRaw, u.invProjection);
+        // View space looks down -Z: a larger z is closer to the camera.
+        float occluded = (occluder.z >= sampleView.z + bias) ? 1.0 : 0.0;
+        float range = smoothstep(0.0, 1.0, radius / max(abs(viewPos.z - occluder.z), 0.0001));
+        occlusion += occluded * range;
+    }
+
+    float ao = saturate(1.0 - occlusion / float(sampleCount));
+    ao = pow(ao, intensity);
+    outTexture.write(float4(ao, ao, ao, 1.0), gid);
+}
+
+static float linearizeSceneDepth(float rawDepth, float nearZ, float farZ) {
+    return (nearZ * farZ) / max(farZ - rawDepth * (farZ - nearZ), 1.0e-4);
+}
+
+// Depth-aware 3x3 bilateral blur at half resolution. Neighbours with a very
+// different linear depth get little weight, so edges stay sharp while noise
+// from the rotated hemisphere kernel is smoothed.
+kernel void ssaoBlurKernel(texture2d<float, access::sample> aoTex [[texture(0)]],
+                           texture2d<float, access::sample> depthTex [[texture(1)]],
+                           texture2d<float, access::write> outTexture [[texture(2)]],
+                           constant SSAOBlurUniforms &u [[buffer(0)]],
+                           uint2 gid [[thread_position_in_grid]]) {
+    uint aoWidth = uint(u.params0.x);
+    uint aoHeight = uint(u.params0.y);
+    if (gid.x >= aoWidth || gid.y >= aoHeight) {
+        return;
+    }
+
+    float2 aoPixel = 1.0 / float2(float(aoWidth), float(aoHeight));
+    float2 uv = (float2(float(gid.x), float(gid.y)) + 0.5) * aoPixel;
+    constexpr sampler linearSampler(coord::normalized,
+                                    filter::linear,
+                                    address::clamp_to_edge);
+    constexpr sampler depthSampler(coord::normalized,
+                                   filter::nearest,
+                                   address::clamp_to_edge);
+
+    float centerLinear = linearizeSceneDepth(depthTex.sample(depthSampler, uv).r, u.params1.x, u.params1.y);
+    float sigma = max(u.params1.z, 0.01);
+
+    float sum = 0.0;
+    float weightSum = 0.0;
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            float2 neighborUV = uv + float2(float(dx), float(dy)) * aoPixel;
+            float neighborLinear = linearizeSceneDepth(depthTex.sample(depthSampler, neighborUV).r, u.params1.x, u.params1.y);
+            float spatial = (dx == 0 && dy == 0) ? 1.0 : ((dx == 0 || dy == 0) ? 0.5 : 0.25);
+            float range = exp(-abs(neighborLinear - centerLinear) * sigma);
+            float weight = spatial * range;
+            sum += aoTex.sample(linearSampler, neighborUV).r * weight;
+            weightSum += weight;
+        }
+    }
+
+    float ao = saturate(sum / max(weightSum, 1.0e-5));
+    outTexture.write(float4(ao, ao, ao, 1.0), gid);
+}
+
+// MARK: - Bloom
+
+// 13-tap HDR downsample (Jimenez / Call of Duty style). The first level applies
+// the soft threshold and a Karis weight per tap to suppress fireflies.
+static float3 downsample13(texture2d<float, access::sample> src,
+                           float2 uv,
+                           float2 texel,
+                           float threshold,
+                           float applyThreshold) {
+    constexpr sampler linearSampler(coord::normalized,
+                                    filter::linear,
+                                    address::clamp_to_edge);
+    float3 taps[13] = {
+        src.sample(linearSampler, uv + texel * float2(-2.0, -2.0)).rgb,
+        src.sample(linearSampler, uv + texel * float2( 0.0, -2.0)).rgb,
+        src.sample(linearSampler, uv + texel * float2( 2.0, -2.0)).rgb,
+        src.sample(linearSampler, uv + texel * float2(-2.0,  0.0)).rgb,
+        src.sample(linearSampler, uv + texel * float2( 0.0,  0.0)).rgb,
+        src.sample(linearSampler, uv + texel * float2( 2.0,  0.0)).rgb,
+        src.sample(linearSampler, uv + texel * float2(-2.0,  2.0)).rgb,
+        src.sample(linearSampler, uv + texel * float2( 0.0,  2.0)).rgb,
+        src.sample(linearSampler, uv + texel * float2( 2.0,  2.0)).rgb,
+        src.sample(linearSampler, uv + texel * float2(-1.0, -1.0)).rgb,
+        src.sample(linearSampler, uv + texel * float2( 1.0, -1.0)).rgb,
+        src.sample(linearSampler, uv + texel * float2(-1.0,  1.0)).rgb,
+        src.sample(linearSampler, uv + texel * float2( 1.0,  1.0)).rgb
+    };
+    float weights[13] = {
+        0.03125, 0.0625, 0.03125,
+        0.0625, 0.125, 0.0625,
+        0.03125, 0.0625, 0.03125,
+        0.125, 0.125, 0.125, 0.125
+    };
+
+    float3 sum = float3(0.0);
+    float weightSum = 0.0;
+    for (int i = 0; i < 13; ++i) {
+        float3 c = taps[i];
+        float w = weights[i];
+        if (applyThreshold > 0.5) {
+            float brightness = max(c.r, max(c.g, c.b));
+            float contribution = max(brightness - threshold, 0.0) / max(brightness, 1.0e-4);
+            c *= contribution;
+            w /= (1.0 + max(c.r, max(c.g, c.b)));
+        }
+        sum += c * w;
+        weightSum += w;
+    }
+    return sum / max(weightSum, 1.0e-5);
+}
+
+kernel void bloomDownsample(texture2d<float, access::sample> src [[texture(0)]],
+                            texture2d<float, access::write> dst [[texture(1)]],
+                            constant BloomUniforms &u [[buffer(0)]],
+                            uint2 gid [[thread_position_in_grid]]) {
+    uint width = dst.get_width();
+    uint height = dst.get_height();
+    if (gid.x >= width || gid.y >= height) {
+        return;
+    }
+    float2 dstSize = float2(float(width), float(height));
+    float2 uv = (float2(float(gid.x), float(gid.y)) + 0.5) / dstSize;
+    float2 texel = float2(u.params0.x, u.params0.y);
+    float3 color = downsample13(src, uv, texel, u.params0.z, u.params0.w);
+    dst.write(float4(max(color, float3(0.0)), 1.0), gid);
+}
+
+kernel void bloomUpsample(texture2d<float, access::sample> src [[texture(0)]],
+                          texture2d<float, access::sample> base [[texture(1)]],
+                          texture2d<float, access::write> dst [[texture(2)]],
+                          constant BloomUniforms &u [[buffer(0)]],
+                          uint2 gid [[thread_position_in_grid]]) {
+    uint width = dst.get_width();
+    uint height = dst.get_height();
+    if (gid.x >= width || gid.y >= height) {
+        return;
+    }
+    float2 dstSize = float2(float(width), float(height));
+    float2 uv = (float2(float(gid.x), float(gid.y)) + 0.5) / dstSize;
+    constexpr sampler s(coord::normalized, filter::linear, address::clamp_to_edge);
+    float2 t = float2(u.params0.x, u.params0.y);
+
+    // 9-tap tent filter.
+    float3 tent = src.sample(s, uv).rgb * 4.0;
+    tent += src.sample(s, uv + t * float2(-1.0, 0.0)).rgb * 2.0;
+    tent += src.sample(s, uv + t * float2( 1.0, 0.0)).rgb * 2.0;
+    tent += src.sample(s, uv + t * float2(0.0, -1.0)).rgb * 2.0;
+    tent += src.sample(s, uv + t * float2(0.0,  1.0)).rgb * 2.0;
+    tent += src.sample(s, uv + t * float2(-1.0, -1.0)).rgb;
+    tent += src.sample(s, uv + t * float2( 1.0, -1.0)).rgb;
+    tent += src.sample(s, uv + t * float2(-1.0,  1.0)).rgb;
+    tent += src.sample(s, uv + t * float2( 1.0,  1.0)).rgb;
+    tent /= 16.0;
+
+    float3 result = base.sample(s, uv).rgb * u.params1.x + tent * u.params1.y;
+    dst.write(float4(max(result, float3(0.0)), 1.0), gid);
+}
+
+// MARK: - Auto exposure
+
+// One threadgroup of 256 threads samples a 64x64 grid (4096 samples) of the
+// HDR scene, reduces average log2 luminance, and adapts the exposure with an
+// eye-adaptation curve. The previous exposure is read from a 1x1 texture and
+// the new value is written to a second 1x1 texture (ping-pong, no CPU stall).
+kernel void autoExposureKernel(texture2d<float, access::sample> hdrTex [[texture(0)]],
+                               texture2d<float, access::sample> exposureRead [[texture(1)]],
+                               texture2d<float, access::write> exposureWrite [[texture(2)]],
+                               constant ExposureUniforms &u [[buffer(0)]],
+                               device float4 *telemetry [[buffer(1)]],
+                               uint tid [[thread_index_in_threadgroup]]) {
+    threadgroup float sharedSum[256];
+    constexpr sampler hdrSampler(coord::normalized, filter::linear, address::clamp_to_edge);
+    constexpr sampler exposureSampler(coord::normalized, filter::nearest, address::clamp_to_edge);
+
+    float sumLog = 0.0;
+    for (uint k = 0u; k < 16u; ++k) {
+        uint index = min(tid, 255u) + k * 256u;
+        uint gx = index & 63u;
+        uint gy = index >> 6u;
+        float2 uv = float2((float(gx) + 0.5) / 64.0, (float(gy) + 0.5) / 64.0);
+        float3 c = hdrTex.sample(hdrSampler, uv).rgb;
+        float lum = dot(c, float3(0.2126, 0.7152, 0.0722));
+        // NaN fails the comparison and falls back to the floor; huge values
+        // are clamped by maxExposure later.
+        if (!(lum > 0.0)) {
+            lum = 0.0001;
+        }
+        sumLog += log2(max(lum, 0.0001));
+    }
+
+    uint clampedTid = min(tid, 255u);
+    sharedSum[clampedTid] = sumLog;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (uint stride = 128u; stride > 0u; stride >>= 1u) {
+        if (clampedTid < stride) {
+            sharedSum[clampedTid] += sharedSum[clampedTid + stride];
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+
+    if (clampedTid == 0u) {
+        float averageLog = sharedSum[0] / 4096.0;
+        float averageLuminance = exp2(averageLog);
+        float previous = exposureRead.sample(exposureSampler, float2(0.5, 0.5)).r;
+        if (!(previous > 0.0) || !(previous < 64.0)) {
+            previous = 1.0;
+        }
+        float key = max(u.params0.y, 0.001);
+        float minExposure = max(u.params0.z, 0.01);
+        float maxExposure = max(u.params0.w, minExposure);
+        float target = clamp(key / max(averageLuminance, 0.00001), minExposure, maxExposure);
+        float dt = clamp(u.params0.x, 0.0, 0.1);
+        float speed = target > previous ? u.params1.x : u.params1.y;
+        float alpha = 1.0 - exp(-dt * max(speed, 0.01));
+        float next = clamp(previous + (target - previous) * alpha, minExposure, maxExposure);
+        if (u.params1.z < 0.5) {
+            next = 1.0;
+        }
+        exposureWrite.write(float4(next, 0.0, 0.0, 0.0), uint2(0u, 0u));
+        telemetry[0] = float4(next, averageLuminance, target, 0.0);
+    }
+}
+
+// MARK: - Tone mapping and final composite
 
 vertex FullScreenOut toneMapVertex(uint vertexID [[vertex_id]]) {
     FullScreenOut out;
@@ -238,18 +774,72 @@ static float3 acesToneMap(float3 x) {
     return saturate(numerator / denominator);
 }
 
+static float readExposure(constant FrameUniforms &frame,
+                          texture2d<float, access::sample> exposureTexture) {
+    constexpr sampler exposureSampler(coord::normalized,
+                                      filter::nearest,
+                                      address::clamp_to_edge);
+    float autoExposure = exposureTexture.sample(exposureSampler, float2(0.5, 0.5)).r;
+    if (!(autoExposure > 0.0) || !(autoExposure < 64.0)) {
+        autoExposure = 1.0;
+    }
+    float bias = max(frame.exposureParams.x, 0.01);
+    return clamp(autoExposure * bias, 0.02, 16.0);
+}
+
 fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
-                                constant SceneUniforms &scene [[buffer(0)]],
-                                texture2d<float> sceneTexture [[texture(0)]]) {
-    constexpr sampler sceneSampler(coord::normalized,
-                                   address::clamp_to_edge,
-                                   filter::linear);
+                                constant FrameUniforms &frame [[buffer(0)]],
+                                texture2d<float, access::sample> sceneTexture [[texture(0)]],
+                                texture2d<float, access::sample> aoTexture [[texture(1)]],
+                                texture2d<float, access::sample> bloomTexture [[texture(2)]],
+                                texture2d<float, access::sample> exposureTexture [[texture(3)]]) {
+    constexpr sampler linearSampler(coord::normalized, filter::linear, address::clamp_to_edge);
 
     // NDC y is up, while Metal texture v is down. Flip v to read the scene
     // texture upright.
     float2 uv = float2(in.ndc.x * 0.5 + 0.5, 0.5 - in.ndc.y * 0.5);
-    float3 hdr = sceneTexture.sample(sceneSampler, uv).rgb;
-    hdr *= max(scene.misc.w, 0.01);
+    float3 hdr = sceneTexture.sample(linearSampler, uv).rgb;
+    float ao = aoTexture.sample(linearSampler, uv).r;
+    float3 bloom = bloomTexture.sample(linearSampler, uv).rgb;
+    float debugView = frame.fogParams.z;
+    float exposure = readExposure(frame, exposureTexture);
+
+    // Shadow debug view: the scene pass already wrote the cascade tint. Only
+    // tone map it, with no AO, bloom, or exposure adaptation.
+    if (debugView > 0.5 && debugView < 1.5) {
+        return float4(acesToneMap(hdr * 1.2), 1.0);
+    }
+
+    // SSAO debug view: show the blurred ambient occlusion texture as greyscale.
+    if (debugView > 1.5 && debugView < 2.5) {
+        float value = saturate(ao);
+        return float4(value, value, value, 1.0);
+    }
+
+    // Bloom debug view: tone-mapped bloom only.
+    if (debugView > 2.5) {
+        float3 exposedBloom = bloom * max(frame.bloomParams.x, 0.0) * exposure;
+        return float4(acesToneMap(exposedBloom), 1.0);
+    }
+
+    // Multiply ambient occlusion into the lit scene, add HDR bloom, then
+    // apply auto exposure. AO never touches the sky because sky pixels write 1.0.
+    float aoStrength = saturate(frame.fogParams.w);
+    hdr *= mix(1.0, saturate(ao), aoStrength);
+    hdr += bloom * max(frame.bloomParams.x, 0.0);
+    hdr *= exposure;
+
     float3 mapped = acesToneMap(hdr);
-    return float4(mapped, 1.0);
+
+    // EDR output: keep mid-tones at SDR white and let highlights rise smoothly
+    // toward the display's current headroom. SDR output skips this step and
+    // relies on ACES alone.
+    float edrEnabled = frame.exposureParams.z;
+    float headroom = max(frame.exposureParams.y, 1.0);
+    if (edrEnabled > 0.5) {
+        float highlight = smoothstep(0.55, 1.0, max(mapped.r, max(mapped.g, mapped.b)));
+        mapped *= 1.0 + (headroom - 1.0) * highlight * 0.85;
+    }
+
+    return float4(max(mapped, float3(0.0)), 1.0);
 }
