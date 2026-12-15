@@ -28,6 +28,20 @@ jobs:
       - name: Draw the app icon
         run: python3 Tools/make_icon.py
 
+      - name: Run M1 math self-test
+        run: |
+          set -o pipefail
+          swiftc -O \
+            Vice/Renderer/Math.swift \
+            Vice/Core/RenderSettings.swift \
+            Vice/Core/SkyPresets.swift \
+            Vice/Core/CascadeMath.swift \
+            Vice/Core/ExposureMath.swift \
+            Vice/Core/RenderTypes.swift \
+            Tools/M1SelfTest/main.swift \
+            -o /tmp/vice-m1-selftest
+          /tmp/vice-m1-selftest | tee /tmp/m1-selftest.log
+
       - name: Build for a generic iOS device without signing
         run: |
           set -o pipefail
@@ -41,8 +55,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=0.1.0 \
-            CURRENT_PROJECT_VERSION=1 \
+            MARKETING_VERSION=0.1.1 \
+            CURRENT_PROJECT_VERSION=2 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -69,6 +83,8 @@ jobs:
           test -f "$APP_PATH/default.metallib"
           test -f "$APP_PATH/Assets.car"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
           rm -rf Payload Vice-unsigned.ipa
           mkdir -p Payload
@@ -92,25 +108,34 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: xcodebuild-log
-          path: /tmp/xcodebuild.log
+          path: |
+            /tmp/xcodebuild.log
+            /tmp/m1-selftest.log
           if-no-files-found: ignore
 
       - name: Attach the IPA to a release
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.0-first-light
-          name: Vice 0.1.0 — First Light (unsigned)
+          tag_name: v0.1.1
+          name: Vice 0.1.1 — Renderer Quality (M1, unsigned)
           body: |
-            Unsigned Vice build, made by GitHub Actions on a macOS runner.
+            Unsigned Vice 0.1.1 build (M1 renderer quality pass), made by GitHub Actions on a macOS runner.
 
-            First-pass renderer prototype: HDR sky gradient, one lit PBR test beacon,
-            orbiting camera, hardware capability report, and 60 fps frame-time logging.
-            The full game is not built yet.
+            M1 adds:
+            - Cascaded shadow maps: 3 cascades (2 on Low), texel-snapped, 3x3 PCF with normal offset and slope-scaled depth bias, cascade-tint debug view.
+            - Half-resolution compute SSAO with depth-aware 3x3 bilateral blur, tunable radius and intensity, grayscale debug view.
+            - HDR bloom: 13-tap prefiltered downsample chain, 9-tap tent upsample chain, threshold control, bloom-only debug view.
+            - Auto exposure: 64x64 log-luminance reduction with exponential eye adaptation.
+            - EDR output (RGBA16F, extended linear Display P3) where the display reports headroom, with ACES SDR fallback.
+            - CPU and GPU timings per pass on the HUD and in the Frame log.
+            - Live Graphics screen: Low / Medium / High / Ultra, Sunset / Dusk / Night, debug view, SSAO radius, SSAO intensity, bloom threshold. Choices save automatically.
+            - Sky presets with matching key light colour, fog, bloom, and exposure.
 
-            Install with Sideloadly or AltStore using your own Apple ID. The app is
-            unsigned, so it cannot go on the App Store, and it must be re-signed every
-            7 days with a free Apple ID.
+            This is a renderer showcase (four art-deco hotels, beacon, palms, street lamps), not the full game.
+            On-device visuals, frame rate, EDR headroom, and GPU timestamps need a physical iPhone to confirm.
+
+            Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned, so it cannot go on the App Store, and it must be re-signed every 7 days with a free Apple ID.
           files: Vice-unsigned.ipa
           make_latest: true
           fail_on_unmatched_files: true
