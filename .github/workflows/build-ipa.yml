@@ -33,6 +33,7 @@ jobs:
           set -o pipefail
           swiftc -O \
             Vice/Renderer/Math.swift \
+            Vice/Renderer/PassTimestampRecorder.swift \
             Vice/Core/RenderSettings.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
@@ -63,13 +64,15 @@ jobs:
         if: failure()
         run: |
           set +e
-          LINES=$(grep -E "(error:|BUILD FAILED|does not contain|cannot be found)" /tmp/xcodebuild.log | head -20 | sed 's/%/%25/g')
-          if [ -z "$LINES" ]; then
-            LINES=$(tail -n 20 /tmp/xcodebuild.log | sed 's/%/%25/g')
+          if [ -f /tmp/xcodebuild.log ]; then
+            LINES=$(grep -E "(error:|BUILD FAILED|does not contain|cannot be found)" /tmp/xcodebuild.log | head -20 | sed 's/%/%25/g')
+            if [ -z "$LINES" ]; then
+              LINES=$(tail -n 20 /tmp/xcodebuild.log | sed 's/%/%25/g')
+            fi
+            printf '%s\n' "$LINES" | while IFS= read -r line; do
+              echo "::error title=Build::$line"
+            done
           fi
-          printf '%s\n' "$LINES" | while IFS= read -r line; do
-            echo "::error title=Build::$line"
-          done
 
       - name: Package Payload into an unsigned IPA
         id: package

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import simd
 
@@ -297,3 +298,13 @@ let invalidLoad = store.load()
 checkEqual(invalidLoad.quality, .high, "invalid quality string falls back to high")
 checkEqual(invalidLoad.debugView, .off, "invalid debug view falls back to off")
 defaults.removePersistentDomain(forName: suiteName)
+
+if failures.isEmpty {
+    print("M1 self-test passed: \(totalChecks) checks")
+} else {
+    print("M1 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    for failure in failures {
+        print("  FAIL: \(failure)")
+    }
+    exit(1)
+}

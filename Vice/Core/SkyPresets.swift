@@ -26,7 +26,7 @@ enum SkyPreset: String, CaseIterable {
 
 /// Everything that changes with the time of day. Colours are scene-linear HDR
 /// values; light colours can exceed 1.0.
-struct SkyState {
+struct SkyState: Equatable {
     // Direction TO the sky sun/moon disc, and TO the key directional light.
     var sunDirection: SIMD3<Float>
     var keyDirection: SIMD3<Float>
