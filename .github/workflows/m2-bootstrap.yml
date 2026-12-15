@@ -20,11 +20,13 @@ jobs:
       - name: Fetch and apply M2 patch
         run: |
           set -euo pipefail
-          curl -sSL --retry 3 --max-time 60 https://tmpfiles.org/wpAfrJNQL1wr/m2src.patch.gz -o /tmp/m2.page.html
+          PAGE_URL=$(sed -n '1p' .github/m2-source.txt)
+          EXPECTED=$(sed -n '2p' .github/m2-source.txt)
+          curl -sSL --retry 3 --max-time 60 "$PAGE_URL" -o /tmp/m2.page.html
           URL=$(grep -oE 'https://tmpfiles\.org/dl/[A-Za-z0-9./_-]+' /tmp/m2.page.html | head -1)
           test -n "$URL"
           curl -sSL --retry 3 --max-time 60 "$URL" -o /tmp/m2src.patch.gz
-          echo "12762a667fbfeed38dd8be6933222a0918325be17cbc019586fd6677229f07e2  /tmp/m2src.patch.gz" | shasum -a 256 -c -
+          echo "$EXPECTED  /tmp/m2src.patch.gz" | shasum -a 256 -c -
           gunzip -c /tmp/m2src.patch.gz > /tmp/m2src.patch
           git apply --check /tmp/m2src.patch
           git apply /tmp/m2src.patch
@@ -79,7 +81,7 @@ jobs:
         if: failure()
         run: |
           set +e
-          LINES=$(grep -E "(error:|BUILD FAILED|does not contain|cannot be found|FAILED|fatal error)" /tmp/xcodebuild.log /tmp/m2-selftest.log 2>/dev/null | head -40 | sed 's/%/%25/g')
+          LINES=$(grep -E "(error:|BUILD FAILED|does not contain|cannot be found|FAILED|fatal error)" /tmp/xcodebuild.log /tmp/m2-selftest.log 2>/dev/null | head -60 | sed 's/%/%25/g')
           if [ -z "$LINES" ]; then
             LINES=$(tail -n 30 /tmp/xcodebuild.log /tmp/m2-selftest.log 2>/dev/null | sed 's/%/%25/g')
           fi
@@ -140,6 +142,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "Payload/" >> .git/info/exclude
+          rm -f .github/m2-source.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
