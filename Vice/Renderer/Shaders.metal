@@ -124,16 +124,16 @@ fragment float4 skyFragment(FullScreenOut in [[stage_in]],
 vertex MeshOut meshVertex(uint vertexID [[vertex_id]],
                           device const MeshVertex *vertices [[buffer(0)]],
                           constant SceneUniforms &scene [[buffer(1)]]) {
-    MeshVertex vertex = vertices[vertexID];
-    float4 worldPosition = scene.model * float4(vertex.position, 1.0);
-    float4 worldNormal = scene.model * float4(vertex.normal, 0.0);
+    MeshVertex v = vertices[vertexID];
+    float4 worldPosition = scene.model * float4(v.position, 1.0);
+    float4 worldNormal = scene.model * float4(v.normal, 0.0);
 
     MeshOut out;
     out.position = scene.viewProjection * worldPosition;
     out.worldPosition = worldPosition.xyz;
     out.worldNormal = worldNormal.xyz;
-    out.color = vertex.color;
-    out.params = vertex.params;
+    out.color = v.color;
+    out.params = v.params;
     return out;
 }
 
