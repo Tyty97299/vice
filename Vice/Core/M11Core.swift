@@ -151,6 +151,7 @@ struct VehicleDamageState: Equatable {
             && side <= 0.0001 && glass <= 0.0001 && engine <= 0.0001
     }
 
+    @discardableResult
     mutating func applyImpact(_ amount: Float, zone: VehicleImpactZone = .front) -> VehicleDamageStage {
         guard amount.isFinite, amount > 0.0 else { return stage }
         let applied = min(amount, 1.0)
@@ -977,7 +978,7 @@ enum M11HeavyFrameSimulation {
         var maxPieces = 0
         var totalPieces = 0
         var maxDrawCalls = 0
-        var states: [VehicleDamageState] = [
+        let states: [VehicleDamageState] = [
             VehicleDamageState(),
             VehicleDamageState(damage: 0.14, front: 0.10, side: 0.05),
             VehicleDamageState(damage: 0.42, front: 0.38, glass: 0.28, engine: 0.20),

@@ -4574,7 +4574,7 @@ check(m11HeavyEffects.alignmentDrift > m11LightEffects.alignmentDrift && m11Ligh
 check(m11HeavyEffects.wheelWobble > m11LightEffects.wheelWobble && m11HeavyEffects.wheelWobble > 0.0, "M11 damage causes wheel wobble")
 check(m11HeavyEffects.misfireLevel > 0.5 && m11LightEffects.misfireLevel > 0.0, "M11 heavy engine damage causes misfires")
 check(!m11HeavyEffects.engineDead && m11HeavyEffects.fire && m11HeavyEffects.smoke && m11HeavyEffects.lightsBroken && m11HeavyEffects.wipersBroken && m11HeavyEffects.hornBroken && m11HeavyEffects.glassCracked && m11HeavyEffects.glassShattered && m11HeavyEffects.bumperHanging && m11HeavyEffects.dents > 0, "M11 heavy damage exposes every visual state")
-let m11WreckEffects = VehicleDamageRules.effects(for: VehicleDamageState(damage: 0.96, engine: 0.85, front: 0.85))
+let m11WreckEffects = VehicleDamageRules.effects(for: VehicleDamageState(damage: 0.96, front: 0.85, engine: 0.85))
 check(m11WreckEffects.wrecked && m11WreckEffects.engineDead && m11WreckEffects.topSpeedScale == 0.0 && m11WreckEffects.accelScale == 0.0 && m11WreckEffects.fire, "M11 wreck kills the engine and lights the fire")
 check(VehicleDamageRules.powerFactor(time: 0.0, effects: m11FreshEffects) == 1.0, "M11 healthy engine always gives full power")
 var m11SawMisfireCut = false
@@ -5100,10 +5100,10 @@ check(M11DamageBudget.maxPiecesPerFrame <= 200 && M11DamageBudget.maxPiecesPerCa
 // Existing M8/M9/M10 caps remain untouched.
 checkEqual(SoakCaps.pedestrians, 48, "M11 soak cap pedestrians stays 48")
 checkEqual(SoakCaps.pickups, 16, "M11 soak cap pickups stays 16")
-checkEqual(SoakCaps.police, 4, "M11 soak cap police stays 4")
-checkEqual(SoakCaps.audio, 64, "M11 soak cap audio stays 64")
-checkEqual(SoakCaps.skinned, 160, "M11 soak cap skinned stays 160")
-checkEqual(SoakCaps.spray, 96, "M11 soak cap spray stays 96")
+checkEqual(SoakCaps.policeOfficers, 4, "M11 soak cap police stays 4")
+checkEqual(SoakCaps.audioCues, 64, "M11 soak cap audio stays 64")
+checkEqual(SoakCaps.skinnedInstances, 160, "M11 soak cap skinned stays 160")
+checkEqual(SoakCaps.sprayInstances, 96, "M11 soak cap spray stays 96")
 checkEqual(M9PrototypeBudget.maxDecalInstancesPerFrame, 128, "M11 M9 decal cap stays 128")
 checkEqual(M9PrototypeBudget.maxFinePropInstancesPerFrame, 160, "M11 M9 fine prop cap stays 160")
 checkEqual(M9PrototypeBudget.maxSkinnedInstances, 160, "M11 M9 skinned cap stays 160")
