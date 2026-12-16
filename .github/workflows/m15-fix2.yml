@@ -1,0 +1,24 @@
+name: Fix M15 selftest compile
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply selftest and HUD safety fix and push
+        run: |
+          set -euo pipefail
+          echo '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' | base64 -d | gunzip > /tmp/fix2.patch
+          git apply --check /tmp/fix2.patch
+          git apply /tmp/fix2.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Tools/M1SelfTest/main.swift Vice/App/GameViewController.swift Vice/App/M12Views.swift
+          git commit -m "Fix M15 selftest instance transform check and harden HUD bar and minimap code"
+          git push origin HEAD:main
