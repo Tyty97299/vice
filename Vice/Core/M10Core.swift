@@ -735,10 +735,16 @@ enum LongSessionSoak {
         for frame in 0..<count {
             pickups.update(deltaTime: dt)
             angle += dt * 0.9
-            player = SIMD2<Float>(cosf(angle) * 9.0, sinf(angle) * 9.0)
+            // Wads land on one corner while the player walks nearby. Every
+            // 900 frames the player steps onto the corner and collects the
+            // pile, so old wads keep draining while the pool still reaches
+            // its cap from the continuous drops.
+            let dropPoint = SIMD2<Float>(4.0, 0.0)
+            player = frame % 900 == 899
+                ? dropPoint
+                : SIMD2<Float>(cosf(angle) * 1.5, sinf(angle) * 1.5)
             if frame % 45 == 0 {
                 dropAttempts += 1
-                let dropPoint = SIMD2<Float>(player.x + 0.4, player.y)
                 _ = pickups.drop(from: dropPoint, seed: frame)
             }
             let got = pickups.collectNear(playerPosition: player, inCar: false)
