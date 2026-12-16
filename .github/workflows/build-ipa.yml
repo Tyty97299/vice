@@ -88,8 +88,9 @@ jobs:
           test -f "$APP_PATH/Info.plist"
           test -f "$APP_PATH/default.metallib"
           test -f "$APP_PATH/Assets.car"
+          strings "$APP_PATH/default.metallib" > /tmp/metallib.strings
           for fn in reflectionRTKernel reflectionSSRKernel reflectionCubemapKernel reflectionDenoiseKernel rainVertex rainFragment; do
-            if ! strings "$APP_PATH/default.metallib" | grep -q "$fn"; then
+            if ! grep -q "$fn" /tmp/metallib.strings; then
               echo "Missing M2 shader function: $fn"
               exit 1
             fi
