@@ -7514,6 +7514,7 @@ check(m17BustedFlash > 1.0 && m17FlashAfterClear > 1.0 && m17Cops.arrestFlash ==
       "endEncounter clears the lingering BUSTED flash and stale police shots after respawn")
 var m17ReloadLoadout = WeaponLoadout()
 m17ReloadLoadout.grant(.pistol)
+m17ReloadLoadout.pistolMag = 0
 m17ReloadLoadout.pistolReserve = WeaponCatalog.pistol.maxReserve
 m17ReloadLoadout.equip(.pistol)
 var m17ReloadState = WeaponFireState()
