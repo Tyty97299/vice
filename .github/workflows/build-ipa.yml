@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v1.3.1.ipa
+    name: Build Vice_v1.4.0.ipa
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -26,7 +26,7 @@ jobs:
       - name: Draw the app icon
         run: python3 Tools/make_icon.py
 
-      - name: Run M1 to M13.1 math self-test
+      - name: Run M1 to M14 math self-test
         run: |
           set -o pipefail
           swiftc -O \
@@ -40,6 +40,7 @@ jobs:
             Vice/Renderer/CityMeshesM9.swift \
             Vice/Renderer/CityMeshesM11.swift \
             Vice/Renderer/CityMeshesM12.swift \
+            Vice/Renderer/CityMeshesM14.swift \
             Vice/Core/EconomyWorld.swift \
             Vice/Core/MissionWorld.swift \
             Vice/Core/CashPickupWorld.swift \
@@ -51,6 +52,7 @@ jobs:
             Vice/Core/M11Core.swift \
             Vice/Core/M12Core.swift \
             Vice/Core/M13Core.swift \
+            Vice/Core/M14Core.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
             Vice/Core/ExposureMath.swift \
@@ -99,8 +101,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=1.3.1 \
-            CURRENT_PROJECT_VERSION=15 \
+            MARKETING_VERSION=1.4.0 \
+            CURRENT_PROJECT_VERSION=16 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -137,11 +139,11 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v1.3.1.ipa
+          rm -rf Payload Vice_v1.4.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.3.1.ipa
-          SIZE=$(stat -f%z Vice_v1.3.1.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.4.0.ipa
+          SIZE=$(stat -f%z Vice_v1.4.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
@@ -149,8 +151,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v1.3.1-ipa
-          path: Vice_v1.3.1.ipa
+          name: Vice_v1.4.0-ipa
+          path: Vice_v1.4.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -168,24 +170,26 @@ jobs:
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.1
-          name: Vice 1.3.1 — Launch Crash Hotfix (build 15, unsigned)
+          tag_name: v1.4.0
+          name: Vice 1.4.0 — M14 Look Pass (build 16, unsigned)
           body: |
-            Unsigned Vice 1.3.1 (build 15), built by GitHub Actions on a macOS runner on top of v1.3.0.
+            Unsigned Vice 1.4.0 (build 16), built by GitHub Actions on a macOS runner on top of v1.3.1.
 
-            Launch crash fix:
-            - Fixed "Unable to activate constraint with anchors UIButton.trailing and UIViewSafeAreaLayoutGuide.trailing because they have no common ancestor" in GameViewController.configureM13Controls(). All subviews are now added to the view hierarchy before any configure step activates constraints.
-            - Added a layout safety helper that checks both constraint items share a common ancestor before activation; a bad constraint is logged to the Layout diagnostics category and skipped so the game still starts.
-            - Audited every constraint activation in the app and routed it through the safe helper.
-            - Added a self-test source-order check that parses GameViewController.swift and fails if a view is constrained before its addSubview appears.
+            M14 look pass:
+            - First-person gloved hands and sleeves with a pistol or shotgun: sway, bob, recoil kick, reload motion and sprint lowering.
+            - Improved over-the-shoulder camera: wider offset, shoulder swap, collision, eye and distance smoothing, and speed-driven FOV widening.
+            - Character quality: gun-hold and crouch pose blends, worker, tourist and athlete hats, cloth seams, and richer skin, cloth, hair and shoe shading.
+            - Street density: parking meters, trash bags, newspaper boxes, planters, traffic cones, road work signs, umbrellas, beach chairs, satellite dishes and rooftop units, plus full shop signs (LUNA BOUTIQUE, PALMS HARDWARE, TIDE MART, MARISOL GARAGE).
+            - Light and colour: warmer graded sky, time-of-day grade, filmic tone curve, stronger High-tier wet and ocean reflections, contact shadows under cars and people, lamp and shop light pools and horizon haze.
+            - Performance guards cap every new prop kind, per-frame new props, contact shadows and chunk placements; Low and Medium stay supported.
 
-            All v1.3.0 features remain: combat, firearms, police, consequences, plus all earlier gameplay, rendering, audio and UI features.
+            All v1.3.1 features remain: combat, firearms, police, consequences, interiors, driving, missions and layout safety.
 
-            Self-test: M1 to M13.1 checks plus the new source-order layout check.
+            Self-test: M1 to M14 checks including the M13.1 layout source-order check.
 
-            Not checked without a real iPhone: launch on device, measured FPS and frame time, and how combat looks in motion.
+            Not checked without a real iPhone: launch on device, measured FPS and memory use, the look of the hands and camera, and the feel of aiming.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned and must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v1.3.1.ipa
+          files: Vice_v1.4.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
