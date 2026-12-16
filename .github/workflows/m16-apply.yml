@@ -13,7 +13,7 @@ jobs:
       - name: Apply M16 patch
         run: |
           set -euo pipefail
-          curl -fsSL https://paste.rs/IbLkY -o /tmp/m16.b64
+          curl -fsSL https://paste.rs/MafGs -o /tmp/m16.b64
           base64 -d /tmp/m16.b64 | xz -d > /tmp/m16.patch
           git apply --whitespace=nowarn /tmp/m16.patch
           git config user.email "actions@github.com"
