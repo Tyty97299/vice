@@ -8167,6 +8167,201 @@ if let m19City = try? String(contentsOfFile: m19Root + "/Vice/Renderer/CityMeshe
     check(false, "CityMeshes.swift is readable for the M19 storefront proxy check")
 }
 
+// MARK: - M19 debug toggle and HUD cleanup self-test
+
+let m19DebugDefaults = RenderSettings()
+check(!m19DebugDefaults.showDebugInfo, "M19 debug info defaults off")
+let m19DebugSuite = "M19Debug.\(UUID().uuidString)"
+if let m19DebugDefaultsStore = UserDefaults(suiteName: m19DebugSuite) {
+    m19DebugDefaultsStore.removePersistentDomain(forName: m19DebugSuite)
+    let m19DebugStore = GraphicsSettingsStore(defaults: m19DebugDefaultsStore)
+    let m19DebugLoadedDefault = m19DebugStore.load()
+    check(!m19DebugLoadedDefault.showDebugInfo, "M19 debug info stays off when no key is saved")
+    var m19DebugSaved = RenderSettings()
+    m19DebugSaved.showDebugInfo = true
+    m19DebugStore.save(m19DebugSaved)
+    let m19DebugLoaded = m19DebugStore.load()
+    check(m19DebugLoaded.showDebugInfo, "M19 debug info toggle survives reload")
+    check(m19DebugDefaultsStore.string(forKey: "vice.graphics.settingsVersion") == "5",
+          "M19 debug info keeps the graphics settings version at 5")
+    m19DebugDefaultsStore.removePersistentDomain(forName: m19DebugSuite)
+} else {
+    check(false, "M19 debug settings suite is available")
+}
+if let m19SettingsSource = try? String(contentsOfFile: m19Root + "/Vice/Core/RenderSettings.swift", encoding: .utf8) {
+    check(m19SettingsSource.contains("var showDebugInfo: Bool = false")
+          && m19SettingsSource.contains("vice.graphics.debugInfo")
+          && m19SettingsSource.contains("private static let currentVersion = \"5\""),
+          "M19 RenderSettings adds showDebugInfo with the vice.graphics.debugInfo key")
+} else {
+    check(false, "RenderSettings.swift is readable for the M19 debug check")
+}
+for quality in GraphicsQuality.allCases {
+    let plain = M19DebugRules.plainQualitySummary(for: quality)
+    let technical = M19DebugRules.qualitySummary(for: quality, showDebugInfo: true)
+    let hidden = M19DebugRules.qualitySummary(for: quality, showDebugInfo: false)
+    check(!plain.contains("SDR") && !plain.contains("REFL") && !plain.contains("SSAO")
+          && !plain.contains("bloom mips") && !plain.contains("shadow cascades")
+          && !plain.contains("render scale") && !plain.contains("EDR when supported")
+          && plain.contains("reflections"),
+          "M19 \(quality.title) plain summary hides raw renderer text")
+    check(technical == quality.summary && hidden == plain,
+          "M19 \(quality.title) summary shows technical text only with debug info on")
+}
+check(M19DebugRules.plainQualitySummary(for: .low).contains("cubemap reflections")
+      && !M19DebugRules.plainQualitySummary(for: .low).contains("drops rain, decals and reflections"),
+      "M19 Low plain summary describes the real cubemap fallback")
+let m19PlainStatus = M19DebugRules.plainStatusLine(
+    quality: .high, edrActive: true, inCar: true, carName: "Coupe",
+    speedKmh: 42.0, onFootSpeed: 0.0, clock: "21:30"
+)
+check(m19PlainStatus.contains("Coupe: 42 km/h") && m19PlainStatus.contains("High")
+      && m19PlainStatus.contains("HDR display on") && m19PlainStatus.contains("21:30")
+      && !m19PlainStatus.contains("REFL") && !m19PlainStatus.contains("SDR")
+      && !m19PlainStatus.contains("EDR") && !m19PlainStatus.contains("chunks")
+      && !m19PlainStatus.contains("MB"),
+      "M19 plain status line has no raw debug text")
+let m19FootStatus = M19DebugRules.plainStatusLine(
+    quality: .low, edrActive: false, inCar: false, carName: "",
+    speedKmh: 0.0, onFootSpeed: 2.5, clock: "08:00"
+)
+check(m19FootStatus.contains("On foot: 2.5 m/s") && m19FootStatus.contains("Standard display"),
+      "M19 plain status line covers on-foot play and standard display")
+let m19DebugStatus = M19DebugRules.debugStatusLine(
+    reflectionTitle: "RT", edrActive: true, edrHeadroom: 1.5, timingReady: true,
+    rtCapable: true, adaptiveText: "Adaptive quality ready",
+    chunksLoaded: 12, chunksTotal: 64, memoryBytes: 256 * 1_048_576
+)
+check(m19DebugStatus.contains("REFL RT") && m19DebugStatus.contains("EDR 1.50x")
+      && m19DebugStatus.contains("GPU timestamps on") && m19DebugStatus.contains("HW RT")
+      && m19DebugStatus.contains("12/64 chunks") && m19DebugStatus.contains("256 MB"),
+      "M19 debug status line carries REFL, EDR, timing, RT, chunk and memory text")
+let m19DebugSDR = M19DebugRules.debugStatusLine(
+    reflectionTitle: "CUBE", edrActive: false, edrHeadroom: 1.0, timingReady: false,
+    rtCapable: false, adaptiveText: "Adaptive quality off",
+    chunksLoaded: 0, chunksTotal: 64, memoryBytes: 0
+)
+check(m19DebugSDR.contains("REFL CUBE") && m19DebugSDR.contains("SDR")
+      && m19DebugSDR.contains("CPU timings only") && m19DebugSDR.contains("no HW RT"),
+      "M19 debug status line shows SDR and cubemap text on Low")
+check(!M19DebugRules.showsPerformanceOverlay(showDebugInfo: false, showPerformanceOverlay: true)
+      && !M19DebugRules.showsPerformanceOverlay(showDebugInfo: false, showPerformanceOverlay: false)
+      && !M19DebugRules.showsPerformanceOverlay(showDebugInfo: true, showPerformanceOverlay: false)
+      && M19DebugRules.showsPerformanceOverlay(showDebugInfo: true, showPerformanceOverlay: true),
+      "M19 performance overlay needs both debug info and perf overlay on")
+check(!M19DebugRules.showsDebugPanel(showDebugInfo: false) && M19DebugRules.showsDebugPanel(showDebugInfo: true),
+      "M19 debug panel follows the debug info switch")
+check(M19DebugRules.debugText("REFL RT", enabled: false).isEmpty
+      && M19DebugRules.debugText("REFL RT", enabled: true) == "REFL RT",
+      "M19 debug text helper hides raw text when debug info is off")
+checkEqual(M19DebugRules.debugInfoKey, "vice.graphics.debugInfo", "M19 debug info key is stable")
+checkEqual(M19DebugRules.settingsVersion, "5", "M19 debug info keeps settings version 5")
+
+let m19GridTokens: [Float] = [
+    M19HUDTokens.spacingXS, M19HUDTokens.spacingS, M19HUDTokens.spacingM,
+    M19HUDTokens.spacingL, M19HUDTokens.spacingXL, M19HUDTokens.safeEdge,
+    M19HUDTokens.safeTop, M19HUDTokens.safeBottom, M19HUDTokens.buttonGap,
+    M19HUDTokens.buttonRowGap, M19HUDTokens.touchEdgeInset, M19HUDTokens.touchBottomInset,
+    M19HUDTokens.touchClusterGap, M19HUDTokens.touchRowGap, M19HUDTokens.phoneButtonGap,
+    M19HUDTokens.phoneButtonBottom, M19HUDTokens.minimapInset,
+    M19HUDTokens.performanceOverlayLeading, M19HUDTokens.performanceOverlayTop,
+    M19HUDTokens.performanceOverlayWidth
+]
+check(m19GridTokens.allSatisfy { M19HUDTokens.onGrid($0) },
+      "M19 HUD spacing tokens sit on the 4/8 pt grid")
+check(!M19HUDTokens.onGrid(3.0) && !M19HUDTokens.onGrid(.nan) && M19HUDTokens.onGrid(8.0),
+      "M19 HUD grid check rejects off-grid and NaN values")
+checkNear(M19HUDTokens.buttonBorderWidth, 1.2, tolerance: 0.0001, "M19 button border width is 1.2 pt")
+checkNear(M19HUDTokens.buttonBorderAlpha, 0.82, tolerance: 0.0001, "M19 button border alpha is 0.82")
+checkNear(M19HUDTokens.buttonFillAlpha, 0.20, tolerance: 0.0001, "M19 button fill alpha is 0.20")
+checkNear(M19HUDTokens.cardBorderWidth, 1.0, tolerance: 0.0001, "M19 card border width is 1.0 pt")
+checkNear(M19HUDTokens.cardBorderAlpha, 0.22, tolerance: 0.0001, "M19 card border alpha is 0.22")
+checkNear(M19HUDTokens.textSecondaryAlpha, 0.82, tolerance: 0.0001, "M19 secondary text alpha is 0.82")
+checkNear(M19HUDTokens.contrastTextAlpha(isSecondary: true), 0.82, tolerance: 0.0001,
+          "M19 secondary text contrast token is 0.82")
+checkNear(M19HUDTokens.contrastTextAlpha(isSecondary: false), 1.0, tolerance: 0.0001,
+          "M19 primary text contrast token is 1.0")
+checkNear(M19HUDTokens.minimapBorderWidth, 1.8, tolerance: 0.0001, "M19 minimap border width is 1.8 pt")
+checkNear(M19HUDTokens.minimapBorderAlpha, 0.55, tolerance: 0.0001, "M19 minimap border alpha is 0.55")
+checkNear(M19HUDTokens.minimapArrowScale, 1.2, tolerance: 0.0001, "M19 minimap arrow scale is 1.2")
+checkNear(M19HUDTokens.minimapArrowScaleFor(inCar: true), 1.2, tolerance: 0.0001,
+          "M19 minimap arrow scale stays 1.2 in a car")
+checkNear(M19HUDTokens.minimapNorthMarkerRadius, 10.0, tolerance: 0.0001,
+          "M19 minimap north marker radius is 10 pt")
+let m19North = M19HUDTokens.minimapNorthCenter(mapMaxX: 100, mapMinY: 10)
+checkNear(m19North.x, 88.0, tolerance: 0.0001, "M19 minimap north marker sits inside the right edge")
+checkNear(m19North.y, 22.0, tolerance: 0.0001, "M19 minimap north marker sits inside the top edge")
+
+if let m19GVC = try? String(contentsOfFile: m19Root + "/Vice/App/GameViewController.swift", encoding: .utf8) {
+    check(m19GVC.contains("hud.setDebugEnabled(M19DebugRules.showsDebugPanel(showDebugInfo: settings.showDebugInfo))")
+          && m19GVC.contains("guard renderer?.pipelinesWarmed == true else { return }")
+          && m19GVC.contains("func setDebugEnabled(_ enabled: Bool)")
+          && m19GVC.contains("statsPanel.isHidden = !enabled")
+          && m19GVC.contains("titlePanel.isHidden = M18ReviewRules.legacyTitleHidden || !enabled"),
+          "M19 GameViewController gates the debug panel and waits for pipeline warm-up")
+    check(m19GVC.contains("private func currentStatusText() -> String")
+          && m19GVC.contains("private func currentDebugStatusText() -> String")
+          && m19GVC.contains("M19DebugRules.plainStatusLine")
+          && m19GVC.contains("M19DebugRules.debugStatusLine")
+          && m19GVC.contains("debugStatus: settings.showDebugInfo ? currentDebugStatusText() : \"\""),
+          "M19 GameViewController splits the plain status line from the debug line")
+    check(m19GVC.contains("M19DebugRules.showsPerformanceOverlay(")
+          && m19GVC.contains("M19HUDTokens.minimapBorderWidth")
+          && m19GVC.contains("M19HUDTokens.minimapArrowScaleFor(inCar: inCar)")
+          && m19GVC.contains("M19HUDTokens.minimapNorthMarkerRadius")
+          && m19GVC.contains("M19HUDTokens.buttonGap")
+          && m19GVC.contains("M19HUDTokens.phoneButtonBottom")
+          && m19GVC.contains("M19HUDTokens.controlBorderAlpha")
+          && m19GVC.contains("M19HUDTokens.buttonBorderAlpha"),
+          "M19 GameViewController applies the HUD tokens to touch controls and the minimap")
+    check(m19GVC.contains("titlePanel.isHidden = M18ReviewRules.legacyTitleHidden")
+          && m19GVC.contains("if titlePanel.isHidden && statsPanel.isHidden { return }"),
+          "M19 keeps the M18 hidden legacy panel checks intact")
+} else {
+    check(false, "GameViewController.swift is readable for the M19 HUD check")
+}
+if let m19Overlay = try? String(contentsOfFile: m19Root + "/Vice/App/GraphicsSettingsOverlay.swift", encoding: .utf8) {
+    check(m19Overlay.contains("private let debugInfoSwitch = UISwitch()")
+          && m19Overlay.contains("makeToggleRow(\"DEBUG INFO\", toggle: debugInfoSwitch)")
+          && m19Overlay.contains("debugInfoSwitch.accessibilityLabel = \"Debug info\"")
+          && m19Overlay.contains("@objc private func debugInfoChanged(_ sender: UISwitch)")
+          && m19Overlay.contains("M19DebugRules.qualitySummary("),
+          "M19 graphics overlay adds the DEBUG INFO switch and plain quality summary")
+    check(m19Overlay.contains("M19HUDTokens.cardBorderWidth")
+          && m19Overlay.contains("M19HUDTokens.cardBorderAlpha")
+          && m19Overlay.contains("M19HUDTokens.textSecondaryAlpha")
+          && m19Overlay.contains("M19HUDTokens.textTertiaryAlpha")
+          && m19Overlay.contains("M19HUDTokens.spacingS"),
+          "M19 graphics overlay uses the HUD tokens")
+} else {
+    check(false, "GraphicsSettingsOverlay.swift is readable for the M19 debug check")
+}
+if let m19Phone = try? String(contentsOfFile: m19Root + "/Vice/App/PhoneMenuView.swift", encoding: .utf8) {
+    check(m19Phone.contains("private let debugInfoSwitch = UISwitch()")
+          && m19Phone.contains("row(caption(\"DEBUG INFO\"), debugInfoSwitch)")
+          && m19Phone.contains("debugInfoSwitch.accessibilityLabel = \"Debug info\"")
+          && m19Phone.contains("private func debugInfoChanged()")
+          && m19Phone.contains("M19DebugRules.qualitySummary("),
+          "M19 phone graphics tab adds the DEBUG INFO switch and plain quality summary")
+    check(m19Phone.contains("M19HUDTokens.textSecondaryAlpha")
+          && m19Phone.contains("M19HUDTokens.spacingS")
+          && m19Phone.contains("M19HUDTokens.spacingXS"),
+          "M19 phone graphics tab uses the HUD tokens")
+} else {
+    check(false, "PhoneMenuView.swift is readable for the M19 debug check")
+}
+if let m19HUD = try? String(contentsOfFile: m19Root + "/Vice/App/M7HUDViews.swift", encoding: .utf8) {
+    check(m19HUD.contains("M19HUDTokens.textSecondaryAlpha")
+          && m19HUD.contains("M19HUDTokens.buttonBorderWidth")
+          && m19HUD.contains("M19HUDTokens.buttonBorderAlpha")
+          && m19HUD.contains("M19HUDTokens.buttonFillAlpha")
+          && m19HUD.contains("M19HUDTokens.cardBorderWidth")
+          && m19HUD.contains("M19HUDTokens.cardBorderAlpha"),
+          "M19 M7Style and glass card use the HUD tokens")
+} else {
+    check(false, "M7HUDViews.swift is readable for the M19 HUD token check")
+}
+
 if failures.isEmpty {
     print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19 self-test passed: \(totalChecks) checks")
 } else {

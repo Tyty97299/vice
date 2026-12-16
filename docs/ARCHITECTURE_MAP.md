@@ -266,7 +266,29 @@ none.
 - `PhoneMenuView`, `PhoneMapView`, `PhoneMissionsTabView`, `PhoneMoneyTabView`, `PhoneOutfitsTabView`, `PhoneWeaponsTabView`, `PhoneGraphicsTabView`, `PhoneSettingsTabView`, `PhoneAudioTabView` — phone shell and tabs.
 - `ShopOverlayView` — shop overlay.
 
-## 8. Gameplay hooks locked by M19
+## 8. M19 debug toggle and HUD tokens
+
+`RenderSettings.showDebugInfo` (key `vice.graphics.debugInfo`, default false,
+settings version stays `"5"`) controls every raw renderer string:
+
+- `M19DebugRules` builds the plain status line and quality summaries, and the
+  debug line with `REFL`, `SDR`/`EDR`, timing, `HW RT`, chunk and memory text.
+- `GameViewController.currentStatusText()` returns the plain line;
+  `currentDebugStatusText()` returns the debug line. The graphics overlay
+  shows the debug line only when the switch is on.
+- `GameHUDView.setDebugEnabled(_:)` reuses the hidden legacy stats panel as
+  the opt-in debug panel. The legacy title panel stays hidden.
+- `PerformanceOverlayView` is visible only when both `showDebugInfo` and
+  `showPerformanceOverlay` are on.
+- `GraphicsSettingsOverlay` and `PhoneGraphicsTabView` both have a
+  `DEBUG INFO` switch and show plain quality summaries by default.
+
+`M19HUDTokens` holds the 4/8 pt grid spacing, border, fill and text alpha
+values used by touch controls, `M7Style`, `M7GlassCardView`, the graphics
+overlay, the phone graphics tab and `MinimapView` (border 1.8 pt, arrow scale
+1.2, north marker radius 10 pt).
+
+## 9. Gameplay hooks locked by M19
 
 `M19GameplayHooks` in `Vice/Core/M19Core.swift` drives the real Core rules:
 

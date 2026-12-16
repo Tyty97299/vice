@@ -18,6 +18,7 @@ final class GraphicsSettingsOverlay: UIView {
     private let thresholdSlider = UISlider()
     private let grainSwitch = UISwitch()
     private let perfSwitch = UISwitch()
+    private let debugInfoSwitch = UISwitch()
     private let motionBlurSwitch = UISwitch()
     private let bloomSwitch = UISwitch()
     private let shakeSwitch = UISwitch()
@@ -39,7 +40,7 @@ final class GraphicsSettingsOverlay: UIView {
 
     // MARK: - Public
 
-    func show(settings: RenderSettings, status: String) {
+    func show(settings: RenderSettings, status: String, debugStatus: String = "") {
         let safe = settings.clamped()
         self.settings = safe
 
@@ -51,17 +52,18 @@ final class GraphicsSettingsOverlay: UIView {
         thresholdSlider.value = safe.bloomThreshold
         grainSwitch.isOn = safe.filmGrainEnabled
         perfSwitch.isOn = safe.showPerformanceOverlay
+        debugInfoSwitch.isOn = safe.showDebugInfo
         motionBlurSwitch.isOn = safe.motionBlurEnabled
         bloomSwitch.isOn = safe.bloomEnabled
         shakeSwitch.isOn = safe.cameraShakeEnabled
 
         refreshLabels()
-        statusLabel.text = status
+        statusLabel.text = debugStatus.isEmpty ? status : status + "\n" + debugStatus
         isHidden = false
     }
 
-    func updateStatus(_ status: String) {
-        statusLabel.text = status
+    func updateStatus(_ status: String, debugStatus: String = "") {
+        statusLabel.text = debugStatus.isEmpty ? status : status + "\n" + debugStatus
     }
 
     // MARK: - Layout
@@ -79,8 +81,8 @@ final class GraphicsSettingsOverlay: UIView {
         card.layer.cornerRadius = 26
         card.layer.cornerCurve = .continuous
         card.clipsToBounds = true
-        card.layer.borderWidth = 0.5
-        card.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
+        card.layer.borderWidth = CGFloat(M19HUDTokens.cardBorderWidth)
+        card.layer.borderColor = UIColor.white.withAlphaComponent(CGFloat(M19HUDTokens.cardBorderAlpha)).cgColor
         addSubview(card)
 
         viceActivateConstraints([
@@ -91,10 +93,10 @@ final class GraphicsSettingsOverlay: UIView {
 
             card.centerXAnchor.constraint(equalTo: centerXAnchor),
             card.centerYAnchor.constraint(equalTo: centerYAnchor),
-            card.leadingAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.leadingAnchor, constant: 16),
-            card.trailingAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            card.topAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.topAnchor, constant: 10),
-            card.bottomAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.bottomAnchor, constant: -10)
+            card.leadingAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.leadingAnchor, constant: CGFloat(M19HUDTokens.safeEdge)),
+            card.trailingAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.trailingAnchor, constant: -CGFloat(M19HUDTokens.safeEdge)),
+            card.topAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.topAnchor, constant: CGFloat(M19HUDTokens.safeTop)),
+            card.bottomAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.bottomAnchor, constant: -CGFloat(M19HUDTokens.safeBottom))
         ])
 
         let preferredWidth = card.widthAnchor.constraint(equalToConstant: 720)
@@ -155,6 +157,9 @@ final class GraphicsSettingsOverlay: UIView {
         perfSwitch.addTarget(self, action: #selector(perfOverlayChanged(_:)), for: .valueChanged)
         perfSwitch.onTintColor = sliderTint
         perfSwitch.accessibilityLabel = "Performance overlay"
+        debugInfoSwitch.addTarget(self, action: #selector(debugInfoChanged(_:)), for: .valueChanged)
+        debugInfoSwitch.onTintColor = sliderTint
+        debugInfoSwitch.accessibilityLabel = "Debug info"
         motionBlurSwitch.addTarget(self, action: #selector(motionBlurChanged(_:)), for: .valueChanged)
         motionBlurSwitch.onTintColor = sliderTint
         motionBlurSwitch.accessibilityLabel = "Motion blur"
@@ -182,16 +187,16 @@ final class GraphicsSettingsOverlay: UIView {
 
         qualitySummary.numberOfLines = 0
         qualitySummary.font = UIFont.systemFont(ofSize: 10, weight: .regular)
-        qualitySummary.textColor = UIColor(white: 1.0, alpha: 0.70)
+        qualitySummary.textColor = UIColor(white: 1.0, alpha: CGFloat(M19HUDTokens.textSecondaryAlpha))
 
         statusLabel.numberOfLines = 0
         statusLabel.font = UIFont.systemFont(ofSize: 10, weight: .medium)
-        statusLabel.textColor = UIColor(red: 0.62, green: 0.94, blue: 1.0, alpha: 0.95)
+        statusLabel.textColor = UIColor(red: 0.62, green: 0.94, blue: 1.0, alpha: CGFloat(M19HUDTokens.textPrimaryAlpha))
 
         noteLabel.numberOfLines = 0
         noteLabel.font = UIFont.systemFont(ofSize: 10, weight: .regular)
-        noteLabel.textColor = UIColor(white: 1.0, alpha: 0.58)
-        noteLabel.text = "Low drops rain, decals and reflections, and lightens motion blur, bloom and camera shake. Adaptive quality steps down when frames run long and recovers slowly. Perf overlay shows live frame numbers. Choices save automatically."
+        noteLabel.textColor = UIColor(white: 1.0, alpha: CGFloat(M19HUDTokens.textTertiaryAlpha))
+        noteLabel.text = "Low drops rain and decals, lightens motion blur, bloom and camera shake, and uses cubemap reflections. Adaptive quality steps down when frames run long and recovers slowly. Debug info shows raw renderer text. Choices save automatically."
     }
 
     private func configureContent() {
@@ -210,9 +215,11 @@ final class GraphicsSettingsOverlay: UIView {
         doneButton.setTitle("DONE", for: .normal)
         doneButton.setTitleColor(.white, for: .normal)
         doneButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .bold)
-        doneButton.backgroundColor = UIColor.white.withAlphaComponent(0.16)
+        doneButton.backgroundColor = UIColor.white.withAlphaComponent(CGFloat(M19HUDTokens.cardFillAlpha))
         doneButton.layer.cornerRadius = 16
         doneButton.layer.cornerCurve = .continuous
+        doneButton.layer.borderWidth = CGFloat(M19HUDTokens.cardBorderWidth)
+        doneButton.layer.borderColor = UIColor.white.withAlphaComponent(0.30).cgColor
         doneButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
         doneButton.widthAnchor.constraint(equalToConstant: 88).isActive = true
         doneButton.accessibilityLabel = "Close graphics settings"
@@ -223,7 +230,7 @@ final class GraphicsSettingsOverlay: UIView {
         let header = UIStackView(arrangedSubviews: [titleLabel, headerSpacer, doneButton])
         header.axis = .horizontal
         header.alignment = .center
-        header.spacing = 10
+        header.spacing = CGFloat(M19HUDTokens.spacingS)
 
         // Left column: quality, sky preset, debug view.
         let leftColumn = UIStackView(arrangedSubviews: [
@@ -237,9 +244,9 @@ final class GraphicsSettingsOverlay: UIView {
         ])
         leftColumn.axis = .vertical
         leftColumn.alignment = .fill
-        leftColumn.spacing = 6
+        leftColumn.spacing = CGFloat(M19HUDTokens.spacingXS)
         leftColumn.setCustomSpacing(2, after: leftColumn.arrangedSubviews[1])
-        leftColumn.setCustomSpacing(10, after: leftColumn.arrangedSubviews[2])
+        leftColumn.setCustomSpacing(CGFloat(M19HUDTokens.spacingS), after: leftColumn.arrangedSubviews[2])
 
         // Right column: SSAO and bloom tuning.
         let rightColumn = UIStackView(arrangedSubviews: [
@@ -251,6 +258,7 @@ final class GraphicsSettingsOverlay: UIView {
             thresholdSlider,
             makeToggleRow("FILM GRAIN", toggle: grainSwitch),
             makeToggleRow("PERF OVERLAY", toggle: perfSwitch),
+            makeToggleRow("DEBUG INFO", toggle: debugInfoSwitch),
             makeToggleRow("MOTION BLUR", toggle: motionBlurSwitch),
             makeToggleRow("BLOOM", toggle: bloomSwitch),
             makeToggleRow("CAMERA SHAKE", toggle: shakeSwitch),
@@ -258,7 +266,7 @@ final class GraphicsSettingsOverlay: UIView {
         ])
         rightColumn.axis = .vertical
         rightColumn.alignment = .fill
-        rightColumn.spacing = 2
+        rightColumn.spacing = CGFloat(M19HUDTokens.spacingXS) / 2
         rightColumn.setCustomSpacing(4, after: rightColumn.arrangedSubviews[1])
         rightColumn.setCustomSpacing(4, after: rightColumn.arrangedSubviews[3])
 
@@ -272,7 +280,7 @@ final class GraphicsSettingsOverlay: UIView {
         let content = UIStackView(arrangedSubviews: [header, statusLabel, columns])
         content.axis = .vertical
         content.alignment = .fill
-        content.spacing = 10
+        content.spacing = CGFloat(M19HUDTokens.spacingS)
         content.translatesAutoresizingMaskIntoConstraints = false
 
         let scrollView = UIScrollView()
@@ -305,7 +313,7 @@ final class GraphicsSettingsOverlay: UIView {
             string: text,
             attributes: [
                 .font: UIFont.systemFont(ofSize: 9, weight: .bold),
-                .foregroundColor: UIColor(white: 1.0, alpha: 0.58),
+                .foregroundColor: UIColor(white: 1.0, alpha: CGFloat(M19HUDTokens.textTertiaryAlpha)),
                 .kern: 1.1
             ]
         )
@@ -339,7 +347,10 @@ final class GraphicsSettingsOverlay: UIView {
         radiusValue.text = String(format: "%.2f m", settings.ssaoRadius)
         intensityValue.text = String(format: "%.2f", settings.ssaoIntensity)
         thresholdValue.text = String(format: "%.2f", settings.bloomThreshold)
-        qualitySummary.text = settings.quality.summary
+        qualitySummary.text = M19DebugRules.qualitySummary(
+            for: settings.quality,
+            showDebugInfo: settings.showDebugInfo
+        )
     }
 
     // MARK: - Actions
@@ -379,6 +390,11 @@ final class GraphicsSettingsOverlay: UIView {
 
     @objc private func perfOverlayChanged(_ sender: UISwitch) {
         settings.showPerformanceOverlay = sender.isOn
+        pushSettings()
+    }
+
+    @objc private func debugInfoChanged(_ sender: UISwitch) {
+        settings.showDebugInfo = sender.isOn
         pushSettings()
     }
 

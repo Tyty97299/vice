@@ -948,6 +948,7 @@ final class PhoneGraphicsTabView: UIView {
     private let intensitySlider = UISlider()
     private let bloomSlider = UISlider()
     private let grainSwitch = UISwitch()
+    private let debugInfoSwitch = UISwitch()
     private let motionBlurSwitch = UISwitch()
     private let bloomSwitch = UISwitch()
     private let shakeSwitch = UISwitch()
@@ -982,18 +983,24 @@ final class PhoneGraphicsTabView: UIView {
         intensitySlider.maximumValue = RenderSettings.ssaoIntensityRange.upperBound
         bloomSlider.minimumValue = RenderSettings.bloomThresholdRange.lowerBound
         bloomSlider.maximumValue = RenderSettings.bloomThresholdRange.upperBound
-        for toggle in [grainSwitch, motionBlurSwitch, bloomSwitch, shakeSwitch] {
+        for toggle in [grainSwitch, debugInfoSwitch, motionBlurSwitch, bloomSwitch, shakeSwitch] {
             toggle.translatesAutoresizingMaskIntoConstraints = false
             toggle.onTintColor = M7Style.cyan
             toggle.transform = CGAffineTransform(scaleX: 0.82, y: 0.82)
         }
         grainSwitch.accessibilityLabel = "Film grain"
+        debugInfoSwitch.accessibilityLabel = "Debug info"
         motionBlurSwitch.accessibilityLabel = "Motion blur"
         bloomSwitch.accessibilityLabel = "Bloom"
         shakeSwitch.accessibilityLabel = "Camera shake"
 
         func caption(_ text: String) -> UILabel {
-            let label = M7Style.label(text, size: 9.5, weight: .heavy, color: UIColor(white: 1.0, alpha: 0.80))
+            let label = M7Style.label(
+                text,
+                size: 9.5,
+                weight: .heavy,
+                color: UIColor(white: 1.0, alpha: CGFloat(M19HUDTokens.textSecondaryAlpha))
+            )
             label.widthAnchor.constraint(equalToConstant: 104).isActive = true
             return label
         }
@@ -1007,7 +1014,7 @@ final class PhoneGraphicsTabView: UIView {
             let stack = UIStackView(arrangedSubviews: views)
             stack.axis = .horizontal
             stack.alignment = .center
-            stack.spacing = 10
+            stack.spacing = CGFloat(M19HUDTokens.spacingS)
             return stack
         }
         qualityControl.heightAnchor.constraint(equalToConstant: 28).isActive = true
@@ -1020,6 +1027,7 @@ final class PhoneGraphicsTabView: UIView {
             row(caption("SSAO INTENSITY"), intensitySlider, valueLabel(intensityValue)),
             row(caption("BLOOM THRESHOLD"), bloomSlider, valueLabel(bloomValue)),
             row(caption("FILM GRAIN"), grainSwitch),
+            row(caption("DEBUG INFO"), debugInfoSwitch),
             row(caption("MOTION BLUR"), motionBlurSwitch),
             row(caption("BLOOM"), bloomSwitch),
             row(caption("CAMERA SHAKE"), shakeSwitch),
@@ -1028,7 +1036,7 @@ final class PhoneGraphicsTabView: UIView {
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.axis = .vertical
         stack.alignment = .fill
-        stack.spacing = 4
+        stack.spacing = CGFloat(M19HUDTokens.spacingXS)
         // M17: scroll the graphics tab so rows cannot clip on short screens.
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.showsVerticalScrollIndicator = true
@@ -1054,6 +1062,7 @@ final class PhoneGraphicsTabView: UIView {
         intensitySlider.addAction(UIAction { [weak self] _ in self?.slidersChanged() }, for: .valueChanged)
         bloomSlider.addAction(UIAction { [weak self] _ in self?.slidersChanged() }, for: .valueChanged)
         grainSwitch.addAction(UIAction { [weak self] _ in self?.grainChanged() }, for: .valueChanged)
+        debugInfoSwitch.addAction(UIAction { [weak self] _ in self?.debugInfoChanged() }, for: .valueChanged)
         motionBlurSwitch.addAction(UIAction { [weak self] _ in self?.motionBlurChanged() }, for: .valueChanged)
         bloomSwitch.addAction(UIAction { [weak self] _ in self?.bloomChanged() }, for: .valueChanged)
         shakeSwitch.addAction(UIAction { [weak self] _ in self?.shakeChanged() }, for: .valueChanged)
@@ -1091,6 +1100,12 @@ final class PhoneGraphicsTabView: UIView {
     private func grainChanged() {
         var next = settings
         next.filmGrainEnabled = grainSwitch.isOn
+        apply(next)
+    }
+
+    private func debugInfoChanged() {
+        var next = settings
+        next.showDebugInfo = debugInfoSwitch.isOn
         apply(next)
     }
 
@@ -1139,16 +1154,15 @@ final class PhoneGraphicsTabView: UIView {
         intensityValue.text = String(format: "%.2f", value.ssaoIntensity)
         bloomValue.text = String(format: "%.2f", value.bloomThreshold)
         grainSwitch.isOn = value.filmGrainEnabled
+        debugInfoSwitch.isOn = value.showDebugInfo
         motionBlurSwitch.isOn = value.motionBlurEnabled
         bloomSwitch.isOn = value.bloomEnabled
         shakeSwitch.isOn = value.cameraShakeEnabled
-        let tierNote: String
-        switch value.quality.tier {
-        case .low: tierNote = "Low tier drops rain, decals and reflections."
-        case .medium: tierNote = "Medium tier keeps rain, decals and SSR reflections."
-        case .high: tierNote = "High tier keeps full rain, decals, reflections and film grain."
-        }
-        summaryLabel.text = "LIVE · \(value.quality.summary) \(tierNote) Changes save on this device."
+        let summary = M19DebugRules.qualitySummary(
+            for: value.quality,
+            showDebugInfo: value.showDebugInfo
+        )
+        summaryLabel.text = "LIVE · \(summary) Changes save on this device."
     }
 }
 

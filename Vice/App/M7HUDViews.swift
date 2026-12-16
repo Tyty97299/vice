@@ -30,7 +30,7 @@ enum M7Style {
     static let coral = UIColor(red: 1.0, green: 0.42, blue: 0.46, alpha: 1.0)
     static let violet = UIColor(red: 0.72, green: 0.58, blue: 1.0, alpha: 1.0)
     static let ink = UIColor(red: 0.02, green: 0.06, blue: 0.11, alpha: 1.0)
-    static let secondaryText = UIColor(white: 1.0, alpha: 0.66)
+    static let secondaryText = UIColor(white: 1.0, alpha: CGFloat(M19HUDTokens.textSecondaryAlpha))
 
     static func label(
         _ text: String = "",
@@ -69,11 +69,13 @@ enum M7Style {
         button.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .heavy)
         button.titleLabel?.adjustsFontSizeToFitWidth = true
         button.titleLabel?.minimumScaleFactor = 0.68
-        button.backgroundColor = filled ? accent.withAlphaComponent(0.92) : accent.withAlphaComponent(0.15)
+        button.backgroundColor = filled
+            ? accent.withAlphaComponent(0.92)
+            : accent.withAlphaComponent(CGFloat(M19HUDTokens.buttonFillAlpha))
         button.layer.cornerRadius = min(height * 0.5, 17)
         button.layer.cornerCurve = .continuous
-        button.layer.borderWidth = 1.0
-        button.layer.borderColor = accent.withAlphaComponent(0.62).cgColor
+        button.layer.borderWidth = CGFloat(M19HUDTokens.buttonBorderWidth)
+        button.layer.borderColor = accent.withAlphaComponent(CGFloat(M19HUDTokens.buttonBorderAlpha)).cgColor
         button.heightAnchor.constraint(equalToConstant: height).isActive = true
         if let width = width {
             button.widthAnchor.constraint(equalToConstant: width).isActive = true
@@ -130,7 +132,7 @@ final class M7GlassCardView: UIView {
         blurView.clipsToBounds = true
 
         sheenLayer.colors = [
-            UIColor.white.withAlphaComponent(0.20).cgColor,
+            UIColor.white.withAlphaComponent(CGFloat(M19HUDTokens.cardFillAlpha)).cgColor,
             UIColor.white.withAlphaComponent(0.045).cgColor,
             UIColor.clear.cgColor
         ]
@@ -143,13 +145,13 @@ final class M7GlassCardView: UIView {
         rimLayer.colors = [
             UIColor.white.withAlphaComponent(0.88).cgColor,
             UIColor(red: 0.55, green: 0.86, blue: 1.0, alpha: 0.46).cgColor,
-            UIColor.white.withAlphaComponent(0.14).cgColor
+            UIColor.white.withAlphaComponent(CGFloat(M19HUDTokens.cardBorderAlpha)).cgColor
         ]
         rimLayer.startPoint = CGPoint(x: 0.0, y: 0.0)
         rimLayer.endPoint = CGPoint(x: 1.0, y: 1.0)
         rimMask.fillColor = UIColor.clear.cgColor
         rimMask.strokeColor = UIColor.white.cgColor
-        rimMask.lineWidth = 1.6
+        rimMask.lineWidth = CGFloat(M19HUDTokens.cardBorderWidth)
         rimLayer.mask = rimMask
         layer.addSublayer(rimLayer)
         refreshCornerRadius()

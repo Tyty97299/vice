@@ -304,12 +304,12 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         wantedTopConstraint = wantedHUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: 6)
         minimapWidthConstraint = minimapView.widthAnchor.constraint(equalToConstant: 132)
         minimapHeightConstraint = minimapView.heightAnchor.constraint(equalToConstant: 132)
-        minimapTrailingConstraint = minimapView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -16)
+        minimapTrailingConstraint = minimapView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -CGFloat(M19HUDTokens.safeEdge))
         minimapTopConstraint = minimapView.topAnchor.constraint(equalTo: safe.topAnchor, constant: 66)
         cashWidthConstraint = cashHUD.widthAnchor.constraint(equalToConstant: 170)
         cashHeightConstraint = cashHUD.heightAnchor.constraint(equalToConstant: 42)
-        cashTrailingConstraint = cashHUD.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -12)
-        cashTopConstraint = cashHUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: 8)
+        cashTrailingConstraint = cashHUD.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -CGFloat(M19HUDTokens.spacingM))
+        cashTopConstraint = cashHUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: CGFloat(M19HUDTokens.safeTop))
         m12TopConstraint = m12HUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: 138)
         m12WidthConstraint = m12HUD.widthAnchor.constraint(lessThanOrEqualToConstant: 370)
         viceActivateConstraints([
@@ -352,13 +352,13 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             cashHeightConstraint,
 
             // Bottom centre: PHONE on the left, GRAPHICS on the right.
-            phoneButton.trailingAnchor.constraint(equalTo: safe.centerXAnchor, constant: -4),
-            phoneButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -8),
+            phoneButton.trailingAnchor.constraint(equalTo: safe.centerXAnchor, constant: -CGFloat(M19HUDTokens.phoneButtonGap) / 2),
+            phoneButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -CGFloat(M19HUDTokens.phoneButtonBottom)),
             phoneButton.heightAnchor.constraint(equalToConstant: 44),
             phoneButton.widthAnchor.constraint(equalToConstant: 92),
 
-            settingsButton.leadingAnchor.constraint(equalTo: safe.centerXAnchor, constant: 4),
-            settingsButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -8),
+            settingsButton.leadingAnchor.constraint(equalTo: safe.centerXAnchor, constant: CGFloat(M19HUDTokens.phoneButtonGap) / 2),
+            settingsButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -CGFloat(M19HUDTokens.phoneButtonBottom)),
             settingsButton.heightAnchor.constraint(equalToConstant: 44),
             settingsButton.widthAnchor.constraint(equalToConstant: 92),
 
@@ -375,9 +375,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
 
             // Compact performance overlay: beside the mission panel, clear of
             // the wanted stars, cash, minimap and right thumb controls.
-            performanceOverlay.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 316),
-            performanceOverlay.topAnchor.constraint(equalTo: safe.topAnchor, constant: 104),
-            performanceOverlay.widthAnchor.constraint(equalToConstant: 224),
+            performanceOverlay.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: CGFloat(M19HUDTokens.performanceOverlayLeading)),
+            performanceOverlay.topAnchor.constraint(equalTo: safe.topAnchor, constant: CGFloat(M19HUDTokens.performanceOverlayTop)),
+            performanceOverlay.widthAnchor.constraint(equalToConstant: CGFloat(M19HUDTokens.performanceOverlayWidth)),
 
             // Mission panel and result banner fill the screen but ignore touches.
             missionHUD.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -603,7 +603,10 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     }
 
     private func applyPerformanceOverlayVisibility() {
-        performanceOverlay.isHidden = !settings.showPerformanceOverlay
+        performanceOverlay.isHidden = !M19DebugRules.showsPerformanceOverlay(
+            showDebugInfo: settings.showDebugInfo,
+            showPerformanceOverlay: settings.showPerformanceOverlay
+        )
     }
 
     private func configureCameraGestures() {
@@ -634,11 +637,11 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         button.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .heavy)
         button.titleLabel?.adjustsFontSizeToFitWidth = true
         button.titleLabel?.minimumScaleFactor = 0.75
-        button.backgroundColor = UIColor(red: 0.05, green: 0.08, blue: 0.14, alpha: 0.62)
+        button.backgroundColor = UIColor(red: 0.05, green: 0.08, blue: 0.14, alpha: CGFloat(M19HUDTokens.controlFillAlpha))
         button.layer.cornerRadius = 32
         button.layer.cornerCurve = .continuous
-        button.layer.borderWidth = 1.0
-        button.layer.borderColor = UIColor.white.withAlphaComponent(0.28).cgColor
+        button.layer.borderWidth = CGFloat(M19HUDTokens.controlBorderWidth)
+        button.layer.borderColor = UIColor.white.withAlphaComponent(CGFloat(M19HUDTokens.controlBorderAlpha)).cgColor
         button.accessibilityLabel = accessibility
         button.isMultipleTouchEnabled = false
     }
@@ -690,11 +693,11 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         settingsButton.setTitle("GRAPHICS", for: .normal)
         settingsButton.setTitleColor(.white, for: .normal)
         settingsButton.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .bold)
-        settingsButton.backgroundColor = UIColor(red: 0.06, green: 0.07, blue: 0.12, alpha: 0.66)
+        settingsButton.backgroundColor = UIColor(red: 0.06, green: 0.07, blue: 0.12, alpha: CGFloat(M19HUDTokens.controlFillAlpha))
         settingsButton.layer.cornerRadius = 20
         settingsButton.layer.cornerCurve = .continuous
-        settingsButton.layer.borderWidth = 0.5
-        settingsButton.layer.borderColor = UIColor.white.withAlphaComponent(0.24).cgColor
+        settingsButton.layer.borderWidth = CGFloat(M19HUDTokens.controlBorderWidth)
+        settingsButton.layer.borderColor = UIColor.white.withAlphaComponent(CGFloat(M19HUDTokens.controlBorderAlpha)).cgColor
         settingsButton.accessibilityLabel = "Graphics settings"
         settingsButton.addTarget(self, action: #selector(openGraphics), for: .touchUpInside)
     }
@@ -704,11 +707,11 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         phoneButton.setTitle("PHONE", for: .normal)
         phoneButton.setTitleColor(.white, for: .normal)
         phoneButton.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .heavy)
-        phoneButton.backgroundColor = M7Style.cyan.withAlphaComponent(0.20)
+        phoneButton.backgroundColor = M7Style.cyan.withAlphaComponent(CGFloat(M19HUDTokens.buttonFillAlpha))
         phoneButton.layer.cornerRadius = 20
         phoneButton.layer.cornerCurve = .continuous
-        phoneButton.layer.borderWidth = 1.0
-        phoneButton.layer.borderColor = M7Style.cyan.withAlphaComponent(0.70).cgColor
+        phoneButton.layer.borderWidth = CGFloat(M19HUDTokens.buttonBorderWidth)
+        phoneButton.layer.borderColor = M7Style.cyan.withAlphaComponent(CGFloat(M19HUDTokens.buttonBorderAlpha)).cgColor
         phoneButton.accessibilityLabel = "Open phone menu"
         phoneButton.addTarget(self, action: #selector(phoneTapped), for: .touchUpInside)
 
@@ -718,9 +721,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         interactButton.titleLabel?.minimumScaleFactor = 0.65
         interactButton.titleLabel?.numberOfLines = 1
         interactButton.layer.cornerRadius = 22
-        interactButton.backgroundColor = M7Style.gold.withAlphaComponent(0.20)
-        interactButton.layer.borderWidth = 1.2
-        interactButton.layer.borderColor = M7Style.gold.withAlphaComponent(0.82).cgColor
+        interactButton.backgroundColor = M7Style.gold.withAlphaComponent(CGFloat(M19HUDTokens.buttonFillAlpha))
+        interactButton.layer.borderWidth = CGFloat(M19HUDTokens.buttonBorderWidth)
+        interactButton.layer.borderColor = M7Style.gold.withAlphaComponent(CGFloat(M19HUDTokens.buttonBorderAlpha)).cgColor
         interactButton.isHidden = true
         interactButton.addTarget(self, action: #selector(interactTapped), for: .touchUpInside)
 
@@ -734,9 +737,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         configureActionButton(hornButton, title: "HORN", accessibility: "Hold to sound horn")
         hornButton.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .heavy)
         hornButton.layer.cornerRadius = 22
-        hornButton.backgroundColor = M7Style.cyan.withAlphaComponent(0.16)
-        hornButton.layer.borderWidth = 1.0
-        hornButton.layer.borderColor = M7Style.cyan.withAlphaComponent(0.72).cgColor
+        hornButton.backgroundColor = M7Style.cyan.withAlphaComponent(CGFloat(M19HUDTokens.buttonFillAlpha))
+        hornButton.layer.borderWidth = CGFloat(M19HUDTokens.buttonBorderWidth)
+        hornButton.layer.borderColor = M7Style.cyan.withAlphaComponent(CGFloat(M19HUDTokens.buttonBorderAlpha)).cgColor
         hornButton.isHidden = true
         hornButton.addTarget(self, action: #selector(hornDown), for: .touchDown)
         hornButton.addTarget(self, action: #selector(hornUp), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
@@ -744,9 +747,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         configureActionButton(handbrakeButton, title: "HANDBRAKE", accessibility: "Hold handbrake")
         handbrakeButton.titleLabel?.font = UIFont.systemFont(ofSize: 10, weight: .heavy)
         handbrakeButton.layer.cornerRadius = 22
-        handbrakeButton.backgroundColor = M7Style.coral.withAlphaComponent(0.16)
-        handbrakeButton.layer.borderWidth = 1.0
-        handbrakeButton.layer.borderColor = M7Style.coral.withAlphaComponent(0.75).cgColor
+        handbrakeButton.backgroundColor = M7Style.coral.withAlphaComponent(CGFloat(M19HUDTokens.buttonFillAlpha))
+        handbrakeButton.layer.borderWidth = CGFloat(M19HUDTokens.buttonBorderWidth)
+        handbrakeButton.layer.borderColor = M7Style.coral.withAlphaComponent(CGFloat(M19HUDTokens.buttonBorderAlpha)).cgColor
         handbrakeButton.isHidden = true
         handbrakeButton.addTarget(self, action: #selector(handbrakeDown), for: .touchDown)
         handbrakeButton.addTarget(self, action: #selector(handbrakeUp), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
@@ -769,9 +772,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         ]
         for (button, accent, radius) in style {
             button.layer.cornerRadius = radius
-            button.backgroundColor = accent.withAlphaComponent(0.16)
-            button.layer.borderWidth = 1.1
-            button.layer.borderColor = accent.withAlphaComponent(0.75).cgColor
+            button.backgroundColor = accent.withAlphaComponent(CGFloat(M19HUDTokens.buttonFillAlpha))
+            button.layer.borderWidth = CGFloat(M19HUDTokens.buttonBorderWidth)
+            button.layer.borderColor = accent.withAlphaComponent(CGFloat(M19HUDTokens.buttonBorderAlpha)).cgColor
             button.isHidden = true
         }
         punchButton.addTarget(self, action: #selector(punchDown), for: .touchDown)
@@ -785,7 +788,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         }
         let action = CGFloat(TouchLayout.actionSize)
         let edge = CGFloat(TouchLayout.edgeInset)
-        let gap: CGFloat = 10
+        let gap = CGFloat(M19HUDTokens.buttonGap)
         let punchSize = action * 1.02
         let medium = action * 0.88
         weaponWidthConstraint = weaponHUDView.widthAnchor.constraint(equalToConstant: 144)
@@ -794,7 +797,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         weaponBottomConstraint = weaponHUDView.bottomAnchor.constraint(equalTo: punchButton.bottomAnchor)
         viceActivateConstraints([
             punchButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -edge),
-            punchButton.bottomAnchor.constraint(equalTo: carButton.topAnchor, constant: -12),
+            punchButton.bottomAnchor.constraint(equalTo: carButton.topAnchor, constant: -CGFloat(M19HUDTokens.spacingM)),
             punchButton.widthAnchor.constraint(equalToConstant: punchSize),
             punchButton.heightAnchor.constraint(equalToConstant: punchSize),
 
@@ -1397,7 +1400,11 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         runButton.alpha = 1.0
         sprintButton.alpha = 1.0
         renderer?.resetInputs()
-        overlay.show(settings: settingsForUI(), status: currentStatusText())
+        overlay.show(
+            settings: settingsForUI(),
+            status: currentStatusText(),
+            debugStatus: settings.showDebugInfo ? currentDebugStatusText() : ""
+        )
         view.bringSubviewToFront(overlay)
         updatePauseState()
     }
@@ -1452,6 +1459,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         let frames = Int(min(frameCount, 10_000))
         loadingOverlay.setProgress(LoadingScreenModel.progress(elapsed: elapsed, frames: frames))
         guard LoadingScreenModel.shouldDismiss(elapsed: elapsed, frames: frames) else { return }
+        guard renderer?.pipelinesWarmed == true else { return }
         loadingDismissed = true
         loadingOverlay.isHidden = true
         lastAdaptiveTimestamp = 0.0
@@ -1484,6 +1492,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         settings = settings.clamped()
         renderer.apply(settings: settings)
         applyPerformanceOverlayVisibility()
+        hud.setDebugEnabled(M19DebugRules.showsDebugPanel(showDebugInfo: settings.showDebugInfo))
 
         let screen = displayScreen ?? view.window?.windowScene?.screen
         let potential = Float(screen?.potentialEDRHeadroom ?? 1.0)
@@ -1538,43 +1547,25 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         renderer.setEDRHeadroom(clamped)
     }
 
+    /// M19: plain user line for the graphics panel. Raw renderer text lives
+    /// in `currentDebugStatusText()` behind the DEBUG INFO switch.
     private func currentStatusText() -> String {
         guard let renderer = renderer else { return "Renderer unavailable." }
-        let edrText: String
-        if edrActive {
-            edrText = String(format: "EDR on, %.2fx headroom", edrHeadroom)
-        } else if settings.quality.allowsEDR {
-            edrText = "EDR off: SDR ACES fallback"
-        } else {
-            edrText = "SDR output on Low quality"
-        }
-        let reflectionText: String
-        switch renderer.reflectionBackend {
-        case .rayTraced:
-            reflectionText = "Reflections: RT (hardware ray tracing)"
-        case .screenSpace:
-            reflectionText = renderer.capabilities.supportsRayTracing
-                ? "Reflections: SSR fallback (RT setup failed)"
-                : "Reflections: SSR fallback (no ray tracing)"
-        case .cubemap:
-            reflectionText = "Reflections: cubemap"
-        }
-        let timingText = renderer.gpuPassTimingSupported
-            ? "GPU pass timestamps ready"
-            : "No GPU pass timestamps: CPU encode times only"
-        let rtText = renderer.capabilities.supportsRayTracing ? "HW RT capable" : "no HW RT"
         let stats = renderer.worldSnapshot()
-        let memMB = Double(stats.memoryBytes) / 1_048_576.0
-        let modeText: String
-        if stats.inCar {
-            modeText = String(format: "%@: %.0f km/h", stats.carName, stats.carSpeedKmh)
-        } else {
-            modeText = String(format: "On foot: %.1f m/s", stats.speed)
-        }
-        let streamText = String(
-            format: "%@ · %d/%d chunks · %.0f MB · %@",
-            modeText, stats.chunkCount, stats.totalChunks, memMB, stats.clockText
+        return M19DebugRules.plainStatusLine(
+            quality: settings.quality,
+            edrActive: edrActive,
+            inCar: stats.inCar,
+            carName: stats.carName,
+            speedKmh: stats.carSpeedKmh,
+            onFootSpeed: stats.speed,
+            clock: stats.clockText
         )
+    }
+
+    private func currentDebugStatusText() -> String {
+        guard let renderer = renderer else { return "Renderer unavailable." }
+        let stats = renderer.worldSnapshot()
         let adaptiveText: String
         if settings.adaptiveQualityEnabled {
             adaptiveText = adaptiveController.isAdapted
@@ -1583,12 +1574,25 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         } else {
             adaptiveText = "Adaptive quality off"
         }
-        return "\(streamText) · \(reflectionText) · \(edrText) · \(timingText) · \(rtText) · \(adaptiveText)"
+        return M19DebugRules.debugStatusLine(
+            reflectionTitle: renderer.reflectionBackend.title,
+            edrActive: edrActive,
+            edrHeadroom: edrHeadroom,
+            timingReady: renderer.gpuPassTimingSupported,
+            rtCapable: renderer.capabilities.supportsRayTracing,
+            adaptiveText: adaptiveText,
+            chunksLoaded: stats.chunkCount,
+            chunksTotal: stats.totalChunks,
+            memoryBytes: stats.memoryBytes
+        )
     }
 
     private func updateOverlayStatus() {
         if !overlay.isHidden {
-            overlay.updateStatus(currentStatusText())
+            overlay.updateStatus(
+                currentStatusText(),
+                debugStatus: settings.showDebugInfo ? currentDebugStatusText() : ""
+            )
         }
     }
 
@@ -1867,6 +1871,7 @@ final class GameHUDView: UIView {
     private let gpuPassLabel = GameHUDView.makePassLabel()
     private let tuneLabel = GameHUDView.makePassLabel()
     private let worldLabel = GameHUDView.makePassLabel()
+    private var debugEnabled = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1876,6 +1881,24 @@ final class GameHUDView: UIView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    /// M19: the hidden legacy stats panel becomes the opt-in debug panel.
+    func setDebugEnabled(_ enabled: Bool) {
+        debugEnabled = enabled
+        statsPanel.isHidden = !enabled
+        titlePanel.isHidden = M18ReviewRules.legacyTitleHidden || !enabled
+        if !enabled {
+            modeLabel.text = ""
+            fpsValue.text = "--"
+            frameValue.text = "--"
+            cpuValue.text = "--"
+            gpuValue.text = "--"
+            cpuPassLabel.text = ""
+            gpuPassLabel.text = ""
+            tuneLabel.text = ""
+            worldLabel.text = ""
+        }
     }
 
     func update(_ model: HUDModel) {
@@ -2054,6 +2077,7 @@ final class GameHUDView: UIView {
         ])
         statsPanel.isHidden = true
         titlePanel.isHidden = M18ReviewRules.legacyTitleHidden
+        setDebugEnabled(false)
     }
 
     private static func makePanel() -> UIVisualEffectView {
@@ -2436,11 +2460,11 @@ final class MinimapView: UIView {
         accessibilityLabel = "Minimap"
         contentMode = .redraw
         backgroundColor = .clear
-        layer.cornerRadius = 18
+        layer.cornerRadius = CGFloat(M19HUDTokens.minimapCornerRadius)
         layer.cornerCurve = .continuous
         clipsToBounds = true
-        layer.borderWidth = 1.2
-        layer.borderColor = UIColor.white.withAlphaComponent(0.34).cgColor
+        layer.borderWidth = CGFloat(M19HUDTokens.minimapBorderWidth)
+        layer.borderColor = UIColor.white.withAlphaComponent(CGFloat(M19HUDTokens.minimapBorderAlpha)).cgColor
     }
 
     required init?(coder: NSCoder) {
@@ -2479,7 +2503,7 @@ final class MinimapView: UIView {
         ctx.setFillColor(UIColor(red: 0.025, green: 0.045, blue: 0.085, alpha: 0.92).cgColor)
         ctx.fill(bounds)
 
-        let inset: CGFloat = 8
+        let inset = CGFloat(M19HUDTokens.minimapInset)
         let mapX = inset
         let mapY = inset
         let mapW = w - inset * 2
@@ -2629,7 +2653,7 @@ final class MinimapView: UIView {
         ctx.restoreGState()
 
         // Thin inner frame.
-        ctx.setStrokeColor(UIColor.white.withAlphaComponent(0.18).cgColor)
+        ctx.setStrokeColor(UIColor.white.withAlphaComponent(CGFloat(M19HUDTokens.minimapInnerFrameAlpha)).cgColor)
         ctx.setLineWidth(1.0)
         ctx.stroke(mapRect)
 
@@ -2640,7 +2664,7 @@ final class MinimapView: UIView {
         let dy = CGFloat(dir.y)
         let px = -dy
         let py = dx
-        let arrowScale: CGFloat = inCar ? 1.18 : 1.0
+        let arrowScale = CGFloat(M19HUDTokens.minimapArrowScaleFor(inCar: inCar))
         let arrowColor = inCar
             ? UIColor(red: 1.0, green: 0.82, blue: 0.22, alpha: 1.0)
             : UIColor(red: 0.35, green: 0.95, blue: 1.0, alpha: 1.0)
@@ -2685,21 +2709,26 @@ final class MinimapView: UIView {
         ctx.strokePath()
 
         // North marker: dark disc, white N and a small up arrow.
-        let northCenter = CGPoint(x: mapRect.maxX - 12, y: mapRect.minY + 12)
+        let northRadius = CGFloat(M19HUDTokens.minimapNorthMarkerRadius)
+        let northPoint = M19HUDTokens.minimapNorthCenter(
+            mapMaxX: Float(mapRect.maxX),
+            mapMinY: Float(mapRect.minY)
+        )
+        let northCenter = CGPoint(x: CGFloat(northPoint.x), y: CGFloat(northPoint.y))
         ctx.setFillColor(UIColor(red: 0.03, green: 0.05, blue: 0.09, alpha: 0.86).cgColor)
-        ctx.fillEllipse(in: CGRect(x: northCenter.x - 9, y: northCenter.y - 9, width: 18, height: 18))
-        ctx.setStrokeColor(UIColor(white: 1.0, alpha: 0.42).cgColor)
-        ctx.setLineWidth(0.8)
-        ctx.strokeEllipse(in: CGRect(x: northCenter.x - 9, y: northCenter.y - 9, width: 18, height: 18))
+        ctx.fillEllipse(in: CGRect(x: northCenter.x - northRadius, y: northCenter.y - northRadius, width: northRadius * 2, height: northRadius * 2))
+        ctx.setStrokeColor(UIColor(white: 1.0, alpha: 0.55).cgColor)
+        ctx.setLineWidth(1.0)
+        ctx.strokeEllipse(in: CGRect(x: northCenter.x - northRadius, y: northCenter.y - northRadius, width: northRadius * 2, height: northRadius * 2))
         ctx.setFillColor(UIColor(white: 1.0, alpha: 0.92).cgColor)
         ctx.beginPath()
-        ctx.move(to: CGPoint(x: northCenter.x, y: northCenter.y - 7.2))
-        ctx.addLine(to: CGPoint(x: northCenter.x + 3.0, y: northCenter.y - 3.4))
-        ctx.addLine(to: CGPoint(x: northCenter.x - 3.0, y: northCenter.y - 3.4))
+        ctx.move(to: CGPoint(x: northCenter.x, y: northCenter.y - northRadius * 0.8))
+        ctx.addLine(to: CGPoint(x: northCenter.x + northRadius * 0.34, y: northCenter.y - northRadius * 0.38))
+        ctx.addLine(to: CGPoint(x: northCenter.x - northRadius * 0.34, y: northCenter.y - northRadius * 0.38))
         ctx.closePath()
         ctx.fillPath()
         let northAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 7.5, weight: .black),
+            .font: UIFont.systemFont(ofSize: 8.0, weight: .black),
             .foregroundColor: UIColor(white: 1.0, alpha: 0.92)
         ]
         let nText = "N" as NSString

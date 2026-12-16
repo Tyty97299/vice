@@ -135,6 +135,8 @@ struct RenderSettings: Equatable {
     var filmGrainEnabled: Bool = true
     /// M10: compact on-screen performance numbers behind a Graphics toggle.
     var showPerformanceOverlay: Bool = false
+    /// M19: opt-in raw debug text (SDR, REFL, timings, chunks). Off by default.
+    var showDebugInfo: Bool = false
     /// M10: slow adaptive quality stepping (can be turned off for testing).
     var adaptiveQualityEnabled: Bool = true
     /// M16: switchable post effects. Low and Medium scale them down further.
@@ -174,6 +176,7 @@ final class GraphicsSettingsStore {
         static let bloomThreshold = "vice.graphics.bloomThreshold"
         static let filmGrain = "vice.graphics.filmGrain"
         static let performanceOverlay = "vice.graphics.performanceOverlay"
+        static let debugInfo = "vice.graphics.debugInfo"
         static let adaptiveQuality = "vice.graphics.adaptiveQuality"
         static let motionBlur = "vice.graphics.motionBlur"
         static let bloom = "vice.graphics.bloom"
@@ -216,6 +219,9 @@ final class GraphicsSettingsStore {
         if let number = defaults.object(forKey: Key.performanceOverlay) as? NSNumber {
             settings.showPerformanceOverlay = number.boolValue
         }
+        if let number = defaults.object(forKey: Key.debugInfo) as? NSNumber {
+            settings.showDebugInfo = number.boolValue
+        }
         if let number = defaults.object(forKey: Key.adaptiveQuality) as? NSNumber {
             settings.adaptiveQualityEnabled = number.boolValue
         }
@@ -241,6 +247,7 @@ final class GraphicsSettingsStore {
         defaults.set(safe.bloomThreshold, forKey: Key.bloomThreshold)
         defaults.set(safe.filmGrainEnabled, forKey: Key.filmGrain)
         defaults.set(safe.showPerformanceOverlay, forKey: Key.performanceOverlay)
+        defaults.set(safe.showDebugInfo, forKey: Key.debugInfo)
         defaults.set(safe.adaptiveQualityEnabled, forKey: Key.adaptiveQuality)
         defaults.set(safe.motionBlurEnabled, forKey: Key.motionBlur)
         defaults.set(safe.bloomEnabled, forKey: Key.bloom)

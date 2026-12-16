@@ -273,3 +273,144 @@ enum M19ReflectionRules {
         )
     }
 }
+
+// MARK: - HUD spacing and contrast tokens
+
+/// M19 HUD tokens on a 4/8 pt grid. Touch controls, glass cards, overlays and
+/// the minimap use these values so spacing, borders and text contrast stay
+/// consistent on an iPhone 15 Pro screen.
+enum M19HUDTokens {
+    static let gridUnit: Float = 4
+    static let spacingXS: Float = 4
+    static let spacingS: Float = 8
+    static let spacingM: Float = 12
+    static let spacingL: Float = 16
+    static let spacingXL: Float = 24
+    static let safeEdge: Float = 16
+    static let safeTop: Float = 8
+    static let safeBottom: Float = 8
+    static let buttonGap: Float = 8
+    static let buttonRowGap: Float = 8
+    static let buttonBorderWidth: Float = 1.2
+    static let buttonBorderAlpha: Float = 0.82
+    static let buttonFillAlpha: Float = 0.20
+    static let buttonPressedAlpha: Float = 0.72
+    static let controlBorderWidth: Float = 1.2
+    static let controlBorderAlpha: Float = 0.55
+    static let controlFillAlpha: Float = 0.72
+    static let cardBorderWidth: Float = 1.0
+    static let cardBorderAlpha: Float = 0.22
+    static let cardFillAlpha: Float = 0.20
+    static let textPrimaryAlpha: Float = 1.0
+    static let textSecondaryAlpha: Float = 0.82
+    static let textTertiaryAlpha: Float = 0.68
+    static let minimapBorderWidth: Float = 1.8
+    static let minimapBorderAlpha: Float = 0.55
+    static let minimapInnerFrameAlpha: Float = 0.28
+    static let minimapArrowScale: Float = 1.2
+    static let minimapNorthMarkerRadius: Float = 10
+    static let minimapInset: Float = 8
+    static let minimapCornerRadius: Float = 18
+    static let touchEdgeInset: Float = 16
+    static let touchBottomInset: Float = 12
+    static let touchClusterGap: Float = 8
+    static let touchRowGap: Float = 8
+    static let phoneButtonGap: Float = 8
+    static let phoneButtonBottom: Float = 12
+    static let performanceOverlayLeading: Float = 316
+    static let performanceOverlayTop: Float = 104
+    static let performanceOverlayWidth: Float = 224
+
+    static func onGrid(_ value: Float) -> Bool {
+        value.isFinite && abs(value.truncatingRemainder(dividingBy: gridUnit)) < 0.001
+    }
+
+    static func contrastTextAlpha(isSecondary: Bool) -> Float {
+        isSecondary ? textSecondaryAlpha : textPrimaryAlpha
+    }
+
+    static func minimapNorthCenter(mapMaxX: Float, mapMinY: Float) -> (x: Float, y: Float) {
+        (mapMaxX - minimapNorthMarkerRadius - 2, mapMinY + minimapNorthMarkerRadius + 2)
+    }
+
+    static func minimapArrowScaleFor(inCar: Bool) -> Float {
+        minimapArrowScale
+    }
+}
+
+// MARK: - Debug toggle rules
+
+/// M19 debug toggle. Raw renderer text (SDR, REFL, EDR headroom, timings, HW RT,
+/// chunk and memory counters) stays behind an opt-in switch that defaults off.
+/// The normal HUD and graphics screen show plain lines only.
+enum M19DebugRules {
+    static let debugInfoKey = "vice.graphics.debugInfo"
+    static let debugInfoDefault = false
+    static let settingsVersion = "5"
+
+    static func plainQualitySummary(for quality: GraphicsQuality) -> String {
+        switch quality {
+        case .low:
+            return "Low: lighter shadows, fewer effects, standard display, cubemap reflections."
+        case .medium:
+            return "Medium: balanced shadows, screen-space reflections, HDR display when supported."
+        case .high:
+            return "High: full shadows, ray-traced reflections, HDR display when supported."
+        case .ultra:
+            return "Ultra: largest shadows and glow, ray-traced reflections, HDR display when supported."
+        }
+    }
+
+    static func qualitySummary(for quality: GraphicsQuality, showDebugInfo: Bool) -> String {
+        showDebugInfo ? quality.summary : plainQualitySummary(for: quality)
+    }
+
+    static func plainStatusLine(
+        quality: GraphicsQuality,
+        edrActive: Bool,
+        inCar: Bool,
+        carName: String,
+        speedKmh: Float,
+        onFootSpeed: Float,
+        clock: String
+    ) -> String {
+        let mode: String
+        if inCar {
+            mode = String(format: "%@: %.0f km/h", carName, speedKmh)
+        } else {
+            mode = String(format: "On foot: %.1f m/s", onFootSpeed)
+        }
+        let output = edrActive ? "HDR display on" : "Standard display"
+        return "\(mode) · \(quality.title) · \(output) · \(clock)"
+    }
+
+    static func debugStatusLine(
+        reflectionTitle: String,
+        edrActive: Bool,
+        edrHeadroom: Float,
+        timingReady: Bool,
+        rtCapable: Bool,
+        adaptiveText: String,
+        chunksLoaded: Int,
+        chunksTotal: Int,
+        memoryBytes: UInt64
+    ) -> String {
+        let edrText = edrActive ? String(format: "EDR %.2fx", edrHeadroom) : "SDR"
+        let timingText = timingReady ? "GPU timestamps on" : "CPU timings only"
+        let rtText = rtCapable ? "HW RT" : "no HW RT"
+        let memMB = Double(memoryBytes) / 1_048_576.0
+        return "REFL \(reflectionTitle) · \(edrText) · \(timingText) · \(rtText) · \(adaptiveText) · \(chunksLoaded)/\(chunksTotal) chunks · \(String(format: "%.0f MB", memMB))"
+    }
+
+    static func showsPerformanceOverlay(showDebugInfo: Bool, showPerformanceOverlay: Bool) -> Bool {
+        showDebugInfo && showPerformanceOverlay
+    }
+
+    static func showsDebugPanel(showDebugInfo: Bool) -> Bool {
+        showDebugInfo
+    }
+
+    static func debugText(_ text: String, enabled: Bool) -> String {
+        enabled ? text : ""
+    }
+}
