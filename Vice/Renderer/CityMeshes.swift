@@ -104,6 +104,25 @@ extension ProceduralMesh {
         result.append(makeCityPrototype { $0.addM6SearchlightPool() })
         result.append(makeCityPrototype { $0.addM6SpikeStrip() })
         result.append(makeCityPrototype { $0.addM6RoadblockBarrier() })
+        // M7 outfits, storefronts, cash wads and mission beacons.
+        for style in 0..<CityProto.m7OutfitCount {
+            for part in 0..<CityProto.m7OutfitPartCount {
+                result.append(makeCityPrototype {
+                    $0.addM7OutfitPart(style: style, part: part)
+                })
+            }
+        }
+        result.append(makeCityPrototype { $0.addM7Storefront(kind: .clothing) })
+        result.append(makeCityPrototype { $0.addM7Storefront(kind: .convenience) })
+        result.append(makeCityPrototype { $0.addM7Storefront(kind: .hardware) })
+        result.append(makeCityPrototype { $0.addM7Storefront(kind: .garage) })
+        result.append(makeCityPrototype { $0.addM7CashBundle() })
+        result.append(makeCityPrototype {
+            $0.addM7MissionBeacon(color: SIMD3<Float>(1.0, 0.74, 0.16))
+        })
+        result.append(makeCityPrototype {
+            $0.addM7MissionBeacon(color: SIMD3<Float>(0.18, 0.84, 1.0))
+        })
         return result
     }
 

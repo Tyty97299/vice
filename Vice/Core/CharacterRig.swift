@@ -19,6 +19,8 @@ struct CharacterAnimationState: Equatable {
     /// M6 crowd poses: raise a phone in the right hand, carry a bag in the left.
     var phoneBlend: Float = 0.0
     var carryBlend: Float = 0.0
+    /// M7 cash pickup: bend the knees and reach down with the right hand.
+    var pickupBlend: Float = 0.0
 }
 
 struct CharacterPartInstance {
@@ -114,6 +116,7 @@ enum CharacterRig {
         }
         next.phoneBlend = approach(current.phoneBlend, clamp01(phoneTarget), dt: dt, rate: 4.0)
         next.carryBlend = approach(current.carryBlend, clamp01(carryTarget), dt: dt, rate: 4.0)
+        next.pickupBlend = 0.0
         next.enterCarBlend = 0.0
         next.landingTimer = max(0.0, current.landingTimer - dt)
         return next
@@ -304,6 +307,24 @@ enum CharacterRig {
         if carryPose > 0.0001 {
             armForwardL = mix(armForwardL, 0.07, carryPose)
             elbowBendL = mix(elbowBendL, 0.17, carryPose)
+        }
+
+        // M7 cash pickup pose: crouch, bend forward and reach down with the
+        // right hand while the left arm balances.
+        let pickupPose = clamp01(animation.pickupBlend) * (1.0 - enter) * (1.0 - 0.6 * air)
+        if pickupPose > 0.0001 {
+            let p = pickupPose
+            hipsOffsetY -= 0.30 * p
+            torsoPitch += 0.56 * p
+            headPitch -= 0.16 * p
+            thighForwardL += 0.62 * p
+            thighForwardR += 0.48 * p
+            kneeBendL += 0.95 * p
+            kneeBendR += 0.80 * p
+            armForwardR = mix(armForwardR, 0.46, p)
+            elbowBendR = mix(elbowBendR, 0.18, p)
+            armForwardL = mix(armForwardL, 0.22, p)
+            elbowBendL = mix(elbowBendL, 0.34, p)
         }
 
         // Enter-car pose: duck, tuck knees and reach for the door.

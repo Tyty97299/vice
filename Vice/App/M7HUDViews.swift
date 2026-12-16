@@ -1,0 +1,453 @@
+import UIKit
+
+// M7 HUD and overlay building blocks: money formatting, shared glass styling,
+// the top-right cash pill with "+$X" popup, and the mission panel with brief,
+// timer bar and result banner.
+
+enum HUDMoney {
+    static func text(_ amount: Int) -> String {
+        let sign = amount < 0 ? "-$" : "$"
+        let value = amount < 0 ? -amount : amount
+        let digits = Array(String(value))
+        var grouped = ""
+        for (index, character) in digits.enumerated() {
+            if index > 0 && (digits.count - index) % 3 == 0 { grouped.append(",") }
+            grouped.append(character)
+        }
+        return sign + grouped
+    }
+
+    static func signed(_ amount: Int) -> String {
+        amount > 0 ? "+" + text(amount) : text(amount)
+    }
+}
+
+enum M7Style {
+    static let cyan = UIColor(red: 0.42, green: 0.88, blue: 1.0, alpha: 1.0)
+    static let gold = UIColor(red: 1.0, green: 0.80, blue: 0.30, alpha: 1.0)
+    static let mint = UIColor(red: 0.45, green: 1.0, blue: 0.76, alpha: 1.0)
+    static let coral = UIColor(red: 1.0, green: 0.42, blue: 0.46, alpha: 1.0)
+    static let violet = UIColor(red: 0.72, green: 0.58, blue: 1.0, alpha: 1.0)
+    static let ink = UIColor(red: 0.02, green: 0.06, blue: 0.11, alpha: 1.0)
+    static let secondaryText = UIColor(white: 1.0, alpha: 0.66)
+
+    static func label(
+        _ text: String = "",
+        size: CGFloat,
+        weight: UIFont.Weight = .regular,
+        color: UIColor = .white,
+        mono: Bool = false,
+        lines: Int = 1,
+        alignment: NSTextAlignment = .left
+    ) -> UILabel {
+        let label = UILabel()
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.text = text
+        label.font = mono
+            ? UIFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
+            : UIFont.systemFont(ofSize: size, weight: weight)
+        label.textColor = color
+        label.numberOfLines = lines
+        label.textAlignment = alignment
+        label.lineBreakMode = lines == 1 ? .byTruncatingTail : .byWordWrapping
+        return label
+    }
+
+    static func button(
+        _ title: String,
+        accent: UIColor = M7Style.cyan,
+        height: CGFloat = 34,
+        width: CGFloat? = nil,
+        filled: Bool = false
+    ) -> UIButton {
+        let button = UIButton(type: .system)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.setTitle(title, for: .normal)
+        button.setTitleColor(filled ? M7Style.ink : .white, for: .normal)
+        button.setTitleColor(UIColor(white: 1.0, alpha: 0.34), for: .disabled)
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .heavy)
+        button.titleLabel?.adjustsFontSizeToFitWidth = true
+        button.titleLabel?.minimumScaleFactor = 0.68
+        button.backgroundColor = filled ? accent.withAlphaComponent(0.92) : accent.withAlphaComponent(0.15)
+        button.layer.cornerRadius = min(height * 0.5, 17)
+        button.layer.cornerCurve = .continuous
+        button.layer.borderWidth = 1.0
+        button.layer.borderColor = accent.withAlphaComponent(0.62).cgColor
+        button.heightAnchor.constraint(equalToConstant: height).isActive = true
+        if let width = width {
+            button.widthAnchor.constraint(equalToConstant: width).isActive = true
+        }
+        return button
+    }
+
+    static func color(for accent: SIMD3<Float>) -> UIColor {
+        UIColor(
+            red: CGFloat(min(max(accent.x, 0.0), 1.0)),
+            green: CGFloat(min(max(accent.y, 0.0), 1.0)),
+            blue: CGFloat(min(max(accent.z, 0.0), 1.0)),
+            alpha: 1.0
+        )
+    }
+
+    static func timeText(_ seconds: Float) -> String {
+        let total = max(0, Int(ceil(seconds.isFinite ? seconds : 0.0)))
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+/// Frosted glass card with a diagonal sheen and a gradient rim, giving the
+/// phone and shop panels their liquid-glass look.
+final class M7GlassCardView: UIView {
+    let blurView: UIVisualEffectView
+    private let sheenLayer = CAGradientLayer()
+    private let rimLayer = CAGradientLayer()
+    private let rimMask = CAShapeLayer()
+    var cornerRadius: CGFloat = 30 {
+        didSet { refreshCornerRadius() }
+    }
+
+    init(frame: CGRect = .zero, style: UIBlurEffect.Style = .systemUltraThinMaterialDark) {
+        blurView = UIVisualEffectView(effect: UIBlurEffect(style: style))
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        backgroundColor = .clear
+        layer.shadowColor = UIColor(red: 0.30, green: 0.70, blue: 1.0, alpha: 1.0).cgColor
+        layer.shadowOpacity = 0.24
+        layer.shadowRadius = 24
+        layer.shadowOffset = CGSize(width: 0, height: 10)
+
+        blurView.translatesAutoresizingMaskIntoConstraints = false
+        blurView.isUserInteractionEnabled = true
+        addSubview(blurView)
+        NSLayoutConstraint.activate([
+            blurView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            blurView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            blurView.topAnchor.constraint(equalTo: topAnchor),
+            blurView.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+        blurView.layer.cornerCurve = .continuous
+        blurView.clipsToBounds = true
+
+        sheenLayer.colors = [
+            UIColor.white.withAlphaComponent(0.20).cgColor,
+            UIColor.white.withAlphaComponent(0.045).cgColor,
+            UIColor.clear.cgColor
+        ]
+        sheenLayer.locations = [0.0, 0.30, 1.0]
+        sheenLayer.startPoint = CGPoint(x: 0.10, y: 0.0)
+        sheenLayer.endPoint = CGPoint(x: 0.90, y: 1.0)
+        sheenLayer.masksToBounds = true
+        layer.addSublayer(sheenLayer)
+
+        rimLayer.colors = [
+            UIColor.white.withAlphaComponent(0.88).cgColor,
+            UIColor(red: 0.55, green: 0.86, blue: 1.0, alpha: 0.46).cgColor,
+            UIColor.white.withAlphaComponent(0.14).cgColor
+        ]
+        rimLayer.startPoint = CGPoint(x: 0.0, y: 0.0)
+        rimLayer.endPoint = CGPoint(x: 1.0, y: 1.0)
+        rimMask.fillColor = UIColor.clear.cgColor
+        rimMask.strokeColor = UIColor.white.cgColor
+        rimMask.lineWidth = 1.6
+        rimLayer.mask = rimMask
+        layer.addSublayer(rimLayer)
+        refreshCornerRadius()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        sheenLayer.frame = bounds
+        sheenLayer.cornerRadius = cornerRadius
+        rimLayer.frame = bounds
+        let inset: CGFloat = 0.8
+        rimMask.path = UIBezierPath(
+            roundedRect: bounds.insetBy(dx: inset, dy: inset),
+            cornerRadius: max(cornerRadius - inset, 0.0)
+        ).cgPath
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: cornerRadius).cgPath
+        CATransaction.commit()
+    }
+
+    private func refreshCornerRadius() {
+        blurView.layer.cornerRadius = cornerRadius
+        sheenLayer.cornerRadius = cornerRadius
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: cornerRadius).cgPath
+        setNeedsLayout()
+    }
+}
+
+/// Top-right cash balance with a floating "+$X" popup on every gain.
+final class CashHUDView: UIView {
+    private let card = M7GlassCardView(frame: .zero, style: .systemUltraThinMaterialDark)
+    private let captionLabel = M7Style.label("CASH", size: 8, weight: .heavy, color: M7Style.secondaryText)
+    private let amountLabel = M7Style.label("$0", size: 18, weight: .heavy, color: M7Style.mint, mono: true, alignment: .right)
+    private let popupLabel = M7Style.label("", size: 15, weight: .heavy, color: M7Style.mint, mono: true, alignment: .right)
+    private var lastCash: Int? = nil
+    private var lastPopupSerial = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        isUserInteractionEnabled = false
+        addSubview(card)
+        card.cornerRadius = 17
+        card.isUserInteractionEnabled = false
+        card.addSubview(captionLabel)
+        card.addSubview(amountLabel)
+        addSubview(popupLabel)
+
+        NSLayoutConstraint.activate([
+            card.leadingAnchor.constraint(equalTo: leadingAnchor),
+            card.trailingAnchor.constraint(equalTo: trailingAnchor),
+            card.topAnchor.constraint(equalTo: topAnchor),
+            card.bottomAnchor.constraint(equalTo: bottomAnchor),
+
+            captionLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
+            captionLabel.centerYAnchor.constraint(equalTo: card.centerYAnchor),
+            amountLabel.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -12),
+            amountLabel.centerYAnchor.constraint(equalTo: card.centerYAnchor),
+            amountLabel.leadingAnchor.constraint(greaterThanOrEqualTo: captionLabel.trailingAnchor, constant: 6),
+
+            popupLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            popupLabel.topAnchor.constraint(equalTo: bottomAnchor, constant: 2)
+        ])
+        popupLabel.alpha = 0.0
+        popupLabel.layer.zPosition = 5
+        isAccessibilityElement = true
+        accessibilityLabel = "Cash $0"
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(cash: Int, popupSerial: Int, popupAmount: Int) {
+        if lastCash != cash {
+            let firstUpdate = lastCash == nil
+            lastCash = cash
+            amountLabel.text = HUDMoney.text(cash)
+            amountLabel.textColor = cash > 0 ? M7Style.mint : .white
+            accessibilityLabel = "Cash \(HUDMoney.text(cash))"
+            if !firstUpdate {
+                amountLabel.transform = CGAffineTransform(scaleX: 1.12, y: 1.12)
+                UIView.animate(
+                    withDuration: 0.28, delay: 0.0,
+                    usingSpringWithDamping: 0.55, initialSpringVelocity: 0.4,
+                    options: [.allowUserInteraction]
+                ) {
+                    self.amountLabel.transform = .identity
+                }
+            }
+        }
+        if popupSerial != lastPopupSerial {
+            lastPopupSerial = popupSerial
+            if popupAmount != 0 {
+                showPopup(popupAmount)
+            }
+        }
+    }
+
+    private func showPopup(_ amount: Int) {
+        popupLabel.layer.removeAllAnimations()
+        popupLabel.text = HUDMoney.signed(amount)
+        popupLabel.textColor = amount > 0 ? M7Style.mint : M7Style.coral
+        popupLabel.alpha = 1.0
+        popupLabel.transform = CGAffineTransform(translationX: 0, y: 4)
+        UIView.animate(
+            withDuration: 1.05, delay: 0.0,
+            options: [.curveEaseOut, .allowUserInteraction]
+        ) {
+            self.popupLabel.transform = CGAffineTransform(translationX: 0, y: -26)
+            self.popupLabel.alpha = 0.0
+        }
+    }
+}
+
+private final class M7ProgressBar: UIView {
+    let fillView = UIView()
+    var progress: Float = 0.0 {
+        didSet { setNeedsLayout() }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        backgroundColor = UIColor.white.withAlphaComponent(0.14)
+        layer.cornerRadius = 2.0
+        clipsToBounds = true
+        fillView.backgroundColor = M7Style.gold
+        addSubview(fillView)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let fraction = CGFloat(min(max(progress.isFinite ? progress : 0.0, 0.0), 1.0))
+        fillView.frame = CGRect(x: 0.0, y: 0.0, width: bounds.width * fraction, height: bounds.height)
+    }
+}
+
+/// Mission panel on the left with title, brief, objective and timer bar, plus
+/// a centre result banner shown when a job succeeds or fails.
+final class MissionHUDView: UIView {
+    private let panel = M7GlassCardView(frame: .zero, style: .systemUltraThinMaterialDark)
+    private let titleLabel = M7Style.label("", size: 13, weight: .heavy, color: .white)
+    private let timerLabel = M7Style.label("", size: 13, weight: .heavy, color: .white, mono: true, alignment: .right)
+    private let briefLabel = M7Style.label("", size: 9, weight: .medium, color: UIColor(white: 1.0, alpha: 0.80), lines: 2)
+    private let objectiveLabel = M7Style.label("", size: 11, weight: .bold, color: M7Style.gold, lines: 2)
+    private let progressBar = M7ProgressBar(frame: .zero)
+
+    private let banner = M7GlassCardView(frame: .zero, style: .systemUltraThinMaterialDark)
+    private let bannerTitle = M7Style.label("", size: 17, weight: .heavy, color: M7Style.mint, alignment: .center)
+    private let bannerDetail = M7Style.label("", size: 11, weight: .medium, color: UIColor(white: 1.0, alpha: 0.86), lines: 2, alignment: .center)
+
+    private var lastBannerSerial = 0
+    private var bannerToken = 0
+    private var lastTimerText = ""
+    private var lastObjectiveText = ""
+    private var lastBriefText = ""
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+
+        panel.cornerRadius = 18
+        panel.isUserInteractionEnabled = false
+        addSubview(panel)
+
+        let headerRow = UIStackView(arrangedSubviews: [titleLabel, timerLabel])
+        headerRow.axis = .horizontal
+        headerRow.alignment = .firstBaseline
+        headerRow.spacing = 8
+        timerLabel.setContentHuggingPriority(.required, for: .horizontal)
+        timerLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        progressBar.heightAnchor.constraint(equalToConstant: 4).isActive = true
+
+        let stack = UIStackView(arrangedSubviews: [headerRow, briefLabel, objectiveLabel, progressBar])
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.axis = .vertical
+        stack.alignment = .fill
+        stack.spacing = 4
+        panel.addSubview(stack)
+
+        NSLayoutConstraint.activate([
+            panel.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 20),
+            panel.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 104),
+            panel.widthAnchor.constraint(equalToConstant: 286),
+
+            stack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 12),
+            stack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -12),
+            stack.topAnchor.constraint(equalTo: panel.topAnchor, constant: 9),
+            stack.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -10)
+        ])
+        panel.isHidden = true
+
+        banner.cornerRadius = 22
+        banner.isUserInteractionEnabled = false
+        banner.isHidden = true
+        banner.alpha = 0.0
+        addSubview(banner)
+        let bannerStack = UIStackView(arrangedSubviews: [bannerTitle, bannerDetail])
+        bannerStack.translatesAutoresizingMaskIntoConstraints = false
+        bannerStack.axis = .vertical
+        bannerStack.alignment = .fill
+        bannerStack.spacing = 4
+        banner.addSubview(bannerStack)
+        NSLayoutConstraint.activate([
+            banner.centerXAnchor.constraint(equalTo: centerXAnchor),
+            banner.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -8),
+            banner.leadingAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.leadingAnchor, constant: 40),
+            banner.trailingAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.trailingAnchor, constant: -40),
+            banner.widthAnchor.constraint(equalToConstant: 380),
+
+            bannerStack.leadingAnchor.constraint(equalTo: banner.leadingAnchor, constant: 22),
+            bannerStack.trailingAnchor.constraint(equalTo: banner.trailingAnchor, constant: -22),
+            bannerStack.topAnchor.constraint(equalTo: banner.topAnchor, constant: 14),
+            bannerStack.bottomAnchor.constraint(equalTo: banner.bottomAnchor, constant: -14)
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(stats: WorldStats) {
+        if let kind = stats.missionActiveKind {
+            panel.isHidden = false
+            let accent = M7Style.color(for: kind.accent)
+            titleLabel.text = kind.title
+            if lastBriefText != stats.missionBrief {
+                lastBriefText = stats.missionBrief
+                briefLabel.text = stats.missionBrief
+            }
+            if lastObjectiveText != stats.missionObjective {
+                lastObjectiveText = stats.missionObjective
+                objectiveLabel.text = stats.missionObjective
+            }
+            objectiveLabel.textColor = accent
+            progressBar.fillView.backgroundColor = accent
+            let remainingText = M7Style.timeText(stats.missionTimeRemaining)
+            if remainingText != lastTimerText {
+                lastTimerText = remainingText
+                timerLabel.text = remainingText
+            }
+            timerLabel.textColor = stats.missionTimeRemaining <= 10.0 ? M7Style.coral : .white
+            progressBar.progress = stats.missionTimeLimit > 0.0
+                ? stats.missionTimeRemaining / stats.missionTimeLimit
+                : 0.0
+        } else {
+            panel.isHidden = true
+            lastTimerText = ""
+            lastObjectiveText = ""
+            lastBriefText = ""
+        }
+        if stats.missionBannerSerial != lastBannerSerial {
+            lastBannerSerial = stats.missionBannerSerial
+            if !stats.missionBannerTitle.isEmpty {
+                showBanner(
+                    title: stats.missionBannerTitle,
+                    detail: stats.missionBannerDetail,
+                    success: stats.missionBannerSuccess
+                )
+            }
+        }
+    }
+
+    private func showBanner(title: String, detail: String, success: Bool) {
+        bannerToken += 1
+        let token = bannerToken
+        bannerTitle.text = title
+        bannerTitle.textColor = success ? M7Style.mint : M7Style.coral
+        bannerDetail.text = detail
+        banner.isHidden = false
+        banner.alpha = 0.0
+        banner.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
+        UIView.animate(
+            withDuration: 0.22, delay: 0.0,
+            options: [.curveEaseOut, .allowUserInteraction]
+        ) {
+            self.banner.alpha = 1.0
+            self.banner.transform = .identity
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.2) { [weak self] in
+            guard let self = self, self.bannerToken == token else { return }
+            UIView.animate(withDuration: 0.35, animations: {
+                self.banner.alpha = 0.0
+            }, completion: { _ in
+                if self.bannerToken == token { self.banner.isHidden = true }
+            })
+        }
+    }
+}

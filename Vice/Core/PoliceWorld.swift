@@ -185,6 +185,20 @@ struct PoliceWorld {
         WantedCrime.allCases.map { max(0.0, crimeCooldowns[$0] ?? 0.0) }
     }
 
+    /// M7 convenience store robbery: always raises the heat by two stars (at
+    /// least two stars total) and does not use the per-crime cooldown.
+    @discardableResult
+    mutating func reportRobbery() -> Bool {
+        let next = min(PoliceWorld.maxStars, max(stars + RobberyRules.wantedStars, RobberyRules.wantedStars))
+        let raised = next > stars
+        stars = next
+        hiddenTimer = 0.0
+        if raised {
+            totalCrimesReported += 1
+        }
+        return raised
+    }
+
     // MARK: - Queries
 
     var activeUnitCount: Int {

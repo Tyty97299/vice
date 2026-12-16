@@ -20,6 +20,8 @@ struct WorldCar {
     var parked: Bool
     var routeIndex: Int
     var waypointIndex: Int
+    /// M7 garage wear: 0 is factory fresh, 1 is badly damaged.
+    var damage: Float = 0.0
 
     var definition: CarDefinition {
         CarCatalog.definition(for: kind)
@@ -321,6 +323,150 @@ struct CarWorld {
     mutating func setDrivenState(_ index: Int, state: VehicleState) {
         guard index >= 0, index < cars.count else { return }
         cars[index].state = state
+    }
+
+    // MARK: - M7 damage, repair and owned car spawning
+
+    static let maxDamageSpeedLoss: Float = 0.34
+    static let maxDamageAccelLoss: Float = 0.30
+
+    static func clampedDamage(_ value: Float) -> Float {
+        guard value.isFinite else { return 0.0 }
+        return min(max(value, 0.0), 1.0)
+    }
+
+    static func speedScale(forDamage damage: Float) -> Float {
+        1.0 - CarWorld.maxDamageSpeedLoss * clampedDamage(damage)
+    }
+
+    static func accelScale(forDamage damage: Float) -> Float {
+        1.0 - CarWorld.maxDamageAccelLoss * clampedDamage(damage)
+    }
+
+    /// A damaged car keeps its body and grip but loses top speed and engine
+    /// punch. At full damage it still drives at 66% top speed.
+    static func performanceDefinition(_ def: CarDefinition, damage: Float) -> CarDefinition {
+        let d = clampedDamage(damage)
+        let speedScale = CarWorld.speedScale(forDamage: d)
+        let accelScale = CarWorld.accelScale(forDamage: d)
+        return CarDefinition(
+            kind: def.kind, name: def.name, mass: def.mass,
+            maxSpeed: def.maxSpeed * speedScale,
+            reverseSpeed: def.reverseSpeed * speedScale,
+            engineAccel: def.engineAccel * accelScale,
+            brakeDecel: def.brakeDecel, wheelbase: def.wheelbase,
+            maxSteerAngle: def.maxSteerAngle, steerRate: def.steerRate,
+            steeringReturnRate: def.steeringReturnRate,
+            dryLateralGrip: def.dryLateralGrip,
+            wetGripMultiplier: def.wetGripMultiplier,
+            aeroDrag: def.aeroDrag, rollingResistance: def.rollingResistance,
+            pitchGain: def.pitchGain, rollGain: def.rollGain,
+            halfLength: def.halfLength, halfWidth: def.halfWidth,
+            bodyHeight: def.bodyHeight, wheelRadius: def.wheelRadius,
+            openTop: def.openTop, headlightY: def.headlightY,
+            taillightY: def.taillightY, collisionRadius: def.collisionRadius
+        )
+    }
+
+    func driveDefinition(for index: Int) -> CarDefinition {
+        guard index >= 0, index < cars.count else { return CarCatalog.definition(for: .sedan) }
+        let car = cars[index]
+        return CarWorld.performanceDefinition(car.definition, damage: car.damage)
+    }
+
+    mutating func addDamage(_ index: Int, amount: Float) {
+        guard index >= 0, index < cars.count, amount.isFinite, amount > 0.0 else { return }
+        cars[index].damage = CarWorld.clampedDamage(cars[index].damage + amount)
+    }
+
+    /// Clears damage on a car. Returns the damage that was repaired.
+    @discardableResult
+    mutating func repair(_ index: Int) -> Float {
+        guard index >= 0, index < cars.count else { return 0.0 }
+        let previous = cars[index].damage
+        cars[index].damage = 0.0
+        return previous
+    }
+
+    /// Candidate parking spots beside the player, then ahead and behind.
+    static func spawnCandidates(near point: SIMD2<Float>, yaw: Float, definition: CarDefinition) -> [SIMD2<Float>] {
+        let right = VehiclePhysics.right(yaw: yaw)
+        let forward = VehiclePhysics.forward(yaw: yaw)
+        let side = definition.halfWidth + 1.55
+        let end = definition.halfLength + 1.9
+        return [
+            point + right * side,
+            point - right * side,
+            point + forward * end,
+            point - forward * end,
+            point + right * (side + 1.3),
+            point - right * (side + 1.3),
+            point + forward * (end + 1.6),
+            point - forward * (end + 1.6)
+        ]
+    }
+
+    func canPark(kind: CarKind, at candidate: SIMD2<Float>, yaw: Float, world: CityCollisionWorld, excluding: Int?) -> Bool {
+        guard candidate.x.isFinite, candidate.y.isFinite else { return false }
+        guard candidate.x > -CityPlan.worldLimit + 3.0, candidate.x < CityPlan.worldLimit - 3.0 else { return false }
+        guard candidate.y > CityPlan.shoreMinZ + 3.0, candidate.y < CityPlan.worldLimit - 3.0 else { return false }
+        let def = CarCatalog.definition(for: kind)
+        let state = VehiclePhysics.initialState(definition: def, position: candidate, yaw: yaw, world: world)
+        if VehiclePhysics.hasBuildingCollision(state: state, definition: def, world: world) { return false }
+        if !isPointClear(point: candidate, radius: def.collisionRadius + 0.55, excluding: excluding) { return false }
+        // Keep a walking gap around the driver door.
+        let side = VehiclePhysics.right(yaw: yaw) * (def.halfWidth + 1.25)
+        if world.isPointBlocked(
+            x: candidate.x + side.x, y: state.position.y + 0.9, z: candidate.y + side.y, margin: 0.2
+        ) { return false }
+        if world.isPointBlocked(
+            x: candidate.x - side.x, y: state.position.y + 0.9, z: candidate.y - side.y, margin: 0.2
+        ) { return false }
+        return true
+    }
+
+    /// Adds a new parked car near a point. Returns its index, or nil when no
+    /// clear spot is found.
+    mutating func spawnParkedCar(
+        kind: CarKind,
+        near point: SIMD2<Float>,
+        yaw: Float,
+        world: CityCollisionWorld
+    ) -> Int? {
+        guard point.x.isFinite, point.y.isFinite else { return nil }
+        let def = CarCatalog.definition(for: kind)
+        for candidate in CarWorld.spawnCandidates(near: point, yaw: yaw, definition: def) {
+            guard canPark(kind: kind, at: candidate, yaw: yaw, world: world, excluding: nil) else { continue }
+            let state = VehiclePhysics.initialState(definition: def, position: candidate, yaw: yaw, world: world)
+            cars.append(WorldCar(kind: kind, state: state, parked: true, routeIndex: -1, waypointIndex: 0))
+            return cars.count - 1
+        }
+        return nil
+    }
+
+    /// Moves an already spawned parked car to a clear spot near a point. The
+    /// car keeps its damage. Returns false if no clear spot is found.
+    mutating func relocateParkedCar(
+        _ index: Int,
+        near point: SIMD2<Float>,
+        yaw: Float,
+        world: CityCollisionWorld
+    ) -> Bool {
+        guard index >= 0, index < cars.count, point.x.isFinite, point.y.isFinite else { return false }
+        let kind = cars[index].kind
+        let def = CarCatalog.definition(for: kind)
+        for candidate in CarWorld.spawnCandidates(near: point, yaw: yaw, definition: def) {
+            guard canPark(kind: kind, at: candidate, yaw: yaw, world: world, excluding: index) else { continue }
+            var state = VehiclePhysics.initialState(definition: def, position: candidate, yaw: yaw, world: world)
+            state.position = SIMD3<Float>(state.position.x, state.position.y, state.position.z)
+            cars[index].state = state
+            cars[index].parked = true
+            cars[index].routeIndex = -1
+            cars[index].state.speed = 0.0
+            cars[index].state.velocity = SIMD2<Float>(0.0, 0.0)
+            return true
+        }
+        return false
     }
 
     /// Collision circles for every car except `excluding`, three probes per

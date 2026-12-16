@@ -37,6 +37,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private let hud = GameHUDView(frame: .zero)
     private let overlay = GraphicsSettingsOverlay(frame: .zero)
     private let settingsButton = UIButton(type: .system)
+    private let phoneButton = UIButton(type: .system)
+    private let interactButton = UIButton(type: .custom)
     private let moveStick = MoveStickView(frame: .zero)
     private let jumpButton = UIButton(type: .custom)
     private let runButton = UIButton(type: .custom)
@@ -46,6 +48,10 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private let vehicleLabel = UILabel()
     private let minimapView = MinimapView(frame: .zero)
     private let wantedHUD = WantedHUDView(frame: .zero)
+    private let cashHUD = CashHUDView(frame: .zero)
+    private let missionHUD = MissionHUDView(frame: .zero)
+    private let phoneMenu = PhoneMenuView(frame: .zero)
+    private let shopOverlay = ShopOverlayView(frame: .zero)
     private let metrics = FrameMetrics(reportInterval: 1.0)
     private let settingsStore: GraphicsSettingsStore
     private let deviceLogger = Logger(subsystem: "com.tyty97299.vice", category: "Device")
@@ -58,6 +64,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private var edrActive = false
     private var edrHeadroom: Float = 1.0
     private var lastMinimapRefresh: CFTimeInterval = 0.0
+    private var lastPhoneRefresh: CFTimeInterval = 0.0
 
     init() {
         let store = GraphicsSettingsStore()
@@ -166,9 +173,17 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         view.addSubview(wantedHUD)
 
         configureSettingsButton()
+        configureM7Controls()
         view.addSubview(vehiclePanel)
+        view.addSubview(phoneButton)
         view.addSubview(settingsButton)
+        view.addSubview(interactButton)
+        view.addSubview(cashHUD)
+        view.addSubview(missionHUD)
         view.addSubview(overlay)
+        view.addSubview(phoneMenu)
+        view.addSubview(shopOverlay)
+        configureM7Callbacks()
 
         hud.translatesAutoresizingMaskIntoConstraints = false
         overlay.translatesAutoresizingMaskIntoConstraints = false
@@ -206,11 +221,17 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             overlay.topAnchor.constraint(equalTo: view.topAnchor),
             overlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            // Minimap: top-right below the stats panel, inside the safe area.
+            // Minimap: top-right below the stats panel and cash pill.
             minimapView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -18),
-            minimapView.topAnchor.constraint(equalTo: safe.topAnchor, constant: 122),
+            minimapView.topAnchor.constraint(equalTo: safe.topAnchor, constant: 164),
             minimapView.widthAnchor.constraint(equalToConstant: 108),
             minimapView.heightAnchor.constraint(equalToConstant: 108),
+
+            // Cash pill above the minimap, top-right.
+            cashHUD.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -18),
+            cashHUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: 122),
+            cashHUD.widthAnchor.constraint(equalToConstant: 156),
+            cashHUD.heightAnchor.constraint(equalToConstant: 34),
 
             // Movement stick: bottom-left, inside the safe area.
             moveStick.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 22),
@@ -240,16 +261,43 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             sprintButton.widthAnchor.constraint(equalToConstant: 64),
             sprintButton.heightAnchor.constraint(equalToConstant: 64),
 
-            // Graphics button: bottom centre, inside the safe area.
-            settingsButton.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            // Bottom centre: PHONE on the left, GRAPHICS on the right.
+            phoneButton.trailingAnchor.constraint(equalTo: safe.centerXAnchor, constant: -5),
+            phoneButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -8),
+            phoneButton.heightAnchor.constraint(equalToConstant: 40),
+            phoneButton.widthAnchor.constraint(equalToConstant: 108),
+
+            settingsButton.leadingAnchor.constraint(equalTo: safe.centerXAnchor, constant: 5),
             settingsButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -8),
             settingsButton.heightAnchor.constraint(equalToConstant: 40),
             settingsButton.widthAnchor.constraint(equalToConstant: 108),
 
-            // Car name and speed panel: bottom centre above GRAPHICS.
+            // Car name and speed panel: bottom centre above the buttons.
             vehiclePanel.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
             vehiclePanel.bottomAnchor.constraint(equalTo: settingsButton.topAnchor, constant: -8),
-            vehiclePanel.heightAnchor.constraint(equalToConstant: 34)
+            vehiclePanel.heightAnchor.constraint(equalToConstant: 34),
+
+            // Shop USE prompt above GET IN on the right edge.
+            interactButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -20),
+            interactButton.bottomAnchor.constraint(equalTo: carButton.topAnchor, constant: -12),
+            interactButton.widthAnchor.constraint(equalToConstant: 162),
+            interactButton.heightAnchor.constraint(equalToConstant: 44),
+
+            // Mission panel and result banner fill the screen but ignore touches.
+            missionHUD.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            missionHUD.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            missionHUD.topAnchor.constraint(equalTo: view.topAnchor),
+            missionHUD.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            phoneMenu.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            phoneMenu.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            phoneMenu.topAnchor.constraint(equalTo: view.topAnchor),
+            phoneMenu.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            shopOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            shopOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            shopOverlay.topAnchor.constraint(equalTo: view.topAnchor),
+            shopOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
 
         if let renderer = renderer {
@@ -350,6 +398,171 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         settingsButton.addTarget(self, action: #selector(openGraphics), for: .touchUpInside)
     }
 
+    private func configureM7Controls() {
+        phoneButton.translatesAutoresizingMaskIntoConstraints = false
+        phoneButton.setTitle("PHONE", for: .normal)
+        phoneButton.setTitleColor(.white, for: .normal)
+        phoneButton.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .heavy)
+        phoneButton.backgroundColor = M7Style.cyan.withAlphaComponent(0.20)
+        phoneButton.layer.cornerRadius = 20
+        phoneButton.layer.cornerCurve = .continuous
+        phoneButton.layer.borderWidth = 1.0
+        phoneButton.layer.borderColor = M7Style.cyan.withAlphaComponent(0.70).cgColor
+        phoneButton.accessibilityLabel = "Open phone menu"
+        phoneButton.addTarget(self, action: #selector(phoneTapped), for: .touchUpInside)
+
+        configureActionButton(interactButton, title: "USE", accessibility: "Use nearby shop")
+        interactButton.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .heavy)
+        interactButton.layer.cornerRadius = 22
+        interactButton.backgroundColor = M7Style.gold.withAlphaComponent(0.20)
+        interactButton.layer.borderWidth = 1.2
+        interactButton.layer.borderColor = M7Style.gold.withAlphaComponent(0.82).cgColor
+        interactButton.isHidden = true
+        interactButton.addTarget(self, action: #selector(interactTapped), for: .touchUpInside)
+
+        cashHUD.translatesAutoresizingMaskIntoConstraints = false
+        missionHUD.translatesAutoresizingMaskIntoConstraints = false
+        phoneMenu.translatesAutoresizingMaskIntoConstraints = false
+        shopOverlay.translatesAutoresizingMaskIntoConstraints = false
+    }
+
+    private func configureM7Callbacks() {
+        phoneMenu.onClose = { [weak self] in self?.closePhone() }
+        phoneMenu.onStartMission = { [weak self] kind in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.startMission(kind)
+            if message.isEmpty {
+                self.closePhone()
+            }
+            return message
+        }
+        phoneMenu.onAbortMission = { [weak self] in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.abortMission()
+            self.phoneMenu.update(stats: renderer.worldSnapshot())
+            return message
+        }
+        phoneMenu.onDeposit = { [weak self] amount in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.deposit(amount)
+            self.phoneMenu.update(stats: renderer.worldSnapshot())
+            return message
+        }
+        phoneMenu.onWithdraw = { [weak self] amount in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.withdraw(amount)
+            self.phoneMenu.update(stats: renderer.worldSnapshot())
+            return message
+        }
+        phoneMenu.onBuyOutfit = { [weak self] id in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.buyOutfit(id)
+            self.phoneMenu.update(stats: renderer.worldSnapshot())
+            return message
+        }
+        phoneMenu.onEquipOutfit = { [weak self] id in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.equipOutfit(id)
+            self.phoneMenu.update(stats: renderer.worldSnapshot())
+            return message
+        }
+        phoneMenu.onChangeSettings = { [weak self] newSettings in
+            guard let self = self else { return }
+            self.userChangedSettings(newSettings)
+            self.phoneMenu.update(settings: self.settings)
+        }
+        phoneMenu.onResetProgress = { [weak self] in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.resetProgress()
+            self.phoneMenu.update(stats: renderer.worldSnapshot())
+            return message
+        }
+
+        shopOverlay.onClose = { [weak self] in self?.closeShop() }
+        shopOverlay.onBuyOutfit = { [weak self] id in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.buyOutfit(id)
+            self.shopOverlay.refresh(stats: renderer.worldSnapshot())
+            return message
+        }
+        shopOverlay.onEquipOutfit = { [weak self] id in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.equipOutfit(id)
+            self.shopOverlay.refresh(stats: renderer.worldSnapshot())
+            return message
+        }
+        shopOverlay.onBuyCar = { [weak self] kind in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.buyCar(kind)
+            self.shopOverlay.refresh(stats: renderer.worldSnapshot())
+            return message
+        }
+        shopOverlay.onSpawnCar = { [weak self] kind in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.spawnOwnedCar(kind)
+            self.shopOverlay.refresh(stats: renderer.worldSnapshot())
+            return message
+        }
+        shopOverlay.onRepair = { [weak self] in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.repairCurrentCar()
+            self.shopOverlay.refresh(stats: renderer.worldSnapshot())
+            return message
+        }
+        shopOverlay.onBuyPryBar = { [weak self] in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.buyPryBar()
+            self.shopOverlay.refresh(stats: renderer.worldSnapshot())
+            return message
+        }
+        shopOverlay.onRobCounter = { [weak self] in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.robConvenienceCounter()
+            self.shopOverlay.refresh(stats: renderer.worldSnapshot())
+            return message
+        }
+    }
+
+    private func openPhone() {
+        guard let renderer = renderer else { return }
+        overlay.isHidden = true
+        shopOverlay.hide()
+        refreshEDRHeadroom()
+        moveStick.cancelTouch()
+        runButton.alpha = 1.0
+        sprintButton.alpha = 1.0
+        renderer.resetInputs()
+        phoneMenu.show(stats: renderer.worldSnapshot(), settings: settings)
+        renderer.setPaused(true)
+        view.bringSubviewToFront(phoneMenu)
+        lastPhoneRefresh = CACurrentMediaTime()
+    }
+
+    private func closePhone() {
+        phoneMenu.hide()
+        renderer?.setPaused(false)
+    }
+
+    private func openNearbyShop() {
+        guard let renderer = renderer else { return }
+        let stats = renderer.worldSnapshot()
+        guard let id = stats.nearShopID, let shop = ShopCatalog.shop(id: id) else { return }
+        overlay.isHidden = true
+        phoneMenu.hide()
+        moveStick.cancelTouch()
+        runButton.alpha = 1.0
+        sprintButton.alpha = 1.0
+        renderer.resetInputs()
+        shopOverlay.show(shop: shop, stats: stats)
+        renderer.setPaused(true)
+        view.bringSubviewToFront(shopOverlay)
+    }
+
+    private func closeShop() {
+        shopOverlay.hide()
+        renderer?.setPaused(false)
+    }
+
     private func showStartupError(_ message: String) {
         hud.isHidden = true
         metalView.isHidden = true
@@ -362,6 +575,12 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         carButton.isHidden = true
         vehiclePanel.isHidden = true
         minimapView.isHidden = true
+        phoneButton.isHidden = true
+        interactButton.isHidden = true
+        cashHUD.isHidden = true
+        missionHUD.isHidden = true
+        phoneMenu.isHidden = true
+        shopOverlay.isHidden = true
 
         let label = UILabel()
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -410,6 +629,14 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     @objc private func carToggle() {
         carButton.alpha = 0.7
         renderer?.requestCarToggle()
+    }
+
+    @objc private func phoneTapped() {
+        openPhone()
+    }
+
+    @objc private func interactTapped() {
+        openNearbyShop()
     }
 
     @objc private func buttonUpVisual(_ sender: UIButton) {
@@ -579,6 +806,12 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             arrestFlash: stats.arrestFlash,
             spikeFlash: stats.spikeFlash
         )
+        cashHUD.update(
+            cash: stats.cash,
+            popupSerial: stats.cashPopupSerial,
+            popupAmount: stats.cashPopupAmount
+        )
+        missionHUD.update(stats: stats)
 
         if timestamp - lastMinimapRefresh >= 0.05 {
             lastMinimapRefresh = timestamp
@@ -590,6 +823,10 @@ final class GameViewController: UIViewController, MTKViewDelegate {
                 inCar: stats.inCar
             )
             refreshVehicleUI(stats)
+        }
+        if phoneMenu.isShowing && timestamp - lastPhoneRefresh >= 0.08 {
+            lastPhoneRefresh = timestamp
+            phoneMenu.update(stats: stats)
         }
 
         if let sample = sample {
@@ -627,6 +864,14 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     /// Refreshes the GET IN / GET OUT button, the car name and speed panel,
     /// and hides the on-foot buttons while driving.
     private func refreshVehicleUI(_ stats: WorldStats) {
+        if let prompt = stats.nearShopPrompt, !stats.inCar {
+            interactButton.isHidden = false
+            interactButton.isEnabled = true
+            interactButton.alpha = 1.0
+            interactButton.setTitle("USE · \(prompt)", for: .normal)
+        } else {
+            interactButton.isHidden = true
+        }
         if stats.inCar {
             carButton.alpha = 1.0
             carButton.isEnabled = true
@@ -635,7 +880,11 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             jumpButton.isHidden = true
             runButton.isHidden = true
             sprintButton.isHidden = true
-            vehicleLabel.text = "\(stats.carName.uppercased()) · \(Int(stats.carSpeedKmh.rounded())) km/h"
+            var vehicleText = "\(stats.carName.uppercased()) · \(Int(stats.carSpeedKmh.rounded())) km/h"
+            if stats.carDamage > GarageCatalog.repairThreshold {
+                vehicleText += " · DMG \(Int((stats.carDamage * 100.0).rounded()))%"
+            }
+            vehicleLabel.text = vehicleText
             vehicleLabel.textColor = .white
             vehiclePanel.isHidden = false
             return

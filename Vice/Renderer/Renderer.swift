@@ -84,6 +84,46 @@ struct WorldStats {
     let pedestrianCount: Int
     let arrestFlash: Float
     let spikeFlash: Float
+    // M7 money, shops, outfits, phone menu and missions.
+    let cash: Int
+    let bank: Int
+    let equippedOutfit: String?
+    let ownedOutfits: [String]
+    let ownedCars: [Int]
+    let hasPryBar: Bool
+    let totalEarned: Int
+    let totalSpent: Int
+    let completedMissions: Int
+    let failedMissions: Int
+    let busts: Int
+    let robberies: Int
+    let nearShopID: String?
+    let nearShopPrompt: String?
+    let storeCooldown: Float
+    let missionActiveKind: MissionKind?
+    let missionStage: Int
+    let missionObjective: String
+    let missionBrief: String
+    let missionBriefTimer: Float
+    let missionTimeRemaining: Float
+    let missionTimeLimit: Float
+    let missionMarker: MissionMarker?
+    let missionMapMarkers: [MissionMarker]
+    let taxiPassengerAboard: Bool
+    let packageCollected: Bool
+    let missionRivalActive: Bool
+    let missionRivalPosition: SIMD2<Float>
+    let missionRivalYaw: Float
+    let missionBannerTitle: String
+    let missionBannerDetail: String
+    let missionBannerSerial: Int
+    let missionBannerSuccess: Bool
+    let cashPopupSerial: Int
+    let cashPopupAmount: Int
+    let garageCarName: String?
+    let carDamage: Float
+    let yourCarPosition: SIMD2<Float>?
+    let yourCarYaw: Float
 }
 
 /// M3 renderer frame graph, in encoder order:
@@ -154,6 +194,24 @@ final class Renderer {
     private lazy var carWorld = CarWorld(world: collisionWorld)
     private lazy var pedestrians = PedestrianWorld(world: collisionWorld)
     private var policeWorld = PoliceWorld()
+    private let saveStore: GameSaveStore
+    private var economy: EconomyWorld
+    private var missionWorld = MissionWorld()
+    private var cashPickups = CashPickupWorld()
+    private var ownedCarIndices: [Int: Int] = [:]
+    private var registerCooldown: Float = 0.0
+    private var nearShop: ShopDefinition? = nil
+    private var paused = false
+    private var cashPickupAnimationTimer: Float = 0.0
+    private var lastArrestCount: Int = 0
+    private var lastDrivenCarIndex: Int? = nil
+    private var cashPopupSerial: Int = 0
+    private var cashPopupAmount: Int = 0
+    private var missionBannerTitle: String = ""
+    private var missionBannerDetail: String = ""
+    private var missionBannerSerial: Int = 0
+    private var missionBannerSuccess: Bool = true
+    private var m7DropSeed: Int = 1
     private lazy var sirenAudio = SirenAudio()
     private var stolenCarIndices: Set<Int> = []
     private var wasDrivenCollided = false
@@ -203,6 +261,9 @@ final class Renderer {
     private var frameCounter: UInt64 = 0
 
     init(device: MTLDevice, settings: RenderSettings = RenderSettings()) throws {
+        let store = GameSaveStore()
+        self.saveStore = store
+        self.economy = EconomyWorld(progress: store.load())
         self.device = device
         self.capabilities = DeviceCapabilities(device: device)
         let initialSettings = settings.clamped()
@@ -657,6 +718,213 @@ final class Renderer {
         edrHeadroom = value.isFinite ? min(max(value, 1.0), 4.0) : 1.0
     }
 
+    // MARK: - M7 pause, money, shops and missions
+
+    /// Freezes the whole simulation while the phone or a shop panel is open.
+    func setPaused(_ value: Bool) {
+        guard paused != value else { return }
+        paused = value
+        if paused {
+            resetInputs()
+            carToggleRequested = false
+            sirenAudio.update(active: false, level: 0.0)
+        } else {
+            lastFrameTime = CACurrentMediaTime()
+        }
+    }
+
+    private func persistEconomy() {
+        saveStore.save(economy.progress)
+    }
+
+    private func recordCashPopup(_ amount: Int) {
+        guard amount != 0 else { return }
+        cashPopupAmount = amount
+        cashPopupSerial &+= 1
+    }
+
+    private func handleMissionResult(_ result: MissionResult) {
+        if result.success {
+            let paid = economy.completeMission(reward: result.reward)
+            if paid > 0 { recordCashPopup(paid) }
+        } else {
+            economy.failMission()
+        }
+        persistEconomy()
+        missionBannerTitle = result.headline
+        missionBannerDetail = result.detail
+        missionBannerSuccess = result.success
+        missionBannerSerial &+= 1
+    }
+
+    private func handlePlayerBusted() {
+        let lost = economy.registerBust()
+        persistEconomy()
+        if lost > 0 { recordCashPopup(-lost) }
+        if let result = missionWorld.notifyBusted() {
+            handleMissionResult(result)
+        }
+    }
+
+    func startMission(_ kind: MissionKind) -> String {
+        if missionWorld.isActive { return "Finish or abort the current mission first." }
+        guard missionWorld.start(kind) else { return "Could not start that mission." }
+        return ""
+    }
+
+    func abortMission() -> String {
+        if let result = missionWorld.abort() {
+            handleMissionResult(result)
+            return "Mission aborted."
+        }
+        return "No mission is active."
+    }
+
+    func buyOutfit(_ id: String) -> String {
+        guard let outfit = OutfitCatalog.outfit(id: id) else { return "Outfit not found." }
+        switch economy.buyOutfit(id) {
+        case .purchased(let cost):
+            persistEconomy()
+            recordCashPopup(-cost)
+            return "Bought \(outfit.name) for $\(cost). Now wearing it."
+        case .alreadyOwned:
+            return "You already own \(outfit.name)."
+        case .notEnoughFunds:
+            return "\(outfit.name) costs $\(outfit.price). Not enough funds."
+        case .unknownItem:
+            return "Outfit not found."
+        }
+    }
+
+    func equipOutfit(_ id: String?) -> String {
+        guard economy.equipOutfit(id) else { return "Buy that outfit first." }
+        persistEconomy()
+        if let id = id, let outfit = OutfitCatalog.outfit(id: id) {
+            return "Now wearing \(outfit.name)."
+        }
+        return "Now wearing the \(OutfitCatalog.defaultOutfitName) look."
+    }
+
+    func buyCar(_ kind: CarKind) -> String {
+        guard let sale = GarageCatalog.sale(for: kind) else { return "That car is not for sale." }
+        switch economy.buyCar(kind) {
+        case .purchased(let cost):
+            persistEconomy()
+            recordCashPopup(-cost)
+            return "Bought \(sale.name) for $\(cost). Use SPAWN to park it near you."
+        case .alreadyOwned:
+            return "You already own \(sale.name)."
+        case .notEnoughFunds:
+            return "\(sale.name) costs $\(sale.price). Not enough funds."
+        case .unknownItem:
+            return "That car is not for sale."
+        }
+    }
+
+    func spawnOwnedCar(_ kind: CarKind) -> String {
+        guard economy.ownsCar(kind), let sale = GarageCatalog.sale(for: kind) else {
+            return "Buy this car before you spawn it."
+        }
+        let yaw = playerState.yaw.isFinite ? playerState.yaw : 0.0
+        let point = SIMD2<Float>(playerState.position.x, playerState.position.z)
+        if let existing = ownedCarIndices[kind.rawValue], existing >= 0, existing < carWorld.count,
+           carWorld.cars[existing].kind == kind {
+            if carWorld.relocateParkedCar(existing, near: point, yaw: yaw, world: collisionWorld) {
+                return "\(sale.name) is parked nearby."
+            }
+            return "No clear parking spot near you."
+        }
+        if let index = carWorld.spawnParkedCar(kind: kind, near: point, yaw: yaw, world: collisionWorld) {
+            ownedCarIndices[kind.rawValue] = index
+            return "\(sale.name) is parked nearby."
+        }
+        return "No clear parking spot near you. Step onto open pavement."
+    }
+
+    func repairCurrentCar() -> String {
+        guard let index = drivenCarIndex ?? lastDrivenCarIndex, index >= 0, index < carWorld.count else {
+            return "No car to repair. Drive a car first, then come back."
+        }
+        guard carWorld.cars[index].damage > GarageCatalog.repairThreshold else {
+            return "This car does not need a repair."
+        }
+        switch economy.payRepair() {
+        case .purchased(let cost):
+            carWorld.repair(index)
+            persistEconomy()
+            recordCashPopup(-cost)
+            return "Repaired \(carWorld.cars[index].definition.name) for $\(cost)."
+        case .notEnoughFunds:
+            return "Repair costs $\(GarageCatalog.repairCost). Not enough funds."
+        default:
+            return "Repair could not be done."
+        }
+    }
+
+    func buyPryBar() -> String {
+        switch economy.buyPryBar() {
+        case .purchased(let cost):
+            persistEconomy()
+            recordCashPopup(-cost)
+            return "Bought a pry bar for $\(cost). Robberies now pay $\(economy.robberyTake)."
+        case .alreadyOwned:
+            return "You already own a pry bar."
+        case .notEnoughFunds:
+            return "The pry bar costs $\(HardwareCatalog.pryBarPrice). Not enough funds."
+        default:
+            return "Could not buy the pry bar."
+        }
+    }
+
+    func robConvenienceCounter() -> String {
+        guard drivenCarIndex == nil else { return "Step up to the counter on foot." }
+        let point = SIMD2<Float>(playerState.position.x, playerState.position.z)
+        guard ShopCatalog.nearestShop(to: point, maxDistance: ShopCatalog.promptRange)?.id == ShopCatalog.convenience.id else {
+            return "Move up to the Tide Mart counter."
+        }
+        if registerCooldown > 0.0 {
+            return "The register is empty. Wait \(Int(ceilf(registerCooldown))) sec."
+        }
+        let take = economy.recordRobbery()
+        registerCooldown = RobberyRules.cooldown
+        policeWorld.reportRobbery()
+        _ = missionWorld.notifyCounterRobbed()
+        persistEconomy()
+        recordCashPopup(take)
+        return "Took $\(take) from the register. Wanted stars raised. Lose the police!"
+    }
+
+    func deposit(_ amount: Int?) -> String {
+        let requested = amount ?? economy.cash
+        guard requested > 0 else { return "No cash to deposit." }
+        guard economy.deposit(requested) else { return "Not enough cash on hand." }
+        persistEconomy()
+        return "Deposited $\(requested) into the bank."
+    }
+
+    func withdraw(_ amount: Int?) -> String {
+        let requested = amount ?? economy.bank
+        guard requested > 0 else { return "No bank balance to withdraw." }
+        guard economy.withdraw(requested) else { return "Not enough money in the bank." }
+        persistEconomy()
+        return "Withdrew $\(requested) from the bank."
+    }
+
+    func resetProgress() -> String {
+        _ = missionWorld.abort()
+        economy = EconomyWorld(progress: .empty)
+        persistEconomy()
+        ownedCarIndices.removeAll()
+        lastDrivenCarIndex = nil
+        registerCooldown = 0.0
+        cashPickups.reset()
+        cashPickupAnimationTimer = 0.0
+        characterAnimation.pickupBlend = 0.0
+        missionBannerTitle = ""
+        missionBannerDetail = ""
+        return "Save data reset. Cash, bank, outfits and cars are cleared."
+    }
+
     // MARK: - Player input and world snapshot
 
     func setMoveInput(_ vector: SIMD2<Float>) {
@@ -711,6 +979,15 @@ final class Renderer {
         jumpRequested = false
     }
 
+    private func currentFocusPoint() -> SIMD2<Float> {
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            let carPos = carWorld.cars[index].state.position
+            return SIMD2<Float>(carPos.x.isFinite ? carPos.x : 0.0, carPos.z.isFinite ? carPos.z : 0.0)
+        }
+        let p = playerState.position
+        return SIMD2<Float>(p.x.isFinite ? p.x : 0.0, p.z.isFinite ? p.z : 0.0)
+    }
+
     func worldSnapshot() -> WorldStats {
         let streamBytes = cityStreamer.streamedBytes
         let gpuBytes = max(device.currentAllocatedSize, 0)
@@ -743,6 +1020,20 @@ final class Renderer {
                 nearCarName = carWorld.cars[near].definition.name
             }
         }
+        let repairIndex = drivenCarIndex ?? lastDrivenCarIndex
+        var garageCarName: String? = nil
+        var carDamage: Float = 0.0
+        var yourCarPosition: SIMD2<Float>? = nil
+        var yourCarYaw: Float = 0.0
+        if let index = repairIndex, index >= 0, index < carWorld.count {
+            garageCarName = carWorld.cars[index].definition.name
+            carDamage = carWorld.cars[index].damage
+            let carPos = carWorld.cars[index].state.position
+            if carPos.x.isFinite && carPos.z.isFinite {
+                yourCarPosition = SIMD2<Float>(carPos.x, carPos.z)
+            }
+            yourCarYaw = carWorld.cars[index].state.yaw
+        }
         return WorldStats(
             chunkCount: cityStreamer.loadedCount,
             totalChunks: cityStreamer.totalChunkCount,
@@ -767,7 +1058,46 @@ final class Renderer {
             policeUnits: policeWorld.activeUnitCount + (policeWorld.helicopter.active ? 1 : 0) + policeWorld.activeOfficerCount,
             pedestrianCount: pedestrians.visibleCount(near: SIMD2<Float>(playerX, playerZ), radius: 70.0),
             arrestFlash: policeWorld.arrestFlash,
-            spikeFlash: spikeFlashTimer
+            spikeFlash: spikeFlashTimer,
+            cash: economy.cash,
+            bank: economy.bank,
+            equippedOutfit: economy.equippedOutfit,
+            ownedOutfits: economy.ownedOutfitIDs(),
+            ownedCars: economy.ownedCarKinds(),
+            hasPryBar: economy.hasPryBar,
+            totalEarned: economy.totalEarned,
+            totalSpent: economy.totalSpent,
+            completedMissions: economy.completedMissions,
+            failedMissions: economy.failedMissions,
+            busts: economy.busts,
+            robberies: economy.robberies,
+            nearShopID: nearShop?.id,
+            nearShopPrompt: nearShop?.prompt,
+            storeCooldown: registerCooldown,
+            missionActiveKind: missionWorld.activeKind,
+            missionStage: missionWorld.stage,
+            missionObjective: missionWorld.objective,
+            missionBrief: missionWorld.activeKind?.brief ?? "",
+            missionBriefTimer: missionWorld.briefTimer,
+            missionTimeRemaining: missionWorld.timeRemaining,
+            missionTimeLimit: missionWorld.timeLimit,
+            missionMarker: missionWorld.marker,
+            missionMapMarkers: missionWorld.mapMarkers,
+            taxiPassengerAboard: missionWorld.taxiPassengerAboard,
+            packageCollected: missionWorld.packageCollected,
+            missionRivalActive: missionWorld.rival.active && !missionWorld.rival.finished,
+            missionRivalPosition: missionWorld.rival.position,
+            missionRivalYaw: missionWorld.rival.yaw,
+            missionBannerTitle: missionBannerTitle,
+            missionBannerDetail: missionBannerDetail,
+            missionBannerSerial: missionBannerSerial,
+            missionBannerSuccess: missionBannerSuccess,
+            cashPopupSerial: cashPopupSerial,
+            cashPopupAmount: cashPopupAmount,
+            garageCarName: garageCarName,
+            carDamage: carDamage,
+            yourCarPosition: yourCarPosition,
+            yourCarYaw: yourCarYaw
         )
     }
 
@@ -804,15 +1134,24 @@ final class Renderer {
                 basePosition: playerState.position,
                 yaw: playerState.yaw
             )
-            for part in pose.parts {
-                guard part.prototype >= 0, part.prototype < prototypeMeshes.count,
-                      prototypeMeshes[part.prototype] != nil else { continue }
-                grouped[part.prototype, default: []].append(part.transform)
+            let equippedStyle: Int? = economy.equippedOutfit.flatMap { OutfitCatalog.outfit(id: $0)?.style }
+            for (partIndex, part) in pose.parts.enumerated() {
+                let proto: Int
+                if let style = equippedStyle {
+                    let partType = Renderer.posePartType[min(partIndex, Renderer.posePartType.count - 1)]
+                    proto = CityProto.m7OutfitPart(style: style, part: partType)
+                } else {
+                    proto = part.prototype
+                }
+                guard proto >= 0, proto < prototypeMeshes.count,
+                      prototypeMeshes[proto] != nil else { continue }
+                grouped[proto, default: []].append(part.transform)
             }
         }
         appendCarDraws(into: &grouped, nightFactor: nightFactor)
         appendPedestrianDraws(into: &grouped, focus: focus)
         appendPoliceDraws(into: &grouped, nightFactor: nightFactor, focus: focus)
+        appendM7Draws(into: &grouped, nightFactor: nightFactor, focus: focus)
         var draws: [InstanceDraw] = []
         for proto in grouped.keys.sorted() {
             guard proto >= 0, proto < prototypeMeshes.count, proto < instanceBuffers.count,
@@ -1135,6 +1474,173 @@ final class Renderer {
         }
     }
 
+    // MARK: - M7 money, shop and mission draws
+
+    /// Storefronts, dropped cash wads, mission beacons, the waiting taxi fare
+    /// and the race rival. Everything reuses the shared prototype library and
+    /// stays out of the chunk collision grid.
+    private func appendM7Draws(into grouped: inout [Int: [simd_float4x4]], nightFactor: Float, focus: SIMD2<Float>) {
+        let storeCullSq: Float = 190.0 * 190.0
+        for shop in ShopCatalog.all {
+            let dx = shop.center.x - focus.x
+            let dz = shop.center.z - focus.y
+            if dx * dx + dz * dz > storeCullSq { continue }
+            let matrix = CityPlan.yawTransform(position: shop.center, yaw: shop.facingYaw)
+            grouped[CityProto.store(kind: shop.kind), default: []].append(matrix)
+        }
+        let pickupCullSq: Float = 90.0 * 90.0
+        for pickup in cashPickups.pickups {
+            let dx = pickup.position.x - focus.x
+            let dz = pickup.position.y - focus.y
+            if dx * dx + dz * dz > pickupCullSq { continue }
+            let ground = collisionWorld.groundHeight(x: pickup.position.x, z: pickup.position.y)
+            let bob = 0.045 * sinf(pickup.age * 4.2 + Float(pickup.id) * 0.9)
+            let scale = 1.55 + 0.08 * sinf(pickup.age * 5.0)
+            let matrix = CityPlan.yawTransform(
+                position: SIMD3<Float>(pickup.position.x, ground + 0.07 + bob, pickup.position.y),
+                yaw: pickup.age * 1.7 + Float(pickup.id) * 0.6,
+                scale: SIMD3<Float>(scale, scale, scale)
+            )
+            grouped[CityProto.cashBundle, default: []].append(matrix)
+        }
+        appendM7MissionDraws(into: &grouped, nightFactor: nightFactor, focus: focus)
+    }
+
+    private func appendM7MissionDraws(into grouped: inout [Int: [simd_float4x4]], nightFactor: Float, focus: SIMD2<Float>) {
+        guard missionWorld.isActive else { return }
+        let pulse = 1.0 + 0.045 * sinf(lastElapsed * 4.2)
+        let beaconScale = SIMD3<Float>(pulse, 1.0, pulse)
+        let markerCullSq: Float = 220.0 * 220.0
+        for (index, marker) in missionWorld.mapMarkers.enumerated() {
+            let dx = marker.position.x - focus.x
+            let dz = marker.position.y - focus.y
+            if dx * dx + dz * dz > markerCullSq { continue }
+            let ground = collisionWorld.groundHeight(x: marker.position.x, z: marker.position.y)
+            let proto = index == 0 ? CityProto.missionBeaconGold : CityProto.missionBeaconCyan
+            let matrix = CityPlan.yawTransform(
+                position: SIMD3<Float>(marker.position.x, ground + 0.03, marker.position.y),
+                yaw: lastElapsed * 0.55 + Float(index) * 0.8,
+                scale: beaconScale
+            )
+            grouped[proto, default: []].append(matrix)
+        }
+        let kind = missionWorld.activeKind
+        // The taxi fare waits at the kerb until picked up.
+        if kind == .taxi && missionWorld.stage == 0 {
+            let actor = MissionWorld.taxiPickupActor
+            let ground = collisionWorld.groundHeight(x: actor.x, z: actor.y)
+            var anim = CharacterAnimationState()
+            anim.idleTime = lastElapsed
+            let pose = CharacterRig.solve(
+                animation: anim,
+                basePosition: SIMD3<Float>(actor.x, ground, actor.y),
+                yaw: 0.0, scale: 0.98
+            )
+            for (partIndex, part) in pose.parts.enumerated() {
+                let partType = Renderer.posePartType[min(partIndex, Renderer.posePartType.count - 1)]
+                grouped[CityProto.pedPart(style: 2, part: partType), default: []].append(part.transform)
+            }
+        }
+        // Rival coupe during the night street race.
+        let rival = missionWorld.rival
+        if kind == .streetRace && missionWorld.stage >= 1 && rival.active && !rival.finished {
+            let ground = collisionWorld.groundHeight(x: rival.position.x, z: rival.position.y)
+            let def = CarCatalog.definition(for: .coupe)
+            let body = CityPlan.yawTransform(
+                position: SIMD3<Float>(rival.position.x, ground, rival.position.y),
+                yaw: rival.yaw
+            )
+            grouped[CityProto.car(kindIndex: CarKind.coupe.rawValue), default: []].append(body)
+            let hw = def.halfWidth * 0.86
+            let wheelWidth: Float = 0.24
+            let wheelX = hw + 0.10 - wheelWidth * 0.5
+            let axleZ = def.wheelbase * 0.5
+            let spin = rival.elapsed * rival.speed / max(def.wheelRadius, 0.1)
+            for sx in [Float(-1.0), Float(1.0)] {
+                for sz in [Float(-1.0), Float(1.0)] {
+                    let wheel = VehiclePhysics.wheelMatrix(
+                        x: sx * wheelX, y: def.wheelRadius, z: sz * axleZ,
+                        width: wheelWidth, radius: def.wheelRadius, spin: spin
+                    )
+                    grouped[CityProto.carWheel, default: []].append(body * wheel)
+                }
+            }
+            let lampX = hw * 0.66
+            let lampZ = def.halfLength - 0.20
+            for sx in [Float(-1.0), Float(1.0)] {
+                let headLocal = VehiclePhysics.localMatrix(
+                    x: sx * lampX, y: def.headlightY, z: lampZ,
+                    scaleX: 0.36, scaleY: 0.16, scaleZ: 0.10
+                )
+                grouped[CityProto.headlight, default: []].append(body * headLocal)
+                let tailLocal = VehiclePhysics.localMatrix(
+                    x: sx * lampX, y: def.taillightY, z: -lampZ,
+                    scaleX: 0.42, scaleY: 0.14, scaleZ: 0.09
+                )
+                grouped[CityProto.taillight, default: []].append(body * tailLocal)
+            }
+            if nightFactor > 0.35 {
+                let beamBase = CityPlan.yawTransform(
+                    position: SIMD3<Float>(rival.position.x, ground + 0.022, rival.position.y),
+                    yaw: rival.yaw
+                )
+                for sx in [Float(-1.0), Float(1.0)] {
+                    let beamLocal = VehiclePhysics.localMatrix(
+                        x: sx * hw * 0.56, y: 0.0, z: def.halfLength + 0.04,
+                        scaleX: 1.0, scaleY: 1.0, scaleZ: 1.0
+                    )
+                    grouped[CityProto.headlightBeam, default: []].append(beamBase * beamLocal)
+                }
+            }
+        }
+    }
+
+    /// One simulation step for the M7 layer: store prompt, cash pickups and
+    /// pickup bend, busted cash loss, mission progress and cooldown timers.
+    private func updateM7Simulation(deltaTime: Float, playerPoint: SIMD2<Float>, focusPoint: SIMD2<Float>) {
+        registerCooldown = max(0.0, registerCooldown - deltaTime)
+        if policeWorld.arrestCount > lastArrestCount {
+            lastArrestCount = policeWorld.arrestCount
+            handlePlayerBusted()
+        }
+        if drivenCarIndex == nil && pendingEnterCarIndex == nil {
+            nearShop = ShopCatalog.nearestShop(to: playerPoint, maxDistance: ShopCatalog.promptRange)
+        } else {
+            nearShop = nil
+        }
+        cashPickups.update(deltaTime: deltaTime)
+        let playerInCar = drivenCarIndex != nil || pendingEnterCarIndex != nil
+        let collected = cashPickups.collectNear(playerPosition: playerPoint, inCar: playerInCar)
+        if !collected.isEmpty {
+            let amount = collected.reduce(0) { $0 + $1.amount }
+            economy.addCash(amount)
+            persistEconomy()
+            recordCashPopup(amount)
+            cashPickupAnimationTimer = 0.46
+        }
+        if cashPickupAnimationTimer > 0.0 {
+            cashPickupAnimationTimer = max(0.0, cashPickupAnimationTimer - deltaTime)
+            let phase = min(max(cashPickupAnimationTimer / 0.46, 0.0), 1.0)
+            characterAnimation.pickupBlend = playerInCar ? 0.0 : sinf(phase * Float.pi)
+        } else if characterAnimation.pickupBlend != 0.0 {
+            characterAnimation.pickupBlend = 0.0
+        }
+        var drivenCarSpeed: Float = 0.0
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            drivenCarSpeed = abs(carWorld.cars[index].state.speed)
+        }
+        let missionContext = MissionPlayerContext(
+            position: focusPoint,
+            inCar: drivenCarIndex != nil,
+            carSpeed: drivenCarSpeed.isFinite ? drivenCarSpeed : 0.0,
+            wantedStars: policeWorld.stars,
+            busted: false
+        )
+        if let result = missionWorld.update(deltaTime: deltaTime, context: missionContext) {
+            handleMissionResult(result)
+        }
+    }
+
     // MARK: - Car enter, exit and toggle
 
     private func handleCarToggle() {
@@ -1165,6 +1671,8 @@ final class Renderer {
         characterAnimation.jogBlend = 0.0
         characterAnimation.sprintBlend = 0.0
         characterAnimation.airBlend = 0.0
+        characterAnimation.pickupBlend = 0.0
+        cashPickupAnimationTimer = 0.0
     }
 
     private func enterCarSeatPosition(for index: Int) -> SIMD3<Float> {
@@ -1183,6 +1691,7 @@ final class Renderer {
     private func enterCar(at index: Int) {
         guard index >= 0, index < carWorld.count, let state = carWorld.enterCar(index) else { return }
         drivenCarIndex = index
+        lastDrivenCarIndex = index
         pendingExit = false
         pendingEnterCarIndex = nil
         enterCarProgress = 0.0
@@ -1243,8 +1752,10 @@ final class Renderer {
         let target = findExitPosition(carIndex: index)
         let ground = collisionWorld.groundHeight(x: target.x, z: target.y)
         carWorld.leaveCar(index, state: car.state)
+        lastDrivenCarIndex = index
         drivenCarIndex = nil
         wasDrivenCollided = false
+        cashPickupAnimationTimer = 0.0
         pendingExit = false
         pendingEnterCarIndex = nil
         enterCarProgress = 0.0
@@ -1300,13 +1811,20 @@ final class Renderer {
         }
 
         let drawStart = CACurrentMediaTime()
-        let elapsed = Float(drawStart - startTime)
-        let deltaTime = Float(min(max(drawStart - lastFrameTime, 0.0), 0.1))
+        let rawDelta = drawStart - lastFrameTime
         lastFrameTime = drawStart
+        if !paused {
+            let step = Float(min(max(rawDelta, 0.0), 0.1))
+            if step.isFinite { lastElapsed += step }
+        }
+        let elapsed = lastElapsed
+        let deltaTime: Float = paused ? 0.0 : Float(min(max(rawDelta, 0.0), 0.1))
         frameCounter &+= 1
         let frameID = frameCounter
-        lastElapsed = elapsed
-
+        let timeOfDay = DayNightCycle.timeOfDay(at: elapsed)
+        let nightFactor = effectiveNightFactor(at: timeOfDay)
+        var focusPoint = currentFocusPoint()
+        if !paused {
         // M4 simulation: driving or on-foot player, traffic, chunk streaming.
         let jumpNow = jumpRequested
         jumpRequested = false
@@ -1314,12 +1832,10 @@ final class Renderer {
             carToggleRequested = false
             handleCarToggle()
         }
-        let timeOfDay = DayNightCycle.timeOfDay(at: elapsed)
-        let nightFactor = effectiveNightFactor(at: timeOfDay)
         var drivenSpeedBefore: Float = 0.0
         if let index = drivenCarIndex, index >= 0, index < carWorld.count {
             let car = carWorld.cars[index]
-            let def = car.definition
+            let def = carWorld.driveDefinition(for: index)
             drivenSpeedBefore = abs(car.state.speed)
             let input = VehicleInput(throttle: moveInput.y, steering: moveInput.x, brake: pendingExit)
             let updated = VehiclePhysics.update(
@@ -1384,7 +1900,6 @@ final class Renderer {
             characterAnimation.enterCarBlend = 0.0
         }
         let playerPoint = SIMD2<Float>(playerState.position.x, playerState.position.z)
-        let focusPoint: SIMD2<Float>
         if let index = drivenCarIndex, index >= 0, index < carWorld.count {
             let carPos = carWorld.cars[index].state.position
             focusPoint = SIMD2<Float>(carPos.x, carPos.z)
@@ -1434,6 +1949,10 @@ final class Renderer {
             let carSpeed = abs(car.state.speed)
             if carSpeed > 0.7 && pedestrians.checkDrivenCarHit(state: car.state, definition: car.definition) {
                 policeWorld.reportCrime(.hitPedestrian)
+                for hitPoint in pedestrians.lastHitPedestrianPositions.prefix(3) {
+                    cashPickups.drop(from: hitPoint, seed: m7DropSeed)
+                    m7DropSeed += 1
+                }
             }
             let center = SIMD2<Float>(car.state.position.x, car.state.position.z)
             let forward = VehiclePhysics.forward(yaw: car.state.yaw)
@@ -1455,6 +1974,7 @@ final class Renderer {
                     if hitOtherCar { break }
                 }
             }
+            let wasCollidedBefore = wasDrivenCollided
             if let crime = PoliceWorld.crimeForImpact(
                 previousCollided: wasDrivenCollided,
                 currentCollided: car.state.collided,
@@ -1462,6 +1982,11 @@ final class Renderer {
                 hitOtherCar: hitOtherCar
             ) {
                 policeWorld.reportCrime(crime)
+            }
+            if !wasCollidedBefore && car.state.collided && max(drivenSpeedBefore, carSpeed) > 3.0 {
+                let impactSpeed = max(drivenSpeedBefore, carSpeed)
+                let impactDamage = min(0.22, max(0.05, impactSpeed * 0.006))
+                carWorld.addDamage(index, amount: impactDamage)
             }
             wasDrivenCollided = car.state.collided
         } else {
@@ -1508,6 +2033,7 @@ final class Renderer {
                 slowed.speed *= 0.46
                 slowed.braking = true
                 carWorld.setDrivenState(index, state: slowed)
+                carWorld.addDamage(index, amount: 0.08)
                 spikeFlashTimer = 2.2
             }
         }
@@ -1535,6 +2061,8 @@ final class Renderer {
             chaseCamera.distance = ChaseCamera.clampedDistance(chaseCamera.distance)
         }
         cityStreamer.update(focus: focusPoint)
+        updateM7Simulation(deltaTime: deltaTime, playerPoint: playerPoint, focusPoint: focusPoint)
+        }
         let instanceDraws = buildInstanceDraws(nightFactor: nightFactor, focus: focusPoint)
 
         let timestampSlot = timestampRecorder.acquire()

@@ -2351,10 +2351,572 @@ if let unit = m6Arrest.units.first(where: { $0.active && $0.role == .patrol }) {
     check(false, "an arrest triggers the BUSTED alert")
 }
 
-if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6 self-test passed: \(totalChecks) checks")
+// MARK: - M7 money, shops, phone data and missions
+
+// Shared prototypes: 37 new M7 prototypes appended after M6, indices kept.
+checkEqual(CityProto.m7OutfitBase, 167, "M7 outfit prototype base is index 167")
+checkEqual(CityProto.storeClothing, 197, "clothing storefront prototype index")
+checkEqual(CityProto.storeConvenience, 198, "convenience storefront prototype index")
+checkEqual(CityProto.storeHardware, 199, "hardware storefront prototype index")
+checkEqual(CityProto.storeGarage, 200, "garage storefront prototype index")
+checkEqual(CityProto.cashBundle, 201, "cash wad prototype index")
+checkEqual(CityProto.missionBeaconGold, 202, "gold mission beacon prototype index")
+checkEqual(CityProto.missionBeaconCyan, 203, "cyan mission beacon prototype index")
+checkEqual(CityProto.prototypeCount, 204, "204 shared prototypes including M7")
+checkEqual(CityProto.store(kind: .clothing), CityProto.storeClothing, "store prototype lookup for clothing")
+checkEqual(CityProto.store(kind: .garage), CityProto.storeGarage, "store prototype lookup for garage")
+
+var m7OutfitPartsOK = true
+for style in 0..<CityProto.m7OutfitCount {
+    for part in 0..<CityProto.m7OutfitPartCount {
+        let index = CityProto.m7OutfitPart(style: style, part: part)
+        if index < CityProto.m7OutfitBase || index >= CityProto.storeClothing || prototypes[index].vertices.isEmpty {
+            m7OutfitPartsOK = false
+        }
+    }
+}
+check(m7OutfitPartsOK, "three M7 outfits each have ten non-empty rig part prototypes")
+check(CityProto.m7OutfitPart(style: 99, part: 99) == CityProto.m7OutfitPart(style: 2, part: 9), "M7 outfit prototype lookup clamps out-of-range styles and parts")
+let m7TorsoA = prototypes[CityProto.m7OutfitPart(style: 0, part: 1)]
+let m7TorsoB = prototypes[CityProto.m7OutfitPart(style: 1, part: 1)]
+check(m7TorsoA.vertices.count > 100 && m7TorsoB.vertices.count > 100, "M7 outfit torso prototypes carry full character mesh detail")
+check(m7TorsoA.vertices[0].color != m7TorsoB.vertices[0].color, "M7 outfits use distinct shirt colours")
+
+var m7StoresMeshOK = true
+for shop in ShopCatalog.all {
+    let mesh = prototypes[CityProto.store(kind: shop.kind)]
+    let minX = mesh.vertices.map { $0.position.x }.min() ?? 0.0
+    let maxX = mesh.vertices.map { $0.position.x }.max() ?? 0.0
+    let maxY = mesh.vertices.map { $0.position.y }.max() ?? 0.0
+    let minZ = mesh.vertices.map { $0.position.z }.min() ?? 0.0
+    let maxZ = mesh.vertices.map { $0.position.z }.max() ?? 0.0
+    if mesh.vertices.count < 300 { m7StoresMeshOK = false }
+    if maxY < 3.2 || minZ > -1.25 || maxZ < 1.25 { m7StoresMeshOK = false }
+    if minX > -shop.width * 0.42 || maxX < shop.width * 0.42 { m7StoresMeshOK = false }
+}
+check(m7StoresMeshOK, "four storefront prototypes fill their shop footprints and stand over three metres tall")
+let m7StoreSignCount = prototypes[CityProto.storeClothing].vertices.filter { $0.params.w == 3.0 && $0.position.z < -1.3 && $0.position.y > 2.8 }.count
+check(m7StoreSignCount > 40, "LUNA storefront has emissive neon sign letters above the awning (\(m7StoreSignCount) vertices)")
+let m7GarageEmissive = prototypes[CityProto.storeGarage].vertices.filter { $0.params.w == 3.0 }.count
+check(m7GarageEmissive > 100, "garage storefront has lit sign, office window and work lamps")
+let m7HardwareEmissive = prototypes[CityProto.storeHardware].vertices.filter { $0.params.w == 3.0 }.count
+check(m7HardwareEmissive > 100, "hardware storefront has a lit sign and glowing window interior")
+
+let m7CashMesh = prototypes[CityProto.cashBundle]
+let m7CashMaxY = m7CashMesh.vertices.map { $0.position.y }.max() ?? 0.0
+let m7CashMinY = m7CashMesh.vertices.map { $0.position.y }.min() ?? 0.0
+check(m7CashMesh.vertices.count > 80 && m7CashMaxY > 0.11 && m7CashMinY > -0.02, "cash wad prototype stacks banknotes with a currency band")
+let m7BeaconGold = prototypes[CityProto.missionBeaconGold]
+let m7BeaconCyan = prototypes[CityProto.missionBeaconCyan]
+let m7BeaconRadius = m7BeaconGold.vertices.map { sqrtf($0.position.x * $0.position.x + $0.position.z * $0.position.z) }.max() ?? 0.0
+let m7BeaconMaxY = m7BeaconGold.vertices.map { $0.position.y }.max() ?? 0.0
+check(m7BeaconGold.vertices.count > 500 && m7BeaconRadius > 1.7 && m7BeaconMaxY > 3.6, "mission beacon has ground rings, light pillar and floating arrow")
+check(m7BeaconGold.vertices.allSatisfy { $0.params.w == 3.0 } && m7BeaconCyan.vertices.allSatisfy { $0.params.w == 3.0 }, "mission beacons are always-emissive so they read at night")
+check(m7BeaconGold.vertices[0].color != m7BeaconCyan.vertices[0].color, "gold and cyan mission beacons use different colours")
+
+// Shop catalog: four promenade storefronts reachable on foot, no overlap.
+checkEqual(ShopCatalog.all.count, 4, "four shops stand on the promenade")
+checkEqual(Set(ShopCatalog.all.map { $0.id }).count, 4, "shop ids are unique")
+checkEqual(ShopCatalog.shop(kind: .clothing), ShopCatalog.clothing, "shop lookup by kind returns clothing store")
+check(ShopCatalog.shop(id: "garage") == ShopCatalog.garage, "shop lookup by id returns garage")
+let m7SortedShops = ShopCatalog.all.sorted { $0.center.x < $1.center.x }
+var m7ShopsSeparated = true
+for i in 0..<(m7SortedShops.count - 1) {
+    let a = m7SortedShops[i]
+    let b = m7SortedShops[i + 1]
+    if a.center.x + a.width * 0.5 + 0.4 > b.center.x - b.width * 0.5 { m7ShopsSeparated = false }
+}
+check(m7ShopsSeparated, "promenade storefronts do not overlap each other")
+var m7ShopsOnPromenade = true
+for shop in ShopCatalog.all {
+    if shop.center.z <= CityPlan.promenadeNorthZ || shop.center.z >= CityPlan.promenadeSouthZ { m7ShopsOnPromenade = false }
+    if shop.doorPoint.y <= CityPlan.promenadeNorthZ || shop.doorPoint.y >= CityPlan.promenadeSouthZ { m7ShopsOnPromenade = false }
+    if simd_distance(shop.doorPoint, CityPlan.playerStart) > 140.0 { m7ShopsOnPromenade = false }
+    if !PlayerController.isPositionClear(x: shop.doorPoint.x, z: shop.doorPoint.y, world: m6World) { m7ShopsOnPromenade = false }
+}
+check(m7ShopsOnPromenade, "shop storefronts and doors sit on open promenade pavement within a short walk of the start")
+check(ShopCatalog.nearestShop(to: ShopCatalog.convenience.doorPoint)?.id == "convenience", "standing at the Tide Mart door selects the convenience store")
+check(ShopCatalog.nearestShop(to: ShopCatalog.garage.doorPoint)?.id == "garage", "standing at the garage door selects the garage")
+check(ShopCatalog.nearestShop(to: CityPlan.playerStart) == nil, "no shop prompt at the player start point")
+check(ShopCatalog.nearestShop(to: SIMD2<Float>(.nan, 0.0)) == nil, "nearest shop rejects NaN input")
+
+// Prices and catalog rules.
+checkEqual(OutfitCatalog.all.count, 3, "clothing shop sells three outfits")
+check(OutfitCatalog.all.allSatisfy { $0.price >= 40 && $0.price <= 250 }, "all outfits cost $40 to $250")
+checkEqual(OutfitCatalog.all.map { $0.price }.sorted(), [40, 120, 250], "outfit prices are $40, $120 and $250")
+checkEqual(Set(OutfitCatalog.all.map { $0.style }).count, 3, "outfits use three distinct prototypes")
+check(OutfitCatalog.all.allSatisfy { !$0.summary.isEmpty && !$0.name.isEmpty }, "outfits have names and descriptions")
+check(OutfitCatalog.outfit(id: "harbor")?.price == 40 && OutfitCatalog.outfit(id: "neon")?.price == 120 && OutfitCatalog.outfit(id: "gold")?.price == 250, "outfit ids map to expected prices")
+check(OutfitCatalog.outfit(id: "missing") == nil, "unknown outfit id is rejected")
+checkEqual(GarageCatalog.repairCost, 150, "car repair costs $150")
+checkEqual(GarageCatalog.carsForSale.count, 4, "garage sells four cars")
+check(GarageCatalog.sale(for: .sedan)?.price == 4000, "cheap used sedan costs $4,000")
+check(GarageCatalog.carsForSale.allSatisfy { $0.price >= 4000 && !$0.summary.isEmpty }, "all garage cars cost at least $4,000")
+checkEqual(HardwareCatalog.pryBarPrice, 35, "pry bar costs $35")
+checkEqual(RobberyRules.baseCash, 120, "counter robbery base take is $120")
+checkEqual(RobberyRules.wantedStars, 2, "store robbery raises two wanted stars")
+checkEqual(RobberyRules.cooldown, 45.0, "register cooldown is 45 seconds")
+
+// Money: cash and bank, deposit, withdraw, busted loss, purchases.
+var m7Econ = EconomyWorld()
+checkEqual(m7Econ.cash, 0, "economy starts with $0 cash")
+checkEqual(m7Econ.bank, 0, "economy starts with $0 bank")
+checkEqual(m7Econ.addCash(500), 500, "mission or pickup cash is added")
+checkEqual(m7Econ.cash, 500, "cash balance rises by added amount")
+checkEqual(m7Econ.addCash(-25), 0, "negative cash additions are ignored")
+checkEqual(m7Econ.cash, 500, "cash balance stays after rejected negative gain")
+check(m7Econ.deposit(200), "deposit moves cash to bank")
+checkEqual(m7Econ.cash, 300, "cash drops by deposit amount")
+checkEqual(m7Econ.bank, 200, "bank rises by deposit amount")
+check(!m7Econ.deposit(999), "cannot deposit more cash than on hand")
+check(!m7Econ.withdraw(999), "cannot withdraw more than bank holds")
+check(m7Econ.withdraw(50), "withdraw moves bank money back to cash")
+checkEqual(m7Econ.cash, 350, "cash rises by withdrawal")
+checkEqual(m7Econ.bank, 150, "bank drops by withdrawal")
+let m7BustEconBefore = m7Econ.cash
+let m7BustedLost = m7Econ.registerBust()
+checkEqual(m7BustedLost, m7BustEconBefore, "registerBust reports the cash on hand that was lost")
+checkEqual(m7Econ.cash, 0, "getting busted clears cash on hand")
+checkEqual(m7Econ.bank, 150, "getting busted leaves bank balance safe")
+checkEqual(m7Econ.busts, 1, "busted counter increments")
+
+var m7ShopEcon = EconomyWorld()
+m7ShopEcon.addCash(30)
+checkEqual(m7ShopEcon.buyOutfit("harbor"), PurchaseOutcome.notEnoughFunds, "outfit purchase fails without enough funds")
+checkEqual(m7ShopEcon.cash, 30, "failed purchase leaves cash unchanged")
+checkEqual(m7ShopEcon.buyOutfit("ghost"), PurchaseOutcome.unknownItem, "unknown outfit cannot be bought")
+check(m7ShopEcon.ownedOutfits.isEmpty && m7ShopEcon.equippedOutfit == nil, "failed outfit purchases add nothing")
+check(!m7ShopEcon.equipOutfit("harbor"), "cannot wear an outfit that is not owned")
+check(m7ShopEcon.equipOutfit(nil), "default look can always be worn")
+m7ShopEcon.addCash(150) // cash 180
+checkEqual(m7ShopEcon.buyOutfit("neon"), PurchaseOutcome.purchased(cost: 120), "can buy Neon Nights outfit")
+checkEqual(m7ShopEcon.cash, 60, "outfit purchase takes cash first")
+checkEqual(m7ShopEcon.bank, 0, "outfit paid from cash leaves bank untouched")
+check(m7ShopEcon.equippedOutfit == "neon", "newly bought outfit is worn at once")
+checkEqual(m7ShopEcon.buyOutfit("neon"), PurchaseOutcome.alreadyOwned, "cannot buy the same outfit twice")
+m7ShopEcon.deposit(60) // cash 0, bank 60
+m7ShopEcon.addCash(20) // cash 20, bank 60
+checkEqual(m7ShopEcon.buyOutfit("harbor"), PurchaseOutcome.purchased(cost: 40), "can buy Harbor Casual outfit")
+checkEqual(m7ShopEcon.cash, 0, "second outfit purchase spends cash first")
+checkEqual(m7ShopEcon.bank, 40, "second outfit purchase takes the rest from bank")
+check(m7ShopEcon.equipOutfit("neon") && m7ShopEcon.equippedOutfit == "neon", "owned outfits can be worn again")
+check(m7ShopEcon.equipOutfit(nil) && m7ShopEcon.equippedOutfit == nil, "default lead outfit can be restored")
+checkEqual(m7ShopEcon.ownedOutfitIDs(), ["harbor", "neon"], "owned outfit ids keep catalog order")
+checkEqual(m7ShopEcon.buyCar(.sedan), PurchaseOutcome.notEnoughFunds, "cannot buy a $4,000 car with $40 total")
+checkEqual(m7ShopEcon.totalFunds, 40, "failed car purchase leaves balances unchanged")
+
+var m7CarEcon = EconomyWorld()
+m7CarEcon.addCash(1000)
+m7CarEcon.deposit(300) // cash 700, bank 300
+m7CarEcon.addCash(3200) // cash 3900, bank 300
+checkEqual(m7CarEcon.buyCar(.sedan), PurchaseOutcome.purchased(cost: 4000), "can buy the $4,000 used car")
+checkEqual(m7CarEcon.cash, 0, "car purchase drains cash first")
+checkEqual(m7CarEcon.bank, 200, "car purchase takes the rest from bank")
+check(m7CarEcon.ownsCar(.sedan), "bought car is owned")
+checkEqual(m7CarEcon.ownedCarKinds(), [CarKind.sedan.rawValue], "owned car list contains the sedan")
+checkEqual(m7CarEcon.buyCar(.sedan), PurchaseOutcome.alreadyOwned, "cannot buy the same car twice")
+checkEqual(m7CarEcon.buyCar(.pickup), PurchaseOutcome.notEnoughFunds, "pickup needs more money")
+checkEqual(m7CarEcon.payRepair(), PurchaseOutcome.purchased(cost: 150), "repair charge succeeds from bank when cash is empty")
+checkEqual(m7CarEcon.bank, 50, "repair charge is $150 from bank when cash is empty")
+
+var m7RepairEcon = EconomyWorld()
+m7RepairEcon.addCash(200)
+checkEqual(m7RepairEcon.payRepair(), PurchaseOutcome.purchased(cost: 150), "repair costs $150")
+checkEqual(m7RepairEcon.cash, 50, "repair deducts $150 from cash")
+checkEqual(m7RepairEcon.payRepair(), PurchaseOutcome.notEnoughFunds, "repair fails when funds are under $150")
+
+var m7ToolEcon = EconomyWorld()
+checkEqual(m7ToolEcon.robberyTake, 120, "robbery take without pry bar is $120")
+checkEqual(m7ToolEcon.recordRobbery(), 120, "robbery pays base cash")
+checkEqual(m7ToolEcon.robberies, 1, "robbery counter increments")
+checkEqual(m7ToolEcon.buyPryBar(), PurchaseOutcome.notEnoughFunds, "pry bar needs $35")
+checkEqual(m7ToolEcon.cash, 120, "failed pry bar buy keeps cash")
+checkEqual(m7ToolEcon.buyPryBar(), PurchaseOutcome.purchased(cost: 35), "can buy pry bar for $35")
+check(m7ToolEcon.hasPryBar && m7ToolEcon.cash == 85, "pry bar is owned after purchase")
+checkEqual(m7ToolEcon.buyPryBar(), PurchaseOutcome.alreadyOwned, "pry bar is a one-time buy")
+checkEqual(m7ToolEcon.robberyTake, 160, "pry bar adds $40 to robbery take")
+checkEqual(m7ToolEcon.recordRobbery(), 160, "robbery with pry bar pays $160")
+checkEqual(m7ToolEcon.cash, 245, "robbery cash reaches balance")
+checkEqual(m7ToolEcon.completeMission(reward: 240), 240, "mission reward pays cash")
+checkEqual(m7ToolEcon.completedMissions, 1, "completed mission counter increments")
+m7ToolEcon.failMission()
+checkEqual(m7ToolEcon.failedMissions, 1, "failed mission counter increments")
+
+// Save data round trip and sanitising.
+if let m7Defaults = UserDefaults(suiteName: "vice.m7.selftest") {
+    m7Defaults.removePersistentDomain(forName: "vice.m7.selftest")
+    let m7Store = GameSaveStore(defaults: m7Defaults)
+    checkEqual(m7Store.load(), GameProgress.empty, "empty save store loads zero progress")
+    var m7SaveEcon = EconomyWorld()
+    m7SaveEcon.addCash(777)
+    m7SaveEcon.deposit(300)
+    m7SaveEcon.buyOutfit("harbor")
+    m7SaveEcon.addCash(4000)
+    m7SaveEcon.buyCar(.sedan)
+    m7SaveEcon.addCash(35)
+    m7SaveEcon.buyPryBar()
+    m7SaveEcon.recordRobbery()
+    m7Store.save(m7SaveEcon.progress)
+    let m7Loaded = m7Store.load()
+    checkEqual(m7Loaded.cash, m7SaveEcon.cash, "save round trip keeps cash balance")
+    checkEqual(m7Loaded.bank, m7SaveEcon.bank, "save round trip keeps bank balance")
+    checkEqual(m7Loaded.ownedOutfits, m7SaveEcon.ownedOutfitIDs(), "save round trip keeps owned outfits")
+    checkEqual(m7Loaded.equippedOutfit, m7SaveEcon.equippedOutfit, "save round trip keeps worn outfit")
+    checkEqual(m7Loaded.ownedCars, m7SaveEcon.ownedCarKinds(), "save round trip keeps bought cars")
+    checkEqual(m7Loaded.hasPryBar, m7SaveEcon.hasPryBar, "save round trip keeps pry bar")
+    checkEqual(m7Loaded.robberies, m7SaveEcon.robberies, "save round trip keeps robbery count")
+    let m7ReloadedEcon = EconomyWorld(store: m7Store)
+    checkEqual(m7ReloadedEcon.cash, m7SaveEcon.cash, "economy reload from store restores cash")
+    checkEqual(m7ReloadedEcon.bank, m7SaveEcon.bank, "economy reload from store restores bank")
+    check(m7ReloadedEcon.ownsOutfit("harbor") && m7ReloadedEcon.ownsCar(.sedan) && m7ReloadedEcon.hasPryBar, "reloaded economy restores items")
+    m7Store.clear()
+    checkEqual(m7Store.load(), GameProgress.empty, "cleared save store returns empty progress")
+    m7Defaults.removePersistentDomain(forName: "vice.m7.selftest")
 } else {
-    print("M1+M2+M3+M4+M5+M6 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    check(false, "could create isolated UserDefaults suite for M7 save test")
+    check(false, "empty save store loads zero progress")
+    check(false, "save round trip keeps cash balance")
+    check(false, "save round trip keeps bank balance")
+}
+
+var m7Dirty = GameProgress()
+m7Dirty.cash = -50
+m7Dirty.bank = 125
+m7Dirty.ownedOutfits = ["ghost", "harbor", "harbor"]
+m7Dirty.equippedOutfit = "gold"
+m7Dirty.ownedCars = [CarKind.sedan.rawValue, 999, CarKind.sedan.rawValue]
+m7Dirty.hasPryBar = true
+m7Dirty.busts = -4
+let m7Clean = GameSaveStore.sanitized(m7Dirty)
+checkEqual(m7Clean.cash, 0, "sanitizer clamps negative cash to zero")
+checkEqual(m7Clean.bank, 125, "sanitizer keeps valid bank balance")
+checkEqual(m7Clean.ownedOutfits, ["harbor"], "sanitizer removes unknown and duplicate outfits")
+checkEqual(m7Clean.equippedOutfit, nil, "sanitizer clears an unowned worn outfit")
+checkEqual(m7Clean.ownedCars, [CarKind.sedan.rawValue], "sanitizer removes unknown and duplicate car kinds")
+check(m7Clean.hasPryBar && m7Clean.busts == 0, "sanitizer keeps pry bar and clamps negative counters")
+
+// Cash pickups from hit pedestrians.
+let m7DropValues = Set((0..<40).map { CashPickupWorld.dropAmount(seed: $0) })
+check(m7DropValues.isSubset(of: Set(CashPickupWorld.denominations)), "cash drop amounts come from the small bills list")
+checkEqual(CashPickupWorld.dropAmount(seed: 12345), CashPickupWorld.dropAmount(seed: 12345), "cash drop amounts are deterministic")
+var m7Pickups = CashPickupWorld()
+check(m7Pickups.drop(from: SIMD2<Float>(.nan, 2.0), seed: 1) == nil, "cash drop rejects NaN positions")
+let m7FirstDrop = m7Pickups.drop(from: SIMD2<Float>(5.0, 6.0), seed: 4)
+check(m7FirstDrop != nil && m7FirstDrop!.amount >= 5 && m7FirstDrop!.age == 0.0, "dropped cash wad lands with age zero")
+checkEqual(m7Pickups.pickups.count, 1, "one cash wad is active after drop")
+check(m7Pickups.collectNear(playerPosition: SIMD2<Float>(5.5, 6.4), inCar: true).isEmpty, "cash cannot be collected from inside a car")
+checkEqual(m7Pickups.pickups.count, 1, "car pass leaves the cash wad on the pavement")
+let m7Collected = m7Pickups.collectNear(playerPosition: SIMD2<Float>(5.5, 6.4), inCar: false)
+checkEqual(m7Collected.count, 1, "walking over a cash wad collects it")
+checkEqual(m7Collected.first?.amount, m7FirstDrop?.amount, "collected wad pays its dropped amount")
+check(m7Pickups.pickups.isEmpty && m7Pickups.totalCollected == (m7FirstDrop?.amount ?? 0), "collected wad leaves the world and adds to lifetime total")
+check(m7Pickups.collectNear(playerPosition: SIMD2<Float>(5.5, 6.4), inCar: false).isEmpty, "a collected wad cannot be collected twice")
+m7Pickups.drop(from: SIMD2<Float>(1.0, 1.0), seed: 2)
+m7Pickups.update(deltaTime: 30.0)
+checkEqual(m7Pickups.pickups.count, 1, "cash wad survives 30 seconds")
+m7Pickups.update(deltaTime: 46.0)
+check(m7Pickups.pickups.isEmpty, "cash wad despawns after its 75 second lifetime")
+for seed in 0..<24 { m7Pickups.drop(from: SIMD2<Float>(Float(seed), 0.0), seed: seed) }
+checkEqual(m7Pickups.pickups.count, CashPickupWorld.maxPickups, "cash pickup pool is bounded at 16 wads")
+m7Pickups.reset()
+check(m7Pickups.pickups.isEmpty && m7Pickups.totalDropped == 0 && m7Pickups.totalCollected == 0, "cash pickup reset clears wads and counters")
+
+// Pedestrian hit drops expose hit positions for cash drops.
+var m7HitPeds = PedestrianWorld(world: m6World)
+if let m7TargetPed = m7HitPeds.peds.first {
+    let m7HitPoint = SIMD2<Float>(m7TargetPed.position.x, m7TargetPed.position.z)
+    let m7HitState = VehiclePhysics.initialState(
+        definition: CarCatalog.definition(for: .sedan), position: m7HitPoint, yaw: 0.0, world: m6World
+    )
+    let m7DidHit = m7HitPeds.checkDrivenCarHit(state: m7HitState, definition: CarCatalog.definition(for: .sedan))
+    check(m7DidHit && !m7HitPeds.lastHitPedestrianPositions.isEmpty, "driving into a pedestrian reports the hit position for cash drop")
+    let m7MissAgain = m7HitPeds.checkDrivenCarHit(state: m7HitState, definition: CarCatalog.definition(for: .sedan))
+    check(!m7MissAgain && m7HitPeds.lastHitPedestrianPositions.isEmpty, "hurt cooldown prevents repeat drops from the same pedestrian")
+} else {
+    check(false, "pedestrian world has a target for the cash drop test")
+    check(false, "hurt cooldown prevents repeat drops from the same pedestrian")
+}
+
+// Cash pickup bend animation on the articulated rig.
+var m7PickupAnim = CharacterAnimationState()
+let m7IdlePose = CharacterRig.solve(animation: m7PickupAnim, basePosition: m5Origin, yaw: 0.0)
+m7PickupAnim.pickupBlend = 1.0
+let m7PickupPose = CharacterRig.solve(animation: m7PickupAnim, basePosition: m5Origin, yaw: 0.0)
+check(m7PickupPose.hipsHeight < m7IdlePose.hipsHeight - 0.08, "cash pickup pose bends the body down")
+check(m7PickupPose.rightHandTransform.columns.3.y < m7IdlePose.rightHandTransform.columns.3.y - 0.10, "cash pickup pose reaches the right hand towards the ground")
+check(abs(m7PickupPose.leftFootSoleY - m7IdlePose.leftFootSoleY) < 0.15, "cash pickup pose keeps the left foot planted")
+check(abs(min(m7PickupPose.leftFootSoleY, m7PickupPose.rightFootSoleY)) < 0.03, "lowest foot stays on the ground in the pickup crouch")
+check(m7PickupPose.parts.count == CharacterRig.partCount, "cash pickup pose keeps all sixteen rig parts")
+var m7CrowdPickup = CharacterAnimationState()
+m7CrowdPickup.pickupBlend = 1.0
+let m7CrowdReset = CharacterRig.updatedCrowdAnimation(m7CrowdPickup, speed: 0.0, deltaTime: 1.0 / 60.0, hurry: false, phoneTarget: 0.0, carryTarget: 0.0)
+checkEqual(m7CrowdReset.pickupBlend, 0.0, "crowd pedestrians never keep the lead cash pickup pose")
+
+// Car damage, repair and bought-car parking.
+checkNear(CarWorld.speedScale(forDamage: 0.0), 1.0, tolerance: 0.0001, "fresh car keeps full speed")
+checkNear(CarWorld.speedScale(forDamage: 1.0), 0.66, tolerance: 0.001, "fully damaged car keeps 66 percent top speed")
+checkNear(CarWorld.accelScale(forDamage: 1.0), 0.70, tolerance: 0.001, "fully damaged car keeps 70 percent engine punch")
+let m7DamagedDef = CarWorld.performanceDefinition(CarCatalog.sedan, damage: 0.5)
+check(m7DamagedDef.maxSpeed < CarCatalog.sedan.maxSpeed && m7DamagedDef.engineAccel < CarCatalog.sedan.engineAccel, "damage cuts top speed and acceleration")
+checkNear(m7DamagedDef.halfLength, CarCatalog.sedan.halfLength, tolerance: 0.0001, "damaged car keeps its body dimensions")
+
+var m7Cars = CarWorld(world: m6World)
+let m7InitialCarCount = m7Cars.count
+let m7SpawnPoint = SIMD2<Float>(-30.0, -472.0)
+if let m7SpawnedIndex = m7Cars.spawnParkedCar(kind: .sedan, near: m7SpawnPoint, yaw: 0.0, world: m6World) {
+    check(m7SpawnedIndex == m7InitialCarCount && m7Cars.count == m7InitialCarCount + 1, "bought car spawns beside the player as a new parked car")
+    check(m7Cars.cars[m7SpawnedIndex].parked && m7Cars.cars[m7SpawnedIndex].kind == .sedan, "spawned car is a parked sedan")
+    let m7SpawnPos = m7Cars.cars[m7SpawnedIndex].state.position
+    check(simd_distance(SIMD2<Float>(m7SpawnPos.x, m7SpawnPos.z), m7SpawnPoint) < 9.0, "spawned car sits near the player")
+    check(!VehiclePhysics.hasBuildingCollision(state: m7Cars.cars[m7SpawnedIndex].state, definition: CarCatalog.sedan, world: m6World), "spawned car is clear of buildings")
+    m7Cars.addDamage(m7SpawnedIndex, amount: 0.60)
+    checkNear(m7Cars.cars[m7SpawnedIndex].damage, 0.60, tolerance: 0.0001, "collision damage is stored on the car")
+    check(m7Cars.driveDefinition(for: m7SpawnedIndex).maxSpeed < CarCatalog.sedan.maxSpeed, "driving physics use the damaged definition")
+    m7Cars.addDamage(m7SpawnedIndex, amount: 5.0)
+    checkNear(m7Cars.cars[m7SpawnedIndex].damage, 1.0, tolerance: 0.0001, "car damage clamps at 100 percent")
+    let m7Repaired = m7Cars.repair(m7SpawnedIndex)
+    checkNear(m7Repaired, 1.0, tolerance: 0.0001, "repair reports the damage that was fixed")
+    checkEqual(m7Cars.cars[m7SpawnedIndex].damage, 0.0, "repair restores zero damage")
+    checkNear(m7Cars.driveDefinition(for: m7SpawnedIndex).maxSpeed, CarCatalog.sedan.maxSpeed, tolerance: 0.001, "repaired car regains full top speed")
+    let m7Relocated = m7Cars.relocateParkedCar(m7SpawnedIndex, near: SIMD2<Float>(-30.0, -474.0), yaw: 0.0, world: m6World)
+    check(m7Relocated && m7Cars.count == m7InitialCarCount + 1, "owned car relocates near the player without duplicating")
+} else {
+    check(false, "bought car spawns beside the player as a new parked car")
+    check(false, "spawned car is a parked sedan")
+    check(false, "spawned car sits near the player")
+    check(false, "spawned car is clear of buildings")
+    check(false, "collision damage is stored on the car")
+    check(false, "driving physics use the damaged definition")
+    check(false, "car damage clamps at 100 percent")
+    check(false, "repair reports the damage that was fixed")
+    check(false, "repair restores zero damage")
+    check(false, "repaired car regains full top speed")
+    check(false, "owned car relocates near the player without duplicating")
+}
+
+// Robbery raises wanted stars.
+var m7RobCops = PoliceWorld()
+check(m7RobCops.reportRobbery(), "first store robbery raises wanted level")
+checkEqual(m7RobCops.stars, 2, "store robbery raises wanted level to two stars")
+check(m7RobCops.reportRobbery() && m7RobCops.stars == 4, "second robbery adds two more stars")
+check(m7RobCops.reportRobbery() && m7RobCops.stars == 6, "third robbery reaches six stars")
+check(!m7RobCops.reportRobbery() && m7RobCops.stars == 6, "robbery never exceeds six stars")
+checkEqual(m7RobCops.hiddenTimer, 0.0, "robbery resets the hidden timer")
+var m7BusyCops = PoliceWorld()
+m7BusyCops.reportCrime(.hitPedestrian)
+m7BusyCops.reportCrime(.hitCar)
+m7BusyCops.reportCrime(.stealCar)
+m7BusyCops.reportCrime(.damageProperty)
+m7BusyCops.reportCrime(.hitPedestrian)
+let m7StarsBeforeRobbery = m7BusyCops.stars
+check(m7BusyCops.reportRobbery() && m7BusyCops.stars == min(6, m7StarsBeforeRobbery + 2), "robbery stacks two stars on an existing wanted level")
+
+// Mission catalog and markers on roads.
+checkEqual(MissionKind.allCases.count, 4, "four repeatable mission types")
+check(MissionKind.allCases.allSatisfy { !$0.title.isEmpty && $0.brief.count > 20 && !$0.rewardSummary.isEmpty }, "every mission has a title, brief and reward line")
+checkEqual(MissionKind.delivery.baseReward, 240, "delivery reward is $240")
+checkEqual(MissionKind.streetRace.baseReward, 400, "street race reward is $400")
+checkEqual(MissionKind.storeRobbery.baseReward, 150, "store robbery mission reward is $150")
+checkEqual(MissionWorld.raceCheckpoints.count, 3, "night street race has three checkpoints")
+check(MissionWorld.raceCheckpoints.allSatisfy { abs($0.y + 453.0) < 0.01 }, "race checkpoints sit on the coastal road")
+check(MissionWorld.raceCheckpoints[0].x < MissionWorld.raceCheckpoints[1].x && MissionWorld.raceCheckpoints[1].x < MissionWorld.raceCheckpoints[2].x, "race checkpoints run east along the coast in order")
+check(abs(MissionWorld.deliveryPickup.y + 453.0) < 7.0, "delivery pickup sits on the coastal road strip")
+check(abs(MissionWorld.deliveryDropoff.x - 147.0) < 7.0 && MissionWorld.deliveryDropoff.y > 100.0, "delivery dropoff sits on a city road across town")
+check(simd_distance(MissionWorld.deliveryPickup, MissionWorld.deliveryDropoff) > 500.0, "delivery crosses the city")
+check(MissionWorld.taxiDestinations.count == 3 && MissionWorld.taxiDestinations.allSatisfy { abs($0.y) > 20.0 }, "taxi has three city dropoffs away from the pickup")
+checkEqual(MissionWorld.taxiBaseFare, 25, "taxi meter starts at $25")
+checkNear(MissionWorld.taxiPerMetre, 0.35, tolerance: 0.0001, "taxi meter pays $0.35 per metre")
+checkEqual(MissionWorld.taxiFare(distance: 0.0), 25, "zero-metre taxi trip pays the base fare")
+checkEqual(MissionWorld.taxiFare(distance: 200.0), 95, "200 m taxi trip pays $95")
+checkEqual(MissionWorld.taxiFare(distance: 1000.0), 375, "1 km taxi trip pays $375")
+check(MissionWorld.taxiFare(distance: 900.0) > MissionWorld.taxiFare(distance: 300.0), "taxi pay grows with distance")
+checkEqual(MissionWorld.taxiFare(distance: .nan), 25, "taxi fare handles NaN distance")
+check(MissionWorld.taxiFare(distance: 1_000_000.0) < 100_000, "taxi fare clamps extreme distance")
+checkEqual(MissionWorld.taxiPickupActor.y, -458.0, "taxi fare actor waits on the promenade beside the road")
+
+func m7Ctx(
+    _ position: SIMD2<Float>,
+    inCar: Bool = false,
+    speed: Float = 0.0,
+    stars: Int = 0,
+    busted: Bool = false
+) -> MissionPlayerContext {
+    MissionPlayerContext(position: position, inCar: inCar, carSpeed: speed, wantedStars: stars, busted: busted)
+}
+
+// Delivery: start, brief, marker, pickup, dropoff, reward, timeout, repeat.
+var m7Mission = MissionWorld()
+check(!m7Mission.isActive && m7Mission.phase == .idle && m7Mission.mapMarkers.isEmpty, "mission world starts idle with no markers")
+check(m7Mission.update(deltaTime: 1.0, context: m7Ctx(MissionWorld.deliveryPickup)) == nil, "idle mission ignores update ticks")
+check(m7Mission.start(.delivery), "delivery mission starts")
+check(m7Mission.isActive && m7Mission.activeKind == .delivery, "delivery is the active mission")
+check(m7Mission.briefTimer > 5.0, "mission start shows a timed on-screen brief")
+check(m7Mission.marker?.position == MissionWorld.deliveryPickup && m7Mission.marker?.kind == .pickup, "delivery starts with a package pickup marker")
+checkEqual(m7Mission.timeLimit, 100.0, "delivery time limit is 100 seconds")
+check(!m7Mission.start(.taxi), "a second mission cannot start while one is active")
+checkEqual(m7Mission.runCount, 1, "failed second start does not count a run")
+_ = m7Mission.update(deltaTime: 1.0 / 60.0, context: m7Ctx(MissionWorld.deliveryPickup, inCar: false))
+check(m7Mission.stage == 0 && !m7Mission.packageCollected, "package cannot be collected on foot")
+_ = m7Mission.update(deltaTime: 1.0 / 60.0, context: m7Ctx(MissionWorld.deliveryPickup, inCar: true, speed: 5.0))
+check(m7Mission.stage == 1 && m7Mission.packageCollected, "driving through the depot collects the package")
+check(m7Mission.marker?.position == MissionWorld.deliveryDropoff && m7Mission.marker?.kind == .dropoff, "delivery marker moves to the dropoff after pickup")
+let m7DeliveryResult = m7Mission.update(deltaTime: 1.0 / 60.0, context: m7Ctx(MissionWorld.deliveryDropoff, inCar: true, speed: 4.0))
+check(m7DeliveryResult == MissionResult(kind: .delivery, success: true, reward: 240, headline: "DELIVERY COMPLETE", detail: "Package delivered with time to spare."), "delivery succeeds at the dropoff with $240")
+check(!m7Mission.isActive && m7Mission.phase == .succeeded && m7Mission.marker == nil && m7Mission.mapMarkers.isEmpty, "finished delivery clears the active job and marker")
+checkEqual(m7Mission.completedRuns, 1, "delivery success increments completed runs")
+checkEqual(m7Mission.lastResult, m7DeliveryResult, "last result is stored for the banner")
+check(m7Mission.start(.delivery), "delivery mission is repeatable")
+check(m7Mission.timeRemaining == 100.0 && m7Mission.stage == 0 && !m7Mission.packageCollected && m7Mission.marker?.position == MissionWorld.deliveryPickup, "restarted delivery resets timer, stage, package and marker")
+var m7DeliveryTimeout: MissionResult? = nil
+for _ in 0..<60 {
+    if let result = m7Mission.update(deltaTime: 2.0, context: m7Ctx(MissionWorld.deliveryPickup)) {
+        m7DeliveryTimeout = result
+        break
+    }
+}
+check(m7DeliveryTimeout?.success == false && m7DeliveryTimeout?.headline == "OUT OF TIME" && m7DeliveryTimeout?.reward == 0, "delivery fails when the timer runs out")
+check(m7DeliveryTimeout?.kind == .delivery, "delivery timeout result names the delivery job")
+
+// Abort and busted paths.
+check(m7Mission.start(.storeRobbery), "store robbery mission starts for abort test")
+let m7AbortResult = m7Mission.abort()
+check(m7AbortResult?.success == false && m7AbortResult?.reward == 0 && m7AbortResult?.headline == "MISSION ABORTED", "aborting a mission fails with no reward")
+check(!m7Mission.isActive && m7Mission.marker == nil, "aborted mission leaves no active marker")
+check(m7Mission.abort() == nil, "aborting with no active mission returns nothing")
+check(m7Mission.start(.taxi), "taxi mission starts for busted test")
+let m7BustedResult = m7Mission.notifyBusted()
+check(m7BustedResult?.success == false && m7BustedResult?.headline == "BUSTED" && m7BustedResult?.reward == 0, "getting busted fails the active mission")
+check(m7Mission.notifyBusted() == nil, "busted notification is ignored with no active mission")
+check(m7Mission.start(.delivery), "delivery mission starts for busted-context test")
+let m7BustedContextResult = m7Mission.update(deltaTime: 1.0 / 60.0, context: m7Ctx(MissionWorld.deliveryPickup, inCar: true, busted: true))
+check(m7BustedContextResult?.headline == "BUSTED" && m7BustedContextResult?.success == false, "busted flag in update context also fails a mission")
+
+// Taxi: stopped pickup, distance meter, dropoff, timeout.
+var m7Taxi = MissionWorld()
+check(m7Taxi.start(.taxi), "taxi mission starts")
+check(m7Taxi.marker?.position == MissionWorld.taxiPickup && m7Taxi.marker?.kind == .pickup, "taxi starts with a fare pickup marker")
+checkEqual(m7Taxi.timeLimit, 150.0, "taxi shift time limit is 150 seconds")
+_ = m7Taxi.update(deltaTime: 1.0 / 60.0, context: m7Ctx(MissionWorld.taxiPickup, inCar: true, speed: 9.0))
+check(m7Taxi.stage == 0 && !m7Taxi.taxiPassengerAboard, "fare is not picked up while the taxi is rolling fast")
+_ = m7Taxi.update(deltaTime: 1.0 / 60.0, context: m7Ctx(MissionWorld.taxiPickup, inCar: false, speed: 0.0))
+check(m7Taxi.stage == 0 && !m7Taxi.taxiPassengerAboard, "fare cannot be picked up on foot")
+_ = m7Taxi.update(deltaTime: 1.0 / 60.0, context: m7Ctx(MissionWorld.taxiPickup, inCar: true, speed: 0.2))
+check(m7Taxi.stage == 1 && m7Taxi.taxiPassengerAboard, "stopped taxi at the marker picks up the fare")
+let m7TaxiDrop = m7Taxi.taxiDestination
+check(m7Taxi.marker?.position == m7TaxiDrop && m7Taxi.marker?.kind == .dropoff, "taxi marker moves to the city dropoff")
+check(m7Taxi.objective.contains("Drive"), "taxi objective updates when the fare boards")
+let m7TaxiStartPoint = MissionWorld.taxiPickup
+let m7TaxiTotalDistance = simd_distance(m7TaxiStartPoint, m7TaxiDrop)
+let m7TaxiSteps = 60
+var m7TaxiEarlyFinish = false
+for step in 1...m7TaxiSteps {
+    let t = Float(step) / Float(m7TaxiSteps)
+    let point = m7TaxiStartPoint + (m7TaxiDrop - m7TaxiStartPoint) * t
+    if m7Taxi.update(deltaTime: 1.0, context: m7Ctx(point, inCar: true, speed: 8.0)) != nil {
+        m7TaxiEarlyFinish = true
+    }
+}
+check(!m7TaxiEarlyFinish && m7Taxi.isActive, "taxi does not finish while still moving at the dropoff")
+check(m7Taxi.distanceTravelled > m7TaxiTotalDistance * 0.95 && m7Taxi.distanceTravelled < m7TaxiTotalDistance * 1.05, "taxi meter tracks road distance to the dropoff")
+check(m7Taxi.distanceTravelled > 400.0, "taxi trip distance is realistic across town")
+let m7TaxiResult = m7Taxi.update(deltaTime: 1.0 / 60.0, context: m7Ctx(m7TaxiDrop, inCar: true, speed: 0.0))
+check(m7TaxiResult?.success == true && m7TaxiResult?.kind == .taxi, "stopped taxi at the dropoff completes the fare")
+checkEqual(m7TaxiResult?.reward ?? -1, MissionWorld.taxiFare(distance: m7Taxi.distanceTravelled), "taxi reward equals the distance meter")
+check((m7TaxiResult?.reward ?? 0) > MissionWorld.taxiBaseFare + 100, "taxi fare pays well for a cross-town trip")
+check(m7TaxiResult?.headline == "FARE PAID", "taxi result banner reads FARE PAID")
+check(m7Mission.start(.taxi), "taxi mission can be started again")
+_ = m7Mission.update(deltaTime: 1.0 / 60.0, context: m7Ctx(MissionWorld.taxiPickup, inCar: true, speed: 0.1))
+var m7TaxiTimeout: MissionResult? = nil
+let m7TaxiWaitingPoint = MissionWorld.taxiPickup + SIMD2<Float>(1.5, 0.0)
+for _ in 0..<100 {
+    if let result = m7Mission.update(deltaTime: 2.0, context: m7Ctx(m7TaxiWaitingPoint, inCar: true, speed: 0.0)) {
+        m7TaxiTimeout = result
+        break
+    }
+}
+check(m7TaxiTimeout?.success == false && m7TaxiTimeout?.headline == "OUT OF TIME" && m7TaxiTimeout?.kind == .taxi, "taxi shift fails when the timer runs out")
+
+// Night street race: start line, three checkpoints, rival car, win and lose.
+var m7Race = MissionWorld()
+check(m7Race.start(.streetRace), "night street race starts")
+check(m7Race.marker?.position == MissionWorld.raceStart && m7Race.marker?.kind == .startLine, "race starts with a start line marker")
+check(!m7Race.rival.active && m7Race.marker?.title == "START RACE", "rival waits at the start line")
+checkEqual(m7Race.timeLimit, 60.0, "race time limit is 60 seconds")
+_ = m7Race.update(deltaTime: 1.0 / 60.0, context: m7Ctx(MissionWorld.raceStart, inCar: false))
+check(m7Race.stage == 0 && !m7Race.rival.active, "race does not start on foot")
+_ = m7Race.update(deltaTime: 1.0 / 60.0, context: m7Ctx(MissionWorld.raceStart, inCar: true, speed: 0.0))
+check(m7Race.stage == 1 && m7Race.rival.active && !m7Race.rival.finished, "car at the start line launches the race")
+check(m7Race.rival.position.x < MissionWorld.raceStart.x, "rival coupe lines up just behind the start")
+check(m7Race.marker?.position == MissionWorld.raceCheckpoints[0] && m7Race.marker?.title == "CHECKPOINT 1", "race marker moves to checkpoint one")
+checkEqual(m7Race.mapMarkers.count, 3, "race map shows all three checkpoints")
+let m7RivalStartX = m7Race.rival.position.x
+_ = m7Race.update(deltaTime: 1.0, context: m7Ctx(MissionWorld.raceStart, inCar: true, speed: 0.0))
+check(m7Race.rival.position.x > m7RivalStartX + 1.0 && m7Race.rival.speed > 0.0, "rival coupe accelerates along the coast road")
+check(m7Race.rival.yaw.isFinite && abs(m7Race.rival.yaw - Float.pi * 0.5) < 0.4, "rival coupe faces east along the coastal road")
+_ = m7Race.update(deltaTime: 1.0 / 60.0, context: m7Ctx(MissionWorld.raceCheckpoints[0], inCar: true, speed: 20.0))
+check(m7Race.checkpointsPassed == 1 && m7Race.isActive, "first checkpoint passes in order")
+check(m7Race.marker?.title == "CHECKPOINT 2" && m7Race.mapMarkers.count == 2, "marker advances to checkpoint two")
+_ = m7Race.update(deltaTime: 1.0 / 60.0, context: m7Ctx(MissionWorld.raceCheckpoints[2], inCar: true, speed: 20.0))
+check(m7Race.checkpointsPassed == 1, "checkpoints must be taken in order")
+_ = m7Race.update(deltaTime: 1.0 / 60.0, context: m7Ctx(MissionWorld.raceCheckpoints[1], inCar: true, speed: 20.0))
+check(m7Race.checkpointsPassed == 2 && m7Race.marker?.title == "CHECKPOINT 3" && m7Race.mapMarkers.count == 1, "second checkpoint advances to the final marker")
+let m7RaceResult = m7Race.update(deltaTime: 1.0 / 60.0, context: m7Ctx(MissionWorld.raceCheckpoints[2], inCar: true, speed: 22.0))
+check(m7RaceResult?.success == true && m7RaceResult?.kind == .streetRace && m7RaceResult?.reward == 400 && m7RaceResult?.headline == "RACE WON", "third checkpoint wins the race for $400")
+check(!m7Race.rival.active && m7Race.completedRuns == 1, "race win clears the rival and counts a completed run")
+check(m7Race.start(.streetRace), "street race is repeatable")
+_ = m7Race.update(deltaTime: 1.0 / 60.0, context: m7Ctx(MissionWorld.raceStart, inCar: true, speed: 0.0))
+var m7RaceLoss: MissionResult? = nil
+for _ in 0..<70 {
+    if let result = m7Race.update(deltaTime: 1.0, context: m7Ctx(MissionWorld.raceStart, inCar: true, speed: 0.0)) {
+        m7RaceLoss = result
+        break
+    }
+}
+check(m7RaceLoss?.success == false && m7RaceLoss?.headline == "RIVAL WON" && m7RaceLoss?.kind == .streetRace && m7RaceLoss?.reward == 0, "rival winning the race fails the job")
+check(m7Race.rival.finished && m7Race.rival.position.x > MissionWorld.raceCheckpoints[2].x - 1.0, "rival coupe reaches the final checkpoint when the player waits")
+check(m7Race.rival.speed == 0.0 && !m7Race.isActive, "finished race stops the rival and clears the job")
+
+// Store robbery mission: counter stage, police escape, success, fail, timeout.
+var m7Store = MissionWorld()
+check(!m7Store.notifyCounterRobbed(), "counter robbery notification is ignored with no mission")
+check(m7Store.start(.delivery), "delivery starts for counter notification guard test")
+check(!m7Store.notifyCounterRobbed(), "counter robbery notification is ignored during another mission")
+_ = m7Store.abort()
+check(m7Store.start(.storeRobbery), "store robbery mission starts")
+check(m7Store.marker?.position == ShopCatalog.convenience.doorPoint && m7Store.marker?.kind == .counter, "store robbery marker points at the Tide Mart counter")
+checkEqual(m7Store.timeLimit, 90.0, "store robbery approach timer is 90 seconds")
+checkEqual(m7Store.stage, 0, "store robbery begins on the approach stage")
+_ = m7Store.update(deltaTime: 1.0, context: m7Ctx(MissionWorld.deliveryPickup))
+check(m7Store.stage == 0 && m7Store.isActive, "approach stage waits for the counter robbery")
+check(m7Store.notifyCounterRobbed(), "robbing the counter advances the store robbery mission")
+check(m7Store.stage == 1 && m7Store.robberyCounterTaken && m7Store.marker == nil, "escape stage clears the counter marker and records the take")
+checkEqual(m7Store.timeLimit, 120.0, "escape stage gets a 120 second timer")
+check(m7Store.timeRemaining == 120.0, "escape timer starts full")
+check(m7Store.objective.contains("Escape"), "escape objective tells the player to lose the police")
+check(!m7Store.notifyCounterRobbed(), "counter robbery only advances the mission once")
+check(m7Store.update(deltaTime: 1.0 / 60.0, context: m7Ctx(ShopCatalog.convenience.doorPoint, stars: 2)) == nil, "store robbery stays active while wanted stars remain")
+let m7StoreResult = m7Store.update(deltaTime: 1.0 / 60.0, context: m7Ctx(ShopCatalog.convenience.doorPoint, stars: 0))
+check(m7StoreResult?.success == true && m7StoreResult?.kind == .storeRobbery && m7StoreResult?.reward == 150 && m7StoreResult?.headline == "CLEAN ESCAPE", "losing wanted stars completes the store robbery for $150")
+check(m7Store.start(.storeRobbery), "store robbery is repeatable")
+check(m7Store.stage == 0 && !m7Store.robberyCounterTaken && m7Store.marker?.position == ShopCatalog.convenience.doorPoint, "restarted store robbery resets stage, take flag and counter marker")
+_ = m7Store.notifyCounterRobbed()
+let m7StoreBustResult = m7Store.update(deltaTime: 1.0 / 60.0, context: m7Ctx(ShopCatalog.convenience.doorPoint, stars: 2, busted: true))
+check(m7StoreBustResult?.success == false && m7StoreBustResult?.headline == "BUSTED", "getting busted while escaping fails the store robbery")
+check(m7Store.start(.storeRobbery), "store robbery starts for timer fail test")
+var m7StoreTimeout: MissionResult? = nil
+for _ in 0..<60 {
+    if let result = m7Store.update(deltaTime: 2.0, context: m7Ctx(MissionWorld.deliveryPickup)) {
+        m7StoreTimeout = result
+        break
+    }
+}
+check(m7StoreTimeout?.success == false && m7StoreTimeout?.headline == "OUT OF TIME" && m7StoreTimeout?.kind == .storeRobbery, "store robbery fails if the player never reaches the counter in time")
+check(m7Store.isActive == false && m7Store.marker == nil && m7Store.completedRuns >= 1 && m7Store.failedRuns >= 2, "mission world tracks repeated completions and failures")
+
+if failures.isEmpty {
+    print("M1+M2+M3+M4+M5+M6+M7 self-test passed: \(totalChecks) checks")
+} else {
+    print("M1+M2+M3+M4+M5+M6+M7 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }

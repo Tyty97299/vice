@@ -99,7 +99,19 @@ enum CityProto {
     static let searchlight = heliRotor + 1
     static let spikeStrip = searchlight + 1
     static let roadblockBarrier = spikeStrip + 1
-    static let prototypeCount = roadblockBarrier + 1
+
+    // M7 outfits, storefronts, cash pickups and mission markers.
+    static let m7OutfitBase = roadblockBarrier + 1
+    static let m7OutfitCount = 3
+    static let m7OutfitPartCount = 10
+    static let storeClothing = m7OutfitBase + m7OutfitCount * m7OutfitPartCount
+    static let storeConvenience = storeClothing + 1
+    static let storeHardware = storeConvenience + 1
+    static let storeGarage = storeHardware + 1
+    static let cashBundle = storeGarage + 1
+    static let missionBeaconGold = cashBundle + 1
+    static let missionBeaconCyan = missionBeaconGold + 1
+    static let prototypeCount = missionBeaconCyan + 1
     /// Helicopter rotor hub offset in helicopter body local space.
     static let heliRotorLocalY: Float = 1.32
     static let heliRotorLocalZ: Float = 0.15
@@ -128,6 +140,22 @@ enum CityProto {
         carBase + min(max(kindIndex, 0), carCount - 1)
     }
 
+    /// M7 buyable outfit prototype: style 0...2, part 0...9 in rig part order.
+    static func m7OutfitPart(style: Int, part: Int) -> Int {
+        let s = min(max(style, 0), m7OutfitCount - 1)
+        let p = min(max(part, 0), m7OutfitPartCount - 1)
+        return m7OutfitBase + s * m7OutfitPartCount + p
+    }
+
+    static func store(kind: ShopKind) -> Int {
+        switch kind {
+        case .clothing: return storeClothing
+        case .convenience: return storeConvenience
+        case .hardware: return storeHardware
+        case .garage: return storeGarage
+        }
+    }
+
     static func pool(wordIndex: Int) -> Int {
         let index = ((wordIndex % poolCount) + poolCount) % poolCount
         return poolBase + index
@@ -135,7 +163,7 @@ enum CityProto {
 
     static func isSmallDetail(_ prototype: Int) -> Bool {
         switch prototype {
-        case bench, bin, hydrant, roadSign, busStop, spikeStrip, roadblockBarrier:
+        case bench, bin, hydrant, roadSign, busStop, spikeStrip, roadblockBarrier, cashBundle:
             return true
         default:
             return false

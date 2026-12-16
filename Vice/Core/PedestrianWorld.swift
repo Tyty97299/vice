@@ -65,6 +65,8 @@ struct PedestrianWorld {
     private(set) var groups: [PedestrianGroup] = []
     private(set) var simulationTime: Float = 0.0
     private(set) var populationAnchor = SIMD2<Float>(CityPlan.playerStart.x, CityPlan.playerStart.y)
+    /// M7: world positions of pedestrians hit by the driven car this frame.
+    private(set) var lastHitPedestrianPositions: [SIMD2<Float>] = []
 
     private var rngState: UInt64 = 0x4D36504544455354
     private var zoneBeach = true
@@ -781,6 +783,7 @@ struct PedestrianWorld {
         let radius = max(definition.collisionRadius, 0.3)
         let probes = [center + forward * reach, center, center - forward * reach]
         var hit = false
+        lastHitPedestrianPositions.removeAll(keepingCapacity: true)
         for i in peds.indices where peds[i].hurtCooldown <= 0.0 {
             let point = SIMD2<Float>(peds[i].position.x, peds[i].position.z)
             for probe in probes {
@@ -788,6 +791,7 @@ struct PedestrianWorld {
                 let limit = radius + 0.36
                 if simd_dot(delta, delta) < limit * limit {
                     hit = true
+                    lastHitPedestrianPositions.append(point)
                     peds[i].hurtCooldown = 2.5
                     peds[i].hurryTimer = 2.0
                     let dir = simd_length(delta) > 0.001 ? simd_normalize(delta) : right

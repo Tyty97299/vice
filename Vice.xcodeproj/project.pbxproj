@@ -43,6 +43,13 @@
 		C1C0DE000000000000000023 /* PedestrianWorld.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000023 /* PedestrianWorld.swift */; };
 		C1C0DE000000000000000024 /* PoliceWorld.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000024 /* PoliceWorld.swift */; };
 		C1C0DE000000000000000025 /* SirenAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000025 /* SirenAudio.swift */; };
+		C1C0DE000000000000000026 /* EconomyWorld.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000026 /* EconomyWorld.swift */; };
+		C1C0DE000000000000000027 /* MissionWorld.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000027 /* MissionWorld.swift */; };
+		C1C0DE000000000000000028 /* CashPickupWorld.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000028 /* CashPickupWorld.swift */; };
+		C1C0DE000000000000000029 /* CityMeshesM7.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000029 /* CityMeshesM7.swift */; };
+		C1C0DE00000000000000002A /* M7HUDViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000002A /* M7HUDViews.swift */; };
+		C1C0DE00000000000000002B /* PhoneMenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000002B /* PhoneMenuView.swift */; };
+		C1C0DE00000000000000002C /* ShopOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000002C /* ShopOverlayView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -84,6 +91,13 @@
 		B1C0DE000000000000000023 /* PedestrianWorld.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PedestrianWorld.swift; sourceTree = "<group>"; };
 		B1C0DE000000000000000024 /* PoliceWorld.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoliceWorld.swift; sourceTree = "<group>"; };
 		B1C0DE000000000000000025 /* SirenAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SirenAudio.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000026 /* EconomyWorld.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EconomyWorld.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000027 /* MissionWorld.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MissionWorld.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000028 /* CashPickupWorld.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashPickupWorld.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000029 /* CityMeshesM7.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CityMeshesM7.swift; sourceTree = "<group>"; };
+		B1C0DE00000000000000002A /* M7HUDViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M7HUDViews.swift; sourceTree = "<group>"; };
+		B1C0DE00000000000000002B /* PhoneMenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneMenuView.swift; sourceTree = "<group>"; };
+		B1C0DE00000000000000002C /* ShopOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShopOverlayView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -132,6 +146,9 @@
 				B1C0DE000000000000000002 /* GameViewController.swift */,
 				B1C0DE00000000000000000B /* GraphicsSettingsOverlay.swift */,
 				B1C0DE000000000000000025 /* SirenAudio.swift */,
+				B1C0DE00000000000000002A /* M7HUDViews.swift */,
+				B1C0DE00000000000000002B /* PhoneMenuView.swift */,
+				B1C0DE00000000000000002C /* ShopOverlayView.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -149,6 +166,7 @@
 				B1C0DE00000000000000001C /* CityMeshes.swift */,
 				B1C0DE000000000000000020 /* CityMeshesM5.swift */,
 				B1C0DE000000000000000022 /* CityMeshesM6.swift */,
+				B1C0DE000000000000000029 /* CityMeshesM7.swift */,
 			);
 			path = Renderer;
 			sourceTree = "<group>";
@@ -177,6 +195,9 @@
 				B1C0DE000000000000000021 /* CharacterRig.swift */,
 				B1C0DE000000000000000023 /* PedestrianWorld.swift */,
 				B1C0DE000000000000000024 /* PoliceWorld.swift */,
+				B1C0DE000000000000000026 /* EconomyWorld.swift */,
+				B1C0DE000000000000000027 /* MissionWorld.swift */,
+				B1C0DE000000000000000028 /* CashPickupWorld.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -293,6 +314,13 @@
 				C1C0DE000000000000000023 /* PedestrianWorld.swift in Sources */,
 				C1C0DE000000000000000024 /* PoliceWorld.swift in Sources */,
 				C1C0DE000000000000000025 /* SirenAudio.swift in Sources */,
+				C1C0DE000000000000000026 /* EconomyWorld.swift in Sources */,
+				C1C0DE000000000000000027 /* MissionWorld.swift in Sources */,
+				C1C0DE000000000000000028 /* CashPickupWorld.swift in Sources */,
+				C1C0DE000000000000000029 /* CityMeshesM7.swift in Sources */,
+				C1C0DE00000000000000002A /* M7HUDViews.swift in Sources */,
+				C1C0DE00000000000000002B /* PhoneMenuView.swift in Sources */,
+				C1C0DE00000000000000002C /* ShopOverlayView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -361,7 +389,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/Vice-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -369,7 +397,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.6.0;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tyty97299.vice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -385,7 +413,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/Vice-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -393,7 +421,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.6.0;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tyty97299.vice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
