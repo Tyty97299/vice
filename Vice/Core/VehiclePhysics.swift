@@ -1,12 +1,23 @@
 import Foundation
 import simd
 
-/// The four M4 cars. Raw values match the car prototype order in `CityProto`.
+/// M4 cars plus the M11 additions. Raw values 0...3 match the legacy car
+/// prototype order in `CityProto`; M11 prototypes are appended after all M9
+/// prototypes so no legacy prototype index changes.
 enum CarKind: Int, CaseIterable, Hashable {
     case coupe = 0
     case sedan = 1
     case pickup = 2
     case convertible = 3
+    case muscle = 4
+    case taxi = 5
+    case van = 6
+    case police = 7
+    case buggy = 8
+    case motorcycle = 9
+
+    static let legacyKinds: [CarKind] = [.coupe, .sedan, .pickup, .convertible]
+    static let m11Cars: [CarKind] = [.muscle, .taxi, .van, .police, .buggy]
 
     var title: String {
         switch self {
@@ -14,6 +25,12 @@ enum CarKind: Int, CaseIterable, Hashable {
         case .sedan: return "Harbor Sedan"
         case .pickup: return "Tide Pickup"
         case .convertible: return "Coral Convertible"
+        case .muscle: return "Sunset Muscle"
+        case .taxi: return "Coral Cab"
+        case .van: return "Harbor Van"
+        case .police: return "Vice Cruiser"
+        case .buggy: return "Dune Buggy"
+        case .motorcycle: return "Neon Bike"
         }
     }
 
@@ -23,6 +40,52 @@ enum CarKind: Int, CaseIterable, Hashable {
         case .sedan: return "SEDAN"
         case .pickup: return "PICKUP"
         case .convertible: return "CONVERTIBLE"
+        case .muscle: return "MUSCLE"
+        case .taxi: return "TAXI"
+        case .van: return "VAN"
+        case .police: return "POLICE"
+        case .buggy: return "BUGGY"
+        case .motorcycle: return "BIKE"
+        }
+    }
+
+    var isMotorcycle: Bool { self == .motorcycle }
+}
+
+enum EngineClass: Int, CaseIterable, Hashable {
+    case fourCylinder = 0
+    case v8 = 1
+    case motorcycle = 2
+
+    var title: String {
+        switch self {
+        case .fourCylinder: return "FOUR CYLINDER"
+        case .v8: return "V8"
+        case .motorcycle: return "MOTORCYCLE"
+        }
+    }
+
+    var idleRPM: Float {
+        switch self {
+        case .fourCylinder: return 850.0
+        case .v8: return 700.0
+        case .motorcycle: return 1200.0
+        }
+    }
+
+    var redlineRPM: Float {
+        switch self {
+        case .fourCylinder: return 6500.0
+        case .v8: return 6200.0
+        case .motorcycle: return 12000.0
+        }
+    }
+
+    var audioRateScale: Float {
+        switch self {
+        case .fourCylinder: return 1.0
+        case .v8: return 0.82
+        case .motorcycle: return 1.45
         }
     }
 }
@@ -54,6 +117,13 @@ struct CarDefinition {
     let headlightY: Float
     let taillightY: Float
     let collisionRadius: Float
+    // M11 handling detail, defaulted so legacy definitions stay valid.
+    var gears: Int = 4
+    var suspensionTravel: Float = 0.09
+    var driftTendency: Float = 0.35
+    var engineClass: EngineClass = .fourCylinder
+
+    var isMotorcycle: Bool { kind.isMotorcycle }
 
     /// Press GET IN when the player is this close to the car centre.
     var entryRange: Float {
@@ -150,6 +220,200 @@ enum CarCatalog {
         collisionRadius: 1.04
     )
 
+    // Legacy definitions keep the M4 handling numbers. New M11 fields are
+    // appended so every existing M4 self-test value stays valid.
+    static let muscle = CarDefinition(
+        kind: .muscle,
+        name: "Sunset Muscle",
+        mass: 1680.0,
+        maxSpeed: 41.0,
+        reverseSpeed: 10.5,
+        engineAccel: 13.6,
+        brakeDecel: 15.5,
+        wheelbase: 2.75,
+        maxSteerAngle: 0.56,
+        steerRate: 4.6,
+        steeringReturnRate: 5.4,
+        dryLateralGrip: 7.0,
+        wetGripMultiplier: 0.74,
+        aeroDrag: 0.00090,
+        rollingResistance: 0.30,
+        pitchGain: 0.0050,
+        rollGain: 0.0060,
+        halfLength: 2.35,
+        halfWidth: 0.98,
+        bodyHeight: 1.22,
+        wheelRadius: 0.36,
+        openTop: false,
+        headlightY: 0.66,
+        taillightY: 0.78,
+        collisionRadius: 1.00,
+        gears: 5,
+        suspensionTravel: 0.11,
+        driftTendency: 0.78,
+        engineClass: .v8
+    )
+
+    static let taxi = CarDefinition(
+        kind: .taxi,
+        name: "Coral Cab",
+        mass: 1820.0,
+        maxSpeed: 31.5,
+        reverseSpeed: 8.0,
+        engineAccel: 6.9,
+        brakeDecel: 12.8,
+        wheelbase: 2.95,
+        maxSteerAngle: 0.50,
+        steerRate: 3.4,
+        steeringReturnRate: 4.4,
+        dryLateralGrip: 8.4,
+        wetGripMultiplier: 0.92,
+        aeroDrag: 0.00110,
+        rollingResistance: 0.35,
+        pitchGain: 0.0032,
+        rollGain: 0.0038,
+        halfLength: 2.40,
+        halfWidth: 0.98,
+        bodyHeight: 1.48,
+        wheelRadius: 0.36,
+        openTop: false,
+        headlightY: 0.72,
+        taillightY: 0.82,
+        collisionRadius: 1.00,
+        gears: 4,
+        suspensionTravel: 0.09,
+        driftTendency: 0.30,
+        engineClass: .fourCylinder
+    )
+
+    static let van = CarDefinition(
+        kind: .van,
+        name: "Harbor Van",
+        mass: 2700.0,
+        maxSpeed: 26.5,
+        reverseSpeed: 7.0,
+        engineAccel: 5.6,
+        brakeDecel: 11.0,
+        wheelbase: 3.40,
+        maxSteerAngle: 0.48,
+        steerRate: 2.4,
+        steeringReturnRate: 3.6,
+        dryLateralGrip: 6.4,
+        wetGripMultiplier: 0.88,
+        aeroDrag: 0.00155,
+        rollingResistance: 0.48,
+        pitchGain: 0.0040,
+        rollGain: 0.0062,
+        halfLength: 2.85,
+        halfWidth: 1.08,
+        bodyHeight: 2.05,
+        wheelRadius: 0.40,
+        openTop: false,
+        headlightY: 0.92,
+        taillightY: 1.05,
+        collisionRadius: 1.10,
+        gears: 4,
+        suspensionTravel: 0.12,
+        driftTendency: 0.25,
+        engineClass: .fourCylinder
+    )
+
+    static let police = CarDefinition(
+        kind: .police,
+        name: "Vice Cruiser",
+        mass: 1920.0,
+        maxSpeed: 39.0,
+        reverseSpeed: 9.5,
+        engineAccel: 11.8,
+        brakeDecel: 16.0,
+        wheelbase: 3.00,
+        maxSteerAngle: 0.53,
+        steerRate: 3.9,
+        steeringReturnRate: 4.8,
+        dryLateralGrip: 8.8,
+        wetGripMultiplier: 0.90,
+        aeroDrag: 0.00095,
+        rollingResistance: 0.30,
+        pitchGain: 0.0040,
+        rollGain: 0.0042,
+        halfLength: 2.45,
+        halfWidth: 1.00,
+        bodyHeight: 1.48,
+        wheelRadius: 0.37,
+        openTop: false,
+        headlightY: 0.74,
+        taillightY: 0.84,
+        collisionRadius: 1.02,
+        gears: 5,
+        suspensionTravel: 0.10,
+        driftTendency: 0.42,
+        engineClass: .v8
+    )
+
+    static let buggy = CarDefinition(
+        kind: .buggy,
+        name: "Dune Buggy",
+        mass: 860.0,
+        maxSpeed: 31.0,
+        reverseSpeed: 8.5,
+        engineAccel: 10.8,
+        brakeDecel: 13.5,
+        wheelbase: 2.25,
+        maxSteerAngle: 0.60,
+        steerRate: 4.8,
+        steeringReturnRate: 5.6,
+        dryLateralGrip: 6.9,
+        wetGripMultiplier: 0.80,
+        aeroDrag: 0.00100,
+        rollingResistance: 0.40,
+        pitchGain: 0.0055,
+        rollGain: 0.0075,
+        halfLength: 1.95,
+        halfWidth: 0.95,
+        bodyHeight: 1.25,
+        wheelRadius: 0.38,
+        openTop: true,
+        headlightY: 0.82,
+        taillightY: 0.86,
+        collisionRadius: 0.95,
+        gears: 4,
+        suspensionTravel: 0.17,
+        driftTendency: 0.82,
+        engineClass: .fourCylinder
+    )
+
+    static let motorcycle = CarDefinition(
+        kind: .motorcycle,
+        name: "Neon Bike",
+        mass: 240.0,
+        maxSpeed: 41.0,
+        reverseSpeed: 3.2,
+        engineAccel: 15.0,
+        brakeDecel: 16.5,
+        wheelbase: 1.45,
+        maxSteerAngle: 0.58,
+        steerRate: 5.8,
+        steeringReturnRate: 6.5,
+        dryLateralGrip: 8.8,
+        wetGripMultiplier: 0.70,
+        aeroDrag: 0.00050,
+        rollingResistance: 0.22,
+        pitchGain: 0.0060,
+        rollGain: 0.0100,
+        halfLength: 1.05,
+        halfWidth: 0.36,
+        bodyHeight: 0.90,
+        wheelRadius: 0.31,
+        openTop: true,
+        headlightY: 0.78,
+        taillightY: 0.68,
+        collisionRadius: 0.48,
+        gears: 6,
+        suspensionTravel: 0.08,
+        driftTendency: 0.22,
+        engineClass: .motorcycle
+    )
+
     static let convertible = CarDefinition(
         kind: .convertible,
         name: "Coral Convertible",
@@ -178,7 +442,7 @@ enum CarCatalog {
         collisionRadius: 0.96
     )
 
-    static let all: [CarDefinition] = [coupe, sedan, pickup, convertible]
+    static let all: [CarDefinition] = [coupe, sedan, pickup, convertible, muscle, taxi, van, police, buggy, motorcycle]
 
     static func definition(for kind: CarKind) -> CarDefinition {
         switch kind {
@@ -186,6 +450,12 @@ enum CarCatalog {
         case .sedan: return sedan
         case .pickup: return pickup
         case .convertible: return convertible
+        case .muscle: return muscle
+        case .taxi: return taxi
+        case .van: return van
+        case .police: return police
+        case .buggy: return buggy
+        case .motorcycle: return motorcycle
         }
     }
 }
@@ -197,6 +467,8 @@ struct VehicleInput {
     var steering: Float = 0.0
     /// Explicit strong brake, used while stopping to get out.
     var brake: Bool = false
+    /// M11 handbrake: locks the rear tyres for slides.
+    var handbrake: Bool = false
 }
 
 struct VehicleState {
@@ -219,6 +491,16 @@ struct VehicleState {
     var throttle: Float
     var collided: Bool
     var onKerb: Bool
+    // M11 gear, engine and drift state (defaulted for legacy initialisers).
+    var gear: Int = 1
+    var rpm: Float = 850.0
+    var slipAngle: Float = 0.0
+    var wheelWobble: Float = 0.0
+    var riderLean: Float = 0.0
+    var engineTime: Float = 0.0
+    var handbrake: Bool = false
+    var engineStalled: Bool = false
+    var onPuddle: Bool = false
 }
 
 struct VehicleObstacle {
@@ -297,7 +579,16 @@ enum VehiclePhysics {
             braking: false,
             throttle: 0.0,
             collided: false,
-            onKerb: false
+            onKerb: false,
+            gear: 1,
+            rpm: definition.engineClass.idleRPM,
+            slipAngle: 0.0,
+            wheelWobble: 0.0,
+            riderLean: 0.0,
+            engineTime: 0.0,
+            handbrake: false,
+            engineStalled: false,
+            onPuddle: false
         )
     }
 
@@ -307,10 +598,12 @@ enum VehiclePhysics {
         let px = state.position.x.isFinite ? state.position.x : 0.0
         let pz = state.position.z.isFinite ? state.position.z : 0.0
         let py = state.position.y.isFinite ? state.position.y : 0.0
-        let suspension = state.suspension.isFinite ? min(max(state.suspension, -0.09), 0.09) : 0.0
+        let travel = min(max(definition.suspensionTravel.isFinite ? definition.suspensionTravel : 0.09, 0.04), 0.20)
+        let suspension = state.suspension.isFinite ? min(max(state.suspension, -travel), travel) : 0.0
         let yaw = state.yaw.isFinite ? state.yaw : 0.0
         let pitchValue = state.bodyPitch.isFinite ? min(max(state.bodyPitch, -0.16), 0.16) : 0.0
-        let rollValue = state.bodyRoll.isFinite ? min(max(state.bodyRoll, -0.16), 0.16) : 0.0
+        let rollLimit: Float = definition.isMotorcycle ? MotorcycleRules.maxLean : 0.16
+        let rollValue = state.bodyRoll.isFinite ? min(max(state.bodyRoll, -rollLimit), rollLimit) : 0.0
 
         let base = CityPlan.yawTransform(
             position: SIMD3<Float>(px, py + suspension, pz),
@@ -575,9 +868,12 @@ enum VehiclePhysics {
         definition: CarDefinition,
         world: CityCollisionWorld,
         obstacles: [VehicleObstacle] = [],
-        raining: Bool = true
+        raining: Bool = true,
+        damage: VehicleDamageState = VehicleDamageState(),
+        inPuddle: Bool = false
     ) -> VehicleState {
         var next = state
+        let effects = VehicleDamageRules.effects(for: damage)
         let totalTime: Float = deltaTime.isFinite ? min(max(deltaTime, 0.0), 0.1) : 0.0
         let throttleInput: Float = input.throttle.isFinite ? min(max(input.throttle, -1.0), 1.0) : 0.0
         let steerInput: Float = input.steering.isFinite ? min(max(input.steering, -1.0), 1.0) : 0.0
@@ -595,9 +891,15 @@ enum VehiclePhysics {
         if !next.suspension.isFinite { next.suspension = 0.0 }
         if !next.suspensionVelocity.isFinite { next.suspensionVelocity = 0.0 }
         if !next.wheelSpin.isFinite { next.wheelSpin = 0.0 }
+        if !next.slipAngle.isFinite { next.slipAngle = 0.0 }
+        if !next.engineTime.isFinite || next.engineTime < 0.0 { next.engineTime = 0.0 }
+        if !next.riderLean.isFinite { next.riderLean = 0.0 }
+        let travel = min(max(definition.suspensionTravel.isFinite ? definition.suspensionTravel : 0.09, 0.04), 0.20)
+        let driftTendency = min(max(definition.driftTendency.isFinite ? definition.driftTendency : 0.35, 0.0), 1.0)
 
         if totalTime <= 0.0 {
-            next.braking = input.brake
+            next.braking = input.brake || input.handbrake
+            next.handbrake = input.handbrake
             next.throttle = throttleInput
             next.collided = false
             next.speed = simd_dot(next.velocity, forward(yaw: next.yaw))
@@ -606,41 +908,65 @@ enum VehiclePhysics {
 
         let substeps = max(1, min(6, Int(ceilf(totalTime / 0.0125))))
         let h = totalTime / Float(substeps)
-        let gripValue = lateralGrip(definition: definition, raining: raining)
+        // Drift-prone cars hold less lateral grip at speed; the handbrake cuts
+        // rear grip further so a slide holds until the player releases it.
+        let baseGrip = lateralGrip(definition: definition, raining: raining) * (1.0 - 0.16 * driftTendency)
+        let gripValue = max(baseGrip, 0.5)
         let maxYawRate: Float = 2.4
+        let maxSpeedNow = max(definition.maxSpeed * effects.topSpeedScale, 0.0)
+        let maxReverseNow = max(definition.reverseSpeed * max(effects.topSpeedScale, 0.35), 0.1)
+        let brakePower = definition.brakeDecel * effects.brakeScale
+        let accelPower = definition.engineAccel * effects.accelScale
+        let handbrakeOn = input.handbrake
+        let motorcycle = definition.isMotorcycle
         var anyCollision = false
         var kerbTouched = false
-        var frameBraking = input.brake
+        var frameBraking = input.brake || handbrakeOn
 
         for _ in 0..<substeps {
             let oldYaw = next.yaw
             let oldForward = forward(yaw: oldYaw)
             let vLongBefore = simd_dot(next.velocity, oldForward)
             let speedAbs = abs(vLongBefore)
+            let powerFactor = M11DamageRules.powerFactor(time: next.engineTime, effects: effects)
+            let engineLoaded = !effects.engineDead && powerFactor > 0.01
 
-            var braking = input.brake
+            var braking = input.brake || handbrakeOn
             var accel: Float = 0.0
-            if input.brake {
+            if effects.engineDead {
+                // A wrecked or burning engine is dead: the car only rolls to a stop.
                 if speedAbs > 0.05 {
                     let dir: Float = vLongBefore > 0.0 ? -1.0 : 1.0
-                    accel = dir * definition.brakeDecel * 1.15
+                    accel = dir * brakePower * 0.9
+                    braking = true
+                }
+            } else if input.brake {
+                if speedAbs > 0.05 {
+                    let dir: Float = vLongBefore > 0.0 ? -1.0 : 1.0
+                    accel = dir * brakePower * 1.15
+                }
+            } else if handbrakeOn {
+                if speedAbs > 0.05 {
+                    let dir: Float = vLongBefore > 0.0 ? -1.0 : 1.0
+                    accel = dir * brakePower * 0.26
+                    braking = true
                 }
             } else if throttleInput > 0.02 {
                 if vLongBefore < -0.35 {
-                    accel = definition.brakeDecel * throttleInput
+                    accel = brakePower * throttleInput
                     braking = true
-                } else {
-                    let ratio = min(max(vLongBefore / max(definition.maxSpeed, 1.0), 0.0), 1.0)
+                } else if engineLoaded {
+                    let ratio = min(max(vLongBefore / max(maxSpeedNow, 0.5), 0.0), 1.0)
                     let pull = max(1.0 - ratio * ratio * 0.86, 0.12)
-                    accel = definition.engineAccel * throttleInput * pull
+                    accel = accelPower * throttleInput * pull * powerFactor
                 }
             } else if throttleInput < -0.02 {
                 if vLongBefore > 0.35 {
-                    accel = definition.brakeDecel * throttleInput
+                    accel = brakePower * throttleInput
                     braking = true
-                } else {
-                    let revRatio = min(max(-vLongBefore / max(definition.reverseSpeed, 0.1), 0.0), 1.0)
-                    accel = definition.engineAccel * 0.58 * throttleInput * max(1.0 - revRatio * 0.85, 0.10)
+                } else if engineLoaded {
+                    let revRatio = min(max(-vLongBefore / max(maxReverseNow, 0.1), 0.0), 1.0)
+                    accel = accelPower * 0.58 * throttleInput * max(1.0 - revRatio * revRatio * 0.85, 0.10) * powerFactor
                 }
             }
 
@@ -649,14 +975,17 @@ enum VehiclePhysics {
             if speedAbs > 0.001 && signV != 0.0 {
                 let dragDecel = definition.rollingResistance + definition.aeroDrag * vLongBefore * vLongBefore
                 accel -= signV * min(dragDecel, speedAbs / h)
-                if abs(throttleInput) < 0.02 && !input.brake && speedAbs < 0.5 {
+                if abs(throttleInput) < 0.02 && !input.brake && !handbrakeOn && speedAbs < 0.5 {
                     accel -= signV * min(1.8, speedAbs / h)
                 }
             }
             if braking { frameBraking = true }
 
-            // Steering lock depends on speed; angle moves at a limited rate.
-            let steerLimit = steeringAngleLimit(definition: definition, speed: vLongBefore)
+            // Steering lock depends on speed and shrinks with front damage.
+            var steerLimit = steeringAngleLimit(definition: definition, speed: vLongBefore) * effects.steeringScale
+            if motorcycle {
+                steerLimit *= MotorcycleRules.turnRateMultiplier(speedMps: vLongBefore)
+            }
             let targetSteer = steerInput * steerLimit
             let returning = abs(targetSteer) < abs(next.steering) || targetSteer * next.steering < 0.0
             let steerRate = returning ? definition.steeringReturnRate : definition.steerRate
@@ -667,26 +996,53 @@ enum VehiclePhysics {
             // is a negative yaw change in this coordinate system.
             var yawRate: Float = 0.0
             if abs(vLongBefore) > 0.25 {
-                let raw = -(vLongBefore / max(definition.wheelbase, 0.5)) * tanf(next.steering)
+                var raw = -(vLongBefore / max(definition.wheelbase, 0.5)) * tanf(next.steering)
+                if motorcycle {
+                    raw *= MotorcycleRules.turnRateMultiplier(speedMps: vLongBefore)
+                }
+                if handbrakeOn && abs(vLongBefore) > 2.0 {
+                    // Rear grip is broken: steering swings the tail and holds
+                    // the slide instead of gripping back to a straight line.
+                    let slideFactor = min(abs(vLongBefore) / 12.0, 1.0)
+                    raw -= steerInput * (1.05 + 1.65 * driftTendency) * slideFactor
+                }
                 yawRate = min(max(raw, -maxYawRate), maxYawRate)
                 next.yaw = wrapAngle(oldYaw + yawRate * h)
+            }
+            // Bent suspension pulls the car to one side.
+            if effects.alignmentDrift > 0.0 && speedAbs > 0.3 {
+                next.yaw = wrapAngle(next.yaw + VehicleDamageRules.alignmentYawDelta(
+                    speed: vLongBefore, deltaTime: h, effects: effects
+                ))
             }
 
             let newForward = forward(yaw: next.yaw)
             let newRight = right(yaw: next.yaw)
             var longSpeed = simd_dot(next.velocity, newForward) + accel * h
             var lateralSpeed = simd_dot(next.velocity, newRight)
-            lateralSpeed *= expf(-gripValue * h)
+            let gripNow = handbrakeOn ? max(0.75, gripValue * 0.24) : gripValue
+            lateralSpeed *= expf(-gripNow * h)
+            if handbrakeOn && speedAbs > 3.0 {
+                // Keep some of the old sideways momentum so the car slides.
+                let oldLateral = simd_dot(next.velocity, newRight)
+                lateralSpeed += (oldLateral - lateralSpeed) * 0.42
+            }
 
             // Stop small sign crossings from oscillating around zero.
             if abs(longSpeed) < 0.06 && abs(throttleInput) < 0.02 {
                 longSpeed = 0.0
             }
-            if longSpeed > definition.maxSpeed { longSpeed = definition.maxSpeed }
-            if longSpeed < -definition.reverseSpeed { longSpeed = -definition.reverseSpeed }
+            if effects.engineDead {
+                longSpeed *= expf(-3.5 * h)
+                if abs(longSpeed) < 0.08 { longSpeed = 0.0 }
+            } else if longSpeed > maxSpeedNow {
+                longSpeed = maxSpeedNow
+            }
+            if longSpeed < -maxReverseNow { longSpeed = -maxReverseNow }
             if !longSpeed.isFinite { longSpeed = 0.0 }
             if !lateralSpeed.isFinite { lateralSpeed = 0.0 }
             next.velocity = newForward * longSpeed + newRight * lateralSpeed
+            next.slipAngle = min(max(atan2f(lateralSpeed, max(abs(longSpeed), 0.8)), -1.2), 1.2)
 
             // Weight transfer: accelerate -> nose up, brake -> nose down,
             // corner -> body rolls outward.
@@ -695,19 +1051,35 @@ enum VehiclePhysics {
             let lateralAccelRaw = longSpeed * yawRate
             let lateralAccel = lateralAccelRaw.isFinite ? min(max(lateralAccelRaw, -35.0), 35.0) : 0.0
             let targetPitch = min(max(longAccel * definition.pitchGain, -0.09), 0.09)
-            let targetRoll = min(max(lateralAccel * definition.rollGain, -0.11), 0.11)
+            if motorcycle {
+                let lean = MotorcycleRules.leanAngle(speedMps: longSpeed, steering: steerInput, definition: definition)
+                next.riderLean = lean
+                let rollBlend = min(1.0, h * 9.0)
+                next.bodyRoll += (lean - next.bodyRoll) * rollBlend
+                if !next.bodyRoll.isFinite { next.bodyRoll = 0.0 }
+                next.bodyRoll = min(max(next.bodyRoll, -MotorcycleRules.maxLean), MotorcycleRules.maxLean)
+            } else {
+                let wobble = speedAbs > 1.0 ? effects.wheelWobble * sinf(next.engineTime * 17.0) * 0.25 : 0.0
+                let targetRoll = min(max(lateralAccel * definition.rollGain + wobble, -0.11), 0.11)
+                let rollBlend = min(1.0, h * 7.5)
+                next.bodyRoll += (targetRoll - next.bodyRoll) * rollBlend
+                if !next.bodyRoll.isFinite { next.bodyRoll = 0.0 }
+                next.bodyRoll = min(max(next.bodyRoll, -0.16), 0.16)
+                next.riderLean = 0.0
+            }
             let bodyBlend = min(1.0, h * 7.5)
             next.bodyPitch += (targetPitch - next.bodyPitch) * bodyBlend
-            next.bodyRoll += (targetRoll - next.bodyRoll) * bodyBlend
+            if !next.bodyPitch.isFinite { next.bodyPitch = 0.0 }
+            next.wheelWobble = speedAbs > 1.0 ? effects.wheelWobble : 0.0
 
-            // Suspension spring for kerb bumps.
+            // Suspension spring for kerbs, bumps and hills.
             next.suspensionVelocity += (-next.suspension * 70.0 - next.suspensionVelocity * 10.0) * h
             next.suspension += next.suspensionVelocity * h
             if !next.suspension.isFinite || !next.suspensionVelocity.isFinite {
                 next.suspension = 0.0
                 next.suspensionVelocity = 0.0
             }
-            next.suspension = min(max(next.suspension, -0.09), 0.09)
+            next.suspension = min(max(next.suspension, -travel), travel)
 
             // Move and resolve against buildings, other cars, shore and bounds.
             let oldPos = SIMD2<Float>(next.position.x, next.position.z)
@@ -792,14 +1164,24 @@ enum VehiclePhysics {
                     next.wheelSpin = 0.0
                 }
             }
+            next.engineTime += h
+            if next.engineTime > 600.0 {
+                next.engineTime = next.engineTime.truncatingRemainder(dividingBy: 100.0)
+            }
         }
 
         next.braking = frameBraking
+        next.handbrake = handbrakeOn
         next.throttle = throttleInput
         next.collided = anyCollision
         next.onKerb = kerbTouched
+        next.engineStalled = effects.engineDead
+        next.onPuddle = inPuddle
         next.speed = simd_dot(next.velocity, forward(yaw: next.yaw))
         if !next.speed.isFinite { next.speed = 0.0 }
+        next.gear = M11GearLogic.gear(speedMps: next.speed, definition: definition)
+        next.rpm = effects.engineDead ? 0.0 : M11GearLogic.rpm(speedMps: next.speed, definition: definition, gear: next.gear)
+        if !next.rpm.isFinite { next.rpm = definition.engineClass.idleRPM }
         return next
     }
 }

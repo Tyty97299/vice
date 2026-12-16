@@ -129,7 +129,26 @@ enum CityProto {
     static let propSpray = propWiper + 1
     static let propNeonTube = propSpray + 1
     static let m9PropCount = 8
-    static let prototypeCount = propNeonTube + 1
+
+    // M11 car bodies, motorcycle and damage/effect meshes appended after M9 so
+    // every existing prototype index stays stable.
+    static let m11CarBase = propNeonTube + 1
+    static let m11CarCount = 6
+    static let m11Dent = m11CarBase + m11CarCount
+    static let m11GlassCrack = m11Dent + 1
+    static let m11GlassShattered = m11GlassCrack + 1
+    static let m11HangingBumper = m11GlassShattered + 1
+    static let m11BrokenLamp = m11HangingBumper + 1
+    static let m11Smoke = m11BrokenLamp + 1
+    static let m11Fire = m11Smoke + 1
+    static let m11SkidMark = m11Fire + 1
+    static let m11Splash = m11SkidMark + 1
+    static let m11ReverseLamp = m11Splash + 1
+    static let m11IndicatorLamp = m11ReverseLamp + 1
+    static let m11Wiper = m11IndicatorLamp + 1
+    static let m11RepairSpark = m11Wiper + 1
+    static let m11EffectCount = 13
+    static let prototypeCount = m11RepairSpark + 1
     /// Helicopter rotor hub offset in helicopter body local space.
     static let heliRotorLocalY: Float = 1.32
     static let heliRotorLocalZ: Float = 0.15
@@ -139,6 +158,12 @@ enum CityProto {
         switch kind {
         case .coupe: return (1.235, -0.14, 0.48)
         case .convertible: return (0.98, -0.05, 0.44)
+        case .muscle: return (1.27, -0.18, 0.50)
+        case .taxi: return (1.505, -0.22, 0.54)
+        case .van: return (2.12, -0.30, 0.60)
+        case .police: return (1.56, -0.20, 0.56)
+        case .buggy: return (1.20, -0.05, 0.42)
+        case .motorcycle: return (0.0, 0.0, 0.0)
         default: return (1.505, -0.22, 0.54)
         }
     }
@@ -155,7 +180,11 @@ enum CityProto {
     static let smallDetailRange: Float = 135.0
 
     static func car(kindIndex: Int) -> Int {
-        carBase + min(max(kindIndex, 0), carCount - 1)
+        let index = min(max(kindIndex, 0), 9)
+        if index < carCount {
+            return carBase + index
+        }
+        return m11CarBase + (index - carCount)
     }
 
     /// M7 buyable outfit prototype: style 0...2, part 0...9 in rig part order.

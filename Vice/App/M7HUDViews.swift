@@ -567,7 +567,7 @@ final class LoadingOverlayView: UIView {
             lines: 2, alignment: .center
         )
         let versionLabel = M7Style.label(
-            M10Version.settingsLabel, size: 8.5, weight: .semibold,
+            M11Version.settingsLabel, size: 8.5, weight: .semibold,
             color: UIColor(white: 1.0, alpha: 0.52), alignment: .center
         )
 
@@ -648,10 +648,10 @@ final class FirstRunCardView: UIView {
             ]
         )
         let subtitleLabel = M7Style.label(
-            "1.0.0 · QUICK CONTROLS", size: 9, weight: .heavy, color: M7Style.cyan
+            "1.1.0 · QUICK CONTROLS", size: 9, weight: .heavy, color: M7Style.cyan
         )
         subtitleLabel.attributedText = NSAttributedString(
-            string: "1.0.0 · QUICK CONTROLS",
+            string: "1.1.0 · QUICK CONTROLS",
             attributes: [
                 .font: UIFont.systemFont(ofSize: 9, weight: .heavy),
                 .foregroundColor: M7Style.cyan,

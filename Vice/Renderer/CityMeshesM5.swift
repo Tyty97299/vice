@@ -551,6 +551,33 @@ extension MeshBuilder {
             paint = SIMD3<Float>(0.045, 0.54, 0.53); paintParams = SIMD4<Float>(0.40, 0.22, 0.0, 0.0)
             paintDark = SIMD3<Float>(0.025, 0.28, 0.28)
             leather = SIMD3<Float>(0.68, 0.50, 0.32); leatherParams = SIMD4<Float>(0.0, 0.52, 0.0, 0.0)
+        case .muscle:
+            bottom = 0.29; lowerH = 0.53
+            paint = SIMD3<Float>(0.86, 0.30, 0.035); paintParams = SIMD4<Float>(0.62, 0.16, 0.0, 0.0)
+            paintDark = SIMD3<Float>(0.14, 0.045, 0.015); paintDarkParams = SIMD4<Float>(0.35, 0.28, 0.0, 0.0)
+            leather = SIMD3<Float>(0.10, 0.085, 0.075)
+        case .taxi:
+            bottom = 0.31; lowerH = 0.55
+            paint = SIMD3<Float>(0.93, 0.67, 0.055); paintParams = SIMD4<Float>(0.50, 0.20, 0.0, 0.0)
+            paintDark = SIMD3<Float>(0.20, 0.13, 0.015); paintDarkParams = SIMD4<Float>(0.30, 0.32, 0.0, 0.0)
+            leather = SIMD3<Float>(0.18, 0.16, 0.14); leatherParams = SIMD4<Float>(0.0, 0.60, 0.0, 0.0)
+        case .van:
+            bottom = 0.34; lowerH = 0.72; exponent = 0.50
+            paint = SIMD3<Float>(0.57, 0.62, 0.67); paintParams = SIMD4<Float>(0.28, 0.42, 0.0, 0.0)
+            paintDark = SIMD3<Float>(0.27, 0.31, 0.36); paintDarkParams = SIMD4<Float>(0.24, 0.48, 0.0, 0.0)
+            leather = SIMD3<Float>(0.16, 0.16, 0.17); leatherParams = SIMD4<Float>(0.0, 0.58, 0.0, 0.0)
+        case .police:
+            bottom = 0.31; lowerH = 0.55
+            paint = SIMD3<Float>(0.03, 0.035, 0.05); paintParams = SIMD4<Float>(0.48, 0.16, 0.0, 0.0)
+            paintDark = SIMD3<Float>(0.012, 0.014, 0.020); paintDarkParams = SIMD4<Float>(0.30, 0.30, 0.0, 0.0)
+            leather = SIMD3<Float>(0.045, 0.045, 0.050); leatherParams = SIMD4<Float>(0.0, 0.66, 0.0, 0.0)
+        case .buggy:
+            bottom = 0.36; lowerH = 0.48; exponent = 0.55
+            paint = SIMD3<Float>(0.93, 0.50, 0.045); paintParams = SIMD4<Float>(0.34, 0.34, 0.0, 0.0)
+            paintDark = SIMD3<Float>(0.10, 0.09, 0.08); paintDarkParams = SIMD4<Float>(0.16, 0.55, 0.0, 0.0)
+            leather = SIMD3<Float>(0.12, 0.11, 0.10); leatherParams = SIMD4<Float>(0.0, 0.56, 0.0, 0.0)
+        case .motorcycle:
+            bottom = 0.30; lowerH = 0.40
         }
         if livery == .police {
             // Black-and-white police livery: gloss black hull with white roof
@@ -717,6 +744,12 @@ extension MeshBuilder {
         case .sedan: addM5SedanTop(car: car)
         case .pickup: addM5PickupTop(car: car)
         case .convertible: addM5ConvertibleTop(car: car)
+        case .muscle: addM5CoupeTop(car: car)
+        case .taxi: addM5SedanTop(car: car)
+        case .van: addM11VanTop(car: car)
+        case .police: addM5SedanTop(car: car)
+        case .buggy: addM11BuggyTop(car: car)
+        case .motorcycle: break
         }
     }
 

@@ -44,7 +44,7 @@ extension ProceduralMesh {
             $0.addLamp(base: SIMD3<Float>(0.0, 0.0, 0.0), height: 4.2)
         })
         result.append(makeCityPrototype { $0.addPlayerHumanoid() })
-        for kind in CarKind.allCases {
+        for kind in CarKind.legacyKinds {
             result.append(makeCityPrototype { $0.addM5CarBody(kind: kind) })
         }
         result.append(makeCityPrototype { $0.addM5Headlight() })
@@ -137,6 +137,26 @@ extension ProceduralMesh {
         result.append(makeCityPrototype { $0.addM9PropWiper() })
         result.append(makeCityPrototype { $0.addM9PropSpray() })
         result.append(makeCityPrototype { $0.addM9PropNeonTube() })
+        // M11 car bodies, motorcycle and damage/effect meshes.
+        result.append(makeCityPrototype { $0.addM5CarBody(kind: .muscle) })
+        result.append(makeCityPrototype { $0.addM5CarBody(kind: .taxi) })
+        result.append(makeCityPrototype { $0.addM5CarBody(kind: .van) })
+        result.append(makeCityPrototype { $0.addM6PoliceCar(kind: .police) })
+        result.append(makeCityPrototype { $0.addM5CarBody(kind: .buggy) })
+        result.append(makeCityPrototype { $0.addM11Motorcycle() })
+        result.append(makeCityPrototype { $0.addM11Dent() })
+        result.append(makeCityPrototype { $0.addM11GlassCrack() })
+        result.append(makeCityPrototype { $0.addM11GlassShattered() })
+        result.append(makeCityPrototype { $0.addM11HangingBumper() })
+        result.append(makeCityPrototype { $0.addM11BrokenLamp() })
+        result.append(makeCityPrototype { $0.addM11Smoke() })
+        result.append(makeCityPrototype { $0.addM11Fire() })
+        result.append(makeCityPrototype { $0.addM11SkidMark() })
+        result.append(makeCityPrototype { $0.addM11Splash() })
+        result.append(makeCityPrototype { $0.addM11ReverseLamp() })
+        result.append(makeCityPrototype { $0.addM11IndicatorLamp() })
+        result.append(makeCityPrototype { $0.addM11Wiper() })
+        result.append(makeCityPrototype { $0.addM11RepairSpark() })
         return result
     }
 
@@ -797,6 +817,9 @@ extension MeshBuilder {
         case .convertible:
             paint = SIMD3<Float>(0.08, 0.58, 0.58)
             paintParams = SIMD4<Float>(0.36, 0.26, 0.0, 0.0)
+        default:
+            paint = SIMD3<Float>(0.80, 0.30, 0.08)
+            paintParams = SIMD4<Float>(0.45, 0.25, 0.0, 0.0)
         }
         let paintDark = paint * 0.52
         let paintDarkParams = SIMD4<Float>(0.26, 0.36, 0.0, 0.0)
@@ -1107,6 +1130,8 @@ extension MeshBuilder {
                 size: SIMD3<Float>(0.26, 0.012, zNose * 0.76),
                 color: stripe, params: paintParams
             )
+        default:
+            break
         }
     }
 

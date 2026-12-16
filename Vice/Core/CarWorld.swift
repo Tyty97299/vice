@@ -24,6 +24,19 @@ struct WorldCar {
     var damage: Float = 0.0
     /// M9: active indicator while turning or cornering.
     var turnSignal: M9TurnSignal = .none
+    /// M11 detailed body, glass and engine damage. `damage` mirrors `damageState.damage`.
+    var damageState: VehicleDamageState = VehicleDamageState()
+    // M11 traffic AI and theft state.
+    var stuckTime: Float = 0.0
+    var overtakeOffset: Float = 0.0
+    var overtakeActive: Bool = false
+    var overtakeTime: Float = 0.0
+    var reaction: TrafficReaction = .none
+    var reactionHold: Float = 0.0
+    var theftReaction: Float = 0.0
+    var theftFleeTime: Float = 0.0
+    var theftPullOutReady: Bool = false
+    var stolenByPlayer: Bool = false
 
     var definition: CarDefinition {
         CarCatalog.definition(for: kind)
@@ -46,6 +59,9 @@ struct CarWorld {
     let routes: [[SIMD2<Float>]]
     /// Shared signal clock (seconds, 26 s full cycle).
     private(set) var trafficTime: Float = 0.0
+    /// M11 traffic event counters, consumed by the renderer for honks and reports.
+    private(set) var pendingTrafficHonks: Int = 0
+    private(set) var pendingTrafficReports: Int = 0
 
     static let trafficSpeed: Float = 5.6
     static let trafficTurnRate: Float = 1.5
@@ -175,13 +191,13 @@ struct CarWorld {
 
     static let parkedKinds: [CarKind] = [
         .coupe, .sedan, .pickup, .convertible,
-        .pickup, .sedan, .convertible, .coupe,
-        .convertible, .pickup, .sedan, .coupe,
-        .sedan, .convertible, .pickup, .coupe,
-        .coupe, .sedan, .pickup, .convertible,
-        .sedan, .pickup, .coupe, .convertible,
-        .pickup, .coupe, .sedan, .convertible,
-        .pickup, .coupe, .sedan, .convertible,
+        .pickup, .buggy, .convertible, .taxi,
+        .motorcycle, .van, .muscle, .buggy,
+        .sedan, .taxi, .convertible, .pickup,
+        .muscle, .taxi, .van, .police,
+        .buggy, .motorcycle, .coupe, .sedan,
+        .pickup, .convertible, .police, .taxi,
+        .van, .muscle, .buggy, .motorcycle,
         .sedan
     ]
 
@@ -206,7 +222,16 @@ struct CarWorld {
         (.pickup, 7, 1, 35.0),
         (.convertible, 7, 3, 65.0),
         (.sedan, 8, 1, 15.0),
-        (.coupe, 8, 3, 80.0)
+        (.coupe, 8, 3, 80.0),
+        // M11 traffic mix: every new class drives the same lane loops.
+        (.taxi, 0, 2, 60.0),
+        (.motorcycle, 2, 2, 70.0),
+        (.van, 3, 2, 90.0),
+        (.muscle, 5, 2, 80.0),
+        (.police, 6, 2, 100.0),
+        (.buggy, 7, 2, 130.0),
+        (.taxi, 8, 2, 110.0),
+        (.motorcycle, 4, 2, 60.0)
     ]
 
     init(world: CityCollisionWorld) {
@@ -227,13 +252,30 @@ struct CarWorld {
                 yaw: spot.yaw,
                 world: world
             )
-            built.append(WorldCar(
+            var car = WorldCar(
                 kind: kind,
                 state: state,
                 parked: true,
                 routeIndex: -1,
                 waypointIndex: 0
-            ))
+            )
+            // Parked cars around the beach and city show varied wear: most are
+            // clean, some are dented, a few have heavier panel damage.
+            if index >= 4 && index % 5 == 2 {
+                var wear = VehicleDamageState()
+                wear.applyImpact(0.20 + Float(index % 3) * 0.07, zone: index % 2 == 0 ? .side : .front)
+                if index % 10 == 7 {
+                    wear.applyImpact(0.26, zone: .rear)
+                }
+                car.damageState = wear
+                car.damage = wear.damage
+            } else if index >= 4 && index % 9 == 4 {
+                var wear = VehicleDamageState()
+                wear.applyImpact(0.12, zone: .front)
+                car.damageState = wear
+                car.damage = wear.damage
+            }
+            built.append(car)
         }
 
         for entry in CarWorld.trafficEntries {
@@ -291,6 +333,8 @@ struct CarWorld {
         for (index, car) in cars.enumerated() {
             if let excluded = drivenIndex, index == excluded { continue }
             if requireStopped && abs(car.state.speed) > 0.9 && !car.parked { continue }
+            // A traffic driver who is still panicking cannot be pulled out yet.
+            if !car.parked && requireStopped && car.theftReaction > 0.0 { continue }
             let dx = car.state.position.x - point.x
             let dz = car.state.position.z - point.y
             let distance = sqrtf(dx * dx + dz * dz)
@@ -306,6 +350,7 @@ struct CarWorld {
     /// stopped traffic car does not drive off while the player is inside.
     mutating func enterCar(_ index: Int) -> VehicleState? {
         guard index >= 0, index < cars.count else { return nil }
+        let wasTraffic = !cars[index].parked
         cars[index].parked = true
         cars[index].turnSignal = .none
         cars[index].routeIndex = -1
@@ -314,6 +359,26 @@ struct CarWorld {
         cars[index].state.steering = 0.0
         cars[index].state.braking = false
         cars[index].state.throttle = 0.0
+        cars[index].state.handbrake = false
+        cars[index].state.gear = 1
+        cars[index].state.rpm = cars[index].definition.engineClass.idleRPM
+        cars[index].state.slipAngle = 0.0
+        cars[index].state.riderLean = 0.0
+        cars[index].state.engineStalled = VehicleDamageRules.effects(for: cars[index].damageState).engineDead
+        cars[index].reaction = .none
+        cars[index].reactionHold = 0.0
+        cars[index].theftReaction = 0.0
+        cars[index].theftFleeTime = 0.0
+        cars[index].theftPullOutReady = false
+        cars[index].overtakeActive = false
+        cars[index].overtakeOffset = 0.0
+        cars[index].overtakeTime = 0.0
+        cars[index].stuckTime = 0.0
+        if wasTraffic {
+            // Pulling the driver out of a traffic car and driving away is a
+            // stolen car: the caller reports the crime for the wanted star.
+            cars[index].stolenByPlayer = true
+        }
         return cars[index].state
     }
 
@@ -378,7 +443,9 @@ struct CarWorld {
             halfLength: def.halfLength, halfWidth: def.halfWidth,
             bodyHeight: def.bodyHeight, wheelRadius: def.wheelRadius,
             openTop: def.openTop, headlightY: def.headlightY,
-            taillightY: def.taillightY, collisionRadius: def.collisionRadius
+            taillightY: def.taillightY, collisionRadius: def.collisionRadius,
+            gears: def.gears, suspensionTravel: def.suspensionTravel,
+            driftTendency: def.driftTendency, engineClass: def.engineClass
         )
     }
 
@@ -388,9 +455,18 @@ struct CarWorld {
         return CarWorld.performanceDefinition(car.definition, damage: car.damage)
     }
 
-    mutating func addDamage(_ index: Int, amount: Float) {
+    mutating func addDamage(_ index: Int, amount: Float, zone: VehicleImpactZone = .front) {
         guard index >= 0, index < cars.count, amount.isFinite, amount > 0.0 else { return }
-        cars[index].damage = CarWorld.clampedDamage(cars[index].damage + amount)
+        cars[index].damageState.applyImpact(amount, zone: zone)
+        cars[index].damage = cars[index].damageState.damage
+    }
+
+    /// Replaces the detailed damage state of a car (used by collision damage,
+    /// fire/wreck transitions and the M11 self-test).
+    mutating func setDamage(_ index: Int, state: VehicleDamageState) {
+        guard index >= 0, index < cars.count else { return }
+        cars[index].damageState = state
+        cars[index].damage = VehicleDamageState.clamp01(state.damage)
     }
 
     /// Clears damage on a car. Returns the damage that was repaired.
@@ -399,7 +475,19 @@ struct CarWorld {
         guard index >= 0, index < cars.count else { return 0.0 }
         let previous = cars[index].damage
         cars[index].damage = 0.0
+        cars[index].damageState = VehicleDamageState()
         return previous
+    }
+
+    /// True when a first-time theft of this car should add wanted stars.
+    func theftAddsWanted(at index: Int) -> Bool {
+        guard index >= 0, index < cars.count else { return false }
+        return !cars[index].stolenByPlayer
+    }
+
+    /// Number of parked cars with visible wear from the starting population.
+    var wornParkedCount: Int {
+        cars.filter { $0.parked && $0.damage > 0.05 }.count
     }
 
     /// Candidate parking spots beside the player, then ahead and behind.
@@ -522,17 +610,100 @@ struct CarWorld {
         return true
     }
 
+    /// Consumes traffic honk and police-report events since the last call.
+    mutating func consumeTrafficEvents() -> (honks: Int, reports: Int) {
+        let result = (honks: pendingTrafficHonks, reports: pendingTrafficReports)
+        pendingTrafficHonks = 0
+        pendingTrafficReports = 0
+        return result
+    }
+
+    /// Snaps a point onto the nearest road grid line so streamed chunks and
+    /// traffic routes agree about the road edges.
+    static func clampedToRoadNetwork(_ point: SIMD2<Float>) -> SIMD2<Float> {
+        guard point.x.isFinite, point.y.isFinite else { return SIMD2<Float>(0.0, 0.0) }
+        let limit = CityPlan.worldLimit - routeInset
+        let minZ = CityPlan.shoreMinZ + routeInset
+        let x = min(max(point.x, -limit), limit)
+        let z = min(max(point.y, minZ), limit)
+        let nx = min(max(nearestRoadLine(x), -limit), limit)
+        let nz = min(max(nearestRoadLine(z), minZ), limit)
+        if abs(x - nx) <= abs(z - nz) {
+            return SIMD2<Float>(nx, z)
+        }
+        return SIMD2<Float>(x, nz)
+    }
+
+    /// Starts the traffic-driver reaction when the player stands beside a
+    /// stopped traffic car. The driver panics and honks, then either gets
+    /// pulled out or speeds away.
+    mutating func startTrafficTheftReaction(at index: Int, seed: Int = 0) -> Bool {
+        guard index >= 0, index < cars.count else { return false }
+        guard !cars[index].parked, !cars[index].stolenByPlayer else { return false }
+        guard cars[index].theftReaction <= 0.0, !cars[index].theftPullOutReady else { return false }
+        let outcome = TrafficTheftRules.outcome(seed: seed &+ index)
+        cars[index].theftReaction = TrafficTheftRules.reactionTime
+        cars[index].theftFleeTime = outcome == .flee ? 3.2 : 0.0
+        cars[index].theftPullOutReady = false
+        cars[index].reaction = .honk
+        cars[index].reactionHold = TrafficTheftRules.reactionTime
+        cars[index].stuckTime = 0.0
+        pendingTrafficHonks += 1
+        return true
+    }
+
+    /// Marks a stopped traffic car as pulled out so the player can take it.
+    mutating func markTrafficPulledOut(at index: Int) {
+        guard index >= 0, index < cars.count, !cars[index].parked else { return }
+        cars[index].theftReaction = 0.0
+        cars[index].theftPullOutReady = true
+        cars[index].theftFleeTime = 0.0
+        cars[index].reaction = .none
+    }
+
+    /// True if the adjacent lane is clear for a slow overtake.
+    private func laneClearForOvertake(
+        index: Int,
+        center: SIMD2<Float>,
+        incomingDir: SIMD2<Float>,
+        laneShiftDir: SIMD2<Float>,
+        definition: CarDefinition
+    ) -> Bool {
+        let probe = center + incomingDir * max(7.0, definition.halfLength + 4.5)
+            + laneShiftDir * (M11TrafficAI.overtakeLateral * 0.75)
+        let probeRadius = max(definition.collisionRadius, 0.3)
+        for (otherIndex, other) in cars.enumerated() where otherIndex != index {
+            let oc = SIMD2<Float>(other.state.position.x, other.state.position.z)
+            let otherDef = other.definition
+            let otherRadius = max(otherDef.collisionRadius, 0.3)
+            let minDist = probeRadius + otherRadius + 0.5
+            let dx = oc.x - probe.x
+            let dz = oc.y - probe.y
+            if dx * dx + dz * dz < minDist * minDist { return false }
+            let rel = oc - center
+            let ahead = simd_dot(rel, incomingDir)
+            let lateralToOvertakePath = abs(simd_dot(rel, laneShiftDir) - M11TrafficAI.overtakeLateral)
+            if ahead > -2.0 && ahead < 16.0 && lateralToOvertakePath < 2.05 {
+                return false
+            }
+        }
+        return true
+    }
+
     /// Advances traffic cars. Traffic follows lane loops, keeps distance,
-    /// stops at red lights and stop lines, yields to crossing pedestrians and
-    /// turns at grid junctions. The driven car and parked cars are left alone
-    /// by the AI (the caller updates the driven car).
+    /// stops at red lights, waits when a lane is blocked and makes a slow
+    /// overtake when the next lane is clear. No car can teleport or overlap
+    /// another car. The driven car and parked cars are left alone by the AI.
     mutating func updateTraffic(
         drivenCarIndex: Int?,
         deltaTime: Float,
         world: CityCollisionWorld,
         raining: Bool,
         playerPosition: SIMD2<Float>? = nil,
-        extraObstacles: [VehicleObstacle] = []
+        extraObstacles: [VehicleObstacle] = [],
+        wantedStars: Int = 0,
+        playerOnFoot: Bool = true,
+        playerSpeed: Float = 0.0
     ) {
         let dt: Float = deltaTime.isFinite ? min(max(deltaTime, 0.0), 0.1) : 0.0
         guard dt > 0.0, count > 1 else { return }
@@ -546,6 +717,30 @@ struct CarWorld {
         let signalTime = trafficTime
         let laneOffset = CarWorld.trafficLaneOffset
 
+        // Advance driver reaction and theft timers once per frame.
+        for timerIndex in cars.indices where !cars[timerIndex].parked {
+            if cars[timerIndex].reactionHold > 0.0 {
+                cars[timerIndex].reactionHold = max(0.0, cars[timerIndex].reactionHold - dt)
+                if cars[timerIndex].reactionHold == 0.0 && cars[timerIndex].theftReaction <= 0.0 {
+                    cars[timerIndex].reaction = .none
+                }
+            }
+            if cars[timerIndex].theftReaction > 0.0 {
+                cars[timerIndex].theftReaction = max(0.0, cars[timerIndex].theftReaction - dt)
+                if cars[timerIndex].theftReaction == 0.0 {
+                    if cars[timerIndex].theftFleeTime > 0.0 {
+                        cars[timerIndex].reaction = .swerve
+                        cars[timerIndex].reactionHold = cars[timerIndex].theftFleeTime
+                    } else {
+                        cars[timerIndex].theftPullOutReady = true
+                        cars[timerIndex].reaction = .none
+                    }
+                }
+            } else if cars[timerIndex].theftFleeTime > 0.0 {
+                cars[timerIndex].theftFleeTime = max(0.0, cars[timerIndex].theftFleeTime - dt)
+            }
+        }
+
         for index in cars.indices {
             if let driven = drivenCarIndex, index == driven { continue }
             if cars[index].parked { continue }
@@ -555,6 +750,8 @@ struct CarWorld {
             guard route.count >= 2 else { continue }
 
             var car = cars[index]
+            let oldState = car.state
+            let oldWaypoint = car.waypointIndex
             let def = car.definition
             let center = SIMD2<Float>(car.state.position.x, car.state.position.z)
             var wpIndex = ((car.waypointIndex % route.count) + route.count) % route.count
@@ -581,16 +778,25 @@ struct CarWorld {
                 CarWorld.nearestRoadLine(target.y)
             )
             let incomingRight = SIMD2<Float>(-incomingDir.y, incomingDir.x)
-            let stopPoint = intersection - incomingDir * (CityPlan.roadStripWidth + def.halfLength)
+            let laneShiftDir = -incomingRight
+            let stopPointBase = intersection - incomingDir * (CityPlan.roadStripWidth + def.halfLength)
                 + incomingRight * laneOffset
-            let stopGap = simd_dot(stopPoint - center, incomingDir)
+            let stopGap = simd_dot(stopPointBase - center, incomingDir)
             let lightState = CarWorld.signalState(axis: CarWorld.axis(forDirection: incomingDir), time: signalTime)
             var mustStop = M9TrafficRules.shouldQueue(red: lightState == .red, stopGap: stopGap, speed: car.state.speed)
             if lightState == .yellow && stopGap > 5.0 { mustStop = true }
             // If already across the line, clear the junction instead of stopping in it.
             if stopGap < -1.0 { mustStop = false }
 
-            let steerTarget = mustStop ? stopPoint : target
+            // Smooth the lateral overtake offset and steer for the shifted lane.
+            let desiredOffset: Float = car.overtakeActive ? M11TrafficAI.overtakeLateral : 0.0
+            car.overtakeOffset = M11TrafficAI.nextOvertakeOffset(
+                current: car.overtakeOffset, target: desiredOffset, deltaTime: dt
+            )
+            let laneTarget = target + laneShiftDir * car.overtakeOffset
+            let stopPoint = stopPointBase + laneShiftDir * car.overtakeOffset
+
+            let steerTarget = mustStop ? stopPoint : laneTarget
             let toSteer = steerTarget - center
             let steerDistance = simd_length(toSteer)
             let targetYaw: Float = steerDistance > 0.001 ? atan2f(toSteer.x, toSteer.y) : car.state.yaw
@@ -616,21 +822,58 @@ struct CarWorld {
                 }
             }
 
-            // Slow or stop for the player on foot in the lane ahead.
+            // Traffic reacts to the player on foot or in a car: brake, honk,
+            // swerve, and report at high wanted levels.
+            var reactionEvent: TrafficReaction = .none
             if let player = playerPosition {
-                let toPlayer = player - frontProbe
-                let ahead = simd_dot(toPlayer, forward)
-                let lateral = abs(simd_dot(toPlayer, right))
-                let safeGap = CarWorld.trafficStopDistance
-                if ahead > 0.0 && ahead < safeGap + 7.0 && lateral < 1.6 {
-                    let excess = max(0.0, ahead - safeGap)
-                    desired = min(desired, excess * 0.85)
+                let toPlayerCentre = player - center
+                let playerDistance = simd_length(toPlayerCentre)
+                let playerLateral = abs(simd_dot(toPlayerCentre, right))
+                if playerDistance <= M11TrafficAI.maxReportRange + def.halfLength && playerLateral < 3.2 {
+                    let relSpeed = max(
+                        abs(car.state.speed) - (playerOnFoot ? 0.0 : max(playerSpeed, 0.0)),
+                        0.0
+                    )
+                    let selected = M11TrafficAI.reaction(
+                        distance: max(playerDistance - def.halfLength, 0.0),
+                        relativeSpeed: relSpeed,
+                        wantedStars: wantedStars,
+                        seed: index &+ Int(signalTime * 10.0)
+                    )
+                    if car.reactionHold <= 0.0 && selected != .none {
+                        reactionEvent = selected
+                        car.reaction = selected
+                        car.reactionHold = M11TrafficAI.reactionHoldTime
+                        if selected == .honk { pendingTrafficHonks += 1 }
+                        if selected == .report { pendingTrafficReports += 1 }
+                    }
+                }
+                // Always slow or stop for the player on foot in the lane ahead.
+                if playerOnFoot {
+                    let toPlayer = player - frontProbe
+                    let ahead = simd_dot(toPlayer, forward)
+                    let lateral = abs(simd_dot(toPlayer, right))
+                    let safeGap = CarWorld.trafficStopDistance
+                    if ahead > 0.0 && ahead < safeGap + 7.0 && lateral < 1.6 {
+                        let excess = max(0.0, ahead - safeGap)
+                        desired = min(desired, excess * 0.85)
+                    }
                 }
             }
+            switch reactionEvent {
+            case .brake:
+                desired = min(desired, 2.0)
+            case .swerve:
+                desired = min(desired, 3.2)
+            case .report, .honk, .none:
+                break
+            }
+
             // Keep distance from cars, police cars and roadblocks ahead in the lane.
             let selfStart = index * 3
             let selfEnd = selfStart + 3
             let lookAhead = 6.5 + max(car.state.speed, 0.0) * 0.85
+            var gapAhead: Float = 999.0
             for (obsIndex, obstacle) in allObstacles.enumerated() {
                 if obsIndex >= selfStart && obsIndex < selfEnd { continue }
                 let toOther = obstacle.center - frontProbe
@@ -639,7 +882,67 @@ struct CarWorld {
                 let lateral = abs(simd_dot(toOther, right))
                 guard lateral < radius + obstacle.radius + 0.22 else { continue }
                 let gap = ahead - (radius + obstacle.radius)
+                gapAhead = min(gapAhead, gap)
                 desired = min(desired, M9TrafficRules.followSpeed(gap: gap, currentSpeed: max(car.state.speed, 0.0)))
+            }
+
+            // Blocked-lane logic: wait for a moment, then make a slow overtake
+            // only when the next lane is clear and the car is not at a signal.
+            let carSpeed = max(car.state.speed, 0.0)
+            let blockedNow = gapAhead <= M11TrafficAI.minCenterGap
+            if car.theftPullOutReady {
+                // The driver is out of the car; it waits to be stolen.
+                desired = 0.0
+                car.stuckTime = 0.0
+                car.overtakeActive = false
+            } else if car.theftReaction > 0.0 {
+                desired = 0.0
+                car.stuckTime = 0.0
+                car.overtakeActive = false
+            } else if car.theftFleeTime > 0.0 {
+                desired = max(desired, TrafficTheftRules.fleeSpeed)
+                car.stuckTime = 0.0
+                car.overtakeActive = false
+            } else {
+                if blockedNow {
+                    car.stuckTime = min(car.stuckTime + dt, 8.0)
+                    let laneClear = laneClearForOvertake(
+                        index: index, center: center, incomingDir: incomingDir,
+                        laneShiftDir: laneShiftDir, definition: def
+                    )
+                    let decision = M11TrafficAI.decision(
+                        blockedTime: car.stuckTime,
+                        gap: gapAhead,
+                        speed: carSpeed,
+                        laneClear: laneClear && !mustStop
+                    )
+                    switch decision.maneuver {
+                    case .wait:
+                        desired = min(desired, max(0.0, gapAhead) * 0.8)
+                        if gapAhead <= 0.4 { desired = 0.0 }
+                    case .overtakeSlow:
+                        if !car.overtakeActive {
+                            car.overtakeActive = true
+                            car.overtakeTime = 0.0
+                            pendingTrafficHonks += 1
+                        }
+                        desired = min(max(desired, 0.6), M11TrafficAI.overtakeSpeed)
+                    case .cruise:
+                        break
+                    }
+                } else {
+                    car.stuckTime = max(car.stuckTime - dt * 2.0, 0.0)
+                }
+                if car.overtakeActive {
+                    car.overtakeTime += dt
+                    if car.overtakeTime >= 3.2 {
+                        car.overtakeActive = false
+                        car.overtakeTime = 0.0
+                    } else {
+                        desired = max(desired, M11TrafficAI.overtakeSpeed)
+                        desired = min(desired, 4.4)
+                    }
+                }
             }
 
             var dynamicObstacles: [VehicleObstacle] = []
@@ -674,14 +977,53 @@ struct CarWorld {
                 definition: def,
                 world: world,
                 obstacles: dynamicObstacles,
-                raining: raining
+                raining: raining,
+                damage: car.damageState
             )
-            car.state = updated
-            car.waypointIndex = wpIndex
+            // Reject any step that teleports or overlaps another car.
+            let newCenter = SIMD2<Float>(updated.position.x, updated.position.z)
+            let stepDistance = simd_length(newCenter - center)
+            let maxStep = M11TrafficAI.maxAllowedStep(
+                speed: max(abs(updated.speed), abs(oldState.speed)),
+                deltaTime: dt,
+                limit: max(def.maxSpeed, CarWorld.trafficSpeed)
+            )
+            var rejected = stepDistance > maxStep + 0.03
+            if !rejected {
+                for (otherIndex, other) in cars.enumerated() where otherIndex != index && otherIndex != drivenCarIndex {
+                    let otherDef = other.definition
+                    let oc = SIMD2<Float>(other.state.position.x, other.state.position.z)
+                    if M11TrafficAI.overlaps(
+                        centerA: newCenter, yawA: updated.yaw,
+                        halfLengthA: def.halfLength, radiusA: def.collisionRadius,
+                        centerB: oc, yawB: other.state.yaw,
+                        halfLengthB: otherDef.halfLength, radiusB: otherDef.collisionRadius,
+                        margin: 0.15
+                    ) {
+                        rejected = true
+                        break
+                    }
+                }
+            }
+            if rejected {
+                var safeState = oldState
+                safeState.velocity = SIMD2<Float>(0.0, 0.0)
+                safeState.speed = 0.0
+                safeState.slipAngle = 0.0
+                safeState.braking = true
+                safeState.throttle = 0.0
+                safeState.rpm = def.engineClass.idleRPM
+                safeState.gear = 1
+                car.state = safeState
+                car.waypointIndex = oldWaypoint
+            } else {
+                car.state = updated
+                car.waypointIndex = wpIndex
+            }
             car.turnSignal = M9TrafficRules.turnSignal(
                 yawError: yawError,
                 steering: steerInput,
-                speed: abs(updated.speed)
+                speed: abs(car.state.speed)
             )
             cars[index] = car
         }

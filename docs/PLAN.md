@@ -3,7 +3,7 @@
 **Working title:** Vice  
 **Platform:** iPhone, iOS 18.0 minimum, iPhone 15 Pro (A17 Pro) and newer as the reference device  
 **Stack:** Swift + Metal 3, on-device only, no server and no runtime network  
-**Status:** M0 "First Light" scaffold (this pass). The full game is not built yet.
+**Status:** M1 "Renderer Quality" showcase (this pass). The full game is not built yet.
 
 ## 1. Vision
 

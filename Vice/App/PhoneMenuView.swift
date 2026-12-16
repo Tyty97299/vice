@@ -951,7 +951,7 @@ final class PhoneSettingsTabView: UIView {
         translatesAutoresizingMaskIntoConstraints = false
         backgroundColor = .clear
 
-        let titleLabel = M7Style.label(M10Version.settingsLabel, size: 13, weight: .heavy, color: .white)
+        let titleLabel = M7Style.label(M11Version.settingsLabel, size: 13, weight: .heavy, color: .white)
         let saveLabel = M7Style.label(
             "Saved on this device. Cash on hand drops when busted; bank money is safe. No network connection.",
             size: 9, weight: .medium, color: M7Style.secondaryText, lines: 2

@@ -250,6 +250,11 @@ final class Renderer {
     private var audioCues: [AudioCue] = []
     private var hornHeld = false
     private var handbrakeHeld = false
+    // M11 tire effects, repair animation and per-frame damage budget counters.
+    private var tireEffects = TireEffectSystem()
+    private var repairAnimation = RepairAnimationState()
+    private var frameDamagePieces = 0
+    private var lastM11SmokeTick = -1
     private var lastAudioWantedStars = 0
     private var lastHeliDistance: Float = 0.0
     private var hadHeliDistance = false
@@ -920,7 +925,11 @@ final class Renderer {
             snap.braking = pendingExit || handbrakeHeld || state.braking
                 || (snap.throttle < -0.05 && speed > 0.5)
             snap.handbrake = handbrakeHeld
-            snap.horn = hornHeld
+            let carEffects = VehicleDamageRules.effects(for: carWorld.cars[index].damageState)
+            snap.horn = hornHeld && !carEffects.hornBroken
+            snap.engineClass = carWorld.cars[index].definition.engineClass
+            snap.engineRunning = !carEffects.engineDead && !state.engineStalled
+            snap.misfire = carEffects.misfireLevel
             snap.grounded = true
             snap.isSprinting = false
             snap.x = state.position.x
@@ -1122,7 +1131,8 @@ final class Renderer {
         }
         switch economy.payRepair() {
         case .purchased(let cost):
-            carWorld.repair(index)
+            _ = carWorld.repair(index)
+            repairAnimation.start()
             persistEconomy()
             recordCashPopup(-cost)
             emitAudioCue(.shopPurchase)
@@ -1400,6 +1410,7 @@ final class Renderer {
 
     private func buildInstanceDraws(nightFactor: Float, focus: SIMD2<Float>, weather: WeatherSnapshot) -> [InstanceDraw] {
         frameBudget.resetFrame()
+        frameDamagePieces = 0
         skinnedBudgetCount = 0
         for style in 0..<M9ArchetypeCatalog.styleCount {
             skinnedPalettes[style].removeAll(keepingCapacity: true)
@@ -1438,7 +1449,7 @@ final class Renderer {
         frameBudget.addDecals(decalCount)
         frameBudget.addFineProps(finePropCount)
         appendSkinnedCharacters(into: &grouped, focus: focus)
-        appendCarDraws(into: &grouped, nightFactor: nightFactor, weather: weather)
+        appendCarDraws(into: &grouped, nightFactor: nightFactor, weather: weather, focus: focus)
         appendPoliceDraws(into: &grouped, nightFactor: nightFactor, focus: focus)
         appendM7Draws(into: &grouped, nightFactor: nightFactor, focus: focus)
         appendSprayMatrices(weather: weather)
@@ -1467,93 +1478,326 @@ final class Renderer {
         return draws
     }
 
-    /// Adds every car body, four wheels, lamps, brake lights and night beams
-    /// to the instance batch. Parked cars keep their lights off.
-    private func appendCarDraws(into grouped: inout [Int: [simd_float4x4]], nightFactor: Float, weather: WeatherSnapshot) {
+    /// Adds every car body, wheels, lamps, pooled damage detail, skid marks,
+    /// smoke, splashes and repair sparks to the instance batch. Parked cars
+    /// keep their lights off. Damage detail is capped per frame and skipped
+    /// on distant cars by distance tier.
+    private func appendCarDraws(into grouped: inout [Int: [simd_float4x4]], nightFactor: Float, weather: WeatherSnapshot, focus: SIMD2<Float>) {
         let lightsOn = nightFactor > 0.35
+        let quality = settings.quality
+        let blinkOn = sinf(lastElapsed * 9.0) > 0.0
+        var damagePiecesThisFrame = 0
+
+        func addDamage(_ proto: Int, _ matrix: simd_float4x4) {
+            guard damagePiecesThisFrame < M11DamageBudget.maxPiecesPerFrame else { return }
+            grouped[proto, default: []].append(matrix)
+            damagePiecesThisFrame += 1
+        }
+
         for (index, car) in carWorld.cars.enumerated() {
             let def = car.definition
             let state = car.state
+            let damage = car.damageState
+            let effects = VehicleDamageRules.effects(for: damage)
             let bodyProto = CityProto.car(kindIndex: car.kind.rawValue)
             let body = VehiclePhysics.bodyTransform(state: state, definition: def)
             grouped[bodyProto, default: []].append(body)
 
             let bodyHalfW = def.halfWidth * 0.86
-            let wheelWidth: Float = car.kind == .pickup ? 0.30 : 0.24
-            let wheelX = bodyHalfW + 0.10 - wheelWidth * 0.5
+            let wheelWidth: Float = def.isMotorcycle ? 0.15 : ((car.kind == .pickup || car.kind == .van || car.kind == .buggy) ? 0.30 : 0.24)
+            let wheelX = def.isMotorcycle ? 0.0 : bodyHalfW + 0.10 - wheelWidth * 0.5
             let axleZ = def.wheelbase * 0.5
-            for sx in [Float(-1.0), Float(1.0)] {
+            let wobble = state.wheelWobble.isFinite ? state.wheelWobble : 0.0
+            if def.isMotorcycle {
                 for sz in [Float(-1.0), Float(1.0)] {
+                    let wob = wobble > 0.0 ? sinf(lastElapsed * 31.0 + sz * 2.0) * wobble * 0.5 : 0.0
                     let wheel = VehiclePhysics.wheelMatrix(
-                        x: sx * wheelX, y: def.wheelRadius, z: sz * axleZ,
-                        width: wheelWidth, radius: def.wheelRadius, spin: state.wheelSpin
+                        x: 0.0, y: def.wheelRadius + abs(wob), z: sz * axleZ,
+                        width: wheelWidth, radius: def.wheelRadius, spin: state.wheelSpin + wob
                     )
                     grouped[CityProto.carWheel, default: []].append(body * wheel)
+                }
+            } else {
+                for sx in [Float(-1.0), Float(1.0)] {
+                    for sz in [Float(-1.0), Float(1.0)] {
+                        let wob = wobble > 0.0 ? sinf(lastElapsed * 29.0 + sx * 1.7 + sz * 2.3) * wobble * 0.35 : 0.0
+                        let wheel = VehiclePhysics.wheelMatrix(
+                            x: sx * wheelX + wob * 0.5, y: def.wheelRadius + abs(wob) * 0.4, z: sz * axleZ,
+                            width: wheelWidth, radius: def.wheelRadius, spin: state.wheelSpin + wob
+                        )
+                        grouped[CityProto.carWheel, default: []].append(body * wheel)
+                    }
                 }
             }
 
             // Lamps: driven car and moving traffic only.
-            let isLit = (drivenCarIndex != nil && drivenCarIndex == index) || !car.parked
-            guard isLit else { continue }
+            let isDriven = drivenCarIndex != nil && drivenCarIndex == index
+            let isLit = isDriven || !car.parked
             let lampX = bodyHalfW * 0.66
             let lampZ = def.halfLength - 0.20
-            for sx in [Float(-1.0), Float(1.0)] {
-                let headLocal = VehiclePhysics.localMatrix(
-                    x: sx * lampX, y: def.headlightY, z: lampZ,
-                    scaleX: 0.36, scaleY: 0.16, scaleZ: 0.10
-                )
-                grouped[CityProto.headlight, default: []].append(body * headLocal)
-                let tailLocal = VehiclePhysics.localMatrix(
-                    x: sx * lampX, y: def.taillightY, z: -lampZ,
-                    scaleX: 0.42, scaleY: 0.14, scaleZ: 0.09
-                )
-                grouped[CityProto.taillight, default: []].append(body * tailLocal)
-                if state.braking {
-                    let brakeLocal = VehiclePhysics.localMatrix(
-                        x: sx * lampX, y: def.taillightY, z: -(lampZ + 0.015),
-                        scaleX: 0.47, scaleY: 0.17, scaleZ: 0.10
+            let reversing = isDriven && (state.gear < 0 || state.speed < -0.25)
+            if isLit {
+                for sx in [Float(-1.0), Float(1.0)] {
+                    if !effects.lightsBroken {
+                        let headLocal = VehiclePhysics.localMatrix(
+                            x: sx * lampX, y: def.headlightY, z: lampZ,
+                            scaleX: def.isMotorcycle ? 0.18 : 0.36,
+                            scaleY: def.isMotorcycle ? 0.12 : 0.16,
+                            scaleZ: 0.10
+                        )
+                        grouped[CityProto.headlight, default: []].append(body * headLocal)
+                    }
+                    if !effects.rearLightsBroken {
+                        let tailLocal = VehiclePhysics.localMatrix(
+                            x: sx * lampX, y: def.taillightY, z: -lampZ,
+                            scaleX: def.isMotorcycle ? 0.20 : 0.42,
+                            scaleY: def.isMotorcycle ? 0.11 : 0.14,
+                            scaleZ: 0.09
+                        )
+                        grouped[CityProto.taillight, default: []].append(body * tailLocal)
+                        if state.braking {
+                            let brakeLocal = VehiclePhysics.localMatrix(
+                                x: sx * lampX, y: def.taillightY, z: -(lampZ + 0.015),
+                                scaleX: def.isMotorcycle ? 0.22 : 0.47,
+                                scaleY: def.isMotorcycle ? 0.12 : 0.17,
+                                scaleZ: 0.10
+                            )
+                            grouped[CityProto.brakeLight, default: []].append(body * brakeLocal)
+                        }
+                        if reversing {
+                            let reverseLocal = VehiclePhysics.localMatrix(
+                                x: sx * lampX * 0.82, y: def.taillightY - 0.015, z: -(lampZ + 0.03),
+                                scaleX: 0.15, scaleY: 0.11, scaleZ: 0.05
+                            )
+                            grouped[CityProto.m11ReverseLamp, default: []].append(body * reverseLocal)
+                        }
+                    }
+                }
+                if lightsOn && !effects.lightsBroken {
+                    let beamBase = CityPlan.yawTransform(
+                        position: SIMD3<Float>(state.position.x, state.position.y + 0.022, state.position.z),
+                        yaw: state.yaw
                     )
-                    grouped[CityProto.brakeLight, default: []].append(body * brakeLocal)
+                    for sx in [Float(-1.0), Float(1.0)] {
+                        let beamLocal = VehiclePhysics.localMatrix(
+                            x: sx * bodyHalfW * 0.56, y: 0.0, z: def.halfLength + 0.04,
+                            scaleX: 1.0, scaleY: 1.0, scaleZ: 1.0
+                        )
+                        grouped[CityProto.headlightBeam, default: []].append(beamBase * beamLocal)
+                    }
                 }
             }
-            if lightsOn {
-                let beamBase = CityPlan.yawTransform(
-                    position: SIMD3<Float>(state.position.x, state.position.y + 0.022, state.position.z),
-                    yaw: state.yaw
-                )
-                for sx in [Float(-1.0), Float(1.0)] {
-                    let beamLocal = VehiclePhysics.localMatrix(
-                        x: sx * bodyHalfW * 0.56, y: 0.0, z: def.halfLength + 0.04,
-                        scaleX: 1.0, scaleY: 1.0, scaleZ: 1.0
+
+            // M11 pooled damage detail: budgeted meshes, skipped on far cars.
+            let dx = state.position.x - focus.x
+            let dz = state.position.z - focus.y
+            let distanceSq = dx * dx + dz * dz
+            let tier = M11DamageBudget.detailTier(distanceSq: distanceSq, quality: quality)
+            if tier > 0 && !damage.isFresh {
+                let flags = M11DamageBudget.flags(for: damage, tier: tier)
+                if tier >= 2 && (flags & M11DamageFlags.dent) != 0 {
+                    let dentTotal = min(damage.dentCount, 4)
+                    for dent in 0..<dentTotal {
+                        let side: Float = dent % 2 == 0 ? 1.0 : -1.0
+                        let along: Float = (dent / 2) % 2 == 0 ? 0.26 : -0.24
+                        let dentLocal = VehiclePhysics.localMatrix(
+                            x: side * (bodyHalfW + 0.012),
+                            y: 0.42 + def.bodyHeight * 0.28 + Float(dent % 2) * 0.06,
+                            z: along * def.halfLength,
+                            scaleX: 0.22, scaleY: 0.30, scaleZ: 0.40
+                        )
+                        addDamage(CityProto.m11Dent, body * dentLocal)
+                    }
+                }
+                if (flags & M11DamageFlags.glassCrack) != 0 {
+                    let crackLocal = VehiclePhysics.localMatrix(
+                        x: bodyHalfW * 0.90, y: def.headlightY + 0.34, z: -0.18,
+                        scaleX: 0.5, scaleY: 0.62, scaleZ: 1.0
                     )
-                    grouped[CityProto.headlightBeam, default: []].append(beamBase * beamLocal)
+                    addDamage(CityProto.m11GlassCrack, body * crackLocal * Renderer.rotationY(Float.pi * 0.5))
+                }
+                if (flags & M11DamageFlags.glassShattered) != 0 {
+                    let glassLocal = VehiclePhysics.localMatrix(
+                        x: -bodyHalfW * 0.90, y: def.headlightY + 0.34, z: -0.18,
+                        scaleX: 0.5, scaleY: 0.62, scaleZ: 1.0
+                    )
+                    addDamage(CityProto.m11GlassShattered, body * glassLocal * Renderer.rotationY(Float.pi * 0.5))
+                }
+                if (flags & M11DamageFlags.hangingBumper) != 0 {
+                    let bumperLocal = VehiclePhysics.localMatrix(
+                        x: 0.0, y: def.wheelRadius * 0.62, z: def.halfLength + 0.04,
+                        scaleX: def.halfWidth * 1.26, scaleY: 0.82, scaleZ: 0.90
+                    )
+                    addDamage(CityProto.m11HangingBumper, body * bumperLocal)
+                }
+                if (flags & M11DamageFlags.brokenHeadlight) != 0 {
+                    for sx in [Float(-1.0), Float(1.0)] {
+                        let brokenLocal = VehiclePhysics.localMatrix(
+                            x: sx * lampX, y: def.headlightY, z: def.halfLength - 0.17,
+                            scaleX: 0.42, scaleY: 0.18, scaleZ: 0.12
+                        )
+                        addDamage(CityProto.m11BrokenLamp, body * brokenLocal)
+                    }
+                }
+                if (flags & M11DamageFlags.engineSmoke) != 0 {
+                    let puff = 1.0 + 0.15 * sinf(lastElapsed * 6.0 + Float(index))
+                    let smokeLocal = VehiclePhysics.localMatrix(
+                        x: 0.0,
+                        y: def.headlightY + 0.18 + 0.14 * sinf(lastElapsed * 4.0 + Float(index)),
+                        z: def.halfLength * 0.64,
+                        scaleX: 0.55 * puff, scaleY: 0.50 * puff, scaleZ: 0.55 * puff
+                    )
+                    addDamage(CityProto.m11Smoke, body * smokeLocal)
+                }
+                if (flags & M11DamageFlags.engineFire) != 0 {
+                    let flame = 0.82 + 0.22 * sinf(lastElapsed * 15.0 + Float(index) * 1.7)
+                    let fireLocal = VehiclePhysics.localMatrix(
+                        x: 0.0, y: def.headlightY + 0.06, z: def.halfLength * 0.62,
+                        scaleX: 0.58 * flame, scaleY: 0.78 * flame, scaleZ: 0.58 * flame
+                    )
+                    addDamage(CityProto.m11Fire, body * fireLocal)
+                }
+                if (flags & M11DamageFlags.wiper) != 0 && tier >= 2 {
+                    let wiperLocal = VehiclePhysics.localMatrix(
+                        x: 0.0, y: def.headlightY + 0.24, z: def.halfLength * 0.32,
+                        scaleX: 0.42, scaleY: 0.22, scaleZ: 0.30
+                    )
+                    addDamage(CityProto.m11Wiper, body * wiperLocal * Renderer.rotationX(1.24))
+                }
+                if (flags & M11DamageFlags.hazard) != 0 && blinkOn {
+                    for sx in [Float(-1.0), Float(1.0)] {
+                        for sz in [Float(-1.0), Float(1.0)] {
+                            let lampLocal = VehiclePhysics.localMatrix(
+                                x: sx * lampX,
+                                y: sz > 0.0 ? def.headlightY : def.taillightY,
+                                z: sz * (def.halfLength - 0.16),
+                                scaleX: 0.20, scaleY: 0.14, scaleZ: 0.11
+                            )
+                            addDamage(CityProto.m11IndicatorLamp, body * lampLocal)
+                        }
+                    }
+                }
+            }
+
+            // Turn signals: blinking amber corner lamps on traffic and the driven car.
+            if isLit && blinkOn && !effects.wrecked {
+                let signal: M9TurnSignal = isDriven
+                    ? (state.steering > 0.16 ? .left : (state.steering < -0.16 ? .right : .none))
+                    : car.turnSignal
+                if signal != .none {
+                    let side: Float = signal == .left ? -1.0 : 1.0
+                    for sz in [Float(-1.0), Float(1.0)] {
+                        let sigLocal = VehiclePhysics.localMatrix(
+                            x: side * (bodyHalfW + 0.01),
+                            y: sz > 0.0 ? def.headlightY : def.taillightY,
+                            z: sz * (def.halfLength - 0.155),
+                            scaleX: 0.19, scaleY: 0.13, scaleZ: 0.11
+                        )
+                        addDamage(CityProto.m11IndicatorLamp, body * sigLocal)
+                    }
                 }
             }
         }
-        // M9 wipers on the driven car screen while it rains. The two blades
-        // sweep in opposite phase so the screen stays clear.
+        frameDamagePieces = damagePiecesThisFrame
+
+        // M9/M11 wipers on the driven car screen while it rains. Crushed fronts
+        // break the wipers, so the blades stop.
         if let drivenIndex = drivenCarIndex, drivenIndex >= 0, drivenIndex < carWorld.count,
            settings.quality.supportsRain, weather.rainIntensity > 0.08 {
             let car = carWorld.cars[drivenIndex]
-            let def = car.definition
-            let state = car.state
-            let body = VehiclePhysics.bodyTransform(state: state, definition: def)
-            let hw = def.halfWidth * 0.86
-            let sweepSpeed = 5.0 + 5.0 * weather.rainIntensity
-            let wiperY = def.headlightY + (car.kind == .convertible ? 0.30 : 0.56)
-            for (wiperIndex, sx) in [Float(-1.0), Float(1.0)].enumerated() {
-                let phase = lastElapsed * sweepSpeed + Float(wiperIndex) * Float.pi * 0.85
-                let sweep = sinf(phase) * 0.62
-                let base = VehiclePhysics.localMatrix(
-                    x: sx * hw * 0.34,
-                    y: wiperY,
-                    z: def.halfLength * 0.16,
-                    scaleX: 0.92, scaleY: 0.92, scaleZ: 0.92
-                )
-                let tilt = Renderer.rotationX(-1.02)
-                let arm = Renderer.rotationZ(sx * (0.35 + sweep))
-                grouped[CityProto.propWiper, default: []].append(body * base * tilt * arm)
+            let wiperEffects = VehicleDamageRules.effects(for: car.damageState)
+            if !wiperEffects.wipersBroken {
+                let def = car.definition
+                let state = car.state
+                let body = VehiclePhysics.bodyTransform(state: state, definition: def)
+                let hw = def.halfWidth * 0.86
+                let sweepSpeed = 5.0 + 5.0 * weather.rainIntensity
+                let wiperY = def.headlightY + (car.kind == .convertible || car.kind == .motorcycle || car.kind == .buggy ? 0.30 : 0.56)
+                for (wiperIndex, sx) in [Float(-1.0), Float(1.0)].enumerated() {
+                    let phase = lastElapsed * sweepSpeed + Float(wiperIndex) * Float.pi * 0.85
+                    let sweep = sinf(phase) * 0.62
+                    let base = VehiclePhysics.localMatrix(
+                        x: sx * hw * 0.34, y: wiperY, z: def.halfLength * 0.16,
+                        scaleX: 0.92, scaleY: 0.92, scaleZ: 0.92
+                    )
+                    let tilt = Renderer.rotationX(-1.02)
+                    let arm = Renderer.rotationZ(sx * (0.35 + sweep))
+                    grouped[CityProto.propWiper, default: []].append(body * base * tilt * arm)
+                }
             }
+        }
+        appendM11TireDraws(into: &grouped, focus: focus)
+        appendM11RepairDraws(into: &grouped)
+    }
+
+    /// Pooled skid marks, tyre smoke and puddle splashes. Pool sizes are fixed
+    /// so this never allocates and never exceeds the M11 caps.
+    private func appendM11TireDraws(into grouped: inout [Int: [simd_float4x4]], focus: SIMD2<Float>) {
+        let cullSq: Float = 85.0 * 85.0
+        if settings.quality.supportsDecals {
+            for mark in tireEffects.skids.marks where mark.active {
+                let dx = mark.position.x - focus.x
+                let dz = mark.position.y - focus.y
+                guard dx * dx + dz * dz <= cullSq else { continue }
+                let y = collisionWorld.groundHeight(x: mark.position.x, z: mark.position.y) + 0.022
+                let matrix = CityPlan.yawTransform(
+                    position: SIMD3<Float>(mark.position.x, y, mark.position.y),
+                    yaw: mark.yaw,
+                    scale: SIMD3<Float>(mark.width, 1.0, mark.length)
+                )
+                grouped[CityProto.m11SkidMark, default: []].append(matrix)
+            }
+        }
+        for puff in tireEffects.smoke.puffs where puff.active {
+            let dx = puff.position.x - focus.x
+            let dz = puff.position.z - focus.y
+            guard dx * dx + dz * dz <= cullSq else { continue }
+            let progress = min(max(puff.age / max(puff.life, 0.1), 0.0), 1.0)
+            let scale = puff.size * (1.0 + progress * 2.1)
+            let matrix = CityPlan.yawTransform(
+                position: puff.position,
+                yaw: lastElapsed * 0.35 + puff.size * 4.0,
+                scale: SIMD3<Float>(scale * 2.3, scale * 1.8, scale * 2.3)
+            )
+            grouped[CityProto.m11Smoke, default: []].append(matrix)
+        }
+        if settings.quality.supportsRain || frameWeather.wetness > 0.1 {
+            for puff in tireEffects.splashes.puffs where puff.active {
+                let dx = puff.position.x - focus.x
+                let dz = puff.position.z - focus.y
+                guard dx * dx + dz * dz <= cullSq else { continue }
+                let progress = min(max(puff.age / max(puff.life, 0.05), 0.0), 1.0)
+                let scale = puff.size * (1.0 + progress * 1.6) * 2.2
+                let matrix = CityPlan.yawTransform(
+                    position: puff.position,
+                    yaw: lastElapsed * 1.5,
+                    scale: SIMD3<Float>(scale, scale * 1.4, scale)
+                )
+                grouped[CityProto.m11Splash, default: []].append(matrix)
+            }
+        }
+    }
+
+    /// Small cyan spark orbit around a car while the garage repair animation runs.
+    private func appendM11RepairDraws(into grouped: inout [Int: [simd_float4x4]]) {
+        guard repairAnimation.active else { return }
+        guard let index = drivenCarIndex ?? lastDrivenCarIndex,
+              index >= 0, index < carWorld.count else { return }
+        let car = carWorld.cars[index]
+        let def = car.definition
+        let base = CityPlan.yawTransform(position: car.state.position, yaw: car.state.yaw)
+        let progress = repairAnimation.progress
+        let rise = 0.25 + progress * def.bodyHeight * 0.55
+        for spark in 0..<8 {
+            let angle = lastElapsed * 11.0 + Float(spark) * 0.7853982
+            let radius = def.halfLength * 0.78
+            let local = VehiclePhysics.localMatrix(
+                x: cosf(angle) * def.halfWidth * 0.85,
+                y: rise + 0.16 * sinf(angle * 2.0 + Float(spark)),
+                z: sinf(angle) * radius,
+                scaleX: 0.11, scaleY: 0.11, scaleZ: 0.11
+            )
+            grouped[CityProto.m11RepairSpark, default: []].append(base * local)
         }
     }
 
@@ -1787,6 +2031,17 @@ final class Renderer {
             SIMD4<Float>(1.0, 0.0, 0.0, 0.0),
             SIMD4<Float>(0.0, c, s, 0.0),
             SIMD4<Float>(0.0, -s, c, 0.0),
+            SIMD4<Float>(0.0, 0.0, 0.0, 1.0)
+        ))
+    }
+
+    private static func rotationY(_ angle: Float) -> simd_float4x4 {
+        let c = cosf(angle)
+        let s = sinf(angle)
+        return simd_float4x4(columns: (
+            SIMD4<Float>(c, 0.0, -s, 0.0),
+            SIMD4<Float>(0.0, 1.0, 0.0, 0.0),
+            SIMD4<Float>(s, 0.0, c, 0.0),
             SIMD4<Float>(0.0, 0.0, 0.0, 1.0)
         ))
     }
@@ -2162,6 +2417,62 @@ final class Renderer {
         }
     }
 
+    /// True when a position falls in a deterministic puddle cell while it is
+    /// raining or the roads are still wet.
+    private func isInPuddle(x: Float, z: Float) -> Bool {
+        guard frameWeather.wetness > 0.25 || frameWeather.rainIntensity > 0.15 else { return false }
+        guard x.isFinite, z.isFinite else { return false }
+        let cellX = Int(floorf(x / 11.0))
+        let cellZ = Int(floorf(z / 11.0))
+        let hash = (cellX &* 73856093) ^ (cellZ &* 19349663)
+        return ((hash & 0x7fffffff) % 5) == 0
+    }
+
+    /// Advances M11 tire effects, repair animation and pooled engine smoke.
+    /// No allocations: every pool is a fixed-size ring buffer.
+    private func updateM11Effects(deltaTime: Float) {
+        repairAnimation.update(deltaTime: deltaTime)
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            let car = carWorld.cars[index]
+            let def = carWorld.driveDefinition(for: index)
+            let inPuddle = isInPuddle(x: car.state.position.x, z: car.state.position.z)
+            _ = tireEffects.update(
+                deltaTime: deltaTime,
+                state: car.state,
+                definition: def,
+                wetness: frameWeather.wetness,
+                inPuddle: inPuddle,
+                handbrake: handbrakeHeld,
+                emitting: deltaTime > 0.0
+            )
+        } else if deltaTime > 0.0 {
+            tireEffects.skids.update(deltaTime: deltaTime)
+            tireEffects.smoke.update(deltaTime: deltaTime)
+            tireEffects.splashes.update(deltaTime: deltaTime)
+        }
+        // Heavy-damage engine smoke for every car, staggered across frames.
+        let tick = Int(lastElapsed * 5.0)
+        if tick != lastM11SmokeTick && deltaTime > 0.0 {
+            lastM11SmokeTick = tick
+            for (carIndex, car) in carWorld.cars.enumerated()
+            where VehicleDamageRules.effects(for: car.damageState).smoke && (tick + carIndex) % 3 == 0 {
+                let def = car.definition
+                let forward = VehiclePhysics.forward(yaw: car.state.yaw)
+                let pos = SIMD3<Float>(
+                    car.state.position.x + forward.x * def.halfLength * 0.62,
+                    car.state.position.y + def.headlightY + 0.10,
+                    car.state.position.z + forward.y * def.halfLength * 0.62
+                )
+                _ = tireEffects.smoke.emit(
+                    position: pos,
+                    velocity: SIMD3<Float>(forward.x * 0.4 + 0.25, 1.0, forward.y * 0.4 + 0.10),
+                    size: 0.22,
+                    life: 1.35
+                )
+            }
+        }
+    }
+
     // MARK: - Car enter, exit and toggle
 
     private func handleCarToggle() {
@@ -2369,7 +2680,8 @@ final class Renderer {
             let car = carWorld.cars[index]
             let def = carWorld.driveDefinition(for: index)
             drivenSpeedBefore = abs(car.state.speed)
-            let input = VehicleInput(throttle: moveInput.y, steering: moveInput.x, brake: pendingExit || handbrakeHeld)
+            let input = VehicleInput(throttle: moveInput.y, steering: moveInput.x, brake: pendingExit, handbrake: handbrakeHeld)
+            let inPuddle = isInPuddle(x: car.state.position.x, z: car.state.position.z)
             let updated = VehiclePhysics.update(
                 state: car.state,
                 input: input,
@@ -2377,7 +2689,9 @@ final class Renderer {
                 definition: def,
                 world: collisionWorld,
                 obstacles: carWorld.obstacles(excluding: index) + policeWorld.obstacles(),
-                raining: frameWeather.isRaining || frameWeather.wetness > 0.2
+                raining: frameWeather.isRaining || frameWeather.wetness > 0.2,
+                damage: car.damageState,
+                inPuddle: inPuddle
             )
             carWorld.setDrivenState(index, state: updated)
             characterAnimation.enterCarBlend = 0.0
@@ -2445,14 +2759,42 @@ final class Renderer {
         } else {
             focusPoint = playerPoint
         }
+        // M11 traffic theft: standing beside a stopped traffic car starts the
+        // driver reaction (panic, honk, then pull out or speed off).
+        if drivenCarIndex == nil && pendingEnterCarIndex == nil {
+            for (carIndex, trafficCar) in carWorld.cars.enumerated()
+            where !trafficCar.parked && !trafficCar.stolenByPlayer
+                && trafficCar.theftReaction <= 0.0 && !trafficCar.theftPullOutReady {
+                let dx = trafficCar.state.position.x - playerPoint.x
+                let dz = trafficCar.state.position.z - playerPoint.y
+                let distSq = dx * dx + dz * dz
+                let reach = trafficCar.definition.halfWidth + 2.1
+                if distSq <= reach * reach && abs(trafficCar.state.speed) < 1.2 {
+                    _ = carWorld.startTrafficTheftReaction(at: carIndex, seed: Int(lastElapsed * 10.0) &+ m7DropSeed)
+                    break
+                }
+            }
+        }
+        let trafficPlayerPoint = drivenCarIndex != nil ? focusPoint : playerPoint
         carWorld.updateTraffic(
             drivenCarIndex: drivenCarIndex,
             deltaTime: deltaTime,
             world: collisionWorld,
             raining: frameWeather.isRaining || frameWeather.wetness > 0.2,
-            playerPosition: drivenCarIndex == nil ? playerPoint : nil,
-            extraObstacles: policeWorld.obstacles()
+            playerPosition: trafficPlayerPoint,
+            extraObstacles: policeWorld.obstacles(),
+            wantedStars: policeWorld.stars,
+            playerOnFoot: drivenCarIndex == nil,
+            playerSpeed: drivenSpeedBefore
         )
+        let trafficEvents = carWorld.consumeTrafficEvents()
+        if trafficEvents.honks > 0 {
+            emitAudioCue(.trafficHonk)
+        }
+        if trafficEvents.reports > 0 && policeWorld.stars >= M11TrafficAI.reportMinWanted {
+            policeWorld.reportCrime(.hitCar)
+        }
+        updateM11Effects(deltaTime: deltaTime)
         if drivenCarIndex == nil && pendingEnterCarIndex == nil {
             nearCarIndex = carWorld.nearestCar(to: playerPoint, excluding: nil, requireStopped: true)
         } else {
@@ -2625,8 +2967,11 @@ final class Renderer {
         if let index = drivenCarIndex, index >= 0, index < carWorld.count {
             let car = carWorld.cars[index]
             let dragging = CACurrentMediaTime() - lastCameraDragTime < 1.1
-            if !dragging && car.state.speed > 1.0 {
-                let rate = 0.7 + min(car.state.speed / 26.0, 1.0) * 1.1
+            // M11: keep the camera behind the car in reverse too, using the
+            // absolute speed for both alignment and rate.
+            let absCarSpeed = abs(car.state.speed)
+            if !dragging && absCarSpeed > 1.0 {
+                let rate = 0.7 + min(absCarSpeed / 26.0, 1.0) * 1.1
                 chaseCamera.yaw = ChaseCamera.alignedYaw(
                     current: chaseCamera.yaw,
                     target: car.state.yaw,

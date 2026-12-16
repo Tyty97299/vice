@@ -93,7 +93,7 @@ a re-sign every 7 days. No paid entitlements or push notifications are used.
 ## Layout
 
 ```
-Vice/App/             app delegate, Metal view controller, graphics screen, HUD
+Vice/App/             app delegate, Metal view controller, glass HUD
 Vice/Core/            pure math and settings shared by renderer and self-test
 Vice/Renderer/        Metal renderer, shaders, pass timestamps, math, procedural
                       mesh, capabilities, frame metrics

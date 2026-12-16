@@ -217,6 +217,10 @@ struct AudioFrameSnapshot: Equatable {
     var helicopterOverhead: Float = 0.0
     var missionBriefActive: Bool = false
     var phoneCallActive: Bool = false
+    // M11 engine class and stall/misfire state.
+    var engineClass: EngineClass = .fourCylinder
+    var engineRunning: Bool = true
+    var misfire: Float = 0.0
 }
 
 enum AudioCue: Equatable {
@@ -238,6 +242,7 @@ enum AudioCue: Equatable {
     case phoneOpen
     case phoneClose
     case uiClick
+    case trafficHonk
 }
 
 enum HapticStrength: Equatable {
@@ -271,6 +276,8 @@ enum AudioLoop: Int, CaseIterable, Equatable {
     case helicopter
     case horn
     case radio
+    case engineV8
+    case engineMotorcycle
 
     var bufferKind: AudioBufferKind {
         switch self {
@@ -286,12 +293,14 @@ enum AudioLoop: Int, CaseIterable, Equatable {
         case .helicopter: return .helicopterLoop
         case .horn: return .hornLoop
         case .radio: return .radioNeonCoast
+        case .engineV8: return .engineV8Loop
+        case .engineMotorcycle: return .engineMotorcycleLoop
         }
     }
 
     var usesVarispeed: Bool {
         switch self {
-        case .engine, .sirenNear, .sirenFar, .helicopter: return true
+        case .engine, .engineV8, .engineMotorcycle, .sirenNear, .sirenFar, .helicopter: return true
         default: return false
         }
     }
@@ -312,6 +321,8 @@ enum AudioBufferKind: Int, CaseIterable, Equatable {
     case sirenLoop
     case helicopterLoop
     case hornLoop
+    case engineV8Loop
+    case engineMotorcycleLoop
     // One-shot gameplay effects
     case jump
     case land
@@ -332,6 +343,7 @@ enum AudioBufferKind: Int, CaseIterable, Equatable {
     case phoneOpen
     case phoneClose
     case uiClick
+    case trafficHonk
     // Footsteps: 3 variants per surface, in GroundSurface raw order.
     case footstepAsphalt0
     case footstepAsphalt1
@@ -353,14 +365,14 @@ enum AudioBufferKind: Int, CaseIterable, Equatable {
     static let loopKinds: [AudioBufferKind] = [
         .engineLoop, .tyreSquealLoop, .brakeHissLoop, .windLoop, .surfLoop,
         .cityBedLoop, .trafficNearLoop, .crowdNearLoop, .sirenLoop,
-        .helicopterLoop, .hornLoop
+        .helicopterLoop, .hornLoop, .engineV8Loop, .engineMotorcycleLoop
     ]
 
     static let oneShotKinds: [AudioBufferKind] = [
         .jump, .land, .doorOpen, .doorClose, .crashLight, .crashHeavy,
         .pedImpact, .spikeHit, .handbrake, .cashPickup, .shopPurchase,
         .registerRob, .missionStart, .missionComplete, .missionFail,
-        .wantedStar, .phoneOpen, .phoneClose, .uiClick
+        .wantedStar, .phoneOpen, .phoneClose, .uiClick, .trafficHonk
     ]
 
     static let footstepKinds: [AudioBufferKind] = [
@@ -414,6 +426,8 @@ enum AudioBufferKind: Int, CaseIterable, Equatable {
         case .sirenLoop: return 1.6
         case .helicopterLoop: return 1.2
         case .hornLoop: return 0.6
+        case .engineV8Loop: return 2.0
+        case .engineMotorcycleLoop: return 1.6
         case .jump: return 0.20
         case .land: return 0.24
         case .doorOpen: return 0.26
@@ -433,6 +447,7 @@ enum AudioBufferKind: Int, CaseIterable, Equatable {
         case .phoneOpen: return 0.16
         case .phoneClose: return 0.16
         case .uiClick: return 0.06
+        case .trafficHonk: return 0.55
         case .footstepAsphalt0, .footstepAsphalt1, .footstepAsphalt2,
              .footstepPavement0, .footstepPavement1, .footstepPavement2,
              .footstepBoardwalk0, .footstepBoardwalk1, .footstepBoardwalk2:
@@ -469,6 +484,7 @@ enum SoundEffect: Equatable {
     case phoneOpen
     case phoneClose
     case uiClick
+    case trafficHonk
     case footstep(surface: GroundSurface, variant: Int)
 
     var bufferKind: AudioBufferKind {
@@ -492,6 +508,7 @@ enum SoundEffect: Equatable {
         case .phoneOpen: return .phoneOpen
         case .phoneClose: return .phoneClose
         case .uiClick: return .uiClick
+        case .trafficHonk: return .trafficHonk
         case .footstep(let surface, let variant):
             return AudioBufferKind.footstep(surface, variant: variant)
         }
@@ -520,6 +537,7 @@ enum SoundEffect: Equatable {
         case .phoneOpen: return 0.34
         case .phoneClose: return 0.32
         case .uiClick: return 0.26
+        case .trafficHonk: return 0.56
         case .footstep: return 0.34
         }
     }
@@ -561,14 +579,15 @@ extension AudioCue {
         case .phoneOpen: return (.phoneOpen, 1.0)
         case .phoneClose: return (.phoneClose, 1.0)
         case .uiClick: return (.uiClick, 1.0)
+        case .trafficHonk: return (.trafficHonk, 0.9)
         }
     }
 }
 
 enum AudioGraphBudget {
     static let oneShotVoices = AudioVoicePool.maxVoices
-    static let loopVoices = 13
-    static let varispeedUnits = 4
+    static let loopVoices = 15
+    static let varispeedUnits = 6
     static let totalPlayerNodes = oneShotVoices + loopVoices
     static let maxBuffers = SynthesizedAudioBank.maxBuffers
     static let loopNodeCount = AudioLoop.allCases.count
@@ -1126,6 +1145,8 @@ enum AudioSynth {
         case .sirenLoop: return makeSirenLoop()
         case .helicopterLoop: return makeHelicopterLoop()
         case .hornLoop: return makeHornLoop()
+        case .engineV8Loop: return makeEngineV8Loop()
+        case .engineMotorcycleLoop: return makeEngineMotorcycleLoop()
         case .jump: return makeJump()
         case .land: return makeLand()
         case .doorOpen: return makeDoor(open: true)
@@ -1145,6 +1166,7 @@ enum AudioSynth {
         case .phoneOpen: return makePhone(open: true)
         case .phoneClose: return makePhone(open: false)
         case .uiClick: return makeUIClick()
+        case .trafficHonk: return makeTrafficHonk()
         case .footstepAsphalt0, .footstepAsphalt1, .footstepAsphalt2:
             return makeFootstep(surface: .asphalt, variant: kind.rawValue - AudioBufferKind.footstepAsphalt0.rawValue)
         case .footstepPavement0, .footstepPavement1, .footstepPavement2:
@@ -1180,6 +1202,52 @@ enum AudioSynth {
             raw[i] = value * chatter + rough
         }
         return normalized(seamless(raw, frames: n, fade: fade), peak: 0.70)
+    }
+
+    /// M11 V8 burble: low firing pulses with strong even harmonics.
+    static func makeEngineV8Loop() -> [Float] {
+        let n = frames(2.0)
+        let fade = 2200
+        var raw = [Float](repeating: 0.0, count: n + fade)
+        let f0: Float = 30.0 // V8 throb; engine rate 1.0 at its varispeed scale
+        for i in 0..<(n + fade) {
+            let t = seconds(i)
+            let wobble = 1.0 + 0.06 * sinf(twoPi * 4.0 * t)
+            var value = 0.0 as Float
+            value += 1.00 * sinf(twoPi * f0 * t)
+            value += 0.82 * sinf(twoPi * f0 * 1.5 * t + 0.3)
+            value += 0.62 * sinf(twoPi * f0 * 2.0 * t + 0.8)
+            value += 0.42 * sinf(twoPi * f0 * 3.0 * t + 1.4)
+            value += 0.26 * sinf(twoPi * f0 * 4.0 * t)
+            value += 0.18 * sinf(twoPi * f0 * 6.0 * t + 0.6)
+            value += 0.20 * sinf(twoPi * f0 * 0.5 * t + 0.1)
+            let lope = 1.0 + 0.22 * sinf(twoPi * 8.0 * t) * wobble
+            let rough = noise(i, 13) * 0.13 * (0.55 + 0.45 * sinf(twoPi * 6.0 * t))
+            raw[i] = value * lope + rough
+        }
+        return normalized(seamless(raw, frames: n, fade: fade), peak: 0.76)
+    }
+
+    /// M11 motorcycle rev: higher, buzzing exhaust tone for the bike loop.
+    static func makeEngineMotorcycleLoop() -> [Float] {
+        let n = frames(1.6)
+        let fade = 2200
+        var raw = [Float](repeating: 0.0, count: n + fade)
+        let f0: Float = 55.0
+        for i in 0..<(n + fade) {
+            let t = seconds(i)
+            var value = 0.0 as Float
+            value += 1.00 * sinf(twoPi * f0 * 1.5 * t)
+            value += 0.70 * sinf(twoPi * f0 * 2.5 * t + 0.2)
+            value += 0.52 * sinf(twoPi * f0 * 3.5 * t + 0.9)
+            value += 0.36 * sinf(twoPi * f0 * 5.0 * t + 1.3)
+            value += 0.24 * sinf(twoPi * f0 * 7.0 * t + 0.5)
+            let buzz = 1.0 + 0.28 * sinf(twoPi * 24.0 * t) + 0.10 * sinf(twoPi * 48.0 * t)
+            let rough = noise(i, 17) * 0.14 * (0.6 + 0.4 * sinf(twoPi * 16.0 * t))
+            value += 0.18 * sinf(twoPi * 1120.0 * t + 0.4 * sinf(twoPi * 6.0 * t))
+            raw[i] = value * buzz + rough
+        }
+        return normalized(seamless(raw, frames: n, fade: fade), peak: 0.68)
     }
 
     static func makeTyreSquealLoop() -> [Float] {
@@ -1364,6 +1432,21 @@ enum AudioSynth {
     }
 
     // MARK: One-shot effects
+
+    /// M11 short two-tone traffic horn burst.
+    static func makeTrafficHonk() -> [Float] {
+        let n = frames(0.55)
+        var out = [Float](repeating: 0.0, count: n)
+        for i in 0..<n {
+            let t = seconds(i)
+            let env = min(t * 80.0, 1.0) * min(max((0.55 - t) * 14.0, 0.0), 1.0)
+            let a = sinf(twoPi * 440.0 * t) + 0.34 * sinf(twoPi * 880.0 * t) + 0.12 * sinf(twoPi * 1320.0 * t)
+            let b = sinf(twoPi * 554.0 * t) + 0.30 * sinf(twoPi * 1108.0 * t)
+            let pulse = 0.72 + 0.28 * sinf(twoPi * 11.0 * t)
+            out[i] = tanhf((a + b * 0.9) * 0.8) * env * pulse
+        }
+        return finish(out, peak: 0.48, edgeFade: 64)
+    }
 
     static func makeJump() -> [Float] {
         let n = frames(0.20)

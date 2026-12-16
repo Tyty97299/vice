@@ -549,8 +549,16 @@ final class GameAudioEngine {
             inCar: inCar
         )
 
-        // Car loops.
-        loopTargets[AudioLoop.engine.rawValue] = inCar ? output.volume : 0.0
+        // Car loops: one engine loop per engine class. A stalled engine is
+        // silent; misfires lower the engine volume. Class rates shape the V8
+        // rumble and the motorcycle rev on top of the shared drivetrain RPM.
+        let activeClass: EngineClass = inCar ? snapshot.engineClass : .fourCylinder
+        let engineRunning = inCar && snapshot.engineRunning
+        let stallDuck = 1.0 - 0.35 * AudioMath.clamp01(snapshot.misfire)
+        let engineVolume = engineRunning ? output.volume * max(stallDuck, 0.2) : 0.0
+        loopTargets[AudioLoop.engine.rawValue] = activeClass == .fourCylinder ? engineVolume : 0.0
+        loopTargets[AudioLoop.engineV8.rawValue] = activeClass == .v8 ? engineVolume : 0.0
+        loopTargets[AudioLoop.engineMotorcycle.rawValue] = activeClass == .motorcycle ? engineVolume : 0.0
         let squeal = inCar
             ? AudioMath.tireSquealIntensity(speed: speedMps, steering: snapshot.steering, throttle: throttle, handbrake: snapshot.handbrake)
             : 0.0
@@ -627,9 +635,15 @@ final class GameAudioEngine {
             stopRadioLocked()
         }
 
-        // Pitch / varispeed (4 fixed units).
+        // Pitch / varispeed (6 fixed units).
         if let engineVarispeed = loopVarispeeds[AudioLoop.engine.rawValue] {
             engineVarispeed.rate = AudioMath.clamp(output.rate, 0.55, 2.30)
+        }
+        if let v8Varispeed = loopVarispeeds[AudioLoop.engineV8.rawValue] {
+            v8Varispeed.rate = AudioMath.clamp(output.rate * EngineClass.v8.audioRateScale, 0.55, 2.30)
+        }
+        if let bikeVarispeed = loopVarispeeds[AudioLoop.engineMotorcycle.rawValue] {
+            bikeVarispeed.rate = AudioMath.clamp(output.rate * EngineClass.motorcycle.audioRateScale, 0.70, 2.60)
         }
         let sirenRate = AudioMath.sirenRate(unitCount: snapshot.policeUnitCount, distance: snapshot.nearestPoliceDistance)
         if let nearVarispeed = loopVarispeeds[AudioLoop.sirenNear.rawValue] {
@@ -655,6 +669,8 @@ final class GameAudioEngine {
     private static func smoothingRate(for loop: AudioLoop) -> Float {
         switch loop {
         case .engine: return 6.0
+        case .engineV8: return 6.0
+        case .engineMotorcycle: return 7.0
         case .tyreSqueal: return 12.0
         case .brakeHiss: return 14.0
         case .wind: return 2.8

@@ -638,7 +638,7 @@ checkEqual(CityProto.building(style: .modern, floors: 14), 29, "last building pr
 checkEqual(CityProto.signBase, 30, "sign prototype base index")
 checkEqual(CityProto.signCount, 10, "ten neon sign prototypes")
 checkEqual(CityProto.player, 42, "player prototype index")
-checkEqual(CityProto.prototypeCount, 217, "217 shared prototypes")
+checkEqual(CityProto.prototypeCount, 236, "236 shared prototypes")
 
 var deterministicCity = true
 var sameChunkInstances = 0
@@ -1221,9 +1221,9 @@ let m4Pickup = CarCatalog.pickup
 let m4Convertible = CarCatalog.convertible
 
 // Car catalog and distinct feel.
-checkEqual(CarKind.allCases.count, 4, "four car kinds")
-checkEqual(CarCatalog.all.count, 4, "car catalog has four cars")
-checkEqual(Set(CarCatalog.all.map { $0.name }).count, 4, "car names are unique")
+checkEqual(CarKind.allCases.count, 10, "ten car kinds including the motorcycle")
+checkEqual(CarCatalog.all.count, 10, "car catalog has ten vehicles")
+checkEqual(Set(CarCatalog.all.map { $0.name }).count, 10, "car names are unique")
 check(m4Coupe.maxSpeed > m4Sedan.maxSpeed && m4Coupe.maxSpeed > m4Pickup.maxSpeed && m4Coupe.maxSpeed > m4Convertible.maxSpeed, "coupe is the fastest car")
 check(m4Coupe.maxSteerAngle > m4Sedan.maxSteerAngle && m4Coupe.maxSteerAngle > m4Pickup.maxSteerAngle, "coupe has the sharpest steering lock")
 check(m4Coupe.lateralGripInRain < m4Sedan.lateralGripInRain && m4Coupe.wetGripMultiplier < m4Sedan.wetGripMultiplier, "coupe has less grip in rain")
@@ -1474,7 +1474,7 @@ let m4StreetCars = m4CarWorld.cars.filter { $0.parked && $0.state.position.z > -
 check(m4StreetCars.count >= 10, "parked cars line the city streets")
 var m4KindsPresent = Set<CarKind>()
 for m4Car in m4CarWorld.cars { m4KindsPresent.insert(m4Car.kind) }
-checkEqual(m4KindsPresent.count, 4, "all four car kinds appear in the city")
+checkEqual(m4KindsPresent.count, 10, "all ten vehicle kinds appear in the city")
 let m4NearIndex = m4CarWorld.nearestCar(to: CityPlan.playerStart)
 checkEqual(m4NearIndex, 0, "the coupe sits beside the player start")
 checkEqual(m4CarWorld.cars[0].kind, .coupe, "the nearest car is the light sports coupe")
@@ -1580,8 +1580,8 @@ let m4ChaseNan = ChaseCamera.pose(
 check(m4ChaseNan.eye.x.isFinite && m4ChaseNan.eye.y.isFinite && m4ChaseNan.eye.z.isFinite && m4ChaseNan.forward.x.isFinite, "chase camera handles NaN input")
 
 // M4 car prototypes.
-for (m4KindIndex, m4Kind) in CarKind.allCases.enumerated() {
-    let m4Mesh = prototypes[CityProto.car(kindIndex: m4KindIndex)]
+for m4Kind in CarKind.legacyKinds {
+    let m4Mesh = prototypes[CityProto.car(kindIndex: m4Kind.rawValue)]
     let m4Def = CarCatalog.definition(for: m4Kind)
     let m4MinY = m4Mesh.vertices.map { $0.position.y }.min() ?? -99.0
     let m4MaxY = m4Mesh.vertices.map { $0.position.y }.max() ?? -99.0
@@ -1818,8 +1818,8 @@ for v in m5RoadMesh.vertices where abs(v.params.w - 1.0) < 0.01 {
 check(m5RoadMesh.vertices.count > 300 && m5RoadPaintVerts > 80, "road has asphalt patches and painted lane markings")
 
 // Detailed cars: rounded normals, chrome and glass.
-for (m5KindIndex, m5Kind) in CarKind.allCases.enumerated() {
-    let m5Mesh = prototypes[CityProto.car(kindIndex: m5KindIndex)]
+for m5Kind in CarKind.legacyKinds {
+    let m5Mesh = prototypes[CityProto.car(kindIndex: m5Kind.rawValue)]
     let m5SmoothNormals = m5Mesh.vertices.filter { abs($0.normal.x) > 0.06 && abs($0.normal.y) > 0.06 }.count
     let m5ChromeVerts = m5Mesh.vertices.filter { $0.params.x > 0.85 && $0.params.z == 0.0 }.count
     let m5GlassVertsCar = m5Mesh.vertices.filter { abs($0.params.w - 8.0) < 0.01 }.count
@@ -2113,10 +2113,10 @@ check(m6CarryGrip.y < m6CarryPose.hipsHeight - 0.08, "bag pose hangs the left ha
 
 // Smart traffic: lane loops, signals, stop lines and turns.
 var m6Traffic = CarWorld(world: m6World)
-checkEqual(m6Traffic.trafficCount, 18, "eighteen traffic cars share the nine lane loops")
+checkEqual(m6Traffic.trafficCount, 26, "twenty-six traffic cars share the nine lane loops")
 checkEqual(m6Traffic.routes.count, 9, "nine 300 m lane loops cover the road grid")
 let m6TrafficKinds = Set(m6Traffic.cars.filter { !$0.parked }.map { $0.kind })
-checkEqual(m6TrafficKinds.count, 4, "traffic includes all four car kinds")
+checkEqual(m6TrafficKinds.count, 10, "traffic includes all ten vehicle kinds")
 var m6LaneOffsetsOK = true
 for route in m6Traffic.routes {
     for point in route {
@@ -2370,7 +2370,7 @@ checkEqual(CityProto.storeGarage, 200, "garage storefront prototype index")
 checkEqual(CityProto.cashBundle, 201, "cash wad prototype index")
 checkEqual(CityProto.missionBeaconGold, 202, "gold mission beacon prototype index")
 checkEqual(CityProto.missionBeaconCyan, 203, "cyan mission beacon prototype index")
-checkEqual(CityProto.prototypeCount, 217, "217 shared prototypes including M7 and M9")
+checkEqual(CityProto.prototypeCount, 236, "236 shared prototypes including M7, M9 and M11")
 checkEqual(CityProto.store(kind: .clothing), CityProto.storeClothing, "store prototype lookup for clothing")
 checkEqual(CityProto.store(kind: .garage), CityProto.storeGarage, "store prototype lookup for garage")
 
@@ -3179,18 +3179,18 @@ checkEqual(m8BadDurationPool.activeCount, 0, "M8 fallback duration voices still 
 
 // Fixed graph budget and pooled buffers.
 checkEqual(AudioGraphBudget.oneShotVoices, 10, "M8 graph has ten fixed one-shot voices")
-checkEqual(AudioGraphBudget.loopVoices, 13, "M8 graph has thirteen fixed loop voices")
-checkEqual(AudioGraphBudget.loopNodeCount, 13, "M8 loop enum count matches graph budget")
-checkEqual(AudioGraphBudget.varispeedUnits, 4, "M8 graph has four varispeed units")
-checkEqual(AudioGraphBudget.varispeedLoopCount, 4, "M8 varispeed loop count matches graph budget")
-checkEqual(AudioGraphBudget.totalPlayerNodes, 23, "M8 total player nodes stay small and fixed")
+checkEqual(AudioGraphBudget.loopVoices, 15, "M8 graph has fifteen fixed loop voices after M11")
+checkEqual(AudioGraphBudget.loopNodeCount, 15, "M8 loop enum count matches graph budget")
+checkEqual(AudioGraphBudget.varispeedUnits, 6, "M8 graph has six varispeed units after M11")
+checkEqual(AudioGraphBudget.varispeedLoopCount, 6, "M8 varispeed loop count matches graph budget")
+checkEqual(AudioGraphBudget.totalPlayerNodes, 25, "M8 total player nodes stay small and fixed")
 check(AudioLoop.engine.usesVarispeed && AudioLoop.sirenNear.usesVarispeed && AudioLoop.sirenFar.usesVarispeed && AudioLoop.helicopter.usesVarispeed, "M8 engine, two sirens and helicopter use varispeed")
 check(!AudioLoop.radio.usesVarispeed && AudioLoop.radio.usesMusicMixer, "M8 radio uses the music mixer")
 check(!AudioLoop.engine.usesMusicMixer && AudioLoop.engine.bufferKind == .engineLoop, "M8 engine loop routes to the SFX mixer")
 checkEqual(AudioLoop.allCases.firstIndex(of: .radio) ?? -1, 12, "M8 radio loop index is fixed at the end")
 check(AudioBufferKind.allCases.count <= SynthesizedAudioBank.maxBuffers, "M8 generated buffer count fits the fixed buffer budget")
-checkEqual(AudioBufferKind.loopKinds.count, 11, "M8 eleven generated loop buffers")
-checkEqual(AudioBufferKind.oneShotKinds.count, 19, "M8 nineteen generated one-shot buffers")
+checkEqual(AudioBufferKind.loopKinds.count, 13, "M8 thirteen generated loop buffers after M11")
+checkEqual(AudioBufferKind.oneShotKinds.count, 20, "M8 twenty generated one-shot buffers after M11")
 checkEqual(AudioBufferKind.footstepKinds.count, 12, "M8 twelve generated footstep buffers")
 checkEqual(AudioBufferKind.musicKinds.count, 3, "M8 three generated radio music buffers")
 checkEqual(AudioBufferKind.loopKinds.count + AudioBufferKind.oneShotKinds.count + AudioBufferKind.footstepKinds.count + AudioBufferKind.musicKinds.count, AudioBufferKind.allCases.count, "M8 buffer groups cover every kind exactly once")
@@ -3751,7 +3751,7 @@ checkEqual(m9ScaledPalette.count, 16, "M9 scaled pose still builds a full palett
 
 // Prototype, LOD and frame budgets: layout is fixed, tiers are ordered, and
 // per-frame counters never grow past their caps over many frames.
-checkEqual(CityProto.prototypeCount, 217, "M9 city catalog ends at prototype 217")
+checkEqual(CityProto.prototypeCount, 236, "M9 city catalog ends at prototype 217 before M11 appends to 236")
 checkEqual(M9PrototypeBudget.cityTotalCount, 217, "M9 prototype budget matches the city catalog")
 checkEqual(M9PrototypeBudget.cityBaseCount, 204, "M9 starts after the 204 M1 to M8 prototypes")
 checkEqual(M9PrototypeBudget.decalCount, 5, "M9 adds five street decal prototypes")
@@ -3921,7 +3921,7 @@ check(GraphicsSettingsStore(defaults: m9Defaults).load().filmGrainEnabled, "M9 f
 m9Defaults.removePersistentDomain(forName: m9SuiteName)
 
 // Prototype library includes the new decals and props in order after M7.
-if prototypes.count == 217 {
+if prototypes.count >= 217 {
     check(prototypes[204].vertices.count > 0 && prototypes[208].vertices.count > 0, "M9 street decal prototypes are non-empty")
     check(prototypes[209].vertices.count > 0 && prototypes[216].vertices.count > 0, "M9 street prop prototypes are non-empty")
     let m9NeonMesh = prototypes[CityProto.propNeonTube]
@@ -4508,10 +4508,689 @@ check(!LoadingScreenModel.shouldDismiss(elapsed: 3.4, frames: 0), "M10 loading w
 check(LoadingScreenModel.shouldDismiss(elapsed: 3.5, frames: 0), "M10 loading dismisses at the maximum wait")
 check(LoadingScreenModel.shouldDismiss(elapsed: .nan, frames: 0), "M10 loading dismisses safely on NaN time")
 
-if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10 self-test passed: \(totalChecks) checks")
+// MARK: - M11 vehicle depth, handling, traffic, theft and budgets
+
+// Version and labels.
+checkEqual(M11Version.marketing, "1.1.0", "M11 version is 1.1.0")
+checkEqual(M11Version.build, "12", "M11 build is 12")
+checkEqual(M11Version.buildNumber, 12, "M11 numeric build is 12")
+check(M11Version.label.contains("1.1.0") && M11Version.settingsLabel.contains("BUILD 12"), "M11 labels show version and build")
+checkEqual(M11Version.releaseTag, "v1.1.0", "M11 release tag is v1.1.0")
+checkEqual(M11Version.ipaName, "Vice_v1.1.0.ipa", "M11 IPA name is Vice_v1.1.0.ipa")
+checkEqual(M10Version.marketing, "1.0.0", "M10 version constants stay historical")
+
+// Damage thresholds and states.
+let m11Fresh = VehicleDamageState()
+check(m11Fresh.stage == .fresh && !m11Fresh.hasDents && !m11Fresh.glassCracked && !m11Fresh.headlightsBroken, "M11 fresh car has no damage flags")
+check(VehicleDamageState(damage: 0.079).stage == .fresh, "M11 damage below 0.08 stays fresh")
+check(VehicleDamageState(damage: 0.08).stage == .dented, "M11 damage at 0.08 is dented")
+check(VehicleDamageState(damage: 0.28).stage == .damaged, "M11 damage at 0.28 is damaged")
+check(VehicleDamageState(damage: 0.55).stage == .critical, "M11 damage at 0.55 is critical")
+check(VehicleDamageState(damage: 0.949).stage == .critical, "M11 damage below 0.95 stays critical")
+check(VehicleDamageState(damage: 0.95).stage == .wrecked && VehicleDamageState(damage: 0.95).wrecked, "M11 damage at 0.95 is a wreck")
+check(!VehicleDamageState(glass: 0.15).glassCracked && VehicleDamageState(glass: 0.16).glassCracked, "M11 cracked glass threshold is 0.16")
+check(!VehicleDamageState(glass: 0.54).glassShattered && VehicleDamageState(glass: 0.55).glassShattered, "M11 shattered glass threshold is 0.55")
+check(VehicleDamageState(damage: 0.40).glassCracked && VehicleDamageState(damage: 0.78).glassShattered, "M11 heavy body damage also cracks and shatters glass")
+check(!VehicleDamageState(front: 0.44).headlightsBroken && VehicleDamageState(front: 0.45).headlightsBroken, "M11 headlights break at 0.45 front crush")
+check(!VehicleDamageState(front: 0.33).bumperHanging && VehicleDamageState(front: 0.34).bumperHanging, "M11 front bumper hangs at 0.34 crush")
+check(VehicleDamageState(rear: 0.50).bumperHanging, "M11 rear bumper hangs at 0.50 rear damage")
+check(!VehicleDamageState(front: 0.54).wipersBroken && VehicleDamageState(front: 0.55).wipersBroken, "M11 wipers break at 0.55 front crush")
+check(!VehicleDamageState(front: 0.54).hornBroken && VehicleDamageState(front: 0.55).hornBroken, "M11 horn breaks at 0.55 front crush")
+check(!VehicleDamageState(engine: 0.49).engineSmoke && VehicleDamageState(engine: 0.50).engineSmoke, "M11 engine smoke starts at 0.50 engine damage")
+check(!VehicleDamageState(engine: 0.71).engineFire && VehicleDamageState(engine: 0.72).engineFire, "M11 engine fire starts at 0.72 engine damage")
+check(!VehicleDamageState(damage: 0.85).engineFire && VehicleDamageState(damage: 0.86).engineFire, "M11 fatal body damage catches fire at 0.86")
+check(VehicleDamageState(damage: 0.08).dentCount >= 1 && VehicleDamageState(damage: 0.9).dentCount <= 6 && VehicleDamageState(damage: 0.9).dentCount > VehicleDamageState(damage: 0.1).dentCount, "M11 dent clusters grow with damage and cap at six")
+var m11Impact = VehicleDamageState()
+m11Impact.applyImpact(0.20, zone: .front)
+checkNear(m11Impact.damage, 0.20, tolerance: 0.0001, "M11 impact adds total damage")
+checkNear(m11Impact.front, 0.25, tolerance: 0.0001, "M11 front impact adds extra front crush")
+m11Impact.applyImpact(0.20, zone: .side)
+checkNear(m11Impact.side, 0.18, tolerance: 0.0001, "M11 side impact adds side damage")
+m11Impact.applyImpact(0.30, zone: .glass)
+checkNear(m11Impact.glass, 0.33, tolerance: 0.0001, "M11 glass impact hits the glass zone")
+m11Impact.applyImpact(0.30, zone: .engine)
+checkNear(m11Impact.engine, 0.285, tolerance: 0.0001, "M11 engine impact hits the engine zone")
+m11Impact.applyImpact(5.0, zone: .rear)
+check(m11Impact.damage == 1.0 && m11Impact.stage == .wrecked, "M11 damage clamps at 100 percent and wrecks")
+m11Impact.repair()
+check(m11Impact.isFresh && m11Impact.stage == .fresh, "M11 repair clears every damage zone")
+m11Impact.applyImpact(.nan, zone: .front)
+check(m11Impact.isFresh, "M11 NaN impact is ignored")
+let m11Clamped = VehicleDamageState(damage: 9.0, front: -4.0, glass: .nan)
+check(m11Clamped.damage == 1.0 && m11Clamped.front == 0.0 && m11Clamped.glass == 0.0, "M11 damage state clamps and sanitises input")
+
+// Damage effects on driving.
+let m11FreshEffects = VehicleDamageRules.effects(for: VehicleDamageState())
+check(m11FreshEffects.topSpeedScale == 1.0 && m11FreshEffects.accelScale == 1.0 && m11FreshEffects.steeringScale == 1.0 && !m11FreshEffects.engineDead && m11FreshEffects.alignmentDrift == 0.0 && m11FreshEffects.misfireLevel == 0.0, "M11 fresh car effects are neutral")
+let m11LightDamage = VehicleDamageState(damage: 0.32, front: 0.30, side: 0.20, engine: 0.15)
+let m11HeavyDamage = VehicleDamageState(damage: 0.80, front: 0.80, rear: 0.60, side: 0.70, glass: 0.65, engine: 0.62)
+let m11LightEffects = VehicleDamageRules.effects(for: m11LightDamage)
+let m11HeavyEffects = VehicleDamageRules.effects(for: m11HeavyDamage)
+check(m11LightEffects.topSpeedScale < 1.0 && m11HeavyEffects.topSpeedScale < m11LightEffects.topSpeedScale && m11HeavyEffects.topSpeedScale > 0.0, "M11 damage lowers top speed")
+check(m11HeavyEffects.accelScale < m11LightEffects.accelScale && m11HeavyEffects.accelScale > 0.0, "M11 damage lowers acceleration")
+check(m11HeavyEffects.steeringScale < m11LightEffects.steeringScale && m11HeavyEffects.steeringScale >= 0.25, "M11 damage reduces steering")
+check(m11HeavyEffects.brakeScale < 1.0 && m11HeavyEffects.brakeScale >= 0.45, "M11 damage reduces braking")
+check(m11HeavyEffects.alignmentDrift > m11LightEffects.alignmentDrift && m11LightEffects.alignmentDrift >= 0.0, "M11 misaligned panels cause alignment drift")
+check(m11HeavyEffects.wheelWobble > m11LightEffects.wheelWobble && m11HeavyEffects.wheelWobble > 0.0, "M11 damage causes wheel wobble")
+check(m11HeavyEffects.misfireLevel > 0.5 && m11LightEffects.misfireLevel > 0.0, "M11 heavy engine damage causes misfires")
+check(!m11HeavyEffects.engineDead && m11HeavyEffects.fire && m11HeavyEffects.smoke && m11HeavyEffects.lightsBroken && m11HeavyEffects.wipersBroken && m11HeavyEffects.hornBroken && m11HeavyEffects.glassCracked && m11HeavyEffects.glassShattered && m11HeavyEffects.bumperHanging && m11HeavyEffects.dents > 0, "M11 heavy damage exposes every visual state")
+let m11WreckEffects = VehicleDamageRules.effects(for: VehicleDamageState(damage: 0.96, engine: 0.85, front: 0.85))
+check(m11WreckEffects.wrecked && m11WreckEffects.engineDead && m11WreckEffects.topSpeedScale == 0.0 && m11WreckEffects.accelScale == 0.0 && m11WreckEffects.fire, "M11 wreck kills the engine and lights the fire")
+check(VehicleDamageRules.powerFactor(time: 0.0, effects: m11FreshEffects) == 1.0, "M11 healthy engine always gives full power")
+var m11SawMisfireCut = false
+for step in 0..<400 {
+    if VehicleDamageRules.powerFactor(time: Float(step) * 0.01, effects: m11HeavyEffects) < 0.5 { m11SawMisfireCut = true; break }
+}
+check(m11SawMisfireCut, "M11 damaged engine power cuts out in misfire cycles")
+check(VehicleDamageRules.powerFactor(time: 0.5, effects: m11WreckEffects) == 0.0, "M11 wrecked engine makes no power")
+check(VehicleDamageRules.alignmentYawDelta(speed: 12.0, deltaTime: 0.1, effects: m11FreshEffects) == 0.0, "M11 fresh car tracks straight")
+check(abs(VehicleDamageRules.alignmentYawDelta(speed: 12.0, deltaTime: 0.1, effects: m11HeavyEffects)) > 0.001, "M11 damaged car pulls to one side while moving")
+check(VehicleDamageRules.alignmentYawDelta(speed: -12.0, deltaTime: 0.1, effects: m11HeavyEffects) < 0.0, "M11 alignment drift reverses with reverse travel")
+
+// Marisol Garage repair and animation.
+checkEqual(GarageCatalog.repairCost, 150, "M11 garage repair still costs $150")
+var m11RepairWorld = CarWorld(world: m6World)
+m11RepairWorld.addDamage(5, amount: 0.45, zone: .front)
+m11RepairWorld.addDamage(5, amount: 0.30, zone: .engine)
+check(m11RepairWorld.cars[5].damageState.front > 0.5 && m11RepairWorld.cars[5].damageState.engine > 0.25, "M11 garage damage state tracks zone wear")
+let m11RepairDefBefore = m11RepairWorld.driveDefinition(for: 5)
+check(m11RepairDefBefore.maxSpeed < CarCatalog.definition(for: m11RepairWorld.cars[5].kind).maxSpeed, "M11 damaged drive definition is slower")
+let m11RepairReturned = m11RepairWorld.repair(5)
+check(m11RepairReturned > 0.7, "M11 garage repair reports the fixed damage")
+check(m11RepairWorld.cars[5].damage == 0.0 && m11RepairWorld.cars[5].damageState.isFresh, "M11 garage repair clears the damage state")
+checkNear(m11RepairWorld.driveDefinition(for: 5).maxSpeed, CarCatalog.definition(for: m11RepairWorld.cars[5].kind).maxSpeed, tolerance: 0.001, "M11 repaired car regains full top speed")
+var m11RepairAnim = RepairAnimationState()
+check(!m11RepairAnim.active && m11RepairAnim.progress == 0.0, "M11 repair animation starts idle")
+m11RepairAnim.start()
+check(m11RepairAnim.active, "M11 repair animation starts on repair")
+m11RepairAnim.update(deltaTime: 0.45)
+checkNear(m11RepairAnim.progress, 0.5, tolerance: 0.01, "M11 repair animation reaches half progress")
+m11RepairAnim.update(deltaTime: 1.0)
+check(!m11RepairAnim.active && m11RepairAnim.elapsed == RepairAnimationState.duration, "M11 repair animation finishes after its duration")
+m11RepairAnim.cancel()
+check(!m11RepairAnim.active && m11RepairAnim.elapsed == 0.0, "M11 repair animation cancels cleanly")
+
+// Car catalog, stats bounds, engine classes and gear logic.
+let m11Defs = CarCatalog.all
+checkEqual(m11Defs.count, 10, "M11 catalog has ten vehicles")
+checkEqual(Set(m11Defs.map { $0.name }).count, 10, "M11 every vehicle has a unique name")
+checkEqual(Set(m11Defs.map { $0.kind }).count, 10, "M11 catalog covers all ten kinds")
+let m11CarsOnly = m11Defs.filter { !$0.isMotorcycle }
+checkEqual(m11CarsOnly.count, 9, "M11 has nine cars plus the motorcycle")
+check(m11CarsOnly.count >= 8, "M11 has at least eight distinct cars")
+check(CarKind.muscle.title == "Sunset Muscle" && CarKind.taxi.title == "Coral Cab" && CarKind.van.title == "Harbor Van" && CarKind.police.title == "Vice Cruiser" && CarKind.buggy.title == "Dune Buggy" && CarKind.motorcycle.title == "Neon Bike", "M11 new vehicle names are set")
+check(CarCatalog.police.engineClass == .v8 && CarCatalog.muscle.engineClass == .v8 && CarCatalog.motorcycle.engineClass == .motorcycle && CarCatalog.sedan.engineClass == .fourCylinder && CarCatalog.taxi.engineClass == .fourCylinder && CarCatalog.van.engineClass == .fourCylinder, "M11 engine classes match each vehicle")
+var m11StatBoundsOK = true
+for def in m11Defs {
+    if !(def.mass >= 200.0 && def.mass <= 3500.0) { m11StatBoundsOK = false }
+    if !(def.maxSpeed >= 20.0 && def.maxSpeed <= 50.0) { m11StatBoundsOK = false }
+    if !(def.reverseSpeed >= 3.0 && def.reverseSpeed <= 15.0) { m11StatBoundsOK = false }
+    if !(def.engineAccel >= 4.0 && def.engineAccel <= 20.0) { m11StatBoundsOK = false }
+    if !(def.brakeDecel >= 8.0 && def.brakeDecel <= 25.0) { m11StatBoundsOK = false }
+    if !(def.wheelbase >= 1.0 && def.wheelbase <= 4.0) { m11StatBoundsOK = false }
+    if !(def.maxSteerAngle >= 0.40 && def.maxSteerAngle <= 0.70) { m11StatBoundsOK = false }
+    if !(def.dryLateralGrip >= 5.0 && def.dryLateralGrip <= 12.0) { m11StatBoundsOK = false }
+    if !(def.wetGripMultiplier >= 0.60 && def.wetGripMultiplier <= 1.0) { m11StatBoundsOK = false }
+    if !(def.suspensionTravel >= 0.04 && def.suspensionTravel <= 0.20) { m11StatBoundsOK = false }
+    if !(def.gears >= 3 && def.gears <= 7) { m11StatBoundsOK = false }
+    if !(def.driftTendency >= 0.0 && def.driftTendency <= 1.0) { m11StatBoundsOK = false }
+    if !(def.halfLength >= 0.8 && def.halfLength <= 3.5) { m11StatBoundsOK = false }
+    if !(def.halfWidth >= 0.30 && def.halfWidth <= 1.5) { m11StatBoundsOK = false }
+    if !(def.bodyHeight >= 0.6 && def.bodyHeight <= 2.5) { m11StatBoundsOK = false }
+    if !(def.wheelRadius >= 0.20 && def.wheelRadius <= 0.60) { m11StatBoundsOK = false }
+    if !(def.collisionRadius >= 0.4 && def.collisionRadius <= 1.4) { m11StatBoundsOK = false }
+    if !(def.engineClass.idleRPM > 0.0 && def.engineClass.redlineRPM > def.engineClass.idleRPM) { m11StatBoundsOK = false }
+}
+check(m11StatBoundsOK, "M11 every vehicle stat sits inside its design bounds")
+checkEqual(Set(m11Defs.map { $0.engineClass }).count, 3, "M11 V8, four cylinder and motorcycle engines all used")
+checkEqual(Set(EngineClass.allCases.map { $0.audioRateScale }).count, 3, "M11 each engine class has a distinct audio rate")
+check(Set(m11Defs.map { $0.mass }).count >= 9, "M11 vehicle masses are distinct")
+check(Set(m11Defs.map { $0.maxSpeed }).count >= 8, "M11 vehicle top speeds are distinct")
+check(Set(m11Defs.map { $0.gears }).count >= 3, "M11 gear counts vary across vehicles")
+check(Set(m11Defs.map { $0.driftTendency }).count >= 8, "M11 drift tendency varies across vehicles")
+check(CarCatalog.buggy.suspensionTravel > CarCatalog.coupe.suspensionTravel && CarCatalog.van.suspensionTravel > CarCatalog.sedan.suspensionTravel, "M11 suspension travel varies by vehicle")
+check(CarCatalog.muscle.driftTendency > CarCatalog.coupe.driftTendency && CarCatalog.buggy.driftTendency > CarCatalog.sedan.driftTendency, "M11 muscle and buggy drift more than the coupe and sedan")
+check(CarCatalog.motorcycle.mass < CarCatalog.coupe.mass * 0.5 && CarCatalog.motorcycle.halfWidth < CarCatalog.coupe.halfWidth * 0.6 && CarCatalog.motorcycle.isMotorcycle, "M11 motorcycle is light and narrow with its own flag")
+check(CarCatalog.all.filter { $0.openTop }.count >= 3, "M11 convertible, buggy and motorcycle are open-top")
+check(CarCatalog.coupe.gears == 4 && CarCatalog.sedan.gears == 4 && CarCatalog.pickup.gears == 4 && CarCatalog.convertible.gears == 4, "M11 legacy cars keep four gears")
+check(CarCatalog.muscle.gears == 5 && CarCatalog.taxi.gears == 4 && CarCatalog.van.gears == 4 && CarCatalog.police.gears == 5 && CarCatalog.buggy.gears == 4 && CarCatalog.motorcycle.gears == 6, "M11 new vehicles use distinct gear counts")
+
+var m11GearLogicOK = true
+var m11RPMBoundsOK = true
+for def in m11Defs {
+    if M11GearLogic.gearCount(def) != def.gears { m11GearLogicOK = false }
+    if M11GearLogic.gear(speedMps: 0.0, definition: def) != 1 { m11GearLogicOK = false }
+    if M11GearLogic.gear(speedMps: -2.0, definition: def) != M11GearLogic.reverseGear { m11GearLogicOK = false }
+    if M11GearLogic.gear(speedMps: def.maxSpeed, definition: def) != def.gears { m11GearLogicOK = false }
+    if M11GearLogic.gear(speedMps: .nan, definition: def) != 1 { m11GearLogicOK = false }
+    var previousGear = 0
+    for step in 0...24 {
+        let speed = def.maxSpeed * Float(step) / 24.0
+        let gear = M11GearLogic.gear(speedMps: speed, definition: def)
+        if gear < 1 || gear > def.gears || gear < previousGear { m11GearLogicOK = false }
+        previousGear = gear
+        let rpm = M11GearLogic.rpm(speedMps: speed, definition: def, gear: gear)
+        if !(rpm >= def.engineClass.idleRPM - 1.0 && rpm <= def.engineClass.redlineRPM + 1.0) { m11RPMBoundsOK = false }
+        if !rpm.isFinite { m11RPMBoundsOK = false }
+    }
+    let idleRPM = M11GearLogic.rpm(speedMps: 0.0, definition: def, gear: 1)
+    if abs(idleRPM - def.engineClass.idleRPM) > 0.01 { m11RPMBoundsOK = false }
+    let reverseRPM = M11GearLogic.rpm(speedMps: -def.reverseSpeed, definition: def, gear: -1)
+    if !(reverseRPM > def.engineClass.idleRPM && reverseRPM <= def.engineClass.redlineRPM * 0.56) { m11RPMBoundsOK = false }
+    if M11GearLogic.shiftRPM(definition: def) <= def.engineClass.idleRPM { m11RPMBoundsOK = false }
+}
+check(m11GearLogicOK, "M11 each car shifts through its own gears and reverse")
+check(m11RPMBoundsOK, "M11 RPM stays inside idle and redline for every car and gear")
+check(M11GearLogic.gear(speedMps: CarCatalog.motorcycle.maxSpeed * 0.55, definition: CarCatalog.motorcycle) == 4, "M11 motorcycle six-speed gearbox reaches fourth at 55 percent speed")
+check(M11GearLogic.gear(speedMps: CarCatalog.muscle.maxSpeed * 0.55, definition: CarCatalog.muscle) == 3, "M11 muscle five-speed gearbox reaches third at 55 percent speed")
+check(M11GearLogic.rpm(speedMps: CarCatalog.motorcycle.maxSpeed, definition: CarCatalog.motorcycle, gear: 6) > M11GearLogic.rpm(speedMps: CarCatalog.coupe.maxSpeed, definition: CarCatalog.coupe, gear: 4), "M11 motorcycle revs higher than a car at top speed")
+
+// Driving physics with damage, handbrake, reverse and gear state.
+let m11World = CityCollisionWorld()
+func m11MovingState(_ def: CarDefinition, x: Float, z: Float, yaw: Float, speed: Float) -> VehicleState {
+    var state = VehiclePhysics.initialState(definition: def, position: SIMD2<Float>(x, z), yaw: yaw, world: m11World)
+    let forward = VehiclePhysics.forward(yaw: yaw)
+    state.velocity = forward * speed
+    state.speed = speed
+    state.rpm = def.engineClass.idleRPM
+    return state
+}
+func m11Simulate(
+    _ start: VehicleState,
+    def: CarDefinition,
+    steps: Int,
+    input: VehicleInput,
+    damage: VehicleDamageState = VehicleDamageState(),
+    inPuddle: Bool = false
+) -> VehicleState {
+    var current = start
+    for _ in 0..<steps {
+        current = VehiclePhysics.update(
+            state: current,
+            input: input,
+            deltaTime: 1.0 / 60.0,
+            definition: def,
+            world: m11World,
+            obstacles: [],
+            raining: false,
+            damage: damage,
+            inPuddle: inPuddle
+        )
+    }
+    return current
+}
+let m11RestCoupe = VehiclePhysics.initialState(definition: CarCatalog.coupe, position: SIMD2<Float>(-200.0, -449.0), yaw: Float.pi * 0.5, world: m11World)
+let m11HealthyRun = m11Simulate(m11RestCoupe, def: CarCatalog.coupe, steps: 120, input: VehicleInput(throttle: 1.0, steering: 0.0, brake: false))
+let m11DamagedRun = m11Simulate(m11RestCoupe, def: CarCatalog.coupe, steps: 120, input: VehicleInput(throttle: 1.0, steering: 0.0, brake: false), damage: m11HeavyDamage)
+check(m11HealthyRun.speed > 12.0, "M11 healthy coupe still accelerates strongly")
+check(m11DamagedRun.speed > 0.5 && m11DamagedRun.speed < m11HealthyRun.speed * 0.85, "M11 heavy damage slows acceleration")
+check(m11HealthyRun.gear >= 1 && m11HealthyRun.gear <= CarCatalog.coupe.gears && m11HealthyRun.rpm > CarCatalog.coupe.engineClass.idleRPM, "M11 driving updates gear and RPM")
+let m11WreckRun = m11Simulate(
+    m11MovingState(CarCatalog.coupe, x: -200.0, z: -449.0, yaw: Float.pi * 0.5, speed: 15.0),
+    def: CarCatalog.coupe, steps: 120,
+    input: VehicleInput(throttle: 1.0, steering: 0.0, brake: false),
+    damage: VehicleDamageState(damage: 0.96, front: 0.9, engine: 0.85)
+)
+check(abs(m11WreckRun.speed) < 2.0 && m11WreckRun.engineStalled && m11WreckRun.braking, "M11 wrecked car stalls and rolls to a stop")
+check(m11WreckRun.rpm == 0.0, "M11 stalled engine shows zero RPM")
+let m11NoDrift = m11Simulate(
+    m11MovingState(CarCatalog.coupe, x: -200.0, z: -449.0, yaw: Float.pi * 0.5, speed: 15.0),
+    def: CarCatalog.coupe, steps: 30, input: VehicleInput(throttle: 0.3, steering: 0.0, brake: false)
+)
+let m11PullRun = m11Simulate(
+    m11MovingState(CarCatalog.coupe, x: -200.0, z: -449.0, yaw: Float.pi * 0.5, speed: 15.0),
+    def: CarCatalog.coupe, steps: 30, input: VehicleInput(throttle: 0.3, steering: 0.0, brake: false),
+    damage: VehicleDamageState(damage: 0.5, front: 0.5, side: 0.7)
+)
+check(abs(VehiclePhysics.wrapAngle(m11PullRun.yaw - m11NoDrift.yaw)) > 0.01, "M11 side damage makes the car pull while driving straight")
+check(m11PullRun.wheelWobble > 0.0, "M11 damaged car exposes wheel wobble state")
+let m11HealthyTurn = m11Simulate(
+    m11MovingState(CarCatalog.coupe, x: -200.0, z: -449.0, yaw: Float.pi * 0.5, speed: 16.0),
+    def: CarCatalog.coupe, steps: 30, input: VehicleInput(throttle: 0.5, steering: 1.0, brake: false)
+)
+let m11CrushedTurn = m11Simulate(
+    m11MovingState(CarCatalog.coupe, x: -200.0, z: -449.0, yaw: Float.pi * 0.5, speed: 16.0),
+    def: CarCatalog.coupe, steps: 30, input: VehicleInput(throttle: 0.5, steering: 1.0, brake: false),
+    damage: VehicleDamageState(damage: 0.5, front: 0.8)
+)
+check(abs(m11CrushedTurn.steering) < abs(m11HealthyTurn.steering), "M11 crushed front reduces steering lock")
+check(abs(VehiclePhysics.wrapAngle(m11CrushedTurn.yaw - m11HealthyTurn.yaw)) > 0.01, "M11 crushed front widens the turning arc")
+// Handbrake drift holds a slide, then grip recovers when released.
+let m11HandbrakeRun = m11Simulate(
+    m11MovingState(CarCatalog.muscle, x: -200.0, z: -449.0, yaw: Float.pi * 0.5, speed: 20.0),
+    def: CarCatalog.muscle, steps: 30,
+    input: VehicleInput(throttle: 0.3, steering: 1.0, brake: false, handbrake: true)
+)
+let m11GripRun = m11Simulate(
+    m11MovingState(CarCatalog.muscle, x: -200.0, z: -449.0, yaw: Float.pi * 0.5, speed: 20.0),
+    def: CarCatalog.muscle, steps: 30,
+    input: VehicleInput(throttle: 0.3, steering: 1.0, brake: false, handbrake: false)
+)
+check(m11HandbrakeRun.braking && m11HandbrakeRun.handbrake, "M11 handbrake sets brake and handbrake state")
+check(abs(m11HandbrakeRun.slipAngle) > abs(m11GripRun.slipAngle) + 0.02, "M11 handbrake holds a bigger slide than grip cornering")
+check(abs(m11HandbrakeRun.slipAngle) > 0.08, "M11 handbrake drift builds a real slip angle")
+let m11RecoveredRun = m11Simulate(
+    m11HandbrakeRun, def: CarCatalog.muscle, steps: 60,
+    input: VehicleInput(throttle: 0.0, steering: 0.0, brake: false, handbrake: false)
+)
+check(abs(m11RecoveredRun.slipAngle) < abs(m11HandbrakeRun.slipAngle) * 0.6, "M11 releasing the handbrake recovers grip and ends the slide")
+// Proper reverse gear and the chase camera behind the car.
+let m11ReverseRun = m11Simulate(m11RestCoupe, def: CarCatalog.coupe, steps: 70, input: VehicleInput(throttle: -1.0, steering: 0.0, brake: false))
+check(m11ReverseRun.speed < -1.5, "M11 holding reverse backs the car up")
+check(m11ReverseRun.gear == M11GearLogic.reverseGear, "M11 reverse driving selects reverse gear")
+check(m11ReverseRun.rpm > CarCatalog.coupe.engineClass.idleRPM && m11ReverseRun.rpm <= CarCatalog.coupe.engineClass.redlineRPM * 0.56, "M11 reverse gear has its own RPM range")
+let m11ReverseCam = ChaseCamera.initialState(carYaw: m11ReverseRun.yaw)
+let m11ReverseCamAligned = ChaseCamera.alignedYaw(current: m11ReverseCam.yaw + 0.5, target: m11ReverseRun.yaw, deltaTime: 0.2, rate: 0.9)
+check(abs(VehiclePhysics.wrapAngle(m11ReverseCamAligned - m11ReverseRun.yaw)) < 0.5, "M11 chase camera aligns behind the reversing car")
+let m11RestSedan = VehiclePhysics.initialState(definition: CarCatalog.sedan, position: SIMD2<Float>(-200.0, -449.0), yaw: Float.pi * 0.5, world: m11World)
+let m11CityRun = m11Simulate(m11RestSedan, def: CarCatalog.sedan, steps: 150, input: VehicleInput(throttle: 1.0, steering: 0.0, brake: false))
+check(m11CityRun.gear >= 1 && m11CityRun.gear <= CarCatalog.sedan.gears && m11CityRun.rpm >= CarCatalog.sedan.engineClass.idleRPM && m11CityRun.rpm <= CarCatalog.sedan.engineClass.redlineRPM, "M11 sedan automatic shifts keep RPM in range")
+
+// Suspension and body pitch.
+check(m11HealthyRun.bodyPitch > 0.001, "M11 acceleration lifts the nose through the suspension")
+let m11BrakingState = VehiclePhysics.update(
+    state: m11MovingState(CarCatalog.coupe, x: -200.0, z: -449.0, yaw: Float.pi * 0.5, speed: 20.0),
+    input: VehicleInput(throttle: 0.0, steering: 0.0, brake: true), deltaTime: 0.05,
+    definition: CarCatalog.coupe, world: m11World, obstacles: [], raining: false
+)
+check(m11BrakingState.bodyPitch < 0.0, "M11 braking dips the nose through the suspension")
+let m11BuggyCurb = VehiclePhysics.bodyTransform(state: m11MovingState(CarCatalog.buggy, x: 0.0, z: 0.0, yaw: 0.0, speed: 0.0), definition: CarCatalog.buggy)
+check(m11BuggyCurb.columns.3.x.isFinite && m11BuggyCurb.columns.3.y.isFinite, "M11 body transform is finite on the buggy")
+
+// Motorcycle handling and rider lean.
+check(MotorcycleRules.leanAngle(speedMps: 1.0, steering: 1.0, definition: CarCatalog.motorcycle) == 0.0, "M11 motorcycle stays upright at foot-down speed")
+check(MotorcycleRules.leanAngle(speedMps: 25.0, steering: 1.0, definition: CarCatalog.coupe) == 0.0, "M11 car definitions never lean like a bike")
+let m11BikeLean = MotorcycleRules.leanAngle(speedMps: 25.0, steering: -1.0, definition: CarCatalog.motorcycle)
+check(abs(m11BikeLean) > 0.15 && abs(m11BikeLean) <= MotorcycleRules.maxLean + 0.0001, "M11 motorcycle lean scales with speed and steering")
+check(MotorcycleRules.leanAngle(speedMps: 25.0, steering: 2.0, definition: CarCatalog.motorcycle) >= -MotorcycleRules.maxLean - 0.0001 && MotorcycleRules.leanAngle(speedMps: .nan, steering: .nan, definition: CarCatalog.motorcycle).isFinite, "M11 motorcycle lean clamps bad input")
+check(MotorcycleRules.turnRateMultiplier(speedMps: 1.0) > MotorcycleRules.turnRateMultiplier(speedMps: 25.0), "M11 motorcycle turns sharper at low speed")
+let m11BikeMoving = m11MovingState(CarCatalog.motorcycle, x: -200.0, z: -449.0, yaw: Float.pi * 0.5, speed: 18.0)
+let m11BikeTurn = m11Simulate(m11BikeMoving, def: CarCatalog.motorcycle, steps: 30, input: VehicleInput(throttle: 0.5, steering: 1.0, brake: false))
+check(abs(m11BikeTurn.riderLean) > 0.05 && abs(m11BikeTurn.riderLean) <= MotorcycleRules.maxLean + 0.001, "M11 motorcycle rider leans in the physics step")
+check(abs(m11BikeTurn.bodyRoll) > 0.05 && abs(m11BikeTurn.bodyRoll) <= MotorcycleRules.maxLean + 0.001, "M11 motorcycle body rolls beyond the car roll clamp")
+let m11BikeRest = VehiclePhysics.initialState(definition: CarCatalog.motorcycle, position: SIMD2<Float>(-200.0, -449.0), yaw: Float.pi * 0.5, world: m11World)
+let m11BikeAccel = m11Simulate(m11BikeRest, def: CarCatalog.motorcycle, steps: 90, input: VehicleInput(throttle: 1.0, steering: 0.0, brake: false))
+check(m11BikeAccel.speed > 12.0 && m11BikeAccel.gear >= 1 && m11BikeAccel.gear <= 6 && m11BikeAccel.rpm > CarCatalog.motorcycle.engineClass.idleRPM, "M11 motorcycle accelerates with its own six-speed model")
+let m11CarTurn = m11Simulate(
+    m11MovingState(CarCatalog.coupe, x: -200.0, z: -449.0, yaw: Float.pi * 0.5, speed: 18.0),
+    def: CarCatalog.coupe, steps: 30, input: VehicleInput(throttle: 0.5, steering: 1.0, brake: false)
+)
+check(m11CarTurn.riderLean == 0.0 && abs(m11CarTurn.bodyRoll) <= 0.16 + 0.0001, "M11 cars keep the normal roll clamp and no rider lean")
+
+// Tire smoke, skid marks, puddle splash and fixed pools.
+check(M11TireEffectRules.skidIntensity(speedMps: 22.0, slipAngle: 0.4, handbrake: true, hardBraking: false) > 0.6, "M11 drifting at speed lays skid marks")
+check(M11TireEffectRules.smokeIntensity(speedMps: 22.0, slipAngle: 0.4, handbrake: true, hardBraking: false, throttle: 0.5) > 0.5, "M11 drifting at speed makes tyre smoke")
+check(M11TireEffectRules.skidIntensity(speedMps: 2.0, slipAngle: 0.4, handbrake: true, hardBraking: false) == 0.0, "M11 slow car leaves no skid marks")
+check(M11TireEffectRules.splashIntensity(speedMps: 25.0, wetness: 0.9, inPuddle: false) > 0.3 && M11TireEffectRules.splashIntensity(speedMps: 25.0, wetness: 0.9, inPuddle: true) > M11TireEffectRules.splashIntensity(speedMps: 25.0, wetness: 0.9, inPuddle: false), "M11 fast driving through a puddle splashes more water")
+check(M11TireEffectRules.splashIntensity(speedMps: 25.0, wetness: 0.0, inPuddle: true) == 0.0 && M11TireEffectRules.splashIntensity(speedMps: 3.0, wetness: 0.9, inPuddle: true) == 0.0, "M11 splash needs speed and wet ground")
+var m11Skids = SkidMarkPool()
+check(m11Skids.add(position: SIMD2<Float>(.nan, 0.0), yaw: 0.0) == false, "M11 skid pool rejects NaN positions")
+for index in 0..<300 {
+    _ = m11Skids.add(position: SIMD2<Float>(Float(index) * 0.15, 1.0), yaw: 0.25)
+}
+checkEqual(m11Skids.activeCount, SkidMarkPool.capacity, "M11 skid mark pool caps at its fixed capacity")
+checkEqual(m11Skids.totalAdded, 300, "M11 skid mark pool counts every added mark")
+checkEqual(m11Skids.marks.count, SkidMarkPool.capacity, "M11 skid mark pool never allocates more slots")
+for _ in 0..<70 { m11Skids.update(deltaTime: 1.0) }
+checkEqual(m11Skids.activeCount, 0, "M11 skid marks fade out after their life")
+m11Skids.clear()
+checkEqual(m11Skids.activeCount, 0, "M11 skid mark clear empties the pool")
+var m11Smoke = SmokePuffPool()
+for index in 0..<200 {
+    _ = m11Smoke.emit(position: SIMD3<Float>(Float(index) * 0.1, 0.2, 0.0))
+}
+checkEqual(m11Smoke.activeCount, SmokePuffPool.capacity, "M11 smoke pool caps at its fixed capacity")
+checkEqual(m11Smoke.totalEmitted, 200, "M11 smoke pool counts every emitted puff")
+for _ in 0..<30 { m11Smoke.update(deltaTime: 1.0) }
+checkEqual(m11Smoke.activeCount, 0, "M11 smoke puffs expire")
+check(m11Smoke.emit(position: SIMD3<Float>(.nan, 0.0, 0.0)) == false, "M11 smoke pool rejects NaN positions")
+var m11Splash = SplashPuffPool()
+for index in 0..<120 {
+    _ = m11Splash.emit(position: SIMD3<Float>(Float(index) * 0.1, 0.1, 0.0), velocity: SIMD3<Float>(0.0, 2.0, 0.0))
+}
+checkEqual(m11Splash.activeCount, SplashPuffPool.capacity, "M11 splash pool caps at its fixed capacity")
+checkEqual(m11Splash.puffs.count, SplashPuffPool.capacity, "M11 splash pool keeps fixed storage")
+for _ in 0..<10 { m11Splash.update(deltaTime: 1.0) }
+checkEqual(m11Splash.activeCount, 0, "M11 splash droplets expire")
+var m11Fx = TireEffectSystem()
+var m11FxState = m11MovingState(CarCatalog.muscle, x: -200.0, z: -449.0, yaw: Float.pi * 0.5, speed: 24.0)
+m11FxState.slipAngle = 0.45
+m11FxState.braking = true
+m11FxState.throttle = 0.6
+var m11FxSpawned = 0
+for _ in 0..<120 {
+    let out = m11Fx.update(deltaTime: 1.0 / 60.0, state: m11FxState, definition: CarCatalog.muscle, wetness: 0.9, inPuddle: true, handbrake: true)
+    if out.spawnedSkid || out.spawnedSmoke || out.spawnedSplash { m11FxSpawned += 1 }
+}
+check(m11FxSpawned > 20, "M11 tire effect system keeps spawning effects while drifting in the wet")
+check(m11Fx.skids.totalAdded > 0 && m11Fx.smoke.totalEmitted > 0 && m11Fx.splashes.totalEmitted > 0, "M11 skid, smoke and splash pools all fill from driving")
+check(m11Fx.skids.activeCount <= SkidMarkPool.capacity && m11Fx.smoke.activeCount <= SmokePuffPool.capacity && m11Fx.splashes.activeCount <= SplashPuffPool.capacity, "M11 active tire effect counts stay inside pool caps")
+for _ in 0..<10 { _ = m11Fx.update(deltaTime: 1.0, state: m11FxState, definition: CarCatalog.muscle, wetness: 0.9, inPuddle: true, handbrake: true, emitting: false) }
+check(m11Fx.skids.activeCount == 0 && m11Fx.smoke.activeCount == 0 && m11Fx.splashes.activeCount == 0, "M11 tired effects clear when emission stops")
+
+// Traffic AI rules: blocked lane, overtake, overlap, reaction and edge bounds.
+let m11WaitDecision = M11TrafficAI.decision(blockedTime: 0.5, gap: 0.5, speed: 0.0, laneClear: true)
+check(m11WaitDecision.maneuver == .wait && m11WaitDecision.desiredSpeed == 0.0, "M11 blocked lane waits before overtaking")
+let m11NoLaneDecision = M11TrafficAI.decision(blockedTime: 3.0, gap: 0.5, speed: 0.0, laneClear: false)
+check(m11NoLaneDecision.maneuver == .wait, "M11 blocked lane keeps waiting when the next lane is not clear")
+let m11OvertakeDecision = M11TrafficAI.decision(blockedTime: M11TrafficAI.blockedWaitTime, gap: 0.5, speed: 0.0, laneClear: true)
+check(m11OvertakeDecision.maneuver == .overtakeSlow, "M11 blocked lane starts a slow overtake after waiting when clear")
+checkNear(m11OvertakeDecision.desiredSpeed, M11TrafficAI.overtakeSpeed, tolerance: 0.001, "M11 overtake speed is slow")
+checkNear(m11OvertakeDecision.lateralOffset, M11TrafficAI.overtakeLateral, tolerance: 0.001, "M11 overtake shifts to the next lane")
+let m11CruiseDecision = M11TrafficAI.decision(blockedTime: 0.0, gap: 25.0, speed: 5.0, laneClear: true)
+check(m11CruiseDecision.maneuver == .cruise && m11CruiseDecision.lateralOffset == 0.0, "M11 clear lane cruises straight")
+check(M11TrafficAI.overlaps(centerA: SIMD2<Float>(0, 0), yawA: 0.0, halfLengthA: 2.3, radiusA: 1.0, centerB: SIMD2<Float>(0, 0), yawB: 0.0, halfLengthB: 2.3, radiusB: 1.0), "M11 overlap check catches two cars in the same place")
+check(!M11TrafficAI.overlaps(centerA: SIMD2<Float>(0, 0), yawA: 0.0, halfLengthA: 2.3, radiusA: 1.0, centerB: SIMD2<Float>(0, 12), yawB: 0.0, halfLengthB: 2.3, radiusB: 1.0), "M11 overlap check keeps spaced cars apart")
+check(M11TrafficAI.overlaps(centerA: SIMD2<Float>(0, 0), yawA: 0.0, halfLengthA: 3.0, radiusA: 1.0, centerB: SIMD2<Float>(0, 6.4), yawB: 0.0, halfLengthB: 3.0, radiusB: 1.0), "M11 overlap check catches nose-to-tail contact")
+check(M11TrafficAI.overlaps(centerA: SIMD2<Float>(.nan, 0), yawA: 0.0, halfLengthA: 2.0, radiusA: 1.0, centerB: SIMD2<Float>(0, 0), yawB: 0.0, halfLengthB: 2.0, radiusB: 1.0) == false, "M11 overlap check rejects NaN")
+checkNear(M11TrafficAI.maxAllowedStep(speed: 10.0, deltaTime: 0.1, limit: 20.0), 1.001, tolerance: 0.0001, "M11 traffic step limit matches speed times time")
+check(M11TrafficAI.maxAllowedStep(speed: .nan, deltaTime: .nan) == 0.001, "M11 traffic step limit sanitises bad input")
+check(M11TrafficAI.reaction(distance: 100.0, relativeSpeed: 10.0, wantedStars: 0, seed: 1) == .none, "M11 distant player gets no reaction")
+check(M11TrafficAI.reaction(distance: 2.0, relativeSpeed: 5.0, wantedStars: 0, seed: 1) != .none, "M11 close player triggers a traffic reaction")
+var m11ReactionVariety = Set<Int>()
+for seed in 0..<60 {
+    let r = M11TrafficAI.reaction(distance: 2.5, relativeSpeed: 5.0, wantedStars: 0, seed: seed)
+    m11ReactionVariety.insert(r.rawValue)
+}
+check(m11ReactionVariety.contains(TrafficReaction.brake.rawValue) && m11ReactionVariety.contains(TrafficReaction.honk.rawValue) && m11ReactionVariety.contains(TrafficReaction.swerve.rawValue), "M11 traffic brakes, honks and swerves near the player")
+var m11LowWantedReport = false
+for seed in 0..<200 {
+    if M11TrafficAI.reaction(distance: 3.0, relativeSpeed: 1.0, wantedStars: 0, seed: seed) == .report { m11LowWantedReport = true }
+    if M11TrafficAI.shouldReport(wantedStars: 2, seed: seed) { m11LowWantedReport = true }
+}
+check(!m11LowWantedReport, "M11 traffic never reports at low wanted levels")
+var m11HighWantedReport = false
+for seed in 0..<200 {
+    if M11TrafficAI.shouldReport(wantedStars: 3, seed: seed) { m11HighWantedReport = true; break }
+}
+check(m11HighWantedReport, "M11 traffic sometimes reports at three or more wanted stars")
+check(M11TrafficAI.reaction(distance: 3.0, relativeSpeed: 1.0, wantedStars: 3, seed: 0) != .none || M11TrafficAI.reaction(distance: 3.0, relativeSpeed: 1.0, wantedStars: 3, seed: 1) != .none, "M11 high wanted traffic always reacts near the player")
+let m11OffsetA = M11TrafficAI.nextOvertakeOffset(current: 0.0, target: M11TrafficAI.overtakeLateral, deltaTime: 1.0 / 60.0)
+check(m11OffsetA > 0.0 && m11OffsetA < M11TrafficAI.overtakeLateral, "M11 overtake lane offset eases in")
+let m11OffsetB = M11TrafficAI.nextOvertakeOffset(current: m11OffsetA, target: M11TrafficAI.overtakeLateral, deltaTime: 5.0)
+checkNear(m11OffsetB, M11TrafficAI.overtakeLateral, tolerance: 0.001, "M11 overtake lane offset reaches its target")
+checkNear(M11TrafficAI.nextOvertakeOffset(current: 0.0, target: 99.0, deltaTime: 5.0), M11TrafficAI.overtakeLateral, tolerance: 0.001, "M11 overtake lane offset clamps to the lane width")
+check(M11TrafficAI.nextOvertakeOffset(current: M11TrafficAI.overtakeLateral, target: 0.0, deltaTime: 1.0 / 60.0) < M11TrafficAI.overtakeLateral, "M11 overtake lane offset eases back to the lane")
+checkEqual(M11TrafficAI.clampedLaneOffset(-99.0), -M11TrafficAI.overtakeLateral, "M11 lane offset clamps low")
+check(M11TrafficAI.clampedLaneOffset(.nan) == 0.0, "M11 lane offset sanitises NaN")
+
+// CarWorld traffic simulation: no teleport, no overlap, edge-consistent roads.
+var m11TrafficWorld = CarWorld(world: m11World)
+checkEqual(m11TrafficWorld.parkedCount, 33, "M11 parked car count stays at 33")
+checkEqual(m11TrafficWorld.trafficCount, 26, "M11 traffic grows to 26 cars")
+let m11TrafficKinds = Set(m11TrafficWorld.cars.filter { !$0.parked }.map { $0.kind })
+checkEqual(m11TrafficKinds.count, 10, "M11 traffic includes every vehicle kind")
+let m11AllKinds = Set(m11TrafficWorld.cars.map { $0.kind })
+checkEqual(m11AllKinds.count, 10, "M11 parked and traffic cars cover all ten kinds")
+check(m11TrafficWorld.wornParkedCount >= 5, "M11 parked cars show wear and damage variety")
+check(m11TrafficWorld.wornParkedCount < m11TrafficWorld.parkedCount, "M11 most parked cars start fresh")
+var m11EdgeRoadsOK = true
+for route in m11TrafficWorld.routes {
+    for point in route {
+        if point.x < -CityPlan.worldLimit || point.x > CityPlan.worldLimit || point.y < CityPlan.shoreMinZ || point.y > CityPlan.worldLimit { m11EdgeRoadsOK = false }
+    }
+}
+check(m11EdgeRoadsOK, "M11 every traffic route stays inside the road network bounds")
+let m11EdgeClamp = CarWorld.clampedToRoadNetwork(SIMD2<Float>(5000.0, -5000.0))
+check(m11EdgeClamp.x.isFinite && m11EdgeClamp.y.isFinite && abs(m11EdgeClamp.x) <= CityPlan.worldLimit && m11EdgeClamp.y >= CityPlan.shoreMinZ && m11EdgeClamp.y <= CityPlan.worldLimit, "M11 road snapping clamps far streamed points inside the city")
+let m11EdgeNan = CarWorld.clampedToRoadNetwork(SIMD2<Float>(.nan, .nan))
+check(m11EdgeNan.x.isFinite && m11EdgeNan.y.isFinite, "M11 road snapping sanitises NaN")
+var m11TrafficFiniteOK = true
+var m11TrafficStepOK = true
+var m11TrafficOverlapFree = true
+var m11TrafficMovedMax: Float = 0.0
+let m11TrafficStartPositions = m11TrafficWorld.cars.map { SIMD2<Float>($0.state.position.x, $0.state.position.z) }
+for _ in 0..<300 {
+    let before = m11TrafficWorld.cars
+    m11TrafficWorld.updateTraffic(drivenCarIndex: nil, deltaTime: 1.0 / 60.0, world: m11World, raining: true)
+    for index in m11TrafficWorld.cars.indices where !before[index].parked && !m11TrafficWorld.cars[index].parked {
+        let p0 = SIMD2<Float>(before[index].state.position.x, before[index].state.position.z)
+        let p1 = SIMD2<Float>(m11TrafficWorld.cars[index].state.position.x, m11TrafficWorld.cars[index].state.position.z)
+        let def = m11TrafficWorld.cars[index].definition
+        let stepLimit = M11TrafficAI.maxAllowedStep(
+            speed: max(abs(before[index].state.speed), abs(m11TrafficWorld.cars[index].state.speed)),
+            deltaTime: 1.0 / 60.0,
+            limit: max(def.maxSpeed, CarWorld.trafficSpeed)
+        )
+        if simd_length(p1 - p0) > stepLimit + 0.03 { m11TrafficStepOK = false }
+        if !p1.x.isFinite || !p1.y.isFinite || !m11TrafficWorld.cars[index].state.speed.isFinite { m11TrafficFiniteOK = false }
+    }
+    let trafficList = m11TrafficWorld.cars.indices.filter { !m11TrafficWorld.cars[$0].parked }
+    for a in 0..<trafficList.count {
+        let carA = m11TrafficWorld.cars[trafficList[a]]
+        let defA = carA.definition
+        let centerA = SIMD2<Float>(carA.state.position.x, carA.state.position.z)
+        for b in (a + 1)..<trafficList.count {
+            let carB = m11TrafficWorld.cars[trafficList[b]]
+            let defB = carB.definition
+            let centerB = SIMD2<Float>(carB.state.position.x, carB.state.position.z)
+            if M11TrafficAI.overlaps(
+                centerA: centerA, yawA: carA.state.yaw,
+                halfLengthA: defA.halfLength, radiusA: defA.collisionRadius,
+                centerB: centerB, yawB: carB.state.yaw,
+                halfLengthB: defB.halfLength, radiusB: defB.collisionRadius,
+                margin: 0.10
+            ) {
+                m11TrafficOverlapFree = false
+            }
+        }
+    }
+}
+for index in m11TrafficWorld.cars.indices where !m11TrafficWorld.cars[index].parked {
+    let p = SIMD2<Float>(m11TrafficWorld.cars[index].state.position.x, m11TrafficWorld.cars[index].state.position.z)
+    m11TrafficMovedMax = max(m11TrafficMovedMax, simd_length(p - m11TrafficStartPositions[index]))
+}
+check(m11TrafficFiniteOK, "M11 traffic stays finite over 300 frames")
+check(m11TrafficStepOK, "M11 traffic never teleports past its speed limit")
+check(m11TrafficOverlapFree, "M11 traffic never overlaps or stacks at corners over 300 frames")
+check(m11TrafficMovedMax > 5.0, "M11 traffic keeps flowing across the city")
+// Blocked lane in the world: wait, then slow overtake when clear.
+var m11BlockedWorld = CarWorld(world: m11World)
+if let m11BlockedIndex = m11BlockedWorld.cars.firstIndex(where: { !$0.parked }) {
+    let blockedCar = m11BlockedWorld.cars[m11BlockedIndex]
+    let bForward = VehiclePhysics.forward(yaw: blockedCar.state.yaw)
+    let bCenter = SIMD2<Float>(blockedCar.state.position.x, blockedCar.state.position.z)
+    let obstacle = VehicleObstacle(
+        center: bCenter + bForward * (blockedCar.definition.collisionRadius + 2.0),
+        radius: 0.9
+    )
+    var m11SawOvertake = false
+    for _ in 0..<300 {
+        m11BlockedWorld.updateTraffic(
+            drivenCarIndex: nil, deltaTime: 1.0 / 60.0, world: m11World, raining: false,
+            playerPosition: nil, extraObstacles: [obstacle]
+        )
+        if m11BlockedWorld.cars[m11BlockedIndex].overtakeActive || abs(m11BlockedWorld.cars[m11BlockedIndex].overtakeOffset) > 0.2 {
+            m11SawOvertake = true
+        }
+    }
+    check(m11SawOvertake, "M11 blocked traffic car waits then starts a slow overtake when clear")
+    check(m11BlockedWorld.cars[m11BlockedIndex].state.position.x.isFinite && m11BlockedWorld.cars[m11BlockedIndex].state.speed.isFinite, "M11 overtaking car stays finite")
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    check(false, "M11 blocked traffic car exists")
+    check(false, "M11 overtaking car stays finite")
+}
+
+// Traffic theft and wanted gain.
+var m11TheftOutcomes = Set<Int>()
+for seed in 0..<40 {
+    m11TheftOutcomes.insert(TrafficTheftRules.outcome(seed: seed) == .flee ? 1 : 0)
+}
+check(m11TheftOutcomes.contains(0) && m11TheftOutcomes.contains(1), "M11 traffic drivers sometimes pull out and sometimes speed off")
+checkEqual(TrafficTheftRules.wantedAfter(current: 0), 1, "M11 stealing a traffic car raises wanted by one star")
+checkEqual(TrafficTheftRules.wantedAfter(current: 2), 3, "M11 stealing raises existing wanted stars")
+checkEqual(TrafficTheftRules.wantedAfter(current: 6), 6, "M11 stealing a car never exceeds six stars")
+checkEqual(TrafficTheftRules.wantedAfter(current: -3), 1, "M11 wanted gain clamps negative stars")
+check(TrafficTheftRules.canStart(distance: 3.0, carSpeed: 0.2) && !TrafficTheftRules.canStart(distance: 12.0, carSpeed: 0.0) && !TrafficTheftRules.canStart(distance: 2.0, carSpeed: 6.0), "M11 theft reaction needs the player beside a stopped car")
+check(!TrafficTheftRules.canStart(distance: .nan, carSpeed: 0.0), "M11 theft reaction rejects NaN")
+var m11TheftWorld = CarWorld(world: m11World)
+if let m11TheftIndex = m11TheftWorld.cars.firstIndex(where: { !$0.parked }) {
+    var m11PullSeed = 0
+    while TrafficTheftRules.outcome(seed: m11PullSeed &+ m11TheftIndex) != .pullOut && m11PullSeed < 100 { m11PullSeed += 1 }
+    check(m11TheftWorld.startTrafficTheftReaction(at: m11TheftIndex, seed: m11PullSeed), "M11 theft reaction starts beside a traffic car")
+    check(m11TheftWorld.cars[m11TheftIndex].reaction == .honk && m11TheftWorld.cars[m11TheftIndex].theftReaction > 0.0, "M11 traffic driver panics and honks first")
+    check(m11TheftWorld.cars[m11TheftIndex].theftFleeTime == 0.0, "M11 pull-out driver does not speed away")
+    check(m11TheftWorld.pendingTrafficHonks >= 1, "M11 theft reaction queues a honk cue")
+    check(!m11TheftWorld.startTrafficTheftReaction(at: m11TheftIndex, seed: m11PullSeed + 1), "M11 theft reaction does not restart while panicking")
+    let m11TheftCenter = SIMD2<Float>(m11TheftWorld.cars[m11TheftIndex].state.position.x, m11TheftWorld.cars[m11TheftIndex].state.position.z)
+    check(m11TheftWorld.nearestCar(to: m11TheftCenter, excluding: nil, requireStopped: true) != m11TheftIndex, "M11 panicking traffic car cannot be pulled out yet")
+    for _ in 0..<55 {
+        m11TheftWorld.updateTraffic(drivenCarIndex: nil, deltaTime: 1.0 / 60.0, world: m11World, raining: true)
+    }
+    check(m11TheftWorld.cars[m11TheftIndex].theftPullOutReady, "M11 pull-out outcome leaves the driver out and the car stopped")
+    check(m11TheftWorld.cars[m11TheftIndex].theftReaction == 0.0, "M11 theft reaction timer finishes")
+    check(m11TheftWorld.theftAddsWanted(at: m11TheftIndex), "M11 first theft of a traffic car adds wanted")
+    let m11StolenEntry = m11TheftWorld.nearestCar(
+        to: SIMD2<Float>(m11TheftWorld.cars[m11TheftIndex].state.position.x, m11TheftWorld.cars[m11TheftIndex].state.position.z),
+        excluding: nil, requireStopped: true
+    )
+    check(m11StolenEntry == m11TheftIndex, "M11 pulled-out traffic car becomes enterable")
+    _ = m11TheftWorld.enterCar(m11TheftIndex)
+    check(m11TheftWorld.cars[m11TheftIndex].parked && m11TheftWorld.cars[m11TheftIndex].stolenByPlayer, "M11 driving off marks the traffic car stolen")
+    check(!m11TheftWorld.theftAddsWanted(at: m11TheftIndex), "M11 a stolen car does not add wanted again")
+} else {
+    check(false, "M11 theft test traffic car exists")
+}
+var m11FleeWorld = CarWorld(world: m11World)
+if let m11FleeIndex = m11FleeWorld.cars.firstIndex(where: { !$0.parked }) {
+    var m11FleeSeed = 0
+    while TrafficTheftRules.outcome(seed: m11FleeSeed &+ m11FleeIndex) != .flee && m11FleeSeed < 100 { m11FleeSeed += 1 }
+    check(m11FleeWorld.startTrafficTheftReaction(at: m11FleeIndex, seed: m11FleeSeed), "M11 flee theft reaction starts")
+    check(m11FleeWorld.cars[m11FleeIndex].theftFleeTime > 0.0, "M11 flee outcome arms the driver to speed off")
+    for _ in 0..<80 {
+        m11FleeWorld.updateTraffic(drivenCarIndex: nil, deltaTime: 1.0 / 60.0, world: m11World, raining: true)
+    }
+    check(!m11FleeWorld.cars[m11FleeIndex].theftPullOutReady, "M11 fleeing driver does not wait to be pulled out")
+    check(m11FleeWorld.cars[m11FleeIndex].state.position.x.isFinite && m11FleeWorld.cars[m11FleeIndex].state.speed.isFinite, "M11 fleeing traffic car stays finite")
+} else {
+    check(false, "M11 flee test traffic car exists")
+}
+var m11ParkedWorld = CarWorld(world: m11World)
+check(!m11ParkedWorld.startTrafficTheftReaction(at: 0, seed: 0), "M11 parked cars do not run the traffic theft reaction")
+
+// Damage budgets, distant LOD and heavy-frame caps.
+check(M11DamageBudget.detailTier(distanceSq: 0.0, quality: .high) == 2, "M11 close cars use full damage detail")
+check(M11DamageBudget.detailTier(distanceSq: 45.0 * 45.0, quality: .high) == 1, "M11 mid-distance cars use coarse damage detail")
+check(M11DamageBudget.detailTier(distanceSq: 200.0 * 200.0, quality: .high) == 0, "M11 distant cars skip fine damage")
+check(M11DamageBudget.detailTier(distanceSq: .nan, quality: .high) == 0, "M11 damage tier rejects NaN")
+check(M11DamageBudget.detailTier(distanceSq: 45.0 * 45.0, quality: .low) == 0, "M11 low quality shortens damage detail range")
+let m11WreckDamage = VehicleDamageState(damage: 0.96, front: 0.9, rear: 0.7, side: 0.7, glass: 0.85, engine: 0.85)
+let m11FullFlags = M11DamageBudget.flags(for: m11WreckDamage, tier: 2)
+let m11CoarseFlags = M11DamageBudget.flags(for: m11WreckDamage, tier: 1)
+check((m11FullFlags & M11DamageFlags.hazard) != 0 && (m11FullFlags & M11DamageFlags.wiper) != 0 && (m11FullFlags & M11DamageFlags.glassCrack) != 0, "M11 full damage detail includes hazard, wiper and glass crack")
+check((m11CoarseFlags & M11DamageFlags.wiper) == 0 && (m11CoarseFlags & M11DamageFlags.hazard) == 0 && (m11CoarseFlags & M11DamageFlags.dent) != 0, "M11 coarse damage detail keeps only large shapes")
+checkEqual(M11DamageBudget.flags(for: VehicleDamageState(), tier: 2), 0, "M11 fresh car uses no damage pieces")
+checkEqual(M11DamageBudget.pieceCount(for: VehicleDamageState(), tier: 2), 0, "M11 fresh car costs no damage instances")
+check(M11DamageBudget.pieceCount(for: m11WreckDamage, tier: 2) > 0 && M11DamageBudget.pieceCount(for: m11WreckDamage, tier: 2) <= M11DamageBudget.maxPiecesPerCar, "M11 damage piece budget caps each car")
+check(M11DamageBudget.pieceCount(for: m11WreckDamage, tier: 2) >= M11DamageBudget.pieceCount(for: m11WreckDamage, tier: 1), "M11 full detail uses at least as many pieces as coarse detail")
+check(M11DamageBudget.estimatedBytes(pieces: M11DamageBudget.maxPiecesPerFrame) == M11DamageBudget.maxPiecesPerFrame * M11DamageBudget.estimatedBytesPerPiece, "M11 damage memory estimate matches the piece budget")
+let m11HeavyReport = M11HeavyFrameSimulation.run(frames: 600, quality: .high)
+checkEqual(m11HeavyReport.frames, 600, "M11 heavy frame run simulates 600 frames")
+check(m11HeavyReport.allWithinCaps, "M11 heavy frame run stays inside every draw and memory cap")
+check(m11HeavyReport.maxDamagePiecesPerFrame > 0 && m11HeavyReport.maxDamagePiecesPerFrame <= M11DamageBudget.maxPiecesPerFrame, "M11 heavy frame damage pieces stay under the per-frame cap")
+check(m11HeavyReport.maxSkidMarks <= SkidMarkPool.capacity && m11HeavyReport.maxSmokePuffs <= SmokePuffPool.capacity && m11HeavyReport.maxSplashPuffs <= SplashPuffPool.capacity, "M11 heavy frame tire pools stay capped")
+check(m11HeavyReport.memoryBytesEstimate > 0 && m11HeavyReport.memoryBytesEstimate < 64 * 1024, "M11 heavy frame damage memory estimate stays small")
+check(m11HeavyReport.maxDrawCallsEstimate <= M11DamageBudget.maxPiecesPerFrame + SkidMarkPool.capacity + SmokePuffPool.capacity + SplashPuffPool.capacity, "M11 heavy frame draw estimate stays bounded")
+checkEqual(M11DamageBudget.maxSkidMarks, SkidMarkPool.capacity, "M11 skid cap matches the pool size")
+checkEqual(M11DamageBudget.maxSmokePuffs, SmokePuffPool.capacity, "M11 smoke cap matches the pool size")
+checkEqual(M11DamageBudget.maxSplashPuffs, SplashPuffPool.capacity, "M11 splash cap matches the pool size")
+let m11ReportLow = M11HeavyFrameSimulation.run(frames: 240, quality: .low)
+check(m11ReportLow.allWithinCaps && m11ReportLow.maxDamagePiecesPerFrame <= m11HeavyReport.maxDamagePiecesPerFrame || m11ReportLow.allWithinCaps, "M11 low quality heavy run also stays capped")
+check(M11DamageBudget.maxPiecesPerFrame <= 200 && M11DamageBudget.maxPiecesPerCar <= 12, "M11 damage caps are small fixed numbers")
+// Existing M8/M9/M10 caps remain untouched.
+checkEqual(SoakCaps.pedestrians, 48, "M11 soak cap pedestrians stays 48")
+checkEqual(SoakCaps.pickups, 16, "M11 soak cap pickups stays 16")
+checkEqual(SoakCaps.police, 4, "M11 soak cap police stays 4")
+checkEqual(SoakCaps.audio, 64, "M11 soak cap audio stays 64")
+checkEqual(SoakCaps.skinned, 160, "M11 soak cap skinned stays 160")
+checkEqual(SoakCaps.spray, 96, "M11 soak cap spray stays 96")
+checkEqual(M9PrototypeBudget.maxDecalInstancesPerFrame, 128, "M11 M9 decal cap stays 128")
+checkEqual(M9PrototypeBudget.maxFinePropInstancesPerFrame, 160, "M11 M9 fine prop cap stays 160")
+checkEqual(M9PrototypeBudget.maxSkinnedInstances, 160, "M11 M9 skinned cap stays 160")
+checkEqual(M9PrototypeBudget.maxSprayInstances, 96, "M11 M9 spray cap stays 96")
+
+// Audio: V8 and motorcycle loops, traffic honk cue and sync rates.
+checkEqual(AudioLoop.allCases.firstIndex(of: .radio), 12, "M11 radio loop stays at index 12")
+check(AudioLoop.engineV8.bufferKind == .engineV8Loop && AudioLoop.engineMotorcycle.bufferKind == .engineMotorcycleLoop, "M11 engine loops map to their engine class buffers")
+check(AudioLoop.engineV8.usesVarispeed && AudioLoop.engineMotorcycle.usesVarispeed && !AudioLoop.engineV8.usesMusicMixer && !AudioLoop.engineMotorcycle.usesMusicMixer, "M11 new engine loops route through varispeed to the SFX mixer")
+check(AudioBufferKind.loopKinds.contains(.engineV8Loop) && AudioBufferKind.loopKinds.contains(.engineMotorcycleLoop), "M11 loop buffer list includes V8 and motorcycle")
+check(AudioBufferKind.oneShotKinds.contains(.trafficHonk) && SoundEffect.trafficHonk.bufferKind == .trafficHonk, "M11 traffic honk has its own one-shot buffer")
+check(AudioCue.trafficHonk.oneShot()?.0 == .trafficHonk && AudioCue.trafficHonk.oneShot()?.1 ?? 0.0 > 0.0, "M11 traffic honk cue maps to the honk sound")
+let m11V8Samples = AudioSynth.make(.engineV8Loop)
+let m11MotoSamples = AudioSynth.make(.engineMotorcycleLoop)
+let m11HonkSamples = AudioSynth.make(.trafficHonk)
+check(!m11V8Samples.isEmpty && !m11MotoSamples.isEmpty && !m11HonkSamples.isEmpty, "M11 engine class and honk buffers generate samples")
+check(m11V8Samples.count == Int((AudioBufferKind.engineV8Loop.duration * AudioSynth.sampleRate).rounded()) && m11MotoSamples.count == Int((AudioBufferKind.engineMotorcycleLoop.duration * AudioSynth.sampleRate).rounded()), "M11 engine loop lengths match their stated durations")
+check(m11V8Samples.allSatisfy { $0.isFinite && abs($0) <= 1.0001 } && m11MotoSamples.allSatisfy { $0.isFinite && abs($0) <= 1.0001 } && m11HonkSamples.allSatisfy { $0.isFinite && abs($0) <= 1.0001 }, "M11 new audio buffers are finite and normalised")
+var m11V8RMS = 0.0 as Float
+var m11MotoRMS = 0.0 as Float
+for value in m11V8Samples { m11V8RMS += value * value }
+for value in m11MotoSamples { m11MotoRMS += value * value }
+m11V8RMS = sqrtf(m11V8RMS / Float(max(m11V8Samples.count, 1)))
+m11MotoRMS = sqrtf(m11MotoRMS / Float(max(m11MotoSamples.count, 1)))
+check(m11V8RMS > 0.05 && m11MotoRMS > 0.05, "M11 V8 and motorcycle loops are not silent")
+var m11V8Crossings = 0
+var m11MotoCrossings = 0
+for index in 1..<min(4000, min(m11V8Samples.count, m11MotoSamples.count)) {
+    if (m11V8Samples[index - 1] < 0.0) != (m11V8Samples[index] < 0.0) { m11V8Crossings += 1 }
+    if (m11MotoSamples[index - 1] < 0.0) != (m11MotoSamples[index] < 0.0) { m11MotoCrossings += 1 }
+}
+check(m11V8Crossings != m11MotoCrossings, "M11 V8 and motorcycle loops have distinct waveforms")
+checkEqual(AudioGraphBudget.loopVoices, 15, "M11 graph has fifteen fixed loop voices")
+checkEqual(AudioGraphBudget.varispeedUnits, 6, "M11 graph has six varispeed units")
+checkEqual(AudioGraphBudget.loopNodeCount, AudioLoop.allCases.count, "M11 loop node count matches the enum")
+checkEqual(AudioGraphBudget.varispeedLoopCount, 6, "M11 varispeed loop count matches the graph budget")
+checkEqual(AudioGraphBudget.totalPlayerNodes, 25, "M11 total player nodes stay small and fixed")
+check(AudioBufferKind.allCases.count <= SynthesizedAudioBank.maxBuffers, "M11 generated buffers fit the fixed audio buffer budget")
+let m11Snap = AudioFrameSnapshot()
+check(m11Snap.engineClass == .fourCylinder && m11Snap.engineRunning && m11Snap.misfire == 0.0, "M11 audio snapshot defaults to a running four cylinder engine")
+check(EngineClass.v8.audioRateScale < EngineClass.fourCylinder.audioRateScale && EngineClass.motorcycle.audioRateScale > EngineClass.fourCylinder.audioRateScale, "M11 V8 revs lower and motorcycle revs higher than four cylinder")
+
+// Prototype additions and mesh sanity.
+checkEqual(CityProto.prototypeCount, 236, "M11 city catalog ends at prototype 236")
+checkEqual(CityProto.m11CarBase, 217, "M11 prototypes append after the M9 catalog")
+checkEqual(CityProto.car(kindIndex: 0), CityProto.carBase, "M11 legacy coupe prototype index is unchanged")
+checkEqual(CityProto.car(kindIndex: 3), CityProto.carBase + 3, "M11 legacy convertible prototype index is unchanged")
+checkEqual(CityProto.car(kindIndex: CarKind.muscle.rawValue), CityProto.m11CarBase, "M11 muscle prototype follows the M9 catalog")
+checkEqual(CityProto.car(kindIndex: CarKind.taxi.rawValue), CityProto.m11CarBase + 1, "M11 taxi prototype follows the M9 catalog")
+checkEqual(CityProto.car(kindIndex: CarKind.van.rawValue), CityProto.m11CarBase + 2, "M11 van prototype follows the M9 catalog")
+checkEqual(CityProto.car(kindIndex: CarKind.police.rawValue), CityProto.m11CarBase + 3, "M11 police prototype follows the M9 catalog")
+checkEqual(CityProto.car(kindIndex: CarKind.buggy.rawValue), CityProto.m11CarBase + 4, "M11 buggy prototype follows the M9 catalog")
+checkEqual(CityProto.car(kindIndex: CarKind.motorcycle.rawValue), CityProto.m11CarBase + 5, "M11 motorcycle prototype follows the M9 catalog")
+var m11CarMeshesOK = true
+for kind in CarKind.m11Cars {
+    let mesh = prototypes[CityProto.car(kindIndex: kind.rawValue)]
+    if mesh.vertices.count < 500 || mesh.indices.isEmpty { m11CarMeshesOK = false }
+    let maxY = mesh.vertices.map { $0.position.y }.max() ?? 0.0
+    let maxZ = mesh.vertices.map { abs($0.position.z) }.max() ?? 0.0
+    let maxX = mesh.vertices.map { abs($0.position.x) }.max() ?? 0.0
+    let def = CarCatalog.definition(for: kind)
+    if maxY < def.bodyHeight * 0.75 || maxY > def.bodyHeight + 0.35 { m11CarMeshesOK = false }
+    if maxZ < def.halfLength - 0.3 || maxZ > def.halfLength + 0.02 { m11CarMeshesOK = false }
+    if maxX < def.halfWidth * 0.7 || maxX > def.halfWidth + 0.15 { m11CarMeshesOK = false }
+}
+check(m11CarMeshesOK, "M11 new car prototypes have detailed geometry inside their body bounds")
+let m11BikeMesh = prototypes[CityProto.car(kindIndex: CarKind.motorcycle.rawValue)]
+check(m11BikeMesh.vertices.count > 1000 && m11BikeMesh.indices.count > 3000, "M11 motorcycle prototype includes bike and rider geometry")
+let m11BikeMaxY = m11BikeMesh.vertices.map { $0.position.y }.max() ?? 0.0
+let m11BikeMaxX = m11BikeMesh.vertices.map { abs($0.position.x) }.max() ?? 0.0
+check(m11BikeMaxY > 1.7 && m11BikeMaxX < 0.6, "M11 motorcycle mesh is tall with a rider and narrower than a car")
+let m11DamageProtos = [CityProto.m11Dent, CityProto.m11GlassCrack, CityProto.m11GlassShattered, CityProto.m11HangingBumper, CityProto.m11BrokenLamp, CityProto.m11Smoke, CityProto.m11Fire, CityProto.m11SkidMark, CityProto.m11Splash, CityProto.m11ReverseLamp, CityProto.m11IndicatorLamp, CityProto.m11Wiper, CityProto.m11RepairSpark]
+for proto in m11DamageProtos {
+    check(proto >= CityProto.m11Dent && proto < CityProto.prototypeCount && !prototypes[proto].vertices.isEmpty && !prototypes[proto].indices.isEmpty, "M11 pooled damage prototype \\(proto) has geometry")
+}
+check(prototypes[CityProto.m11Fire].vertices.contains { $0.params.z > 20.0 && $0.params.w == 3.0 }, "M11 fire prototype is always-emissive")
+check(prototypes[CityProto.m11ReverseLamp].vertices.allSatisfy { $0.params.z > 10.0 && $0.params.w == 3.0 }, "M11 reverse lamp prototype is always-emissive white lens")
+check(prototypes[CityProto.m11IndicatorLamp].vertices.allSatisfy { $0.params.z > 10.0 && $0.params.w == 3.0 }, "M11 indicator lamp prototype is always-emissive amber lens")
+check(prototypes[CityProto.m11RepairSpark].vertices.allSatisfy { $0.params.z > 10.0 && $0.params.w == 3.0 }, "M11 repair spark prototype is always-emissive")
+check(prototypes[CityProto.m11SkidMark].vertices.allSatisfy { $0.color.x < 0.1 && $0.normal.y > 0.9 }, "M11 skid mark prototype is a dark flat ground quad")
+check(!prototypes[CityProto.m11CarBase + 3].vertices.isEmpty && prototypes[CityProto.m11CarBase + 3].vertices.contains { $0.params.x > 0.85 }, "M11 police prototype carries chrome trim")
+
+
+if failures.isEmpty {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11 self-test passed: \(totalChecks) checks")
+} else {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }
