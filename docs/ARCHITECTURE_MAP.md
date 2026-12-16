@@ -7,7 +7,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 
 ## 1. Source layout
 
-64 Swift files: 12 App, 37 Core, 15 Renderer. One Metal shader file
+65 Swift files: 12 App, 38 Core, 15 Renderer. One Metal shader file
 (`Vice/Renderer/Shaders.metal`, 23 functions). One self-test
 (`Tools/M1SelfTest/main.swift`).
 
@@ -53,6 +53,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Core/M17Core.swift` | Sky look, wet street look, reset rules. |
 | `Vice/Core/M18Core.swift` | Final review rules, release rules, performance review rules. |
 | `Vice/Core/M19Core.swift` | v1.9.0 version, release rules, gameplay hook locks, reflection/debug/HUD rules. |
+| `Vice/Core/M20Core.swift` | M20 crowd states, motion traits, notice blends, personal-space steering, prop footprints, body profiles and cloth tints. |
 | `Vice/Core/M9Core.swift` | Weather, archetypes, detail texture, quality tiers, prototype budget. |
 | `Vice/Core/M9Skinning.swift` | Skinned character meshes and palettes. |
 | `Vice/Core/MinimapMath.swift` | Minimap projection and heading arrow. |

@@ -48,6 +48,8 @@ struct CharacterAnimationState: Equatable {
     var phoneCallBlend: Float = 0.0
     var performerBlend: Float = 0.0
     var sitLeanBlend: Float = 0.0
+    /// M20: notice a car or threat before stepping away.
+    var noticeBlend: Float = 0.0
 }
 
 struct CharacterPartInstance {
@@ -142,6 +144,7 @@ enum CharacterRig {
         next.phoneCallBlend = approach(current.phoneCallBlend, 0.0, dt: dt, rate: 5.0)
         next.performerBlend = approach(current.performerBlend, 0.0, dt: dt, rate: 5.0)
         next.sitLeanBlend = approach(current.sitLeanBlend, 0.0, dt: dt, rate: 4.0)
+        next.noticeBlend = approach(current.noticeBlend, 0.0, dt: dt, rate: 6.0)
         if landed && state.grounded {
             next.landingTimer = landingDuration
         } else {
@@ -198,7 +201,8 @@ enum CharacterRig {
         phoneCallTarget: Float = 0.0,
         performerTarget: Float = 0.0,
         sitLeanTarget: Float = 0.0,
-        flinchTriggered: Bool = false
+        flinchTriggered: Bool = false,
+        noticeTarget: Float = 0.0
     ) -> CharacterAnimationState {
         let dt = min(max(deltaTime.isFinite ? deltaTime : 0.0, 0.0), 0.1)
         var next = current
@@ -206,8 +210,8 @@ enum CharacterRig {
         let s = speed.isFinite ? max(speed, 0.0) : 0.0
         let moveTarget: Float = s > 0.18 ? 1.0 : 0.0
         let jogTarget: Float = ((hurry && s > 1.3) || s > 2.9) ? 1.0 : 0.0
-        next.moveBlend = approach(current.moveBlend, moveTarget, dt: dt, rate: 8.0)
-        next.jogBlend = approach(current.jogBlend, jogTarget, dt: dt, rate: 6.0)
+        next.moveBlend = approach(current.moveBlend, moveTarget, dt: dt, rate: M20CrowdRules.idleToWalkRate)
+        next.jogBlend = approach(current.jogBlend, jogTarget, dt: dt, rate: M20CrowdRules.walkToRunRate)
         next.sprintBlend = approach(current.sprintBlend, 0.0, dt: dt, rate: 6.0)
         next.airBlend = approach(current.airBlend, 0.0, dt: dt, rate: 10.0)
         next.sitBlend = approach(current.sitBlend, clamp01(sitTarget), dt: dt, rate: 4.5)
@@ -229,17 +233,18 @@ enum CharacterRig {
         next.crouchBlend = approach(current.crouchBlend, 0.0, dt: dt, rate: 6.0)
         next.fallBlend = approach(current.fallBlend, 0.0, dt: dt, rate: 6.0)
         next.getUpTimer = max(0.0, current.getUpTimer - dt)
-        next.turnLean = approach(current.turnLean, clamp(turnRate, min: -0.35, max: 0.35), dt: dt, rate: 5.0)
+        next.turnLean = approach(current.turnLean, clamp(turnRate, min: -0.35, max: 0.35), dt: dt, rate: M20CrowdRules.panicTurnRate)
         next.strafeBlend = approach(current.strafeBlend, 0.0, dt: dt, rate: M16AnimationCatalog.strafeRate)
         next.strafeDirection = approach(current.strafeDirection, 0.0, dt: dt, rate: M16AnimationCatalog.strafeRate)
         next.shotgunAimBlend = approach(current.shotgunAimBlend, 0.0, dt: dt, rate: 7.0)
         next.recoilTimer = max(0.0, current.recoilTimer - dt)
         next.flinchTimer = flinchTriggered ? M16AnimationCatalog.flinchDuration : max(0.0, current.flinchTimer - dt)
-        next.dodgeBlend = approach(current.dodgeBlend, clamp01(dodgeTarget), dt: dt, rate: 9.0)
-        next.fleeBlend = approach(current.fleeBlend, clamp01(fleeTarget), dt: dt, rate: 7.0)
+        next.dodgeBlend = approach(current.dodgeBlend, clamp01(dodgeTarget), dt: dt, rate: M20CrowdRules.avoidRate)
+        next.fleeBlend = approach(current.fleeBlend, clamp01(fleeTarget), dt: dt, rate: M20CrowdRules.panicTurnRate)
         next.phoneCallBlend = approach(current.phoneCallBlend, clamp01(phoneCallTarget), dt: dt, rate: 5.0)
         next.performerBlend = approach(current.performerBlend, clamp01(performerTarget), dt: dt, rate: 5.0)
         next.sitLeanBlend = approach(current.sitLeanBlend, clamp01(sitLeanTarget), dt: dt, rate: 4.0)
+        next.noticeBlend = approach(current.noticeBlend, clamp01(noticeTarget), dt: dt, rate: M20CrowdRules.noticeRate)
         return next
     }
 
@@ -359,6 +364,7 @@ enum CharacterRig {
         let flee = clamp01(animation.fleeBlend) * (1.0 - enter) * (1.0 - sit)
         let phoneCall = clamp01(animation.phoneCallBlend) * (1.0 - enter) * (1.0 - 0.5 * sit)
         let performer = clamp01(animation.performerBlend) * (1.0 - enter) * (1.0 - sit)
+        let notice = clamp01(animation.noticeBlend) * (1.0 - enter) * (1.0 - sit)
         let sitLean = clamp01(animation.sitLeanBlend) * sit
 
         let breath = sinf(idleTime * 1.65)
@@ -681,6 +687,16 @@ enum CharacterRig {
             torsoPitch += 0.12 * fl
             headYaw += 0.22 * fl
             armOut += 0.08 * fl
+        }
+        // M20 noticing a car or threat: a small torso lean and head turn
+        // before the full avoid or flee pose takes over.
+        if notice > 0.0001 {
+            let n = notice
+            torsoPitch += 0.05 * n
+            torsoRoll += 0.05 * n
+            headYaw += 0.10 * n
+            headPitch -= 0.04 * n
+            armOut += 0.06 * n
         }
 
         // M9 joint limits: every joint stays inside its authored range so

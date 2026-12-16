@@ -59,6 +59,11 @@ struct Pedestrian {
     var m16FleeTimer: Float = 0.0
     var m16LastHitSerial: Int = 0
     var m16PhoneCall: Bool = false
+    /// M20 crowd state, state timers and per-person motion traits.
+    var crowdState: M20CrowdState = .ambientStroll
+    var crowdStateTimer: Float = 0.0
+    var noticeTimer: Float = 0.0
+    var traits: M20MotionTraits = M20MotionTraits.neutral
 }
 
 struct PedestrianCombatOutcome: Equatable {
@@ -184,7 +189,7 @@ struct PedestrianWorld {
             let style = M9ArchetypeCatalog.pedestrianArchetype(id: i)
             let arch = M9ArchetypeCatalog.archetype(forSkinStyle: style)
             let height = arch.heightScale * (0.94 + Float((i * 7 + 3) % 11) / 10.0 * 0.12)
-            let walk = 1.05 + Float((i * 5 + 1) % 13) / 12.0 * 0.75
+            let traits = M20CrowdRules.traits(for: i)
             let hasBag = (i % 5 == 0) || (i % 8 == 3)
             let hasPhone = (i % 4 == 1) || (i % 9 == 4)
             var animation = CharacterAnimationState()
@@ -194,7 +199,7 @@ struct PedestrianWorld {
                 id: i,
                 style: style,
                 heightScale: height,
-                walkSpeed: walk,
+                walkSpeed: traits.walkSpeed,
                 position: SIMD3<Float>(CityPlan.playerStart.x, CityPlan.promenadeGroundY, CityPlan.playerStart.y),
                 yaw: 0.0,
                 animation: animation,
@@ -214,7 +219,8 @@ struct PedestrianWorld {
                 pauseTimer: 0.0,
                 nextPauseTimer: 4.0 + Float((i * 3) % 7),
                 waitTimer: 0.0,
-                isSeated: false
+                isSeated: false,
+                traits: traits
             ))
         }
         self.peds = built
@@ -290,6 +296,11 @@ struct PedestrianWorld {
                     : M9ArchetypeCatalog.pedestrianArchetype(id: pedIndex)
                 let arch = M9ArchetypeCatalog.archetype(forSkinStyle: ped.style)
                 ped.heightScale = arch.heightScale * (0.94 + Float((pedIndex * 7 + 3) % 11) / 10.0 * 0.12)
+                ped.traits = M20CrowdRules.traits(for: pedIndex)
+                ped.walkSpeed = ped.traits.walkSpeed
+                ped.crowdState = .ambientStroll
+                ped.crowdStateTimer = 0.0
+                ped.noticeTimer = 0.0
                 ped.pauseTimer = 0.0
                 ped.nextPauseTimer = 4.0 + Float((pedIndex * 3) % 7)
                 ped.waitTimer = spec.role == .crossing ? 0.45 + Float(pedIndex % 3) * 0.4 : 0.0
@@ -823,6 +834,9 @@ struct PedestrianWorld {
                 // M9 seated pedestrians hold the bench, face outward and
                 // breathe/check their phone while seated.
                 ped.isSeated = true
+                ped.crowdState = .idleStreetLife
+                ped.crowdStateTimer += dt
+                ped.noticeTimer = 0.0
                 ped.pauseTimer = 0.0
                 ped.currentSpeed = 0.0
                 ped.yaw = PlayerController.moveTowardAngle(current: ped.yaw, target: ped.homeYaw, maxStep: 5.0 * dt)
@@ -886,7 +900,8 @@ struct PedestrianWorld {
                 }
             }
             if startle {
-                ped.hurryTimer = max(ped.hurryTimer, 1.35)
+                let bold = min(max(ped.traits.boldness, 0.0), 1.0)
+                ped.hurryTimer = max(ped.hurryTimer, 1.15 + 0.55 * (1.0 - bold))
                 ped.m16DodgeTimer = max(ped.m16DodgeTimer, M16CrowdRules.dodgeDuration)
                 if simd_length(pushDir) > 0.001 {
                     let dir = simd_normalize(pushDir)
@@ -906,7 +921,8 @@ struct PedestrianWorld {
             let playerDelta = focus - prev
             let playerDist = simd_length(playerDelta)
             let fightActive = ped.combatReaction.kind != .none || ped.hurtCooldown > 0.0
-            if M16CrowdRules.shouldDodgeFight(playerDistance: playerDist, fightActive: fightActive) {
+            let fightNear = M16CrowdRules.shouldDodgeFight(playerDistance: playerDist, fightActive: fightActive)
+            if fightNear {
                 let away: SIMD2<Float> = playerDist > 0.001 ? playerDelta / playerDist : -groupForward
                 ped.sidestep = ped.sidestep * 0.6 - away * M16CrowdRules.dodgeSpeed
                 ped.sidestepTimer = max(ped.sidestepTimer, 0.50)
@@ -936,11 +952,40 @@ struct PedestrianWorld {
             let phonePause = ped.pauseTimer > 0.0
             let crossWait = ped.role == .crossing && ped.waitTimer > 0.0
             let holding = phonePause || crossWait
+
+            // M20 crowd state: seated, hit, panic flee, notice, avoid, idle or
+            // stroll, with a per-person reaction delay and hold timers.
+            let gunFleeNow = ped.gunReaction == .flee || ped.m16FleeTimer > 0.0
+            let gunOtherNow = ped.gunReaction != nil && !gunFleeNow
+            let movingNow = group.speed > 0.0 && !holding
+            let nextCrowdState = M20CrowdRules.nextState(
+                current: ped.crowdState,
+                stateTimer: ped.crowdStateTimer,
+                noticeTimer: ped.noticeTimer,
+                traits: ped.traits,
+                seated: false,
+                hitKind: ped.combatReaction.kind,
+                gunFlee: gunFleeNow,
+                gunOther: gunOtherNow,
+                carDanger: startle,
+                fightNear: fightNear,
+                holding: holding,
+                moving: movingNow
+            )
+            if nextCrowdState != ped.crowdState {
+                ped.crowdState = nextCrowdState
+                ped.crowdStateTimer = 0.0
+                ped.noticeTimer = 0.0
+            } else {
+                ped.crowdStateTimer += dt
+                if nextCrowdState == .notice { ped.noticeTimer += dt }
+            }
             var next = prev
             let toTarget = target - prev
             let targetDist = simd_length(toTarget)
             if targetDist > 0.001 && !holding {
-                let followRate: Float = group.isBusStop ? 2.6 : 5.5
+                let pace = min(max((ped.traits.walkSpeed - 1.05) / 0.75, 0.0), 1.0)
+                let followRate: Float = group.isBusStop ? 2.6 : 5.5 * (0.90 + 0.15 * pace)
                 let baseStep = targetDist * (1.0 - expf(-followRate * dt))
                 let extra = ped.hurryTimer > 0.0 ? 0.45 * dt : 0.0
                 next += (toTarget / targetDist) * min(targetDist, baseStep + extra)
@@ -976,9 +1021,9 @@ struct PedestrianWorld {
             let yawBefore = ped.yaw
             if simd_length(moved) > 0.001 {
                 let moveYaw = atan2f(moved.x, moved.y)
-                ped.yaw = PlayerController.moveTowardAngle(current: ped.yaw, target: moveYaw, maxStep: 7.5 * dt)
+                ped.yaw = PlayerController.moveTowardAngle(current: ped.yaw, target: moveYaw, maxStep: ped.traits.turnRate * dt)
             } else if group.isBusStop {
-                ped.yaw = PlayerController.moveTowardAngle(current: ped.yaw, target: ped.homeYaw, maxStep: 4.0 * dt)
+                ped.yaw = PlayerController.moveTowardAngle(current: ped.yaw, target: ped.homeYaw, maxStep: min(4.0, ped.traits.turnRate * 0.6) * dt)
             }
             let yawDelta = PlayerController.wrapAngle(ped.yaw - yawBefore)
             let turnRate = min(max(yawDelta / max(dt, 0.001) * 0.24, -1.0), 1.0)
@@ -993,12 +1038,31 @@ struct PedestrianWorld {
             let phoneTarget: Float = ((ped.hasPhone && !hurried) || (phonePause && ped.hasPhone)) ? 1.0 : 0.0
             let carryTarget: Float = ped.hasBag ? 1.0 : 0.0
             let animSpeed = holding ? 0.0 : max(ped.currentSpeed, hurried ? 2.9 : 0.0)
-            let lookTarget: Float = (!hurried && playerDist < M16CrowdRules.lookRadius)
+            let playerLook: Float = (!hurried && playerDist < M16CrowdRules.lookRadius)
                 ? M16CrowdRules.lookYaw(toX: playerDelta.x, toZ: playerDelta.y, yaw: ped.yaw)
                 : 0.0
-            ped.animation = CharacterRig.updatedLookAt(ped.animation, targetYaw: lookTarget, targetPitch: 0.02, deltaTime: dt)
+            var lookTarget = playerLook
+            var lookPitch: Float = 0.02
+            if ped.crowdState == .idleStreetLife {
+                if phonePause {
+                    lookTarget = 0.0
+                    lookPitch = 0.24
+                } else if playerLook == 0.0 {
+                    lookTarget = M20CrowdRules.idleLookYaw(
+                        time: simulationTime + ped.crowdStateTimer, id: ped.id
+                    )
+                    lookPitch = 0.0
+                }
+            } else if ped.crowdState == .notice && simd_length(pushDir) > 0.001 {
+                let threatYaw = atan2f(-pushDir.x, -pushDir.y)
+                let deltaYaw = PlayerController.wrapAngle(threatYaw - ped.yaw)
+                lookTarget = min(max(deltaYaw, -M16CrowdRules.lookYawLimit), M16CrowdRules.lookYawLimit)
+                lookPitch = 0.02
+            }
+            ped.animation = CharacterRig.updatedLookAt(ped.animation, targetYaw: lookTarget, targetPitch: lookPitch, deltaTime: dt)
             let phoneCallTarget: Float = (ped.hasPhone && ped.m16PhoneCall && (phonePause || group.isBusStop)) ? 1.0 : 0.0
             let fleeTarget: Float = (ped.gunReaction == .flee || ped.m16FleeTimer > 0.0) ? 1.0 : 0.0
+            let noticeTarget: Float = ped.crowdState == .notice ? 1.0 : 0.0
             ped.animation = CharacterRig.updatedCrowdAnimation(
                 ped.animation,
                 speed: animSpeed,
@@ -1008,13 +1072,14 @@ struct PedestrianWorld {
                 carryTarget: carryTarget,
                 turnRate: turnRate,
                 sitTarget: 0.0,
-                footstepScale: arch.cadenceScale * (0.9 + 0.1 * arch.strideScale),
+                footstepScale: arch.cadenceScale * (0.9 + 0.1 * arch.strideScale) * ped.traits.strideCadence,
                 dodgeTarget: ped.m16DodgeTimer > 0.0 ? 1.0 : 0.0,
                 fleeTarget: fleeTarget,
                 phoneCallTarget: phoneCallTarget,
                 performerTarget: 0.0,
                 sitLeanTarget: 0.0,
-                flinchTriggered: m16FlinchNow
+                flinchTriggered: m16FlinchNow,
+                noticeTarget: noticeTarget
             )
             peds[pedIndex] = ped
         }

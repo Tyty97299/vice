@@ -8047,8 +8047,8 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
         }
     }
     let missingFiles = swiftFiles.filter { !m19Map.contains($0) }.sorted()
-    check(swiftFiles.count == 64 && missingFiles.isEmpty,
-          "M19 engine map lists all 64 Swift files (missing: \(missingFiles.prefix(4).joined(separator: ", ")))")
+    check(swiftFiles.count == 65 && missingFiles.isEmpty,
+          "M19 engine map lists all 65 Swift files (missing: \(missingFiles.prefix(4).joined(separator: ", ")))")
     if let m19Shader = try? String(contentsOfFile: m19Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
         var shaderFunctions: [String] = []
         for line in m19Shader.components(separatedBy: "\n") {
@@ -8397,10 +8397,152 @@ if let m19HUD = try? String(contentsOfFile: m19Root + "/Vice/App/M7HUDViews.swif
     check(false, "M7HUDViews.swift is readable for the M19 HUD token check")
 }
 
+// MARK: - M20 Phase 2: realistic pedestrians and crowd behavior
+
+func m20NextState(
+    _ current: M20CrowdState,
+    stateTimer: Float = 0.0,
+    noticeTimer: Float = 0.0,
+    traits: M20MotionTraits,
+    seated: Bool = false,
+    hitKind: HitReactionKind = .none,
+    gunFlee: Bool = false,
+    gunOther: Bool = false,
+    carDanger: Bool = false,
+    fightNear: Bool = false,
+    holding: Bool = false,
+    moving: Bool = true
+) -> M20CrowdState {
+    M20CrowdRules.nextState(
+        current: current, stateTimer: stateTimer, noticeTimer: noticeTimer, traits: traits,
+        seated: seated, hitKind: hitKind, gunFlee: gunFlee, gunOther: gunOther,
+        carDanger: carDanger, fightNear: fightNear, holding: holding, moving: moving
+    )
+}
+
+checkEqual(M20CrowdState.allCases.count, 6, "M20 crowd has six states")
+checkEqual(M20CrowdRules.stateCount, 6, "M20 state count matches the six states")
+let m20TraitList = (0..<48).map { M20CrowdRules.traits(for: $0) }
+let m20WalkSpread = (m20TraitList.map { $0.walkSpeed }.max() ?? 0) - (m20TraitList.map { $0.walkSpeed }.min() ?? 0)
+let m20CadenceSpread = (m20TraitList.map { $0.strideCadence }.max() ?? 0) - (m20TraitList.map { $0.strideCadence }.min() ?? 0)
+let m20TurnSpread = (m20TraitList.map { $0.turnRate }.max() ?? 0) - (m20TraitList.map { $0.turnRate }.min() ?? 0)
+let m20DelaySpread = (m20TraitList.map { $0.reactionDelay }.max() ?? 0) - (m20TraitList.map { $0.reactionDelay }.min() ?? 0)
+let m20BoldSpread = (m20TraitList.map { $0.boldness }.max() ?? 0) - (m20TraitList.map { $0.boldness }.min() ?? 0)
+check(m20WalkSpread > 0.5 && m20CadenceSpread > 0.25 && m20TurnSpread > 2.0 && m20DelaySpread > 0.18 && m20BoldSpread > 0.5,
+      "M20 motion traits vary in walk speed, cadence, turn rate, reaction delay and boldness")
+check(m20TraitList.allSatisfy { $0.walkSpeed >= 1.05 && $0.walkSpeed <= 1.80 && $0.strideCadence >= 0.85 && $0.strideCadence <= 1.20 && $0.turnRate >= 6.0 && $0.turnRate <= 9.0 && $0.reactionDelay >= 0.06 && $0.reactionDelay <= 0.30 && $0.boldness >= 0.20 && $0.boldness <= 0.95 },
+      "M20 motion traits stay inside safe ranges")
+check(M20CrowdRules.traits(for: 7) == M20CrowdRules.traits(for: 7) && M20CrowdRules.traits(for: 7) != M20CrowdRules.traits(for: 8),
+      "M20 motion traits are deterministic per person and differ between people")
+let m20TraitSample = M20CrowdRules.traits(for: 3)
+let m20Window = M20CrowdRules.reactionWindow(traits: m20TraitSample)
+check(m20Window >= 0.04 && m20Window <= 0.35, "M20 reaction window stays inside a safe range")
+let m20BoldTraits = M20MotionTraits(walkSpeed: 1.3, strideCadence: 1.0, turnRate: 7.0, reactionDelay: 0.24, boldness: 0.95)
+let m20ShyTraits = M20MotionTraits(walkSpeed: 1.3, strideCadence: 1.0, turnRate: 7.0, reactionDelay: 0.24, boldness: 0.10)
+check(M20CrowdRules.reactionWindow(traits: m20BoldTraits) < M20CrowdRules.reactionWindow(traits: m20ShyTraits),
+      "M20 bold people react faster than shy people")
+check(m20NextState(.ambientStroll, traits: m20TraitSample) == .ambientStroll,
+      "M20 a free walker stays in ambient stroll")
+check(m20NextState(.ambientStroll, traits: m20TraitSample, holding: true) == .idleStreetLife
+      && m20NextState(.ambientStroll, traits: m20TraitSample, moving: false) == .idleStreetLife,
+      "M20 phone pauses, crosswalk waits and standing people enter idle street life")
+check(m20NextState(.ambientStroll, traits: m20TraitSample, seated: true, carDanger: true) == .idleStreetLife,
+      "M20 seated people stay in idle street life")
+check(m20NextState(.ambientStroll, traits: m20TraitSample, carDanger: true) == .notice
+      && m20NextState(.ambientStroll, traits: m20TraitSample, fightNear: true) == .notice,
+      "M20 a car or a fight makes a walker notice the threat first")
+check(m20NextState(.notice, noticeTimer: 0.0, traits: m20TraitSample, carDanger: true) == .notice
+      && m20NextState(.notice, noticeTimer: m20Window + 0.01, traits: m20TraitSample, carDanger: true) == .avoidDodge,
+      "M20 notice waits for the reaction delay then becomes avoid and dodge")
+check(m20NextState(.avoidDodge, stateTimer: M20CrowdRules.avoidHold - 0.01, traits: m20TraitSample) == .avoidDodge
+      && m20NextState(.avoidDodge, stateTimer: M20CrowdRules.avoidHold + 0.01, traits: m20TraitSample) == .ambientStroll,
+      "M20 avoid and dodge holds briefly after the threat passes")
+check(m20NextState(.ambientStroll, traits: m20TraitSample, hitKind: .flinch) == .hitStagger
+      && m20NextState(.ambientStroll, traits: m20TraitSample, hitKind: .knockdown) == .hitStagger,
+      "M20 hits, staggers and knockdowns enter the hit state")
+check(m20NextState(.ambientStroll, traits: m20TraitSample, gunFlee: true) == .panicFlee
+      && m20NextState(.panicFlee, stateTimer: M20CrowdRules.panicHold - 0.01, traits: m20TraitSample) == .panicFlee
+      && m20NextState(.panicFlee, stateTimer: M20CrowdRules.panicHold + 0.01, traits: m20TraitSample) == .ambientStroll,
+      "M20 panic and flee holds while the panic timer runs")
+check(m20NextState(.ambientStroll, traits: m20TraitSample, gunOther: true) == .notice,
+      "M20 hands-up and call-police reactions notice the threat")
+let m20IdleLookA = M20CrowdRules.idleLookYaw(time: 1.0, id: 4)
+let m20IdleLookB = M20CrowdRules.idleLookYaw(time: 4.2, id: 4)
+check(abs(m20IdleLookA) <= M20CrowdRules.idleLookAmplitude + 0.001
+      && abs(m20IdleLookB) <= M20CrowdRules.idleLookAmplitude + 0.001
+      && abs(m20IdleLookB - m20IdleLookA) > 0.01,
+      "M20 idle look-around stays bounded and changes over time")
+
+var m20Peds = PedestrianWorld(world: m6World)
+check(m20Peds.peds.allSatisfy { $0.traits == M20CrowdRules.traits(for: $0.id) },
+      "M20 each pedestrian carries their own motion traits")
+m20Peds.update(deltaTime: 1.0 / 60.0, focus: m6Start, playerInCar: false, vehicles: [], world: m6World)
+check(m20Peds.peds.filter { $0.crowdState == .ambientStroll }.count >= 8
+      && m20Peds.peds.filter { $0.crowdState == .idleStreetLife }.count >= 8,
+      "M20 the promenade crowd mixes ambient stroll and idle street life")
+check(m20Peds.peds.filter { $0.role == .benchSitter }.allSatisfy { $0.crowdState == .idleStreetLife },
+      "M20 bench sitters are in idle street life")
+
+var m20ScarePeds = PedestrianWorld(world: m6World)
+let m20ScareIndex = 5
+let m20ScareStart = m20ScarePeds.peds[m20ScareIndex].position
+var m20ScareState = VehiclePhysics.initialState(
+    definition: CarCatalog.sedan,
+    position: SIMD2<Float>(m20ScareStart.x, m20ScareStart.z + 2.3),
+    yaw: 0.0,
+    world: m6World
+)
+m20ScareState.velocity = SIMD2<Float>(0.0, 6.0)
+m20ScareState.speed = 6.0
+let m20ScareVehicle = PedestrianVehicle(state: m20ScareState, definition: CarCatalog.sedan, isDriven: true)
+m20ScarePeds.update(deltaTime: 1.0 / 60.0, focus: m6Start, playerInCar: true, vehicles: [m20ScareVehicle], world: m6World)
+check(m20ScarePeds.peds[m20ScareIndex].crowdState == .notice
+      && m20ScarePeds.peds[m20ScareIndex].m16DodgeTimer > 0.0,
+      "M20 a close car makes a pedestrian notice the threat first")
+for _ in 0..<36 {
+    m20ScarePeds.update(deltaTime: 1.0 / 60.0, focus: m6Start, playerInCar: true, vehicles: [m20ScareVehicle], world: m6World)
+}
+check(m20ScarePeds.peds[m20ScareIndex].crowdState == .avoidDodge,
+      "M20 the reaction delay ends in avoid and dodge")
+
+var m20GunPeds = PedestrianWorld(world: m6World)
+m20GunPeds.update(deltaTime: 0.05, focus: m6Start, playerInCar: false, vehicles: [], world: m6World)
+let m20GunTarget = SIMD2<Float>(m20GunPeds.peds[0].position.x, m20GunPeds.peds[0].position.z)
+_ = m20GunPeds.reactToGun(player: m20GunTarget, isAiming: true)
+m20GunPeds.update(deltaTime: 1.0 / 60.0, focus: m6Start, playerInCar: false, vehicles: [], world: m6World)
+let m20FleePeds = m20GunPeds.peds.filter { $0.gunReaction == .flee && $0.role != .benchSitter }
+check(!m20FleePeds.isEmpty && m20FleePeds.allSatisfy { $0.crowdState == .panicFlee },
+      "M20 fleeing people enter panic and flee")
+
+var m20HitPeds = PedestrianWorld(world: m6World)
+m20HitPeds.update(deltaTime: 0.05, focus: m6Start, playerInCar: false, vehicles: [], world: m6World)
+_ = m20HitPeds.applyMeleeHit(index: 1, contact: MeleeContact(move: .punch, damage: 12, range: 2.0, coneDegrees: 65, comboStep: 1))
+m20HitPeds.update(deltaTime: 1.0 / 60.0, focus: m6Start, playerInCar: false, vehicles: [], world: m6World)
+check(m20HitPeds.peds[1].crowdState == .hitStagger,
+      "M20 a struck pedestrian enters hit and stagger")
+
+var m20SmoothAnim = CharacterAnimationState()
+m20SmoothAnim = CharacterRig.updatedCrowdAnimation(
+    m20SmoothAnim, speed: 2.8, deltaTime: 1.0 / 60.0, hurry: true,
+    phoneTarget: 0.0, carryTarget: 0.0, noticeTarget: 1.0
+)
+check(m20SmoothAnim.noticeBlend > 0.0 && m20SmoothAnim.noticeBlend <= M20CrowdRules.noticeRate / 60.0 + 0.0001,
+      "M20 notice pose blends in at a bounded rate")
+check(m20SmoothAnim.jogBlend > 0.0 && m20SmoothAnim.jogBlend <= M20CrowdRules.walkToRunRate / 60.0 + 0.0001,
+      "M20 walk to run blends at the tuned rate")
+for _ in 0..<40 {
+    m20SmoothAnim = CharacterRig.updatedCrowdAnimation(
+        m20SmoothAnim, speed: 2.8, deltaTime: 1.0 / 60.0, hurry: true,
+        phoneTarget: 0.0, carryTarget: 0.0, noticeTarget: 1.0
+    )
+}
+check(m20SmoothAnim.jogBlend > 0.95 && m20SmoothAnim.noticeBlend > 0.9,
+      "M20 run and notice blends settle smoothly")
+
 if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19 self-test passed: \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20 self-test passed: \(totalChecks) checks")
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }
