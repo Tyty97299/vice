@@ -906,9 +906,8 @@ struct PedestrianWorld {
             let playerDelta = focus - prev
             let playerDist = simd_length(playerDelta)
             let fightActive = ped.combatReaction.kind != .none || ped.hurtCooldown > 0.0
-            if M16CrowdRules.shouldDodgeFight(playerDistance: playerDist, fightActive: fightActive),
-               playerDist > 0.001 {
-                let away = playerDelta / playerDist
+            if M16CrowdRules.shouldDodgeFight(playerDistance: playerDist, fightActive: fightActive) {
+                let away: SIMD2<Float> = playerDist > 0.001 ? playerDelta / playerDist : -groupForward
                 ped.sidestep = ped.sidestep * 0.6 - away * M16CrowdRules.dodgeSpeed
                 ped.sidestepTimer = max(ped.sidestepTimer, 0.50)
                 ped.m16DodgeTimer = max(ped.m16DodgeTimer, M16CrowdRules.dodgeDuration)

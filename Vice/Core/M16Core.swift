@@ -159,14 +159,14 @@ enum M16PoseRules {
 
     static func recoilKick(timer: Float) -> Float {
         let d = M16AnimationCatalog.recoilDuration
-        let t = timer.isFinite ? min(max(timer / d, 0.0), 1.0) : 0.0
-        return sinf(t * Float.pi)
+        guard timer.isFinite, timer > 0.0, timer < d else { return 0.0 }
+        return sinf((timer / d) * Float.pi)
     }
 
     static func flinchKick(timer: Float) -> Float {
         let d = M16AnimationCatalog.flinchDuration
-        let t = timer.isFinite ? min(max(timer / d, 0.0), 1.0) : 0.0
-        return sinf(t * Float.pi)
+        guard timer.isFinite, timer > 0.0, timer < d else { return 0.0 }
+        return sinf((timer / d) * Float.pi)
     }
 
     static func stepBlend(current: Float, target: Float, deltaTime: Float, rate: Float) -> Float {
@@ -304,13 +304,13 @@ enum M16CarEffects {
 
     static func wheelSteerAngle(steering: Float) -> Float {
         let s = steering.isFinite ? steering : 0.0
-        return min(max(-s, -maxSteerAngle), maxSteerAngle)
+        return min(max(s, -maxSteerAngle), maxSteerAngle)
     }
 
     static func wheelSpinDelta(speed: Float, radius: Float, deltaTime: Float) -> Float {
         let v = speed.isFinite ? speed : 0.0
         let r = radius.isFinite ? max(radius, 0.1) : 0.34
-        let dt = deltaTime.isFinite ? min(max(deltaTime, 0.0), 0.1) : 0.0
+        let dt = deltaTime.isFinite ? max(deltaTime, 0.0) : 0.0
         return v / r * dt
     }
 
@@ -350,10 +350,14 @@ enum M16CarEffects {
 
     /// A short exhaust puff when the engine starts and a smaller one on throttle.
     static func exhaustPuff(engineTime: Float, throttle: Float, isDriven: Bool) -> M16ExhaustPuff {
-        let t = engineTime.isFinite ? max(engineTime, 0.0) : 0.0
+        guard engineTime.isFinite, engineTime >= 0.0 else {
+            return M16ExhaustPuff(active: false, scale: 0.0, rise: 0.0)
+        }
+        let t = engineTime
         let cycle = t.truncatingRemainder(dividingBy: exhaustCycleSeconds)
         let window: Float = isDriven ? exhaustPuffSeconds : exhaustThrottleSeconds
-        let active = cycle < window && (isDriven || (throttle.isFinite && throttle > 0.15))
+        let throttleValue = throttle.isFinite ? throttle : 0.0
+        let active = cycle < window && (isDriven || throttleValue > 0.15)
         guard active else { return M16ExhaustPuff(active: false, scale: 0.0, rise: 0.0) }
         let u = min(max(cycle / window, 0.0), 1.0)
         let scale = 0.30 + 0.42 * u
