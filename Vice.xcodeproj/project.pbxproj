@@ -57,6 +57,9 @@
 		C1C0DE000000000000000032 /* M10Core.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000032 /* M10Core.swift */; };
 		C1C0DE000000000000000033 /* M11Core.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000033 /* M11Core.swift */; };
 		C1C0DE000000000000000034 /* CityMeshesM11.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000034 /* CityMeshesM11.swift */; };
+		C1C0DE000000000000000035 /* M12Core.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000035 /* M12Core.swift */; };
+		C1C0DE000000000000000036 /* CityMeshesM12.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000036 /* CityMeshesM12.swift */; };
+		C1C0DE000000000000000037 /* M12Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000037 /* M12Views.swift */; };
 		C1C0DE000000000000000031 /* CityMeshesM9.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000031 /* CityMeshesM9.swift */; };
 /* End PBXBuildFile section */
 
@@ -113,6 +116,9 @@
 		B1C0DE000000000000000032 /* M10Core.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M10Core.swift; sourceTree = "<group>"; };
 		B1C0DE000000000000000033 /* M11Core.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M11Core.swift; sourceTree = "<group>"; };
 		B1C0DE000000000000000034 /* CityMeshesM11.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CityMeshesM11.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000035 /* M12Core.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M12Core.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000036 /* CityMeshesM12.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CityMeshesM12.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000037 /* M12Views.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M12Views.swift; sourceTree = "<group>"; };
 		B1C0DE000000000000000031 /* CityMeshesM9.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CityMeshesM9.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -166,6 +172,7 @@
 				B1C0DE00000000000000002B /* PhoneMenuView.swift */,
 				B1C0DE00000000000000002C /* ShopOverlayView.swift */,
 				B1C0DE00000000000000002E /* PhoneAudioTabView.swift */,
+				B1C0DE000000000000000037 /* M12Views.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -186,6 +193,7 @@
 				B1C0DE000000000000000029 /* CityMeshesM7.swift */,
 				B1C0DE000000000000000031 /* CityMeshesM9.swift */,
 				B1C0DE000000000000000034 /* CityMeshesM11.swift */,
+				B1C0DE000000000000000036 /* CityMeshesM12.swift */,
 			);
 			path = Renderer;
 			sourceTree = "<group>";
@@ -222,6 +230,7 @@
 				B1C0DE000000000000000030 /* M9Skinning.swift */,
 				B1C0DE000000000000000032 /* M10Core.swift */,
 				B1C0DE000000000000000033 /* M11Core.swift */,
+				B1C0DE000000000000000035 /* M12Core.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -352,6 +361,9 @@
 				C1C0DE000000000000000032 /* M10Core.swift in Sources */,
 				C1C0DE000000000000000033 /* M11Core.swift in Sources */,
 				C1C0DE000000000000000034 /* CityMeshesM11.swift in Sources */,
+				C1C0DE000000000000000035 /* M12Core.swift in Sources */,
+				C1C0DE000000000000000036 /* CityMeshesM12.swift in Sources */,
+				C1C0DE000000000000000037 /* M12Views.swift in Sources */,
 				C1C0DE000000000000000031 /* CityMeshesM9.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -421,7 +433,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/Vice-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -429,7 +441,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tyty97299.vice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -445,7 +457,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/Vice-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -453,7 +465,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tyty97299.vice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

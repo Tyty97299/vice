@@ -54,6 +54,11 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private let missionHUD = MissionHUDView(frame: .zero)
     private let phoneMenu = PhoneMenuView(frame: .zero)
     private let shopOverlay = ShopOverlayView(frame: .zero)
+    private let interiorFadeView = InteriorFadeView(frame: .zero)
+    private let m12HUD = M12StatusHUDView(frame: .zero)
+    private let downOverlay = M12DownOverlayView(frame: .zero)
+    private let eventPicker = M12EventPickerView(frame: .zero)
+    private var eventPickerEventID: Int? = nil
     private let performanceOverlay = PerformanceOverlayView(frame: .zero)
     private let loadingOverlay = LoadingOverlayView(frame: .zero)
     private let firstRunCard = FirstRunCardView(frame: .zero)
@@ -228,9 +233,15 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         view.addSubview(overlay)
         view.addSubview(phoneMenu)
         view.addSubview(shopOverlay)
+        view.addSubview(interiorFadeView)
+        view.addSubview(m12HUD)
+        view.addSubview(downOverlay)
+        view.addSubview(eventPicker)
         view.addSubview(loadingOverlay)
         view.addSubview(firstRunCard)
         configureM7Callbacks()
+        eventPicker.onChoose = { [weak self] choice in self?.eventChoiceTapped(choice) }
+        eventPicker.onDismiss = { [weak self] in self?.dismissEventPicker() }
         configureM8Callbacks()
         firstRunCard.onDismiss = { [weak self] in self?.dismissFirstRunCard() }
 
@@ -301,7 +312,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             // Shop USE prompt: centred above PHONE / GRAPHICS.
             interactButton.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
             interactButton.bottomAnchor.constraint(equalTo: phoneButton.topAnchor, constant: -8),
-            interactButton.widthAnchor.constraint(equalToConstant: 180),
+            interactButton.widthAnchor.constraint(equalToConstant: 248),
             interactButton.heightAnchor.constraint(equalToConstant: 44),
 
             // Compact performance overlay: beside the mission panel, clear of
@@ -325,6 +336,25 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             shopOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             shopOverlay.topAnchor.constraint(equalTo: view.topAnchor),
             shopOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            interiorFadeView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            interiorFadeView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            interiorFadeView.topAnchor.constraint(equalTo: view.topAnchor),
+            interiorFadeView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            m12HUD.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            m12HUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: 66),
+            m12HUD.widthAnchor.constraint(lessThanOrEqualToConstant: 370),
+
+            downOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            downOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            downOverlay.topAnchor.constraint(equalTo: view.topAnchor),
+            downOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            eventPicker.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            eventPicker.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            eventPicker.topAnchor.constraint(equalTo: view.topAnchor),
+            eventPicker.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             loadingOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             loadingOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -562,8 +592,11 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         phoneButton.accessibilityLabel = "Open phone menu"
         phoneButton.addTarget(self, action: #selector(phoneTapped), for: .touchUpInside)
 
-        configureActionButton(interactButton, title: "USE", accessibility: "Use nearby shop")
+        configureActionButton(interactButton, title: "USE", accessibility: "Use nearby shop, door or event")
         interactButton.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .heavy)
+        interactButton.titleLabel?.adjustsFontSizeToFitWidth = true
+        interactButton.titleLabel?.minimumScaleFactor = 0.65
+        interactButton.titleLabel?.numberOfLines = 1
         interactButton.layer.cornerRadius = 22
         interactButton.backgroundColor = M7Style.gold.withAlphaComponent(0.20)
         interactButton.layer.borderWidth = 1.2
@@ -640,6 +673,30 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
             let message = renderer.withdraw(amount)
             if message.hasPrefix("Withdrew") { self.audio.playCue(.uiClick) }
+            self.phoneMenu.update(stats: renderer.worldSnapshot())
+            return message
+        }
+        phoneMenu.onBuySafehouse = { [weak self] in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.buySafehouseProperty()
+            self.phoneMenu.update(stats: renderer.worldSnapshot())
+            return message
+        }
+        phoneMenu.onBuyGarageSlot = { [weak self] in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.buyGarageSlotProperty()
+            self.phoneMenu.update(stats: renderer.worldSnapshot())
+            return message
+        }
+        phoneMenu.onStashDeposit = { [weak self] in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.depositToStash()
+            self.phoneMenu.update(stats: renderer.worldSnapshot())
+            return message
+        }
+        phoneMenu.onStashWithdraw = { [weak self] in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.withdrawFromStash()
             self.phoneMenu.update(stats: renderer.worldSnapshot())
             return message
         }
@@ -778,6 +835,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             || !shopOverlay.isHidden
             || !overlay.isHidden
             || !firstRunCard.isHidden
+            || eventPicker.isShowing
         renderer?.setPaused(modalPaused)
         audio.setPaused(modalPaused)
         if modalPaused {
@@ -982,7 +1040,57 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     }
 
     @objc private func interactTapped() {
-        openNearbyShop()
+        guard let renderer = renderer else { return }
+        let stats = renderer.worldSnapshot()
+        if stats.playerDownActive { return }
+        if case .streetEvent(let id)? = stats.interactKind {
+            showEventPicker(eventID: id, stats: stats)
+            return
+        }
+        if stats.nearShopID != nil {
+            openNearbyShop()
+            return
+        }
+        let message = renderer.performInteract()
+        if !message.isEmpty { renderer.postMessage(message) }
+        audio.playCue(.uiClick)
+    }
+
+    private func showEventPicker(eventID: Int, stats: WorldStats) {
+        guard let renderer = renderer, stats.readyEventKind != nil else { return }
+        eventPickerEventID = eventID
+        overlay.isHidden = true
+        phoneMenu.hide()
+        shopOverlay.hide()
+        moveStick.cancelTouch()
+        runButton.alpha = 1.0
+        sprintButton.alpha = 1.0
+        renderer.resetInputs()
+        let accent: UIColor = (stats.readyEventKind == .cashVan || stats.readyEventKind == .mugging) ? M7Style.coral : M7Style.gold
+        eventPicker.show(
+            title: stats.readyEventTitle, body: stats.readyEventBody,
+            choices: stats.readyEventChoices, accent: accent
+        )
+        view.bringSubviewToFront(eventPicker)
+        audio.playCue(.uiClick)
+        updatePauseState()
+    }
+
+    private func eventChoiceTapped(_ choice: StreetEventChoice) {
+        guard let renderer = renderer, let id = eventPickerEventID else { return }
+        let message = renderer.resolveStreetEvent(id: id, choice: choice)
+        eventPicker.hide()
+        eventPickerEventID = nil
+        if !message.isEmpty { renderer.postMessage(message) }
+        updatePauseState()
+        audio.playCue(.uiClick)
+    }
+
+    private func dismissEventPicker() {
+        eventPicker.hide()
+        eventPickerEventID = nil
+        updatePauseState()
+        audio.playCue(.uiClick)
     }
 
     @objc private func buttonUpVisual(_ sender: UIButton) {
@@ -1242,6 +1350,14 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             popupAmount: stats.cashPopupAmount
         )
         missionHUD.update(stats: stats)
+        let fadeTitle = stats.interiorSoundTitle.isEmpty
+            ? stats.interiorFadeTitle
+            : "\(stats.interiorFadeTitle)\n\(stats.interiorSoundTitle)"
+        interiorFadeView.update(alpha: stats.interiorFadeAlpha, title: fadeTitle)
+        m12HUD.update(stats: stats)
+        downOverlay.update(stats: stats)
+        if stats.playerDownActive { view.bringSubviewToFront(downOverlay) }
+        if eventPicker.isShowing, stats.readyEventID == nil { dismissEventPicker() }
 
         if timestamp - lastMinimapRefresh >= 0.05 {
             lastMinimapRefresh = timestamp
@@ -1306,7 +1422,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     /// Refreshes the GET IN / GET OUT button, the car name and speed panel,
     /// and hides the on-foot buttons while driving.
     private func refreshVehicleUI(_ stats: WorldStats) {
-        if let prompt = stats.nearShopPrompt, !stats.inCar {
+        if let prompt = stats.nearShopPrompt, !stats.inCar, !stats.playerDownActive {
             interactButton.isHidden = false
             interactButton.isEnabled = true
             interactButton.alpha = 1.0
@@ -1544,9 +1660,9 @@ final class GameHUDView: UIView {
         )
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        titleLabel.accessibilityLabel = "Vice 1.1 build 12"
+        titleLabel.accessibilityLabel = "Vice 1.2 build 13"
 
-        editionLabel.text = "1.1"
+        editionLabel.text = "1.2"
         editionLabel.font = UIFont.systemFont(ofSize: 9, weight: .heavy)
         editionLabel.textColor = UIColor(white: 1.0, alpha: 0.86)
         editionLabel.backgroundColor = M7Style.cyan.withAlphaComponent(0.22)
@@ -1559,7 +1675,7 @@ final class GameHUDView: UIView {
             editionLabel.heightAnchor.constraint(equalToConstant: 20)
         ])
 
-        subtitleLabel.text = "MARISOL · WANTED · 1.1.0"
+        subtitleLabel.text = "MARISOL · WANTED · 1.2.0"
         subtitleLabel.font = UIFont.systemFont(ofSize: 9, weight: .medium)
         subtitleLabel.textColor = UIColor(white: 1.0, alpha: 0.68)
 

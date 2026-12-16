@@ -126,6 +126,43 @@ struct WorldStats {
     let carDamage: Float
     let yourCarPosition: SIMD2<Float>?
     let yourCarYaw: Float
+    // M12 interiors, property, street events, health and down screens.
+    let interactKind: M12InteractKind?
+    let interiorActiveID: InteriorID?
+    let interiorName: String
+    let interiorPhase: InteriorPhase
+    let interiorFadeAlpha: Float
+    let interiorFadeTitle: String
+    let interiorSoundTitle: String
+    let playerHealth: Float
+    let playerDownActive: Bool
+    let playerDownKind: PlayerDownKind
+    let playerDownTitle: String
+    let playerDownSubtitle: String
+    let playerDownDetail: String
+    let playerDownRemaining: Float
+    let playerDownFraction: Float
+    let playerDownSerial: Int
+    let playerDownLostCash: Int
+    let m12Message: String
+    let readyEventID: Int?
+    let readyEventKind: StreetEventKind?
+    let readyEventTitle: String
+    let readyEventBody: String
+    let readyEventChoices: [StreetEventChoice]
+    let ownsSafehouse: Bool
+    let ownsGarageSlot: Bool
+    let storedCars: [Int]
+    let safehouseStash: Int
+    let weeklyUpkeep: Int
+    let currentGameDay: Int
+    let nextUpkeepDay: Int
+    let lastUpkeepDay: Int
+    let lastUpkeepAmount: Int
+    let lastUpkeepClock: String
+    let lastUpkeepMissed: Bool
+    let upkeepPaidTotal: Int
+    let m12MapMarkers: [M12MapMarker]
 }
 
 /// M3 renderer frame graph, in encoder order:
@@ -261,6 +298,16 @@ final class Renderer {
     private var lastSimulationDeltaTime: Float = 0.0
     private var wasDrivenCollided = false
     private var spikeFlashTimer: Float = 0.0
+    // M12 world depth: interiors, property upkeep, street events, health.
+    private var interiorWorld = InteriorWorld()
+    private var interiorPolice = InteriorPoliceTracker()
+    private var streetEvents = StreetEventWorld()
+    private var playerHealth: Float = PlayerDownRules.maxHealth
+    private var playerDown = PlayerDownState()
+    private var pendingInteriorArrest = false
+    private var m12Message: String = ""
+    private var m12MessageTimer: Float = 0.0
+    private var lastPlayerDamageTime: Float = -100.0
     private var drivenCarIndex: Int? = nil
     private var pendingExit = false
     private var pendingEnterCarIndex: Int? = nil
@@ -995,6 +1042,8 @@ final class Renderer {
         }
         snap.missionBriefActive = missionWorld.isActive && missionWorld.briefTimer > 0.0
         snap.phoneCallActive = false
+        if let def = interiorWorld.activeDefinition { snap.interiorAmbienceRaw = def.soundProfile.rawValue } else { snap.interiorAmbienceRaw = -1 }
+        snap.interiorLevel = interiorWorld.phase == .inside || interiorWorld.phase == .exiting ? 1.0 : 0.0
         return snap
     }
 
@@ -1024,12 +1073,83 @@ final class Renderer {
     }
 
     private func handlePlayerBusted() {
+        guard !playerDown.active else { return }
+        let outcome = PlayerDownRules.bustedOutcome(
+            cashOnHand: economy.cash, bank: economy.bank,
+            stash: economy.safehouseStash, ownsSafehouse: economy.ownsSafehouse
+        )
         let lost = economy.registerBust()
+        guard playerDown.trigger(outcome: outcome) else { return }
         persistEconomy()
         if lost > 0 { recordCashPopup(-lost) }
         if let result = missionWorld.notifyBusted() {
             handleMissionResult(result)
         }
+        playerHealth = PlayerDownRules.maxHealth
+        moveInput = SIMD2<Float>(0, 0)
+        runHeld = false
+        sprintHeld = false
+        jumpRequested = false
+        pendingExit = false
+        carToggleRequested = false
+        emitAudioCue(.missionFail)
+    }
+
+    private func triggerWasted() {
+        guard !playerDown.active else { return }
+        let outcome = PlayerDownRules.wastedOutcome(
+            cashOnHand: economy.cash, bank: economy.bank,
+            ownsSafehouse: economy.ownsSafehouse
+        )
+        guard playerDown.trigger(outcome: outcome) else { return }
+        if missionWorld.isActive, let result = missionWorld.abort() {
+            handleMissionResult(result)
+        }
+        moveInput = SIMD2<Float>(0, 0)
+        runHeld = false
+        sprintHeld = false
+        jumpRequested = false
+        pendingExit = false
+        carToggleRequested = false
+        emitAudioCue(.missionFail)
+    }
+
+    private func placePlayerOnStreet(_ point: SIMD2<Float>, yaw: Float) {
+        let px = point.x.isFinite ? point.x : 0.0
+        let pz = point.y.isFinite ? point.y : 0.0
+        let ground = collisionWorld.groundHeight(x: px, z: pz)
+        playerState = PlayerController.startState()
+        playerState.position = SIMD3<Float>(px, ground, pz)
+        playerState.yaw = yaw.isFinite ? yaw : 0.0
+        playerState.horizontalVelocity = SIMD2<Float>(0, 0)
+        playerState.verticalVelocity = 0.0
+        playerState.speed = 0.0
+        playerState.grounded = true
+        playerState.isSprinting = false
+        orbitYaw = playerState.yaw
+        orbitPitch = ThirdPersonCamera.defaultPitch
+        cameraDistance = ThirdPersonCamera.defaultDistance
+        var anim = CharacterAnimationState()
+        anim.idleTime = lastElapsed
+        characterAnimation = anim
+        pendingEnterCarIndex = nil
+        enterCarProgress = 0.0
+        nearCarIndex = nil
+    }
+
+    private func finishRespawn() {
+        let atSafehouse = playerDown.respawnAtSafehouse
+        let point = atSafehouse ? PropertyCatalog.safehouseSpawn : PropertyCatalog.hospitalSpawn
+        interiorWorld.reset()
+        interiorPolice.reset()
+        pendingInteriorArrest = false
+        policeWorld.clearWanted()
+        lastArrestCount = policeWorld.arrestCount
+        lastAudioWantedStars = 0
+        playerHealth = PlayerDownRules.maxHealth
+        lastPlayerDamageTime = -100.0
+        placePlayerOnStreet(point, yaw: 0.0)
+        postMessage(atSafehouse ? "Respawned at your safehouse. Wanted level cleared." : "Respawned at the hospital. Wanted level cleared.")
     }
 
     func startMission(_ kind: MissionKind) -> String {
@@ -1092,6 +1212,9 @@ final class Renderer {
             persistEconomy()
             recordCashPopup(-cost)
             emitAudioCue(.shopPurchase)
+            if economy.ownsGarageSlot {
+                return "Bought \(sale.name) for $\(cost). Stored in your garage slot."
+            }
             return "Bought \(sale.name) for $\(cost). Use SPAWN to park it near you."
         case .alreadyOwned:
             return "You already own \(sale.name)."
@@ -1106,19 +1229,40 @@ final class Renderer {
         guard economy.ownsCar(kind), let sale = GarageCatalog.sale(for: kind) else {
             return "Buy this car before you spawn it."
         }
-        let yaw = playerState.yaw.isFinite ? playerState.yaw : 0.0
-        let point = SIMD2<Float>(playerState.position.x, playerState.position.z)
+        var yaw = playerState.yaw.isFinite ? playerState.yaw : 0.0
+        var point = SIMD2<Float>(playerState.position.x, playerState.position.z)
+        var insideGarage = false
+        if interiorWorld.active != nil {
+            guard interiorWorld.active == .marisolGarage, economy.ownsGarageSlot else {
+                return "Step outside to park a car."
+            }
+            insideGarage = true
+            yaw = InteriorCatalog.marisolGarage.streetYaw
+            point = ShopCatalog.garage.doorPoint
+        }
         if let existing = ownedCarIndices[kind.rawValue], existing >= 0, existing < carWorld.count,
            carWorld.cars[existing].kind == kind {
             if carWorld.relocateParkedCar(existing, near: point, yaw: yaw, world: collisionWorld) {
-                return "\(sale.name) is parked nearby."
+                _ = economy.takeStoredCar(kind)
+                persistEconomy()
+                return insideGarage ? "\(sale.name) is parked outside Marisol Garage." : "\(sale.name) is parked nearby."
             }
             return "No clear parking spot near you."
         }
+        if insideGarage {
+            guard economy.takeStoredCar(kind) else {
+                return "\(sale.name) is already out on the street."
+            }
+        } else {
+            _ = economy.takeStoredCar(kind)
+        }
         if let index = carWorld.spawnParkedCar(kind: kind, near: point, yaw: yaw, world: collisionWorld) {
             ownedCarIndices[kind.rawValue] = index
-            return "\(sale.name) is parked nearby."
+            persistEconomy()
+            return insideGarage ? "\(sale.name) is parked outside Marisol Garage." : "\(sale.name) is parked nearby."
         }
+        _ = economy.storeCarInGarage(kind)
+        persistEconomy()
         return "No clear parking spot near you. Step onto open pavement."
     }
 
@@ -1163,7 +1307,14 @@ final class Renderer {
     func robConvenienceCounter() -> String {
         guard drivenCarIndex == nil else { return "Step up to the counter on foot." }
         let point = SIMD2<Float>(playerState.position.x, playerState.position.z)
-        guard ShopCatalog.nearestShop(to: point, maxDistance: ShopCatalog.promptRange)?.id == ShopCatalog.convenience.id else {
+        let insideTideMart = interiorWorld.active == .tideMart && (interiorWorld.phase == .inside || interiorWorld.phase == .exiting)
+        let atCounter: Bool
+        if insideTideMart {
+            atCounter = simd_distance(interiorWorld.localPlayer, SIMD2<Float>(-1.4, -0.95)) <= 2.3
+        } else {
+            atCounter = ShopCatalog.nearestShop(to: point, maxDistance: ShopCatalog.promptRange)?.id == ShopCatalog.convenience.id && interiorWorld.phase == .outside
+        }
+        guard atCounter else {
             return "Move up to the Tide Mart counter."
         }
         if registerCooldown > 0.0 {
@@ -1213,7 +1364,252 @@ final class Renderer {
         handbrakeHeld = false
         hadHeliDistance = false
         audioCues.removeAll(keepingCapacity: true)
-        return "Save data reset. Cash, bank, outfits and cars are cleared."
+        if interiorWorld.active != nil {
+            let savedPoint = interiorWorld.savedStreetPoint
+            let savedYaw = interiorWorld.savedStreetYaw
+            interiorWorld.reset()
+            placePlayerOnStreet(abs(savedPoint.x) + abs(savedPoint.y) > 0.01 ? savedPoint : SIMD2<Float>(-10.0, -464.0), yaw: savedYaw)
+        } else {
+            interiorWorld.reset()
+        }
+        interiorPolice.reset()
+        streetEvents.reset()
+        playerDown.cancel()
+        pendingInteriorArrest = false
+        playerHealth = PlayerDownRules.maxHealth
+        lastPlayerDamageTime = -100.0
+        lastArrestCount = policeWorld.arrestCount
+        lastAudioWantedStars = policeWorld.stars
+        m12Message = ""
+        m12MessageTimer = 0.0
+        return "Save data reset. Cash, bank, outfits, cars and property are cleared."
+    }
+
+    // MARK: - M12 interactions, property, events and messages
+
+    func postMessage(_ text: String) {
+        guard !text.isEmpty else { return }
+        m12Message = text
+        m12MessageTimer = 3.8
+    }
+
+    /// What the USE button offers right now, from the exact player state.
+    private func currentInteraction() -> (kind: M12InteractKind?, prompt: String?, shopID: String?) {
+        if playerDown.active || paused { return (nil, nil, nil) }
+        if interiorWorld.isInside, let def = interiorWorld.activeDefinition {
+            guard let action = interiorWorld.nearestAction(to: interiorWorld.localPlayer) else {
+                return (nil, nil, nil)
+            }
+            switch action.kind {
+            case .exit:
+                return (.exitInterior, action.prompt, nil)
+            case .openShop:
+                let shopKind = action.shopKind ?? .convenience
+                if shopKind == .garage {
+                    if economy.ownsGarageSlot {
+                        return (.shop(.garage), action.prompt, ShopCatalog.garage.id)
+                    }
+                    return (.buyGarageSlot, "BUY GARAGE SLOT · $6,000", nil)
+                }
+                if def.id == .safehouse && shopKind == .clothing {
+                    return (.changingRoom, action.prompt, nil)
+                }
+                return (.shop(shopKind), action.prompt, ShopCatalog.shop(id: shopKind.rawValue)?.id)
+            case .buyDrink:
+                return (.buyDrink, action.prompt, nil)
+            case .changingRoom:
+                return (.changingRoom, action.prompt, nil)
+            case .garageStorage:
+                if economy.ownsGarageSlot {
+                    return (.shop(.garage), action.prompt, ShopCatalog.garage.id)
+                }
+                return (.buyGarageSlot, "BUY GARAGE SLOT · $6,000", nil)
+            case .saveGame:
+                return (.saveGame, action.prompt, nil)
+            case .stash:
+                return (.stash, action.prompt, nil)
+            case .watchTV:
+                return (.watchTV, action.prompt, nil)
+            }
+        }
+        guard drivenCarIndex == nil, pendingEnterCarIndex == nil else { return (nil, nil, nil) }
+        let px = playerState.position.x
+        let pz = playerState.position.z
+        guard px.isFinite, pz.isFinite else { return (nil, nil, nil) }
+        let point = SIMD2<Float>(px, pz)
+        if let readyID = streetEvents.readyEventID, let event = streetEvents.event(withID: readyID) {
+            let loc = StreetEventCatalog.location(for: event.kind)
+            if simd_distance(event.position, point) <= loc.radius + 0.5 {
+                return (.streetEvent(readyID), StreetEventCatalog.prompt(for: event.kind), nil)
+            }
+        }
+        if interiorWorld.phase == .outside, let door = InteriorCatalog.nearestDoor(to: point) {
+            if door.id == .safehouse && !economy.ownsSafehouse {
+                return (.buySafehouse, "BUY SAFEHOUSE · $12,000", nil)
+            }
+            return (.enter(door.id), "ENTER \(door.name)", nil)
+        }
+        return (nil, nil, nil)
+    }
+
+    func performInteract() -> String {
+        guard !playerDown.active else { return "" }
+        let interaction = currentInteraction()
+        guard let kind = interaction.kind else { return "" }
+        switch kind {
+        case .enter(let id):
+            let px = playerState.position.x.isFinite ? playerState.position.x : 0.0
+            let pz = playerState.position.z.isFinite ? playerState.position.z : 0.0
+            guard interiorWorld.requestEnter(
+                id, from: SIMD2<Float>(px, pz), streetYaw: playerState.yaw, onFoot: true
+            ) else { return "You cannot enter right now." }
+            moveInput = SIMD2<Float>(0, 0)
+            runHeld = false
+            sprintHeld = false
+            jumpRequested = false
+            return ""
+        case .exitInterior:
+            guard interiorWorld.requestExit() else { return "You cannot leave right now." }
+            moveInput = SIMD2<Float>(0, 0)
+            runHeld = false
+            sprintHeld = false
+            jumpRequested = false
+            return ""
+        case .buySafehouse:
+            return buySafehouseProperty()
+        case .buyGarageSlot:
+            return buyGarageSlotProperty()
+        case .buyDrink:
+            return buyColdDrink()
+        case .changingRoom:
+            return cycleOwnedOutfit()
+        case .saveGame:
+            persistEconomy()
+            playerHealth = min(PlayerDownRules.maxHealth, playerHealth + 25.0)
+            return "Game saved at the safehouse. Health +25."
+        case .stash:
+            if economy.cash > 0 { return depositToStash() }
+            return withdrawFromStash()
+        case .watchTV:
+            playerHealth = min(PlayerDownRules.maxHealth, playerHealth + 10.0)
+            return "TV break. Health +10."
+        case .shop, .streetEvent:
+            return ""
+        }
+    }
+
+    func resolveStreetEvent(id: Int, choice: StreetEventChoice) -> String {
+        guard let event = streetEvents.event(withID: id) else { return "That event is over." }
+        let px = playerState.position.x.isFinite ? playerState.position.x : 0.0
+        let pz = playerState.position.z.isFinite ? playerState.position.z : 0.0
+        let context = StreetEventContext(
+            player: SIMD2<Float>(px, pz), onFoot: drivenCarIndex == nil,
+            insideInterior: interiorWorld.active != nil, wantedStars: policeWorld.stars,
+            nightFactor: effectiveNightFactor(at: DayNightCycle.timeOfDay(at: lastElapsed))
+        )
+        guard let outcome = streetEvents.resolve(eventID: id, choice: choice, context: context) else {
+            return choice == .rob && event.kind == .cashVan && policeWorld.stars < 3
+                ? "The cash van needs 3 stars before you can rob it."
+                : "That choice is not available now."
+        }
+        var parts: [String] = [outcome.message]
+        if outcome.cashReward > 0 {
+            economy.addCash(outcome.cashReward)
+            persistEconomy()
+            recordCashPopup(outcome.cashReward)
+            emitAudioCue(.cashPickup)
+        }
+        if outcome.wantedDelta > 0 {
+            for _ in 0..<outcome.wantedDelta { _ = policeWorld.reportBountyCall() }
+            emitAudioCue(.wantedStar)
+        }
+        if outcome.startsRace {
+            let result = startMission(.streetRace)
+            if !result.isEmpty { parts.append(result) }
+        }
+        return parts.joined(separator: " ")
+    }
+
+    func buySafehouseProperty() -> String {
+        let day = PropertyCatalog.gameDay(elapsed: lastElapsed)
+        switch economy.buySafehouse(gameDay: day) {
+        case .purchased(let cost):
+            persistEconomy()
+            recordCashPopup(-cost)
+            emitAudioCue(.shopPurchase)
+            return "Bought the safehouse for $\(cost). It is now your spawn point and stash."
+        case .alreadyOwned:
+            return "You already own the safehouse."
+        case .notEnoughFunds:
+            return "The safehouse costs $12,000. Not enough funds."
+        case .unknownItem:
+            return "The safehouse cannot be bought right now."
+        }
+    }
+
+    func buyGarageSlotProperty() -> String {
+        let day = PropertyCatalog.gameDay(elapsed: lastElapsed)
+        switch economy.buyGarageSlot(gameDay: day) {
+        case .purchased(let cost):
+            persistEconomy()
+            recordCashPopup(-cost)
+            emitAudioCue(.shopPurchase)
+            return "Bought a garage slot for $\(cost). Bought cars are stored there."
+        case .alreadyOwned:
+            return "You already own the garage slot."
+        case .notEnoughFunds:
+            return "The garage slot costs $6,000. Not enough funds."
+        case .unknownItem:
+            return "The garage slot cannot be bought right now."
+        }
+    }
+
+    func depositToStash() -> String {
+        guard economy.ownsSafehouse else { return "Buy the safehouse first." }
+        let moved = economy.depositToStash(nil)
+        if moved > 0 {
+            persistEconomy()
+            recordCashPopup(-moved)
+            return "Stashed $\(moved). Stash: $\(economy.safehouseStash) / $\(PropertyCatalog.stashCapacity)."
+        }
+        if economy.cash <= 0 { return "No cash on hand to stash." }
+        return "The stash is full ($\(PropertyCatalog.stashCapacity))."
+    }
+
+    func withdrawFromStash() -> String {
+        guard economy.ownsSafehouse else { return "Buy the safehouse first." }
+        let moved = economy.withdrawFromStash(nil)
+        if moved > 0 {
+            persistEconomy()
+            recordCashPopup(moved)
+            return "Took $\(moved) from the stash."
+        }
+        return "The stash is empty."
+    }
+
+    private func cycleOwnedOutfit() -> String {
+        let ids = economy.ownedOutfitIDs()
+        let order: [String?] = [nil] + ids.map { Optional($0) }
+        let current = economy.equippedOutfit
+        let index = order.firstIndex(of: current) ?? 0
+        let next = order[(index + 1) % order.count]
+        guard economy.equipOutfit(next) else { return "Buy an outfit at LUNA first." }
+        persistEconomy()
+        if let id = next, let outfit = OutfitCatalog.outfit(id: id) {
+            return "Now wearing \(outfit.name)."
+        }
+        return "Now wearing the \(OutfitCatalog.defaultOutfitName) look."
+    }
+
+    private func buyColdDrink() -> String {
+        guard economy.totalFunds >= 5 else { return "A cold drink costs $5. Not enough funds." }
+        guard playerHealth < PlayerDownRules.maxHealth - 0.5 else { return "Health is already full." }
+        guard economy.debit(5) else { return "A cold drink costs $5. Not enough funds." }
+        playerHealth = min(PlayerDownRules.maxHealth, playerHealth + 35.0)
+        persistEconomy()
+        recordCashPopup(-5)
+        emitAudioCue(.shopPurchase)
+        return "Cold drink: health +35."
     }
 
     // MARK: - Player input and world snapshot
@@ -1306,6 +1702,21 @@ final class Renderer {
             carName = car.definition.name
             carSpeedKmh = VehiclePhysics.speedKmh(car.state.speed)
         }
+        let interaction = currentInteraction()
+        let interiorDef = interiorWorld.activeDefinition
+        if let def = interiorDef {
+            // The map and minimap keep showing the street door while inside.
+            playerX = def.streetDoor.x
+            playerZ = def.streetDoor.y
+            playerY = 0.0
+            playerYaw = interiorWorld.savedStreetYaw
+        }
+        var fadeTitle = interiorDef?.name ?? ""
+        if interiorWorld.phase == .entering {
+            fadeTitle = InteriorCatalog.nearestDoor(to: SIMD2<Float>(playerState.position.x, playerState.position.z))?.name ?? "ENTERING"
+        }
+        let readyEvent = streetEvents.readyEventID.flatMap { streetEvents.event(withID: $0) }
+        let isDown = playerDown.active
         var nearCarName: String? = nil
         if !inCar {
             if let near = carWorld.nearestCar(
@@ -1369,8 +1780,8 @@ final class Renderer {
             failedMissions: economy.failedMissions,
             busts: economy.busts,
             robberies: economy.robberies,
-            nearShopID: nearShop?.id,
-            nearShopPrompt: nearShop?.prompt,
+            nearShopID: interaction.shopID,
+            nearShopPrompt: interaction.prompt,
             storeCooldown: registerCooldown,
             missionActiveKind: missionWorld.activeKind,
             missionStage: missionWorld.stage,
@@ -1395,7 +1806,49 @@ final class Renderer {
             garageCarName: garageCarName,
             carDamage: carDamage,
             yourCarPosition: yourCarPosition,
-            yourCarYaw: yourCarYaw
+            yourCarYaw: yourCarYaw,
+            interactKind: interaction.kind,
+            interiorActiveID: interiorWorld.active,
+            interiorName: interiorDef?.name ?? "",
+            interiorPhase: interiorWorld.phase,
+            interiorFadeAlpha: interiorWorld.fadeAlpha,
+            interiorFadeTitle: fadeTitle,
+            interiorSoundTitle: interiorDef?.soundProfile.title ?? "",
+            playerHealth: playerHealth,
+            playerDownActive: isDown,
+            playerDownKind: playerDown.kind,
+            playerDownTitle: playerDown.titleText,
+            playerDownSubtitle: playerDown.subtitleText,
+            playerDownDetail: playerDown.detailText,
+            playerDownRemaining: playerDown.remaining,
+            playerDownFraction: playerDown.fraction,
+            playerDownSerial: playerDown.serial,
+            playerDownLostCash: playerDown.lostCash,
+            m12Message: m12Message,
+            readyEventID: readyEvent?.id,
+            readyEventKind: readyEvent?.kind,
+            readyEventTitle: readyEvent.map { StreetEventCatalog.location(for: $0.kind).title } ?? "",
+            readyEventBody: readyEvent.map { StreetEventCatalog.body(for: $0.kind) } ?? "",
+            readyEventChoices: readyEvent.map { StreetEventCatalog.allowedChoices(for: $0.kind) } ?? [],
+            ownsSafehouse: economy.ownsSafehouse,
+            ownsGarageSlot: economy.ownsGarageSlot,
+            storedCars: economy.storedCarKinds(),
+            safehouseStash: economy.safehouseStash,
+            weeklyUpkeep: economy.weeklyUpkeep,
+            currentGameDay: PropertyCatalog.gameDay(elapsed: lastElapsed),
+            nextUpkeepDay: economy.nextUpkeepDay,
+            lastUpkeepDay: economy.lastUpkeepDay,
+            lastUpkeepAmount: economy.lastUpkeepAmount,
+            lastUpkeepClock: economy.lastUpkeepClock,
+            lastUpkeepMissed: economy.lastUpkeepMissed,
+            upkeepPaidTotal: economy.upkeepPaidTotal,
+            m12MapMarkers: M12MapRules.markers(
+                ownsSafehouse: economy.ownsSafehouse,
+                ownsGarageSlot: economy.ownsGarageSlot,
+                activeInterior: interiorWorld.active,
+                missionMarkers: missionWorld.mapMarkers,
+                streetEvents: streetEvents.events
+            )
         )
     }
 
@@ -1418,41 +1871,48 @@ final class Renderer {
         }
         sprayMatrices.removeAll(keepingCapacity: true)
         var grouped: [Int: [simd_float4x4]] = [:]
-        // M9 distance LOD and graphics tier gates: Low drops decals and fine
-        // facade props and shortens the small-detail range.
-        let quality = settings.quality
-        let lodRange = quality.propDetailRange
-        let lodRangeSq = lodRange * lodRange
-        let decalStart = CityProto.decalCrosswalk
-        let decalEnd = CityProto.decalStain
-        let fineStart = CityProto.propACUnit
-        let fineEnd = CityProto.propNeonTube
-        var decalCount = 0
-        var finePropCount = 0
-        for spec in cityStreamer.instances() {
-            guard spec.prototype >= 0, spec.prototype < prototypeMeshes.count,
-                  prototypeMeshes[spec.prototype] != nil else { continue }
-            let isDecal = spec.prototype >= decalStart && spec.prototype <= decalEnd
-            let isFineProp = spec.prototype >= fineStart && spec.prototype <= fineEnd
-            if isDecal && (!quality.supportsDecals || decalCount >= M9PrototypeBudget.maxDecalInstancesPerFrame) { continue }
-            if isFineProp && (!quality.supportsFineProps || finePropCount >= M9PrototypeBudget.maxFinePropInstancesPerFrame) { continue }
-            if CityProto.isSmallDetail(spec.prototype) {
-                let origin = spec.transform.columns.3
-                let dx = origin.x - focus.x
-                let dz = origin.z - focus.y
-                if dx * dx + dz * dz > lodRangeSq { continue }
+        if interiorWorld.active != nil {
+            // Only the active room is drawn. No city chunk, traffic, crowd or
+            // street prop enters the batch while the player is inside.
+            appendInteriorDraws(into: &grouped, nightFactor: nightFactor)
+            appendInteriorSkinnedCharacters(into: &grouped)
+        } else {
+            // M9 distance LOD and graphics tier gates: Low drops decals and fine
+            // facade props and shortens the small-detail range.
+            let quality = settings.quality
+            let lodRange = quality.propDetailRange
+            let lodRangeSq = lodRange * lodRange
+            let decalStart = CityProto.decalCrosswalk
+            let decalEnd = CityProto.decalStain
+            let fineStart = CityProto.propACUnit
+            let fineEnd = CityProto.propNeonTube
+            var decalCount = 0
+            var finePropCount = 0
+            for spec in cityStreamer.instances() {
+                guard spec.prototype >= 0, spec.prototype < prototypeMeshes.count,
+                      prototypeMeshes[spec.prototype] != nil else { continue }
+                let isDecal = spec.prototype >= decalStart && spec.prototype <= decalEnd
+                let isFineProp = spec.prototype >= fineStart && spec.prototype <= fineEnd
+                if isDecal && (!quality.supportsDecals || decalCount >= M9PrototypeBudget.maxDecalInstancesPerFrame) { continue }
+                if isFineProp && (!quality.supportsFineProps || finePropCount >= M9PrototypeBudget.maxFinePropInstancesPerFrame) { continue }
+                if CityProto.isSmallDetail(spec.prototype) {
+                    let origin = spec.transform.columns.3
+                    let dx = origin.x - focus.x
+                    let dz = origin.z - focus.y
+                    if dx * dx + dz * dz > lodRangeSq { continue }
+                }
+                if isDecal { decalCount += 1 }
+                if isFineProp { finePropCount += 1 }
+                grouped[spec.prototype, default: []].append(spec.transform)
             }
-            if isDecal { decalCount += 1 }
-            if isFineProp { finePropCount += 1 }
-            grouped[spec.prototype, default: []].append(spec.transform)
+            frameBudget.addDecals(decalCount)
+            frameBudget.addFineProps(finePropCount)
+            appendSkinnedCharacters(into: &grouped, focus: focus)
+            appendCarDraws(into: &grouped, nightFactor: nightFactor, weather: weather, focus: focus)
+            appendPoliceDraws(into: &grouped, nightFactor: nightFactor, focus: focus)
+            appendM7Draws(into: &grouped, nightFactor: nightFactor, focus: focus)
+            appendSprayMatrices(weather: weather)
         }
-        frameBudget.addDecals(decalCount)
-        frameBudget.addFineProps(finePropCount)
-        appendSkinnedCharacters(into: &grouped, focus: focus)
-        appendCarDraws(into: &grouped, nightFactor: nightFactor, weather: weather, focus: focus)
-        appendPoliceDraws(into: &grouped, nightFactor: nightFactor, focus: focus)
-        appendM7Draws(into: &grouped, nightFactor: nightFactor, focus: focus)
-        appendSprayMatrices(weather: weather)
         var draws: [InstanceDraw] = []
         for proto in grouped.keys.sorted() {
             guard proto >= 0, proto < prototypeMeshes.count, proto < instanceBuffers.count,
@@ -1817,6 +2277,95 @@ final class Renderer {
         frameBudget.addSkinned(1)
     }
 
+    /// M12 room geometry: floor, ceiling, four walls, door, ceiling lamp and
+    /// every loaded prop of the active interior. Nothing here runs outside.
+    private func appendInteriorDraws(into grouped: inout [Int: [simd_float4x4]], nightFactor: Float) {
+        guard let def = interiorWorld.activeDefinition else { return }
+        let origin = def.origin
+        let base = SIMD3<Float>(origin.x, 0.0, origin.y)
+        func place(_ proto: Int, local: SIMD3<Float>, scale: SIMD3<Float>, yaw: Float = 0.0) {
+            grouped[proto, default: []].append(CityPlan.yawTransform(
+                position: base + local, yaw: yaw, scale: scale
+            ))
+        }
+        place(CityProto.m12Floor, local: SIMD3<Float>(0.0, -0.06, 0.0), scale: SIMD3<Float>(def.width, 0.12, def.depth))
+        place(CityProto.m12Ceiling, local: SIMD3<Float>(0.0, def.height - 0.06, 0.0), scale: SIMD3<Float>(def.width, 0.12, def.depth))
+        place(CityProto.m12Wall, local: SIMD3<Float>(0.0, 0.0, -def.depth * 0.5), scale: SIMD3<Float>(def.width + 0.3, def.height, 0.18))
+        place(CityProto.m12Wall, local: SIMD3<Float>(0.0, 0.0, def.depth * 0.5), scale: SIMD3<Float>(def.width + 0.3, def.height, 0.18))
+        place(CityProto.m12Wall, local: SIMD3<Float>(-def.width * 0.5, 0.0, 0.0), scale: SIMD3<Float>(0.18, def.height, def.depth))
+        place(CityProto.m12Wall, local: SIMD3<Float>(def.width * 0.5, 0.0, 0.0), scale: SIMD3<Float>(0.18, def.height, def.depth))
+        place(CityProto.m12Door, local: SIMD3<Float>(0.0, 0.0, def.depth * 0.5 - 0.10), scale: SIMD3<Float>(1.7, 2.3, 0.14))
+        let interiorIndex = InteriorID.allCases.firstIndex(of: def.id) ?? 0
+        place(
+            CityProto.m12Lamp(interiorIndex: interiorIndex),
+            local: SIMD3<Float>(0.0, def.height - 0.22, 0.0),
+            scale: SIMD3<Float>(max(def.width * 0.22, 1.6), 0.16, max(def.depth * 0.18, 1.0))
+        )
+        for prop in def.props {
+            let local = SIMD3<Float>(prop.x, prop.baseY, prop.z)
+            switch prop.kind {
+            case .clerk:
+                continue
+            case .carOnLift:
+                grouped[CityProto.m12Prop(kind: .carOnLift), default: []].append(CityPlan.yawTransform(
+                    position: base + local, yaw: 0.0, scale: SIMD3<Float>(1.0, 1.0, 1.0)
+                ))
+            default:
+                grouped[CityProto.m12Prop(kind: prop.kind), default: []].append(CityPlan.yawTransform(
+                    position: base + local, yaw: 0.0,
+                    scale: SIMD3<Float>(prop.width, prop.height, prop.depth)
+                ))
+            }
+        }
+    }
+
+    private func appendInteriorSkinnedCharacters(into grouped: inout [Int: [simd_float4x4]]) {
+        guard let def = interiorWorld.activeDefinition else { return }
+        let origin = def.origin
+        if drivenCarIndex == nil {
+            let playerStyle: Int
+            if let style = economy.equippedOutfit.flatMap({ OutfitCatalog.outfit(id: $0)?.style }) {
+                playerStyle = M9ArchetypeCatalog.playerStyleBase + 1 + min(max(style, 0), 2)
+            } else {
+                playerStyle = M9ArchetypeCatalog.playerStyleBase
+            }
+            let local = interiorWorld.localPlayer
+            let pose = CharacterRig.solve(
+                animation: characterAnimation,
+                basePosition: SIMD3<Float>(origin.x + local.x, 0.0, origin.y + local.y),
+                yaw: playerState.yaw,
+                scale: 1.0
+            )
+            addSkinnedCharacter(style: playerStyle, pose: pose)
+        }
+        for prop in def.props where prop.kind == .clerk {
+            var anim = CharacterAnimationState()
+            anim.idleTime = lastElapsed + Float(prop.style) * 1.37
+            let pose = CharacterRig.solve(
+                animation: anim,
+                basePosition: SIMD3<Float>(origin.x + prop.x, prop.baseY, origin.y + prop.z),
+                yaw: 0.0,
+                scale: 1.0
+            )
+            addSkinnedCharacter(style: min(max(prop.style + 1, 0), M9ArchetypeCatalog.civilianCount - 1), pose: pose)
+        }
+        for officer in interiorPolice.officers {
+            var anim = CharacterAnimationState()
+            anim.idleTime = lastElapsed
+            anim.moveBlend = 1.0
+            anim.jogBlend = 1.0
+            anim.phase = lastElapsed * 9.0
+            let pose = CharacterRig.solve(
+                animation: anim,
+                basePosition: SIMD3<Float>(origin.x + officer.position.x, 0.0, origin.y + officer.position.y),
+                yaw: officer.yaw,
+                scale: 1.0
+            )
+            addSkinnedCharacter(style: M9ArchetypeCatalog.policeIndex, pose: pose)
+        }
+        _ = grouped
+    }
+
     /// Poses the player, nearest pooled pedestrians, active police officers
     /// and the mission taxi actor as skinned meshes. Bags and phones are
     /// attached from the solved hand transforms.
@@ -1922,6 +2471,29 @@ final class Renderer {
                 scale: 0.98
             )
             addSkinnedCharacter(style: 2, pose: pose)
+        }
+
+        // M12 bounty target: a marked man on foot in the city.
+        if missionWorld.isActive, missionWorld.activeKind == .bounty {
+            let target = missionWorld.bountyTargetPosition
+            let ground = collisionWorld.groundHeight(x: target.x, z: target.y)
+            var anim = CharacterAnimationState()
+            anim.idleTime = lastElapsed
+            if missionWorld.bountyFleeing {
+                anim.moveBlend = 1.0
+                anim.jogBlend = 1.0
+                anim.phase = lastElapsed * 9.0
+            }
+            let dx = target.x - playerState.position.x
+            let dz = target.y - playerState.position.z
+            let yaw = missionWorld.bountyFleeing ? atan2f(dx, dz) : 0.0
+            let pose = CharacterRig.solve(
+                animation: anim,
+                basePosition: SIMD3<Float>(target.x, ground, target.y),
+                yaw: yaw,
+                scale: 1.02
+            )
+            addSkinnedCharacter(style: 1, pose: pose)
         }
     }
 
@@ -2290,7 +2862,49 @@ final class Renderer {
             )
             grouped[CityProto.cashBundle, default: []].append(matrix)
         }
+        appendM12StreetEventDraws(into: &grouped, nightFactor: nightFactor, focus: focus)
         appendM7MissionDraws(into: &grouped, nightFactor: nightFactor, focus: focus)
+    }
+
+    /// M12 street events: distinct beacons and vehicles so the owner can spot
+    /// a mugging, broken-down car, race flag, checkpoint or cash van.
+    private func appendM12StreetEventDraws(into grouped: inout [Int: [simd_float4x4]], nightFactor: Float, focus: SIMD2<Float>) {
+        guard interiorWorld.active == nil else { return }
+        let cullSq: Float = 170.0 * 170.0
+        for event in streetEvents.events {
+            let dx = event.position.x - focus.x
+            let dz = event.position.y - focus.y
+            if dx * dx + dz * dz > cullSq { continue }
+            let ground = collisionWorld.groundHeight(x: event.position.x, z: event.position.y)
+            let pulse = 1.0 + 0.06 * sinf(lastElapsed * 4.6 + Float(event.id))
+            let pos = SIMD3<Float>(event.position.x, ground, event.position.y)
+            func beacon(_ proto: Int, offset: SIMD3<Float> = SIMD3<Float>(0, 0.04, 0), scale: SIMD3<Float> = SIMD3<Float>(1, 1, 1)) {
+                grouped[proto, default: []].append(CityPlan.yawTransform(
+                    position: pos + offset, yaw: lastElapsed * 0.5 + Float(event.id) * 0.7,
+                    scale: SIMD3<Float>(pulse, 1.0, pulse) * scale
+                ))
+            }
+            switch event.kind {
+            case .mugging:
+                beacon(CityProto.missionBeaconGold, scale: SIMD3<Float>(1.2, 1.45, 1.2))
+            case .brokenDownCar:
+                grouped[CityProto.car(kindIndex: CarKind.coupe.rawValue), default: []].append(CityPlan.yawTransform(
+                    position: pos, yaw: 0.62
+                ))
+                beacon(CityProto.missionBeaconCyan, offset: SIMD3<Float>(0, 2.1, 0), scale: SIMD3<Float>(0.7, 0.8, 0.7))
+            case .beachRaceFlag:
+                beacon(CityProto.missionBeaconCyan, scale: SIMD3<Float>(0.85, 2.3, 0.85))
+                beacon(CityProto.missionBeaconGold, offset: SIMD3<Float>(0, 1.5, 0), scale: SIMD3<Float>(0.5, 0.7, 0.5))
+            case .policeCheckpoint:
+                beacon(CityProto.missionBeaconGold, scale: SIMD3<Float>(0.85, 1.2, 0.85))
+                beacon(CityProto.missionBeaconCyan, offset: SIMD3<Float>(3.0, 0.04, 0.0), scale: SIMD3<Float>(0.85, 1.2, 0.85))
+            case .cashVan:
+                grouped[CityProto.car(kindIndex: CarKind.van.rawValue), default: []].append(CityPlan.yawTransform(
+                    position: pos, yaw: 1.1
+                ))
+                beacon(CityProto.missionBeaconGold, offset: SIMD3<Float>(0, 2.3, 0), scale: SIMD3<Float>(0.8, 0.9, 0.8))
+            }
+        }
     }
 
     private func appendM7MissionDraws(into grouped: inout [Int: [simd_float4x4]], nightFactor: Float, focus: SIMD2<Float>) {
@@ -2415,6 +3029,120 @@ final class Renderer {
         if let result = missionWorld.update(deltaTime: deltaTime, context: missionContext) {
             handleMissionResult(result)
         }
+        let courierPayout = missionWorld.takePendingPayout()
+        if courierPayout > 0 {
+            economy.addCash(courierPayout)
+            persistEconomy()
+            recordCashPopup(courierPayout)
+            emitAudioCue(.cashPickup)
+            postMessage("Courier parcel delivered: +$\(courierPayout).")
+        }
+        if missionWorld.consumeBountyPoliceCall() {
+            _ = policeWorld.reportBountyCall()
+            emitAudioCue(.wantedStar)
+            postMessage("Bounty target called the police! Wanted +1.")
+        }
+    }
+
+    private func damagePlayer(_ amount: Float) {
+        guard amount.isFinite, amount > 0.0, !playerDown.active else { return }
+        lastPlayerDamageTime = lastElapsed
+        playerHealth = max(0.0, playerHealth - amount)
+        if playerHealth <= 0.0 { triggerWasted() }
+    }
+
+    /// One simulation step for M12: interior fades and teleports, street
+    /// events, property upkeep, health regen, traffic damage and respawn.
+    private func updateM12Simulation(deltaTime: Float, playerPoint: SIMD2<Float>, focusPoint: SIMD2<Float>) {
+        if m12MessageTimer > 0.0 {
+            m12MessageTimer = max(0.0, m12MessageTimer - deltaTime)
+            if m12MessageTimer <= 0.0 { m12Message = "" }
+        }
+        if playerDown.active {
+            if playerDown.update(deltaTime: deltaTime) {
+                finishRespawn()
+            }
+            return
+        }
+        if let event = interiorWorld.update(deltaTime: deltaTime) {
+            switch event {
+            case .entered(let id):
+                let def = InteriorCatalog.definition(id)
+                let origin = def.origin
+                let spawn = def.spawnPoint
+                playerState.position = SIMD3<Float>(origin.x + spawn.x, 0.0, origin.y + spawn.y)
+                playerState.yaw = Float.pi
+                playerState.horizontalVelocity = SIMD2<Float>(0, 0)
+                playerState.verticalVelocity = 0.0
+                playerState.speed = 0.0
+                playerState.grounded = true
+                playerState.isSprinting = false
+                orbitYaw = Float.pi
+                orbitPitch = ThirdPersonCamera.defaultPitch
+                cameraDistance = min(ThirdPersonCamera.defaultDistance, 4.4)
+                interiorPolice.reset()
+                pendingInteriorArrest = false
+                moveInput = SIMD2<Float>(0, 0)
+                runHeld = false
+                sprintHeld = false
+                jumpRequested = false
+                m12Message = "\(def.name) · \(def.soundProfile.title)"
+                m12MessageTimer = 2.6
+            case .exited(let id):
+                let saved = interiorWorld.savedStreetPoint
+                let yaw = interiorWorld.savedStreetYaw
+                placePlayerOnStreet(saved, yaw: yaw)
+                interiorPolice.reset()
+                pendingInteriorArrest = false
+                _ = id
+            }
+        }
+        let streetPoint = interiorWorld.activeDefinition?.streetDoor ?? playerPoint
+        let nightNow = effectiveNightFactor(at: DayNightCycle.timeOfDay(at: lastElapsed))
+        let eventContext = StreetEventContext(
+            player: streetPoint,
+            onFoot: drivenCarIndex == nil && pendingEnterCarIndex == nil,
+            insideInterior: interiorWorld.active != nil || interiorWorld.phase != .outside,
+            wantedStars: policeWorld.stars,
+            nightFactor: nightNow
+        )
+        let eventUpdate = streetEvents.update(deltaTime: deltaTime, context: eventContext)
+        if let kind = eventUpdate.triggered {
+            postMessage("\(StreetEventCatalog.location(for: kind).title) · TAP USE")
+        }
+        if let readyID = streetEvents.readyEventID, let event = streetEvents.event(withID: readyID) {
+            let loc = StreetEventCatalog.location(for: event.kind)
+            if simd_distance(event.position, streetPoint) > loc.radius + 4.5 && interiorWorld.active == nil {
+                _ = readyID
+            }
+        }
+        let gameDay = PropertyCatalog.gameDay(elapsed: lastElapsed)
+        if let charge = economy.processUpkeep(gameDay: gameDay, elapsed: lastElapsed) {
+            persistEconomy()
+            if charge.paid > 0 { recordCashPopup(-charge.paid) }
+            if charge.missed {
+                postMessage("Upkeep missed: paid $\(charge.paid) of $\(charge.due).")
+            } else {
+                postMessage("Weekly upkeep paid: $\(charge.paid).")
+            }
+        }
+        if interiorWorld.phase == .outside && drivenCarIndex == nil && pendingEnterCarIndex == nil {
+            var hitByCar = false
+            for car in carWorld.cars where !car.parked && abs(car.state.speed) > 3.0 {
+                let dx = car.state.position.x - playerPoint.x
+                let dz = car.state.position.z - playerPoint.y
+                let reach = max(car.definition.halfWidth, 1.1) + 0.65
+                if dx * dx + dz * dz < reach * reach { hitByCar = true; break }
+            }
+            if hitByCar && lastElapsed - lastPlayerDamageTime > 1.1 {
+                damagePlayer(24.0)
+                emitAudioCue(.crash(intensity: 0.4))
+            }
+        }
+        if playerHealth < PlayerDownRules.maxHealth && lastElapsed - lastPlayerDamageTime > 6.0 {
+            playerHealth = min(PlayerDownRules.maxHealth, playerHealth + deltaTime * 2.5)
+        }
+        _ = focusPoint
     }
 
     /// True when a position falls in a deterministic puddle cell while it is
@@ -2671,16 +3399,22 @@ final class Renderer {
         // M4 simulation: driving or on-foot player, traffic, chunk streaming.
         let jumpNow = jumpRequested
         jumpRequested = false
+        let downActive = playerDown.active
         if carToggleRequested {
             carToggleRequested = false
-            handleCarToggle()
+            if !downActive { handleCarToggle() }
         }
         var drivenSpeedBefore: Float = 0.0
         if let index = drivenCarIndex, index >= 0, index < carWorld.count {
             let car = carWorld.cars[index]
             let def = carWorld.driveDefinition(for: index)
             drivenSpeedBefore = abs(car.state.speed)
-            let input = VehicleInput(throttle: moveInput.y, steering: moveInput.x, brake: pendingExit, handbrake: handbrakeHeld)
+            let input = VehicleInput(
+                throttle: downActive ? 0.0 : moveInput.y,
+                steering: downActive ? 0.0 : moveInput.x,
+                brake: pendingExit || downActive,
+                handbrake: handbrakeHeld
+            )
             let inPuddle = isInPuddle(x: car.state.position.x, z: car.state.position.z)
             let updated = VehiclePhysics.update(
                 state: car.state,
@@ -2728,11 +3462,40 @@ final class Renderer {
                 enterCarProgress = 0.0
                 enterCar(at: enterIndex)
             }
+        } else if interiorWorld.isInside {
+            let interiorInput = InteriorMoveInput(
+                move: downActive ? SIMD2<Float>(0, 0) : moveInput,
+                run: runHeld, sprint: sprintHeld, cameraYaw: orbitYaw
+            )
+            let localSpeed = downActive ? 0.0 : interiorWorld.updatePlayer(deltaTime: deltaTime, input: interiorInput)
+            let origin = interiorWorld.activeDefinition?.origin ?? SIMD2<Float>(0, 0)
+            let local = interiorWorld.localPlayer
+            playerState.position = SIMD3<Float>(origin.x + local.x, 0.0, origin.y + local.y)
+            playerState.yaw = interiorWorld.localYaw
+            playerState.horizontalVelocity = downActive ? SIMD2<Float>(0, 0) : interiorWorld.localVelocity
+            playerState.verticalVelocity = 0.0
+            playerState.speed = localSpeed
+            playerState.grounded = true
+            playerState.isSprinting = sprintHeld && localSpeed > 0.1
+            characterAnimation = CharacterRig.updatedAnimation(
+                characterAnimation, state: playerState, deltaTime: deltaTime, landed: false
+            )
+            characterAnimation.enterCarBlend = 0.0
+        } else if interiorWorld.isTransitioning {
+            playerState.horizontalVelocity = SIMD2<Float>(0, 0)
+            playerState.speed = 0.0
+            playerState.isSprinting = false
+            characterAnimation = CharacterRig.updatedAnimation(
+                characterAnimation, state: playerState, deltaTime: deltaTime, landed: false
+            )
         } else {
             let wasGrounded = playerState.grounded
             let wasAirborne = !playerState.grounded
             let fallSpeed = -playerState.verticalVelocity
-            let playerInput = PlayerInput(move: moveInput, run: runHeld, sprint: sprintHeld, jump: jumpNow)
+            let playerInput = PlayerInput(
+                move: downActive ? SIMD2<Float>(0, 0) : moveInput,
+                run: runHeld && !downActive, sprint: sprintHeld && !downActive, jump: jumpNow && !downActive
+            )
             playerState = PlayerController.update(
                 state: playerState,
                 input: playerInput,
@@ -2745,11 +3508,12 @@ final class Renderer {
                 characterAnimation, state: playerState, deltaTime: deltaTime, landed: landed
             )
             characterAnimation.enterCarBlend = 0.0
-            if jumpNow && wasGrounded && !playerState.grounded {
+            if jumpNow && wasGrounded && !playerState.grounded && !downActive {
                 emitAudioCue(.jump)
             }
             if landed {
                 emitAudioCue(.land(intensity: AudioMath.clamp01(fallSpeed / 9.0)))
+                if fallSpeed > 13.0 { damagePlayer((fallSpeed - 12.0) * 7.0) }
             }
         }
         let playerPoint = SIMD2<Float>(playerState.position.x, playerState.position.z)
@@ -2877,7 +3641,21 @@ final class Renderer {
         }
 
         // M6 wanted response: patrol units, interceptors, roadblocks, spike
-        // strips, helicopter and arresting officers.
+        // strips, helicopter and arresting officers. M12: police can follow
+        // the player into an interior and arrest there.
+        let activeInteriorDef = interiorWorld.activeDefinition
+        if interiorWorld.isInside && !playerDown.active && policeWorld.stars > 0 {
+            let insideStep = interiorPolice.update(
+                deltaTime: deltaTime, interior: interiorWorld.active,
+                playerLocal: interiorWorld.localPlayer, wantedStars: policeWorld.stars
+            )
+            if insideStep.arrest { pendingInteriorArrest = true }
+        } else if interiorWorld.phase != .inside && !playerDown.active && policeWorld.stars <= 0 {
+            _ = interiorPolice.update(
+                deltaTime: deltaTime, interior: interiorWorld.active,
+                playerLocal: interiorWorld.localPlayer, wantedStars: 0
+            )
+        }
         let policePlayer: PolicePlayerContext
         if let index = drivenCarIndex, index >= 0, index < carWorld.count {
             let car = carWorld.cars[index]
@@ -2889,8 +3667,25 @@ final class Renderer {
                 inCar: true,
                 carSpeed: abs(car.state.speed)
             )
+        } else if let def = activeInteriorDef {
+            let seen = policeWorld.stars > 0 && interiorPolice.officers.contains {
+                simd_distance($0.position, interiorWorld.localPlayer) <= InteriorPoliceTracker.sightRange
+            }
+            let yaw = interiorWorld.savedStreetYaw
+            var context = PolicePlayerContext(
+                position: def.streetDoor,
+                forward: SIMD2<Float>(sinf(yaw), cosf(yaw)),
+                right: SIMD2<Float>(-cosf(yaw), sinf(yaw)),
+                velocity: SIMD2<Float>(0, 0),
+                inCar: false,
+                carSpeed: 0.0
+            )
+            context.insideBuilding = true
+            context.offRoad = false
+            context.interiorSeen = seen
+            policePlayer = context
         } else {
-            policePlayer = PolicePlayerContext(
+            var context = PolicePlayerContext(
                 position: playerPoint,
                 forward: SIMD2<Float>(sinf(playerState.yaw), cosf(playerState.yaw)),
                 right: SIMD2<Float>(-cosf(playerState.yaw), sinf(playerState.yaw)),
@@ -2898,14 +3693,22 @@ final class Renderer {
                 inCar: false,
                 carSpeed: 0.0
             )
+            context.offRoad = drivenCarIndex == nil && !WantedCooldownRules.isOnRoad(playerPoint)
+            policePlayer = context
         }
-        policeWorld.update(
-            deltaTime: deltaTime,
-            player: policePlayer,
-            carWorld: carWorld,
-            world: collisionWorld,
-            raining: frameWeather.isRaining || frameWeather.wetness > 0.2
-        )
+        if !playerDown.active {
+            policeWorld.update(
+                deltaTime: deltaTime,
+                player: policePlayer,
+                carWorld: carWorld,
+                world: collisionWorld,
+                raining: frameWeather.isRaining || frameWeather.wetness > 0.2
+            )
+            if pendingInteriorArrest {
+                pendingInteriorArrest = false
+                policeWorld.forceInteriorArrest()
+            }
+        }
         spikeFlashTimer = max(0.0, spikeFlashTimer - deltaTime)
         if let index = drivenCarIndex, index >= 0, index < carWorld.count {
             let car = carWorld.cars[index]
@@ -2982,14 +3785,17 @@ final class Renderer {
             chaseCamera.pitch = ChaseCamera.clampedPitch(chaseCamera.pitch)
             chaseCamera.distance = ChaseCamera.clampedDistance(chaseCamera.distance)
         }
-        cityStreamer.update(focus: focusPoint)
+        if interiorWorld.active == nil {
+            cityStreamer.update(focus: focusPoint)
+        }
         updateM7Simulation(deltaTime: deltaTime, playerPoint: playerPoint, focusPoint: focusPoint)
+        updateM12Simulation(deltaTime: deltaTime, playerPoint: playerPoint, focusPoint: focusPoint)
         }
         let instanceDraws = buildInstanceDraws(nightFactor: nightFactor, focus: focusPoint, weather: frameWeather)
         let skinnedGroups = prepareSkinnedDrawGroups()
         let sprayDraw = prepareSprayDraw()
         let cascadeCount = min(shadowTextures.count, settings.quality.shadowCascadeCount)
-        let rainStreaks = (settings.quality.supportsRain && frameWeather.rainIntensity > 0.02)
+        let rainStreaks = (interiorWorld.active == nil && settings.quality.supportsRain && frameWeather.rainIntensity > 0.02)
             ? min(M9PrototypeBudget.maxRainStreaksHigh,
                   Int(Float(settings.quality.maxRainStreaks) * max(frameWeather.rainIntensity, 0.25)))
             : 0
@@ -3025,7 +3831,9 @@ final class Renderer {
         let invViewProjection = simd_inverse(viewProjection)
         let invProjection = simd_inverse(projectionMatrix)
 
-        let keyDirection = simd_normalize(sky.keyDirection)
+        let keyDirection = simd_normalize(
+            interiorWorld.activeDefinition != nil ? SIMD3<Float>(0.16, -1.0, 0.10) : sky.keyDirection
+        )
         let sunDirection = simd_normalize(sky.sunDirection)
         let cascadeSetup = CascadeMath.fitCascades(
             cameraPosition: camera.eye,
@@ -3047,13 +3855,29 @@ final class Renderer {
         let overcast = min(max(ws.cloudCover * 0.42 + ws.darkness * 0.55, 0.0), 1.0)
         let dim = 1.0 - 0.42 * overcast
         let flash = ws.lightningFlash
-        let keyLit = sky.keyColor * dim + SIMD3<Float>(0.55, 0.62, 0.86) * flash * 0.85
-        let rimLit = sky.rimColor * dim
-        let skyAmbLit = sky.skyAmbient * (1.0 - 0.26 * overcast) + SIMD3<Float>(0.08, 0.10, 0.16) * flash
-        let groundAmbLit = sky.groundAmbient * (1.0 - 0.20 * overcast)
         let fogOvercast = SIMD3<Float>(0.30, 0.34, 0.43)
-        let fogLit = sky.fogColor + (fogOvercast - sky.fogColor) * (overcast * 0.65)
-        let fogDensity = sky.fogDensity * (1.0 + ws.fogBoost * 1.25)
+        let keyLit: SIMD3<Float>
+        let rimLit: SIMD3<Float>
+        let skyAmbLit: SIMD3<Float>
+        let groundAmbLit: SIMD3<Float>
+        let fogLit: SIMD3<Float>
+        let fogDensity: Float
+        if let def = interiorWorld.activeDefinition {
+            // M12: each room lights itself from its own ceiling lamp colour.
+            keyLit = def.lightColor * def.lightStrength
+            rimLit = def.lightColor * 0.55
+            skyAmbLit = def.ambientColor * 1.35
+            groundAmbLit = def.ambientColor * 0.75
+            fogLit = def.ambientColor * 0.85
+            fogDensity = 0.0025
+        } else {
+            keyLit = sky.keyColor * dim + SIMD3<Float>(0.55, 0.62, 0.86) * flash * 0.85
+            rimLit = sky.rimColor * dim
+            skyAmbLit = sky.skyAmbient * (1.0 - 0.26 * overcast) + SIMD3<Float>(0.08, 0.10, 0.16) * flash
+            groundAmbLit = sky.groundAmbient * (1.0 - 0.20 * overcast)
+            fogLit = sky.fogColor + (fogOvercast - sky.fogColor) * (overcast * 0.65)
+            fogDensity = sky.fogDensity * (1.0 + ws.fogBoost * 1.25)
+        }
 
         var frameUniforms = FrameUniforms()
         frameUniforms.viewProjection = viewProjection
@@ -3861,6 +4685,31 @@ final class Renderer {
     // MARK: - Camera
 
     private func makeCamera() -> CameraState {
+        // M12: room camera. Same shoulder feel, clamped inside the room walls.
+        if let def = interiorWorld.activeDefinition, interiorWorld.phase == .inside || interiorWorld.phase == .exiting {
+            let origin = def.origin
+            let local = interiorWorld.localPlayer
+            let ppos = SIMD3<Float>(origin.x + local.x, 0.0, origin.y + local.y)
+            let pose = ThirdPersonCamera.pose(
+                playerPosition: ppos,
+                yaw: orbitYaw,
+                pitch: orbitPitch,
+                distance: min(cameraDistance, 4.2),
+                world: collisionWorld
+            )
+            var eye = pose.eye
+            let margin: Float = 0.32
+            eye.x = min(max(eye.x, origin.x - def.width * 0.5 + margin), origin.x + def.width * 0.5 - margin)
+            eye.z = min(max(eye.z, origin.y - def.depth * 0.5 + margin), origin.y + def.depth * 0.5 - margin)
+            eye.y = min(max(eye.y, 0.45), def.height - 0.22)
+            let target = ppos + SIMD3<Float>(0.0, 1.45, 0.0)
+            let dir = simd_normalize(target - eye)
+            let right = simd_length(simd_cross(dir, SIMD3<Float>(0.0, 1.0, 0.0))) > 0.001
+                ? simd_normalize(simd_cross(dir, SIMD3<Float>(0.0, 1.0, 0.0)))
+                : SIMD3<Float>(1.0, 0.0, 0.0)
+            let up = simd_normalize(simd_cross(right, dir))
+            return CameraState(eye: eye, target: target, forward: dir, right: right, up: up, fovY: pose.fovY)
+        }
         // M4: chase camera while driving, shoulder camera on foot.
         if let index = drivenCarIndex, index >= 0, index < carWorld.count {
             let car = carWorld.cars[index]

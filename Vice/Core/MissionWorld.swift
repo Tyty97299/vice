@@ -10,6 +10,8 @@ enum MissionKind: String, CaseIterable, Codable {
     case taxi
     case streetRace
     case storeRobbery
+    case courier
+    case bounty
 
     var title: String {
         switch self {
@@ -17,6 +19,8 @@ enum MissionKind: String, CaseIterable, Codable {
         case .taxi: return "TAXI SHIFT"
         case .streetRace: return "NIGHT STREET RACE"
         case .storeRobbery: return "STORE ROBBERY"
+        case .courier: return "COURIER CHAIN"
+        case .bounty: return "BOUNTY"
         }
     }
 
@@ -30,6 +34,10 @@ enum MissionKind: String, CaseIterable, Codable {
             return "Meet the rival at the start line. Beat them through all three coastal checkpoints."
         case .storeRobbery:
             return "Get to the Tide Mart counter, rob it, then lose the police to make a clean escape."
+        case .courier:
+            return "Haul three parcels across the districts. Each parcel pays more, but the timer shrinks."
+        case .bounty:
+            return "Find the marked man on foot. He runs at first sight and calls the police. Catch him."
         }
     }
 
@@ -39,6 +47,8 @@ enum MissionKind: String, CaseIterable, Codable {
         case .taxi: return "Meter $25 + $0.35/m · 150 sec"
         case .streetRace: return "Reward $400 · beat the rival"
         case .storeRobbery: return "Reward $150 · lose the cops"
+        case .courier: return "$120 · $180 · $260 · timer shrinks"
+        case .bounty: return "Reward $350 · catch on foot"
         }
     }
 
@@ -48,6 +58,8 @@ enum MissionKind: String, CaseIterable, Codable {
         case .taxi: return 0
         case .streetRace: return 400
         case .storeRobbery: return 150
+        case .courier: return 560
+        case .bounty: return 350
         }
     }
 
@@ -57,6 +69,8 @@ enum MissionKind: String, CaseIterable, Codable {
         case .taxi: return SIMD3<Float>(1.0, 0.86, 0.25)
         case .streetRace: return SIMD3<Float>(0.20, 0.82, 1.0)
         case .storeRobbery: return SIMD3<Float>(1.0, 0.36, 0.42)
+        case .courier: return SIMD3<Float>(0.40, 0.95, 0.62)
+        case .bounty: return SIMD3<Float>(1.0, 0.52, 0.16)
         }
     }
 }
@@ -75,6 +89,14 @@ enum MissionMarkerKind: String, Equatable {
     case checkpoint
     case counter
     case escape
+    case target
+}
+
+struct CourierLeg: Equatable {
+    let pickup: SIMD2<Float>
+    let dropoff: SIMD2<Float>
+    let timeLimit: Float
+    let reward: Int
 }
 
 struct MissionMarker: Equatable {
@@ -135,6 +157,24 @@ struct MissionWorld {
     static let robberyEscapeTimeLimit: Float = 120.0
     static let briefDuration: Float = 6.5
 
+    // M12 courier chain: three parcels in three districts. Pay rises and the
+    // clock shrinks on every leg.
+    static let courierLegs: [CourierLeg] = [
+        CourierLeg(pickup: SIMD2<Float>(-90.0, -453.0), dropoff: SIMD2<Float>(150.0, -300.0), timeLimit: 55.0, reward: 120),
+        CourierLeg(pickup: SIMD2<Float>(-150.0, 0.0), dropoff: SIMD2<Float>(300.0, 150.0), timeLimit: 45.0, reward: 180),
+        CourierLeg(pickup: SIMD2<Float>(-300.0, 300.0), dropoff: SIMD2<Float>(300.0, -150.0), timeLimit: 36.0, reward: 260)
+    ]
+    static let courierRadius: Float = 6.0
+
+    // M12 bounty target.
+    static let bountySpawn = SIMD2<Float>(120.0, -470.0)
+    static let bountyTimeLimit: Float = 120.0
+    static let bountySightRange: Float = 26.0
+    static let bountyCallDelay: Float = 2.4
+    static let bountyRunSpeed: Float = 4.4
+    static let bountyCatchRadius: Float = 1.7
+    static let bountyMarkerRadius: Float = 3.2
+
     static let deliveryRadius: Float = 6.0
     static let taxiRadius: Float = 6.0
     static let taxiStopSpeed: Float = 2.4
@@ -168,6 +208,14 @@ struct MissionWorld {
     private(set) var completedRuns: Int = 0
     private(set) var failedRuns: Int = 0
     private(set) var runCount: Int = 0
+    // M12 courier chain and bounty target state.
+    private(set) var courierLegIndex: Int = 0
+    private(set) var courierParcelsDelivered: Int = 0
+    private(set) var pendingPayout: Int = 0
+    private(set) var bountyTargetPosition: SIMD2<Float> = MissionWorld.bountySpawn
+    private(set) var bountyFleeing: Bool = false
+    private(set) var bountyCallTimer: Float = 0.0
+    private(set) var bountyPoliceCallPending: Bool = false
 
     private var lastPlayerPosition: SIMD2<Float> = SIMD2<Float>(0.0, 0.0)
     private var lastPlayerPositionValid: Bool = false
@@ -234,6 +282,13 @@ struct MissionWorld {
         lastPlayerPositionValid = false
         taxiDestination = SIMD2<Float>(0.0, 0.0)
         taxiDestinationIndex = 0
+        courierLegIndex = 0
+        courierParcelsDelivered = 0
+        pendingPayout = 0
+        bountyTargetPosition = MissionWorld.bountySpawn
+        bountyFleeing = false
+        bountyCallTimer = 0.0
+        bountyPoliceCallPending = false
 
         switch kind {
         case .delivery:
@@ -281,7 +336,36 @@ struct MissionWorld {
                 kind: .counter
             )
             objective = "Go to Tide Mart and rob the counter"
+        case .courier:
+            let leg = MissionWorld.courierLegs[0]
+            timeLimit = leg.timeLimit
+            timeRemaining = timeLimit
+            marker = MissionMarker(
+                position: leg.pickup, radius: MissionWorld.courierRadius,
+                title: "PACKAGE 1", kind: .pickup
+            )
+            objective = "Courier 1/3: collect the first package"
+        case .bounty:
+            timeLimit = MissionWorld.bountyTimeLimit
+            timeRemaining = timeLimit
+            marker = MissionMarker(
+                position: bountyTargetPosition, radius: MissionWorld.bountyMarkerRadius,
+                title: "BOUNTY TARGET", kind: .target
+            )
+            objective = "Find the marked man and catch him on foot"
         }
+        return true
+    }
+
+    mutating func takePendingPayout() -> Int {
+        let value = pendingPayout
+        pendingPayout = 0
+        return value
+    }
+
+    mutating func consumeBountyPoliceCall() -> Bool {
+        guard bountyPoliceCallPending else { return false }
+        bountyPoliceCallPending = false
         return true
     }
 
@@ -376,6 +460,89 @@ struct MissionWorld {
                 )
             }
             return nil
+        case .courier:
+            updateCourier(pos: pos, inCar: context.inCar)
+            return nil
+        case .bounty:
+            updateBounty(pos: pos, inCar: context.inCar, dt: dt)
+            return nil
+        }
+    }
+
+    private mutating func updateCourier(pos: SIMD2<Float>, inCar: Bool) {
+        guard inCar, courierLegIndex >= 0, courierLegIndex < MissionWorld.courierLegs.count else { return }
+        let leg = MissionWorld.courierLegs[courierLegIndex]
+        let legNumber = courierLegIndex + 1
+        if stage == 0 {
+            if simd_distance(pos, leg.pickup) <= MissionWorld.courierRadius {
+                stage = 1
+                packageCollected = true
+                marker = MissionMarker(
+                    position: leg.dropoff, radius: MissionWorld.courierRadius,
+                    title: "DROP \(legNumber)", kind: .dropoff
+                )
+                objective = "Courier \(legNumber)/3: deliver the package · $\(leg.reward)"
+            }
+            return
+        }
+        guard stage == 1, simd_distance(pos, leg.dropoff) <= MissionWorld.courierRadius else { return }
+        courierParcelsDelivered += 1
+        if legNumber >= MissionWorld.courierLegs.count {
+            _ = finish(
+                kind: .courier, success: true, reward: leg.reward,
+                headline: "COURIER CHAIN COMPLETE",
+                detail: "Three parcels delivered. Final leg paid $\(leg.reward)."
+            )
+            return
+        }
+        pendingPayout += leg.reward
+        courierLegIndex += 1
+        stage = 0
+        packageCollected = false
+        let next = MissionWorld.courierLegs[courierLegIndex]
+        timeLimit = next.timeLimit
+        timeRemaining = next.timeLimit
+        marker = MissionMarker(
+            position: next.pickup, radius: MissionWorld.courierRadius,
+            title: "PACKAGE \(courierLegIndex + 1)", kind: .pickup
+        )
+        objective = "Courier \(courierLegIndex + 1)/3: collect the next package · $\(next.reward)"
+        briefTimer = max(briefTimer, 2.0)
+    }
+
+    private mutating func updateBounty(pos: SIMD2<Float>, inCar: Bool, dt: Float) {
+        let dist = simd_distance(pos, bountyTargetPosition)
+        if !inCar && dist <= MissionWorld.bountyCatchRadius {
+            _ = finish(
+                kind: .bounty, success: true, reward: MissionKind.bounty.baseReward,
+                headline: "BOUNTY CAUGHT", detail: "Target caught on foot. Reward $\(MissionKind.bounty.baseReward)."
+            )
+            return
+        }
+        if dist <= MissionWorld.bountySightRange {
+            bountyFleeing = true
+            if bountyCallTimer < MissionWorld.bountyCallDelay {
+                bountyCallTimer = min(MissionWorld.bountyCallDelay, bountyCallTimer + dt)
+                if bountyCallTimer >= MissionWorld.bountyCallDelay {
+                    bountyPoliceCallPending = true
+                }
+            }
+        }
+        if bountyFleeing && dt > 0.0 {
+            let delta = bountyTargetPosition - pos
+            let len = simd_length(delta)
+            let away = len > 0.001 ? delta / len : SIMD2<Float>(1.0, 0.0)
+            var next = bountyTargetPosition + away * MissionWorld.bountyRunSpeed * dt
+            // Avoid running into the ocean or off the map.
+            next.x = min(max(next.x, -CityPlan.worldLimit + 3.0), CityPlan.worldLimit - 3.0)
+            next.y = min(max(next.y, -476.0), CityPlan.worldLimit - 3.0)
+            if !next.x.isFinite || !next.y.isFinite { next = bountyTargetPosition }
+            bountyTargetPosition = next
+            marker = MissionMarker(
+                position: bountyTargetPosition, radius: MissionWorld.bountyMarkerRadius,
+                title: "BOUNTY TARGET", kind: .target
+            )
+            objective = "The target is running! Catch him on foot"
         }
     }
 
@@ -567,6 +734,8 @@ struct MissionWorld {
         marker = nil
         rival.active = false
         rival.speed = 0.0
+        bountyFleeing = false
+        bountyPoliceCallPending = false
         briefTimer = 0.0
         timeRemaining = max(timeRemaining, 0.0)
         lastResult = result

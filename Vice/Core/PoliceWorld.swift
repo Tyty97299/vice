@@ -24,8 +24,10 @@ struct PoliceComposition: Equatable {
     let roadblocks: Int
     let helicopter: Bool
     let spikes: Int
+    let boxing: Bool
 
     var vehicleCount: Int { patrol + interceptors + roadblocks }
+    var pursuitCarCount: Int { patrol + interceptors }
 }
 
 struct PoliceUnit {
@@ -74,6 +76,10 @@ struct PolicePlayerContext {
     var velocity: SIMD2<Float>
     var inCar: Bool
     var carSpeed: Float
+    // M12 cooldown context. Defaults keep older callers on the 4 s base pace.
+    var offRoad: Bool = false
+    var insideBuilding: Bool = false
+    var interiorSeen: Bool = false
 }
 
 struct PoliceWorld {
@@ -112,19 +118,24 @@ struct PoliceWorld {
         let s = min(max(stars, 0), maxStars)
         switch s {
         case 0:
-            return PoliceComposition(patrol: 0, interceptors: 0, roadblocks: 0, helicopter: false, spikes: 0)
+            return PoliceComposition(patrol: 0, interceptors: 0, roadblocks: 0, helicopter: false, spikes: 0, boxing: false)
         case 1:
-            return PoliceComposition(patrol: 1, interceptors: 0, roadblocks: 0, helicopter: false, spikes: 0)
+            return PoliceComposition(patrol: 1, interceptors: 0, roadblocks: 0, helicopter: false, spikes: 0, boxing: false)
         case 2:
-            return PoliceComposition(patrol: 2, interceptors: 0, roadblocks: 0, helicopter: false, spikes: 0)
+            return PoliceComposition(patrol: 2, interceptors: 0, roadblocks: 0, helicopter: false, spikes: 0, boxing: false)
         case 3:
-            return PoliceComposition(patrol: 3, interceptors: 0, roadblocks: 1, helicopter: false, spikes: 0)
+            // Roadblocks arrive at three stars.
+            return PoliceComposition(patrol: 2, interceptors: 0, roadblocks: 1, helicopter: false, spikes: 0, boxing: false)
         case 4:
-            return PoliceComposition(patrol: 3, interceptors: 0, roadblocks: 1, helicopter: true, spikes: 0)
+            // Spike strips and boxing cars arrive at four stars.
+            return PoliceComposition(patrol: 2, interceptors: 1, roadblocks: 1, helicopter: false, spikes: 1, boxing: true)
         case 5:
-            return PoliceComposition(patrol: 3, interceptors: 2, roadblocks: 1, helicopter: true, spikes: 2)
+            // The helicopter joins at five stars.
+            return PoliceComposition(patrol: 2, interceptors: 1, roadblocks: 1, helicopter: true, spikes: 2, boxing: true)
         default:
-            return PoliceComposition(patrol: 3, interceptors: 3, roadblocks: 2, helicopter: true, spikes: 3)
+            // Six stars: hard pursuit with multiple cars, roadblocks,
+            // spikes and the chopper.
+            return PoliceComposition(patrol: 2, interceptors: 2, roadblocks: 2, helicopter: true, spikes: 3, boxing: true)
         }
     }
 
@@ -197,6 +208,35 @@ struct PoliceWorld {
             totalCrimesReported += 1
         }
         return raised
+    }
+
+    /// M12 bounty call: the target calls the police and adds one star.
+    @discardableResult
+    mutating func reportBountyCall() -> Bool {
+        guard stars < PoliceWorld.maxStars else { return false }
+        stars += 1
+        hiddenTimer = 0.0
+        totalCrimesReported += 1
+        return true
+    }
+
+    /// Drops every star and police unit at once. Used when a player respawns
+    /// at the safehouse.
+    mutating func clearWanted() {
+        stars = 0
+        hiddenTimer = 0.0
+        clearAllForZeroStars()
+    }
+
+    /// Foot officers inside an interior make the arrest.
+    mutating func forceInteriorArrest() {
+        arrestCount += 1
+        arrestFlash = 2.5
+        clearWanted()
+    }
+
+    var cooldownMultiplier: Float {
+        WantedCooldownRules.decayMultiplier(offRoad: false, insideBuilding: false)
     }
 
     // MARK: - Queries
@@ -302,11 +342,18 @@ struct PoliceWorld {
         }
 
         // Cooldown when the player is out of sight and away from every unit.
+        // M12: breaking line of sight, going off-road or hiding inside a
+        // building speeds the decay. Interior officers can still see you.
         if stars > 0 {
-            if isPlayerSeen(player) {
+            let streetSees = isPlayerSeen(player)
+            let seen = streetSees && !(player.insideBuilding && !player.interiorSeen)
+            if seen {
                 hiddenTimer = 0.0
             } else {
-                hiddenTimer += dt
+                let multiplier = WantedCooldownRules.decayMultiplier(
+                    offRoad: player.offRoad, insideBuilding: player.insideBuilding
+                )
+                hiddenTimer += dt * multiplier
                 if hiddenTimer >= PoliceWorld.cooldownPerStar {
                     hiddenTimer -= PoliceWorld.cooldownPerStar
                     stars = max(0, stars - 1)
@@ -652,9 +699,12 @@ struct PoliceWorld {
             var target = playerCenter
             if player.inCar && player.carSpeed > 2.0 {
                 target = playerCenter + player.velocity * 0.45
-                if unit.role == .patrol && stars >= 2 && unit.id % 2 == 0 && dist > 12.0 {
-                    let side: Float = unit.id % 4 == 0 ? 1.7 : -1.7
-                    target = playerCenter + player.forward * 5.5 + player.right * side
+                // M12 boxing: at four stars and above, patrol cars take the
+                // left and right flanks ahead of the player while interceptors
+                // keep the direct pressure on.
+                if PoliceWorld.desiredComposition(for: stars).boxing && unit.role == .patrol && dist > 8.0 {
+                    let side: Float = (unit.id % 2 == 0) ? 1.0 : -1.0
+                    target = playerCenter + player.forward * 5.0 + player.right * (3.2 * side) + player.velocity * 0.25
                 }
             }
             let toTarget = target - center

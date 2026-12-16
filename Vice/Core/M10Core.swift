@@ -26,6 +26,9 @@ enum MissionPayRules {
     static let storeRobberyReward = 150
     static let taxiBaseFare = 25
     static let taxiPerMetre: Float = 0.35
+    static let courierParcelRewards = [120, 180, 260]
+    static let courierChainTotal = 560
+    static let bountyReward = 350
 
     static func statedReward(for kind: MissionKind, taxiDistance: Float = 0.0) -> Int {
         switch kind {
@@ -35,6 +38,8 @@ enum MissionPayRules {
         case .taxi:
             let distance = taxiDistance.isFinite ? min(max(taxiDistance, 0.0), 100_000.0) : 0.0
             return taxiBaseFare + Int((distance * taxiPerMetre).rounded())
+        case .courier: return courierChainTotal
+        case .bounty: return bountyReward
         }
     }
 }

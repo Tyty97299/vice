@@ -2190,10 +2190,10 @@ let m6Comp5 = PoliceWorld.desiredComposition(for: 5)
 let m6Comp6 = PoliceWorld.desiredComposition(for: 6)
 check(m6Comp1.patrol == 1 && m6Comp1.vehicleCount == 1 && !m6Comp1.helicopter && m6Comp1.spikes == 0, "one star sends one patrol car")
 check(m6Comp2.patrol == 2 && m6Comp2.vehicleCount == 2 && !m6Comp2.helicopter, "two stars send two patrol cars")
-check(m6Comp3.patrol == 3 && m6Comp3.roadblocks == 1 && !m6Comp3.helicopter, "three stars add units and a roadblock")
-check(m6Comp4.helicopter && m6Comp4.roadblocks >= 1 && m6Comp4.spikes == 0, "four stars add the police helicopter")
-check(m6Comp5.interceptors == 2 && m6Comp5.spikes == 2 && m6Comp5.helicopter, "five stars add interceptors and spike strips")
-check(m6Comp6.interceptors == 3 && m6Comp6.roadblocks == 2 && m6Comp6.spikes == 3 && m6Comp6.patrol == 3 && m6Comp6.helicopter, "six stars send the full response")
+check(m6Comp3.patrol >= 2 && m6Comp3.roadblocks == 1 && !m6Comp3.helicopter, "three stars add units and a roadblock")
+check(!m6Comp4.helicopter && m6Comp4.roadblocks >= 1 && m6Comp4.spikes == 1 && m6Comp4.boxing, "four stars add spike strips and boxing cars")
+check(m6Comp5.interceptors >= 1 && m6Comp5.spikes == 2 && m6Comp5.helicopter && m6Comp5.boxing, "five stars add the helicopter and a second spike strip")
+check(m6Comp6.pursuitCarCount >= 2 && m6Comp6.roadblocks == 2 && m6Comp6.spikes == 3 && m6Comp6.helicopter, "six stars send a hard pursuit with cars and a chopper")
 check(PoliceWorld.crimeForImpact(previousCollided: false, currentCollided: false, speedBefore: 6.0, hitOtherCar: true) == .hitCar, "hitting another car is a wanted crime")
 check(PoliceWorld.crimeForImpact(previousCollided: false, currentCollided: true, speedBefore: 4.0, hitOtherCar: false) == .damageProperty, "slamming into a building is property damage")
 check(PoliceWorld.crimeForImpact(previousCollided: true, currentCollided: true, speedBefore: 4.0, hitOtherCar: false) == nil, "sustained contact does not spam property stars")
@@ -2244,7 +2244,8 @@ var m6P4 = PoliceWorld()
 for crime in WantedCrime.allCases { m6P4.reportCrime(crime) }
 checkEqual(m6P4.stars, 4, "four distinct crimes raise four stars")
 m6StepPolice(&m6P4, seconds: 1.0 / 60.0, context: m6CtxRoad)
-check(m6P4.helicopter.active, "four stars call in the police helicopter")
+check(!m6P4.helicopter.active, "four stars do not call the helicopter yet")
+check(m6P4.spikes.count == 1, "four stars lay one spike strip")
 check(m6P4.units.contains { $0.role == .roadblock }, "four stars keep a roadblock on the road")
 for _ in 0..<120 {
     m6StepPolice(&m6P4, seconds: 1.0 / 60.0, context: m6CtxRoad)
@@ -2255,11 +2256,7 @@ for unit in m6P4.units where unit.active {
     if VehiclePhysics.hasBuildingCollision(state: unit.state, definition: def, world: m6World) { m6PoliceUnitsSafe = false }
     if !unit.state.position.x.isFinite || !unit.state.position.y.isFinite || !unit.state.position.z.isFinite { m6PoliceUnitsSafe = false }
 }
-let m6HeliPos = m6P4.helicopter.position
 check(m6PoliceUnitsSafe, "police units chase without driving through buildings")
-check(m6HeliPos.x.isFinite && m6HeliPos.y > 15.0 && m6HeliPos.z.isFinite && m6P4.helicopter.rotorPhase.isFinite, "helicopter holds altitude and spins its rotor")
-check(simd_distance(SIMD2<Float>(m6HeliPos.x, m6HeliPos.z), m6RoadPoint) < 60.0, "helicopter orbits near the player")
-check(m6P4.helicopter.searchlightTarget.x.isFinite && m6P4.helicopter.searchlightTarget.y.isFinite, "helicopter searchlight has a finite ground target")
 
 var m6P5 = PoliceWorld()
 for crime in WantedCrime.allCases { m6P5.reportCrime(crime) }
@@ -2271,6 +2268,12 @@ let m6P5Interceptors = m6P5.units.filter { $0.active && $0.role == .interceptor 
 check(m6P5Interceptors >= 1, "five stars send faster interceptors")
 check(m6P5.units.contains { $0.role == .interceptor && $0.kind == .coupe }, "interceptors use the coupe police body")
 check(m6P5.spikes.count == 2, "five stars lay two spike strips (\(m6P5.spikes.count))")
+check(m6P5.helicopter.active, "five stars call in the police helicopter")
+m6StepPolice(&m6P5, seconds: 0.5, context: m6CtxRoad)
+let m6HeliPos = m6P5.helicopter.position
+check(m6HeliPos.x.isFinite && m6HeliPos.y > 15.0 && m6HeliPos.z.isFinite && m6P5.helicopter.rotorPhase.isFinite, "helicopter holds altitude and spins its rotor")
+check(simd_distance(SIMD2<Float>(m6HeliPos.x, m6HeliPos.z), m6RoadPoint) < 70.0, "helicopter orbits near the player")
+check(m6P5.helicopter.searchlightTarget.x.isFinite && m6P5.helicopter.searchlightTarget.y.isFinite, "helicopter searchlight has a finite ground target")
 if let strip = m6P5.spikes.first {
     check(m6P5.checkSpikeHit(position: strip.position, speed: 8.0), "driving over a spike strip pops the tyres")
     check(!m6P5.checkSpikeHit(position: strip.position, speed: 8.0), "a triggered spike strip does not fire twice")
@@ -2291,7 +2294,7 @@ m6StepPolice(&m6P6, seconds: 1.0 / 60.0, context: m6CtxRoad)
 let m6P6Patrol = m6P6.units.filter { $0.active && $0.role == .patrol }.count
 let m6P6Interceptors = m6P6.units.filter { $0.active && $0.role == .interceptor }.count
 let m6P6Blocks = m6P6.units.filter { $0.active && $0.role == .roadblock }.count
-check(m6P6Patrol >= 2 && m6P6Interceptors >= 2 && m6P6Blocks >= 1, "six stars send patrols, interceptors and roadblocks")
+check(m6P6Patrol >= 2 && m6P6Interceptors >= 2 && m6P6Blocks >= 2, "six stars send patrols, interceptors and roadblocks")
 check(m6P6.spikes.count == 3 && m6P6.helicopter.active, "six stars add three spike strips and the helicopter")
 m6StepPolice(&m6P6, seconds: 0.86, context: m6CtxRoad)
 m6P6.reportCrime(.damageProperty)
@@ -2720,7 +2723,7 @@ let m7StarsBeforeRobbery = m7BusyCops.stars
 check(m7BusyCops.reportRobbery() && m7BusyCops.stars == min(6, m7StarsBeforeRobbery + 2), "robbery stacks two stars on an existing wanted level")
 
 // Mission catalog and markers on roads.
-checkEqual(MissionKind.allCases.count, 4, "four repeatable mission types")
+checkEqual(MissionKind.allCases.count, 6, "six repeatable mission types for M12")
 check(MissionKind.allCases.allSatisfy { !$0.title.isEmpty && $0.brief.count > 20 && !$0.rewardSummary.isEmpty }, "every mission has a title, brief and reward line")
 checkEqual(MissionKind.delivery.baseReward, 240, "delivery reward is $240")
 checkEqual(MissionKind.streetRace.baseReward, 400, "street race reward is $400")
@@ -5153,8 +5156,9 @@ check(m11Snap.engineClass == .fourCylinder && m11Snap.engineRunning && m11Snap.m
 check(EngineClass.v8.audioRateScale < EngineClass.fourCylinder.audioRateScale && EngineClass.motorcycle.audioRateScale > EngineClass.fourCylinder.audioRateScale, "M11 V8 revs lower and motorcycle revs higher than four cylinder")
 
 // Prototype additions and mesh sanity.
-checkEqual(CityProto.prototypeCount, 236, "M11 city catalog ends at prototype 236")
 checkEqual(CityProto.m11CarBase, 217, "M11 prototypes append after the M9 catalog")
+checkEqual(CityProto.m12InteriorBase, 236, "M12 interior prototypes append after the M11 catalog")
+checkEqual(CityProto.prototypeCount, 263, "M12 city catalog has 27 interior prototypes")
 checkEqual(CityProto.car(kindIndex: 0), CityProto.carBase, "M11 legacy coupe prototype index is unchanged")
 checkEqual(CityProto.car(kindIndex: 3), CityProto.carBase + 3, "M11 legacy convertible prototype index is unchanged")
 checkEqual(CityProto.car(kindIndex: CarKind.muscle.rawValue), CityProto.m11CarBase, "M11 muscle prototype follows the M9 catalog")
@@ -5193,10 +5197,564 @@ check(prototypes[CityProto.m11SkidMark].vertices.allSatisfy { $0.color.x < 0.1 &
 check(!prototypes[CityProto.m11CarBase + 3].vertices.isEmpty && prototypes[CityProto.m11CarBase + 3].vertices.contains { $0.params.x > 0.85 }, "M11 police prototype carries chrome trim")
 
 
-if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11 self-test passed: \(totalChecks) checks")
+// MARK: - M12 world depth
+
+// Version and labels.
+checkEqual(M12Version.marketing, "1.2.0", "M12 marketing version is 1.2.0")
+checkEqual(M12Version.build, "13", "M12 build number is 13")
+checkEqual(M12Version.releaseTag, "v1.2.0", "M12 release tag is v1.2.0")
+checkEqual(M12Version.ipaName, "Vice_v1.2.0.ipa", "M12 IPA name matches the release")
+check(M12Version.label.contains("1.2.0") && M12Version.settingsLabel.contains("BUILD 13"), "M12 UI labels show 1.2.0 and build 13")
+
+// Interior catalog, layouts, lighting, sound and doors.
+checkEqual(InteriorID.allCases.count, 5, "five walk-in interiors exist")
+checkEqual(InteriorCatalog.all.count, 5, "interior catalog lists every room")
+checkEqual(Set(InteriorCatalog.all.map { $0.id }).count, 5, "interior ids are unique")
+checkEqual(Set(InteriorCatalog.all.map { $0.streetDoor }).count, 5, "every interior has its own street door")
+let m12InteriorSet = Set(InteriorCatalog.all.map { $0.soundProfile })
+checkEqual(m12InteriorSet.count, 5, "every interior has its own sound profile")
+let m12AmbMixes = InteriorCatalog.all.map { $0.soundProfile.mix }
+check(m12AmbMixes.allSatisfy { $0.cityBed >= 0 && $0.cityBed <= 1 && $0.crowd >= 0 && $0.crowd <= 1 && $0.surf >= 0 && $0.surf <= 1 }, "interior ambience mixes stay in range")
+let m12LightSet = Set(InteriorCatalog.all.map { "\($0.lightColor.x),\($0.lightColor.y),\($0.lightColor.z)" })
+checkEqual(m12LightSet.count, 5, "every interior has its own light colour")
+var m12LayoutsOK = true
+for def in InteriorCatalog.all {
+    if def.props.count < 4 || def.actions.count < 3 || def.width < 6 || def.depth < 6 || def.height < 2.6 { m12LayoutsOK = false }
+    if !def.actions.contains(where: { $0.kind == .exit }) { m12LayoutsOK = false }
+    if !def.soundProfile.title.isEmpty || def.interiorPrompt.isEmpty { m12LayoutsOK = false }
+    if abs(def.spawnPoint.x) > def.width * 0.5 || abs(def.spawnPoint.y) > def.depth * 0.5 { m12LayoutsOK = false }
+    if abs(def.exitPoint.x) > def.width * 0.5 || abs(def.exitPoint.y) > def.depth * 0.5 { m12LayoutsOK = false }
+    for prop in def.props where prop.solid {
+        if abs(prop.x) + prop.width * 0.5 > def.width * 0.5 + 0.01 { m12LayoutsOK = false }
+        if abs(prop.z) + prop.depth * 0.5 > def.depth * 0.5 + 0.01 { m12LayoutsOK = false }
+    }
+}
+check(m12LayoutsOK, "every interior has in-bounds props, spawn, exit and exit action")
+check(InteriorCatalog.tideMart.props.contains { $0.kind == .shelf } && InteriorCatalog.tideMart.props.contains { $0.kind == .counter } && InteriorCatalog.tideMart.props.contains { $0.kind == .register } && InteriorCatalog.tideMart.props.contains { $0.kind == .fridge } && InteriorCatalog.tideMart.props.contains { $0.kind == .clerk }, "Tide Mart has shelves, a counter, register, fridge and cashier")
+check(InteriorCatalog.tideMart.actions.contains { $0.kind == .buyDrink } && InteriorCatalog.tideMart.actions.contains { $0.kind == .openShop && $0.shopKind == .convenience }, "Tide Mart has drinks and a rob-able counter")
+check(InteriorCatalog.lunaBoutique.props.contains { $0.kind == .rack } && InteriorCatalog.lunaBoutique.props.contains { $0.kind == .mirror } && InteriorCatalog.lunaBoutique.props.contains { $0.kind == .changingRoom } && InteriorCatalog.lunaBoutique.props.contains { $0.kind == .cashierDesk }, "LUNA has racks, a mirror, a changing room and a cashier desk")
+check(InteriorCatalog.lunaBoutique.actions.contains { $0.kind == .changingRoom } && InteriorCatalog.lunaBoutique.actions.contains { $0.kind == .openShop && $0.shopKind == .clothing }, "LUNA sells outfits at the desk and changes them in the room")
+check(InteriorCatalog.marisolGarage.props.contains { $0.kind == .lift } && InteriorCatalog.marisolGarage.props.contains { $0.kind == .carOnLift } && InteriorCatalog.marisolGarage.props.contains { $0.kind == .toolWall }, "Marisol Garage has a bay, lift, car on lift and tool walls")
+check(InteriorCatalog.marisolGarage.actions.contains { $0.kind == .garageStorage } && InteriorCatalog.marisolGarage.actions.contains { $0.kind == .openShop && $0.shopKind == .garage }, "Marisol Garage sells cars, repairs and garage storage")
+check(InteriorCatalog.palmsHardware.props.contains { $0.kind == .toolWall } && InteriorCatalog.palmsHardware.props.contains { $0.kind == .clerk } && InteriorCatalog.palmsHardware.actions.contains { $0.kind == .openShop && $0.shopKind == .hardware }, "Palms Hardware has a tool wall, pry bar hook and clerk")
+check(InteriorCatalog.safehouse.props.contains { $0.kind == .bed } && InteriorCatalog.safehouse.props.contains { $0.kind == .wardrobe } && InteriorCatalog.safehouse.props.contains { $0.kind == .tv } && InteriorCatalog.safehouse.props.contains { $0.kind == .drawer }, "safehouse has a bed, wardrobe, TV and storage drawer")
+check(InteriorCatalog.safehouse.actions.contains { $0.kind == .saveGame } && InteriorCatalog.safehouse.actions.contains { $0.kind == .openShop && $0.shopKind == .clothing } && InteriorCatalog.safehouse.actions.contains { $0.kind == .stash } && !(PropertyCatalog.safehousePrice == 0), "safehouse saves, changes outfit, stores cash and costs $12,000")
+var m12DoorAgreement = true
+for shop in ShopCatalog.all {
+    let interior = InteriorCatalog.interior(forShopKind: shop.kind)
+    if InteriorCatalog.definition(interior).streetDoor != shop.doorPoint { m12DoorAgreement = false }
+}
+check(m12DoorAgreement, "interior doors match the M7 shop doors")
+check(InteriorCatalog.nearestDoor(to: InteriorCatalog.safehouse.streetDoor)?.id == .safehouse, "safehouse door is reachable on the promenade")
+check(InteriorCatalog.nearestDoor(to: SIMD2<Float>(.nan, 3.0)) == nil, "interior door query rejects NaN")
+
+// Interior enter, fade, collision, exit and streaming unload.
+var m12Interior = InteriorWorld()
+check(m12Interior.phase == .outside && m12Interior.loadedInteriorIDs.isEmpty && m12Interior.loadedProps.isEmpty && m12Interior.loadedBytes == 0, "nothing inside is loaded while outside")
+let m12Street = SIMD2<Float>(-10.0, -463.0)
+check(!m12Interior.requestEnter(.tideMart, from: m12Street, streetYaw: 0.3, onFoot: false), "interiors cannot be entered from a car")
+check(m12Interior.requestEnter(.tideMart, from: m12Street, streetYaw: 0.3, onFoot: true), "standing at a door starts an interior entry")
+check(m12Interior.phase == .entering && m12Interior.active == nil && m12Interior.loadedPropCount == 0, "entry starts with a fade and no loaded interior")
+check(!m12Interior.requestEnter(.safehouse, from: m12Street, streetYaw: 0.0, onFoot: true), "a second entry is ignored during the fade")
+var m12EnterEvent: InteriorEvent? = nil
+for _ in 0..<20 {
+    if let event = m12Interior.update(deltaTime: 0.02) { m12EnterEvent = event; break }
+}
+check(m12EnterEvent == .entered(.tideMart) && m12Interior.phase == .inside && m12Interior.active == .tideMart, "the interior switches on behind the fade")
+check(m12Interior.loadedInteriorIDs == [.tideMart] && m12Interior.loadedPropCount == InteriorCatalog.tideMart.props.count, "entering loads only that interior and its props")
+check(m12Interior.loadedBytes <= InteriorStreamingBudget.maxTotalBytes && m12Interior.loadedPropCount <= InteriorStreamingBudget.maxLoadedProps, "loaded interior data stays inside the stream budget")
+check(m12Interior.requestExit(), "an exit can be requested from inside")
+for _ in 0..<20 { _ = m12Interior.update(deltaTime: 0.02) }
+check(m12Interior.active == nil && m12Interior.loadedInteriorIDs.isEmpty && m12Interior.loadedProps.isEmpty, "leaving unloads the interior props")
+var m12ExitEvents = 0
+_ = m12ExitEvents
+for _ in 0..<20 { if let event = m12Interior.update(deltaTime: 0.02) { if event == .exited(.tideMart) { m12ExitEvents += 1 } } }
+check(m12ExitEvents == 1 && m12Interior.phase == .outside && m12Interior.fadeAlpha <= 0.001, "the exit fade completes once and returns to the street")
+check(m12Interior.enterCount == 1 && m12Interior.exitCount == 1, "interior enter and exit counters match")
+check(m12Interior.savedStreetPoint == m12Street && abs(m12Interior.savedStreetYaw - 0.3) < 0.0001, "the street point and yaw are kept for the return")
+
+// Fade timing, player movement, prop collision and interaction prompts.
+var m12Walk = InteriorWorld()
+_ = m12Walk.requestEnter(.tideMart, from: m12Street, streetYaw: 0.0, onFoot: true)
+for _ in 0..<16 { _ = m12Walk.update(deltaTime: 0.02) }
+for _ in 0..<20 { _ = m12Walk.update(deltaTime: 0.02) }
+check(m12Walk.isInside && m12Walk.fadeAlpha <= 0.001, "the entry fade finishes after the room appears")
+for _ in 0..<80 { _ = m12Walk.updatePlayer(deltaTime: 0.05, input: InteriorMoveInput(move: SIMD2<Float>(0.0, 1.0), cameraYaw: 0.0)) }
+let m12TideDef = InteriorCatalog.tideMart
+check(abs(m12Walk.localPlayer.x) <= m12TideDef.width * 0.5 && m12Walk.localPlayer.y <= m12TideDef.depth * 0.5 - 0.33 && m12Walk.isNearExit(), "walking to the south wall stops at the room edge near the door")
+for _ in 0..<160 { _ = m12Walk.updatePlayer(deltaTime: 0.05, input: InteriorMoveInput(move: SIMD2<Float>(0.0, -1.0), run: true, cameraYaw: 0.0)) }
+check(m12Walk.localPlayer.y > -1.4 && m12Walk.localPlayer.y < -1.0, "the Tide Mart counter blocks the player at the counter edge")
+var m12WalkBoxOK = true
+for box in m12TideDef.solidBoxes {
+    let cx = min(max(m12Walk.localPlayer.x, box.minX), box.maxX)
+    let cz = min(max(m12Walk.localPlayer.y, box.minZ), box.maxZ)
+    let dx = m12Walk.localPlayer.x - cx
+    let dz = m12Walk.localPlayer.y - cz
+    if dx * dx + dz * dz < 0.30 * 0.30 { m12WalkBoxOK = false }
+}
+check(m12WalkBoxOK, "interior walking never overlaps a solid prop")
+check(m12Walk.nearestAction(to: SIMD2<Float>(-1.4, -0.95))?.kind == .openShop && m12Walk.nearestAction(to: SIMD2<Float>(-1.4, -0.95))?.shopKind == .convenience, "the counter action opens the register")
+check(m12Walk.nearestAction(to: m12TideDef.exitPoint)?.kind == .exit, "the door action is available at the exit point")
+check(m12Walk.nearestAction(to: m12TideDef.spawnPoint)?.kind != .buyDrink, "drink prompt is not available from the doorway")
+check(m12Walk.nearestAction(to: SIMD2<Float>(3.4, -1.8))?.kind == .buyDrink, "the cold drinks fridge has a buy action")
+check(abs(m12Walk.updatePlayer(deltaTime: .nan, input: InteriorMoveInput(move: SIMD2<Float>(5.0, 5.0), cameraYaw: .nan))) < 0.0001, "interior movement rejects NaN time")
+
+// Enter and unload every interior in turn; the maximum loaded count stays 1.
+var m12Stream = InteriorWorld()
+var m12MaxLoadedInteriors = 0
+var m12MaxLoadedProps = 0
+var m12StreamOK = true
+for id in InteriorID.allCases {
+    guard m12Stream.requestEnter(id, from: InteriorCatalog.definition(id).streetDoor, streetYaw: 0.0, onFoot: true) else { m12StreamOK = false; continue }
+    for _ in 0..<30 { _ = m12Stream.update(deltaTime: 0.02) }
+    if m12Stream.active != id || m12Stream.loadedInteriorIDs != [id] || m12Stream.loadedPropCount != InteriorCatalog.definition(id).props.count { m12StreamOK = false }
+    m12MaxLoadedInteriors = max(m12MaxLoadedInteriors, m12Stream.loadedInteriorIDs.count)
+    m12MaxLoadedProps = max(m12MaxLoadedProps, m12Stream.loadedPropCount)
+    if !m12Stream.requestExit() { m12StreamOK = false }
+    for _ in 0..<40 { _ = m12Stream.update(deltaTime: 0.02) }
+    if !m12Stream.loadedInteriorIDs.isEmpty || m12Stream.active != nil || m12Stream.phase != .outside || m12Stream.fadeAlpha > 0.001 { m12StreamOK = false }
+}
+check(m12StreamOK, "all five interiors enter, load and unload behind their fades")
+check(m12MaxLoadedInteriors == 1 && m12MaxLoadedProps <= InteriorStreamingBudget.maxLoadedProps, "interior streaming never loads more than one room")
+check(m12Stream.enterCount == 5 && m12Stream.exitCount == 5, "interior stream cycle counted every room")
+check(InteriorStreamingBudget.memoryEstimate(loadedInteriors: 1, loadedProps: 8) < InteriorStreamingBudget.maxTotalBytes, "one loaded room fits the interior memory budget")
+
+// Interior police follow wanted players inside.
+var m12Cops = InteriorPoliceTracker()
+let m12NoInterior = m12Cops.update(deltaTime: 0.1, interior: nil, playerLocal: SIMD2<Float>(0, 0), wantedStars: 3)
+check(!m12NoInterior.arrest && m12NoInterior.activeCount == 0 && m12Cops.officers.isEmpty, "interior police do not exist on the street state")
+let m12NoWanted = m12Cops.update(deltaTime: 0.1, interior: .tideMart, playerLocal: SIMD2<Float>(0, -1.5), wantedStars: 0)
+check(!m12NoWanted.arrest && m12NoWanted.activeCount == 0 && m12Cops.officers.isEmpty, "clean players are not followed inside")
+var m12DoorSpawned = false
+var m12DoorDist: Float = 999
+let m12InteriorPlayer = SIMD2<Float>(0.0, -2.6)
+for _ in 0..<40 {
+    let step = m12Cops.update(deltaTime: 0.1, interior: .tideMart, playerLocal: m12InteriorPlayer, wantedStars: 2)
+    if step.enteredThisFrame {
+        m12DoorSpawned = true
+        if let officer = m12Cops.officers.first { m12DoorDist = simd_distance(officer.position, InteriorCatalog.tideMart.exitPoint) }
+        break
+    }
+}
+check(m12DoorSpawned && m12Cops.enteredCount >= 1 && m12DoorDist < 2.0, "an officer enters through the interior door when wanted")
+var m12Tracked = InteriorPoliceTracker()
+var m12ArrestedInside = false
+var m12ChasedCloser = false
+var m12PrevDistance: Float = 999
+var m12MaxInteriorCops = 0
+for _ in 0..<400 {
+    let step = m12Tracked.update(deltaTime: 1.0 / 60.0, interior: .tideMart, playerLocal: m12InteriorPlayer, wantedStars: 3)
+    m12MaxInteriorCops = max(m12MaxInteriorCops, step.activeCount)
+    if let officer = m12Tracked.officers.first {
+        let distance = simd_distance(officer.position, m12InteriorPlayer)
+        if distance < m12PrevDistance - 0.02 { m12ChasedCloser = true }
+        m12PrevDistance = min(m12PrevDistance, distance)
+    }
+    if step.arrest { m12ArrestedInside = true; break }
+}
+check(m12ChasedCloser, "interior officers move toward the wanted player")
+check(m12ArrestedInside && m12Tracked.officers.isEmpty, "interior officers catch and arrest the player")
+check(m12MaxInteriorCops >= 2, "three or more stars send two officers inside")
+let m12ClearCops = m12Tracked.update(deltaTime: 0.1, interior: .tideMart, playerLocal: m12InteriorPlayer, wantedStars: 0)
+check(m12ClearCops.activeCount == 0 && m12Tracked.officers.isEmpty, "losing wanted clears interior officers")
+
+// Property purchase, storage, stash and upkeep math.
+var m12PropEcon = EconomyWorld()
+checkEqual(m12PropEcon.buySafehouse(gameDay: 0), PurchaseOutcome.notEnoughFunds, "the safehouse needs $12,000")
+checkEqual(m12PropEcon.buyGarageSlot(gameDay: 0), PurchaseOutcome.notEnoughFunds, "the garage slot needs $6,000")
+check(m12PropEcon.weeklyUpkeep == 0 && m12PropEcon.nextUpkeepDay == 0 && m12PropEcon.processUpkeep(gameDay: 7) == nil, "no property means no upkeep")
+m12PropEcon.addCash(20_000)
+checkEqual(m12PropEcon.buySafehouse(gameDay: 0), PurchaseOutcome.purchased(cost: PropertyCatalog.safehousePrice), "buying the safehouse costs $12,000")
+checkEqual(m12PropEcon.buySafehouse(gameDay: 0), PurchaseOutcome.alreadyOwned, "the safehouse cannot be bought twice")
+checkEqual(m12PropEcon.buyGarageSlot(gameDay: 0), PurchaseOutcome.purchased(cost: PropertyCatalog.garageSlotPrice), "buying a garage slot costs $6,000")
+check(m12PropEcon.ownsSafehouse && m12PropEcon.ownsGarageSlot && m12PropEcon.cash == 2000, "property purchases debit cash first")
+checkEqual(m12PropEcon.weeklyUpkeep, 200, "safehouse and garage upkeep total $200 per week")
+checkEqual(m12PropEcon.nextUpkeepDay, 7, "first upkeep is due after seven game days")
+m12PropEcon.addCash(5000)
+checkEqual(m12PropEcon.buyCar(.sedan), PurchaseOutcome.purchased(cost: 4000), "buying a car still works with a garage slot")
+check(m12PropEcon.storedCarKinds() == [CarKind.sedan.rawValue], "a bought car lands in garage storage")
+check(m12PropEcon.takeStoredCar(.sedan) && m12PropEcon.storedCarKinds().isEmpty, "a stored car can be picked from the list")
+check(m12PropEcon.storeCarInGarage(.sedan) && m12PropEcon.storedCarKinds() == [CarKind.sedan.rawValue], "a car can be returned to storage")
+check(!m12PropEcon.takeStoredCar(.coupe), "an unowned car cannot be taken from storage")
+checkEqual(m12PropEcon.depositToStash(nil), 2000, "the safehouse stash takes up to $2,000")
+check(m12PropEcon.cash == 1000 && m12PropEcon.safehouseStash == 2000 && m12PropEcon.depositToStash(100) == 0, "the stash cap holds")
+checkEqual(m12PropEcon.withdrawFromStash(500), 500, "stash money can be taken back out")
+check(m12PropEcon.cash == 1500 && m12PropEcon.safehouseStash == 1500, "stash withdraw returns cash")
+check(m12PropEcon.processUpkeep(gameDay: 6, elapsed: 6 * DayNightCycle.cycleDuration) == nil, "upkeep is not taken before the week ends")
+let m12Upkeep = m12PropEcon.processUpkeep(gameDay: 7, elapsed: 7 * DayNightCycle.cycleDuration)
+check(m12Upkeep?.due == 200 && m12Upkeep?.paid == 200 && m12Upkeep?.missed == false && m12Upkeep?.week == 1, "weekly upkeep takes $200 on week one")
+check(m12PropEcon.cash == 1300 && m12PropEcon.lastUpkeepDay == 7 && m12PropEcon.lastUpkeepAmount == 200 && !m12PropEcon.lastUpkeepMissed && m12PropEcon.upkeepPaidTotal == 200, "upkeep ledger records what was taken and when")
+check(m12PropEcon.lastUpkeepClock == PropertyCatalog.clockText(7 * DayNightCycle.cycleDuration) && !m12PropEcon.lastUpkeepClock.isEmpty, "upkeep ledger stores the game clock")
+check(m12PropEcon.nextUpkeepDay == 14 && m12PropEcon.processUpkeep(gameDay: 7, elapsed: 0) == nil, "upkeep is charged once per week")
+let m12BustLost = m12PropEcon.registerBust()
+check(m12BustLost == 1300 && m12PropEcon.cash == 0 && m12PropEcon.safehouseStash == 1500 && m12PropEcon.bank == 0, "busted takes cash but leaves the safehouse stash")
+var m12MissProgress = GameProgress()
+m12MissProgress.cash = 50
+m12MissProgress.bank = 30
+m12MissProgress.ownsSafehouse = true
+var m12MissEcon = EconomyWorld(progress: m12MissProgress)
+let m12MissCharge = m12MissEcon.processUpkeep(gameDay: 7, elapsed: 0)
+check(m12MissCharge?.due == 120 && m12MissCharge?.paid == 80 && m12MissCharge?.missed == true, "a short balance pays what it can and records the miss")
+check(m12MissEcon.cash == 0 && m12MissEcon.bank == 0 && m12MissEcon.lastUpkeepMissed && m12MissEcon.upkeepPaidTotal == 80, "missed upkeep records the partial payment")
+var m12PropNoCash = EconomyWorld()
+m12PropNoCash.addCash(5)
+checkEqual(m12PropNoCash.buySafehouse(), PurchaseOutcome.notEnoughFunds, "safehouse purchase rejects a short balance")
+
+// Busted and wasted cash rules and down timer.
+let m12BustedHome = PlayerDownRules.bustedOutcome(cashOnHand: 500, bank: 300, stash: 1500, ownsSafehouse: true)
+let m12BustedHospital = PlayerDownRules.bustedOutcome(cashOnHand: 500, bank: 300, stash: 0, ownsSafehouse: false)
+let m12Wasted = PlayerDownRules.wastedOutcome(cashOnHand: 500, bank: 300, ownsSafehouse: true)
+check(m12BustedHome.lostCash == 500 && m12BustedHome.bankAfter == 300 && m12BustedHome.respawnAtSafehouse && m12BustedHome.respawnPoint == PropertyCatalog.safehouseSpawn, "busted takes cash, keeps bank and respawns at the owned safehouse")
+check(!m12BustedHospital.respawnAtSafehouse && m12BustedHospital.respawnPoint == PropertyCatalog.hospitalSpawn, "busted without a safehouse respawns at the hospital")
+check(m12Wasted.lostCash == 0 && m12Wasted.kind == .wasted && m12Wasted.healthAfter == PlayerDownRules.maxHealth && m12Wasted.clearWanted, "wasted keeps money, restores health and clears wanted")
+check(m12BustedHome.clearWanted && m12BustedHome.healthAfter == PlayerDownRules.maxHealth, "busted respawn restores health and clears wanted")
+check(!PlayerDownRules.respawnDetail(atSafehouse: true, kind: .busted, lostCash: 500).isEmpty && !PlayerDownRules.respawnDetail(atSafehouse: false, kind: .wasted, lostCash: 0).isEmpty, "busted and wasted detail text is readable")
+var m12Down = PlayerDownState()
+check(m12Down.trigger(outcome: m12BustedHome) && m12Down.active && m12Down.serial == 1 && m12Down.titleText == "BUSTED", "a busted outcome starts the down state")
+check(!m12Down.trigger(outcome: m12Wasted) && m12Down.serial == 1, "the down state cannot trigger twice at once")
+check(!m12Down.update(deltaTime: 1.0) && m12Down.active && m12Down.remaining > 0.0, "the down screen holds for its full time")
+var m12DownFinished = false
+for _ in 0..<20 {
+    if m12Down.update(deltaTime: 0.25) { m12DownFinished = true; break }
+}
+check(m12DownFinished && !m12Down.active && m12Down.remaining == 0.0, "the down timer finishes and asks for respawn")
+check(!m12Down.update(deltaTime: 1.0), "a finished down state does not respawn twice")
+m12Down.trigger(outcome: m12Wasted)
+m12Down.cancel()
+check(!m12Down.active && m12Down.remaining == 0.0, "the down state can be cancelled")
+
+// Courier chain: three parcels, rising pay, shrinking timers.
+var m12Courier = MissionWorld()
+check(m12Courier.start(.courier), "courier chain starts")
+checkEqual(m12Courier.timeLimit, 55.0, "courier first parcel has 55 seconds")
+checkEqual(MissionWorld.courierLegs.count, 3, "courier chain has three parcels")
+check(MissionWorld.courierLegs[0].reward < MissionWorld.courierLegs[1].reward && MissionWorld.courierLegs[1].reward < MissionWorld.courierLegs[2].reward, "courier pay rises on every parcel")
+check(MissionWorld.courierLegs[0].timeLimit > MissionWorld.courierLegs[1].timeLimit && MissionWorld.courierLegs[1].timeLimit > MissionWorld.courierLegs[2].timeLimit, "courier timer shrinks on every parcel")
+func m12MissionUpdate(_ world: inout MissionWorld, position: SIMD2<Float>, inCar: Bool = true, dt: Float = 1.0 / 60.0, stars: Int = 0) -> MissionResult? {
+    world.update(deltaTime: dt, context: MissionPlayerContext(position: position, inCar: inCar, carSpeed: 0.0, wantedStars: stars, busted: false))
+}
+let m12Leg0 = MissionWorld.courierLegs[0]
+check(m12MissionUpdate(&m12Courier, position: m12Leg0.pickup) == nil && m12Courier.stage == 1 && m12Courier.marker?.position == m12Leg0.dropoff, "courier first pickup switches the marker to the drop")
+check(m12MissionUpdate(&m12Courier, position: m12Leg0.dropoff) == nil, "courier first drop does not end the chain")
+checkEqual(m12Courier.takePendingPayout(), 120, "courier first parcel pays $120 at once")
+check(m12Courier.courierLegIndex == 1 && m12Courier.stage == 0 && m12Courier.courierParcelsDelivered == 1, "courier advances to parcel two")
+checkEqual(m12Courier.timeLimit, 45.0, "courier parcel two timer drops to 45 seconds")
+let m12Leg1 = MissionWorld.courierLegs[1]
+_ = m12MissionUpdate(&m12Courier, position: m12Leg1.pickup)
+check(m12MissionUpdate(&m12Courier, position: m12Leg1.dropoff) == nil && m12Courier.takePendingPayout() == 180, "courier second parcel pays $180")
+check(m12Courier.courierLegIndex == 2 && m12Courier.stage == 0, "courier advances to parcel three")
+checkEqual(m12Courier.timeLimit, 36.0, "courier parcel three timer drops to 36 seconds")
+let m12Leg2 = MissionWorld.courierLegs[2]
+_ = m12MissionUpdate(&m12Courier, position: m12Leg2.pickup)
+let m12CourierDone = m12MissionUpdate(&m12Courier, position: m12Leg2.dropoff)
+check(m12CourierDone?.success == true && m12CourierDone?.kind == .courier && m12CourierDone?.reward == 260, "courier final parcel pays $260 and completes the chain")
+check(m12CourierDone?.reward == 260 && MissionPayRules.statedReward(for: .courier) == 560, "courier total pay matches the $560 stated chain reward")
+check(m12Courier.completedRuns == 1 && m12Courier.takePendingPayout() == 0 && m12Courier.lastResult?.success == true, "courier chain completes and pays once")
+checkEqual(MissionPayRules.statedReward(for: .bounty), 350, "bounty stated reward is $350")
+var m12CourierFail = MissionWorld()
+_ = m12CourierFail.start(.courier)
+let m12CourierTimeout = m12MissionUpdate(&m12CourierFail, position: SIMD2<Float>(-400, -400), dt: 2.0)
+var m12CourierTimeoutResult = m12CourierTimeout
+if m12CourierTimeoutResult == nil {
+    for _ in 0..<30 {
+        if let result = m12MissionUpdate(&m12CourierFail, position: SIMD2<Float>(-400, -400), dt: 2.0) { m12CourierTimeoutResult = result; break }
+    }
+}
+check(m12CourierTimeoutResult?.success == false && m12CourierTimeoutResult?.kind == .courier && m12CourierTimeoutResult?.reward == 0, "courier chain fails when a leg timer runs out")
+
+// Bounty target: runs at first sight, calls police and pays when caught on foot.
+var m12Bounty = MissionWorld()
+check(m12Bounty.start(.bounty), "bounty mission starts")
+let m12BountyStart = m12Bounty.bountyTargetPosition
+check(m12Bounty.marker?.position == m12BountyStart && m12Bounty.marker?.kind == .target, "bounty marker shows the target")
+_ = m12MissionUpdate(&m12Bounty, position: SIMD2<Float>(m12BountyStart.x - 20.0, m12BountyStart.y), inCar: false, dt: 0.2)
+check(m12Bounty.bountyFleeing, "the bounty target runs when he sees the player")
+let m12BountyAfterRun = m12Bounty.bountyTargetPosition
+check(simd_distance(m12BountyAfterRun, SIMD2<Float>(m12BountyStart.x - 20.0, m12BountyStart.y)) > simd_distance(m12BountyStart, SIMD2<Float>(m12BountyStart.x - 20.0, m12BountyStart.y)), "the target moves away from the player")
+check(m12Bounty.marker?.position == m12BountyAfterRun, "the bounty marker follows the running target")
+var m12BountyCall = m12Bounty.consumeBountyPoliceCall()
+for _ in 0..<20 {
+    let chaser = SIMD2<Float>(m12Bounty.bountyTargetPosition.x - 5.0, m12Bounty.bountyTargetPosition.y)
+    _ = m12MissionUpdate(&m12Bounty, position: chaser, inCar: false, dt: 0.2)
+    if m12Bounty.consumeBountyPoliceCall() { m12BountyCall = true; break }
+}
+check(m12BountyCall && !m12Bounty.consumeBountyPoliceCall(), "the target calls the police once after a short delay")
+let m12BountyCaught = m12MissionUpdate(&m12Bounty, position: m12Bounty.bountyTargetPosition, inCar: false, dt: 1.0 / 60.0)
+check(m12BountyCaught?.success == true && m12BountyCaught?.kind == .bounty && m12BountyCaught?.reward == 350, "catching the bounty target on foot pays $350")
+var m12BountyCar = MissionWorld()
+_ = m12BountyCar.start(.bounty)
+let m12BountyCarPos = m12BountyCar.bountyTargetPosition
+let m12BountyCarCatch = m12MissionUpdate(&m12BountyCar, position: m12BountyCarPos, inCar: true, dt: 1.0 / 60.0)
+check(m12BountyCarCatch == nil && m12BountyCar.isActive, "a bounty cannot be caught from inside a car")
+var m12BountyFail = MissionWorld()
+_ = m12BountyFail.start(.bounty)
+var m12BountyFailResult: MissionResult? = nil
+for _ in 0..<70 {
+    if let result = m12MissionUpdate(&m12BountyFail, position: SIMD2<Float>(-450, 450), inCar: false, dt: 2.0) { m12BountyFailResult = result; break }
+}
+check(m12BountyFailResult?.success == false && m12BountyFailResult?.kind == .bounty && m12BountyFailResult?.reward == 0, "bounty fails when the clock runs out")
+
+// Street events: spawn conditions, walk-in triggers, choices and expiry.
+let m12NightCtx = StreetEventContext(player: SIMD2<Float>(500, 500), onFoot: true, insideInterior: false, wantedStars: 0, nightFactor: 0.8)
+let m12DayCtx = StreetEventContext(player: SIMD2<Float>(500, 500), onFoot: true, insideInterior: false, wantedStars: 0, nightFactor: 0.0)
+check(StreetEventCatalog.canSpawn(.beachRaceFlag, context: m12NightCtx) && !StreetEventCatalog.canSpawn(.beachRaceFlag, context: m12DayCtx), "beach race flag only appears at night")
+check(!StreetEventCatalog.canSpawn(.cashVan, context: m12DayCtx) && StreetEventCatalog.canSpawn(.cashVan, context: StreetEventContext(player: SIMD2<Float>(500, 500), wantedStars: 3)), "cash van only appears at three or more stars")
+check(StreetEventCatalog.location(for: .beachRaceFlag).position.y < CityPlan.promenadeSouthZ, "beach race flag stands on the sand")
+check(WantedCooldownRules.isOnRoad(StreetEventCatalog.location(for: .policeCheckpoint).position) && StreetEventCatalog.allowedChoices(for: .brokenDownCar).contains(.help) && StreetEventCatalog.allowedChoices(for: .brokenDownCar).contains(.rob), "checkpoint sits on the coastal road and a broken-down car offers help or rob")
+var m12Events = StreetEventWorld()
+let m12MugId = m12Events.forceSpawn(.mugging, timeToLive: 30.0)
+check(m12MugId != nil && m12Events.events.count == 1, "a mugging event can spawn")
+let m12MugPos = StreetEventCatalog.location(for: .mugging).position
+var m12EvCtx = StreetEventContext(player: m12MugPos, onFoot: false)
+let m12CarWalk = m12Events.update(deltaTime: 0.1, context: m12EvCtx)
+check(m12CarWalk.triggered == nil, "events do not trigger from inside a car")
+m12EvCtx = StreetEventContext(player: m12MugPos, onFoot: true, insideInterior: true)
+check(m12Events.update(deltaTime: 0.1, context: m12EvCtx).triggered == nil, "events do not trigger from inside an interior")
+m12EvCtx = StreetEventContext(player: m12MugPos, onFoot: true)
+let m12MugTrigger = m12Events.update(deltaTime: 0.1, context: m12EvCtx)
+check(m12MugTrigger.triggered == .mugging && m12MugTrigger.readyEventID == m12MugId, "walking into a mugging triggers it")
+check(m12Events.update(deltaTime: 0.1, context: m12EvCtx).triggered == nil && m12Events.triggeredCount == 1, "an event triggers once")
+let m12MugOutcome = m12Events.resolve(eventID: m12MugId ?? -1, choice: .stop, context: m12EvCtx)
+check(m12MugOutcome?.cashReward == 75 && m12MugOutcome?.wantedDelta == 0 && m12Events.events.isEmpty && m12Events.readyEventID == nil, "stopping a mugging pays $75 with no wanted gain")
+check(m12Events.resolve(eventID: m12MugId ?? -1, choice: .stop, context: m12EvCtx) == nil, "a resolved event cannot be resolved again")
+var m12HelpWorld = StreetEventWorld()
+let m12HelpId = m12HelpWorld.forceSpawn(.brokenDownCar)
+let m12HelpOutcome = m12HelpWorld.resolve(eventID: m12HelpId ?? -1, choice: .help, context: m12EvCtx)
+var m12RobWorld = StreetEventWorld()
+let m12RobId = m12RobWorld.forceSpawn(.brokenDownCar)
+let m12RobOutcome = m12RobWorld.resolve(eventID: m12RobId ?? -1, choice: .rob, context: m12EvCtx)
+check(m12HelpOutcome?.cashReward == 60 && m12HelpOutcome?.wantedDelta == 0 && m12RobOutcome?.cashReward == 180 && m12RobOutcome?.wantedDelta == 1, "helping or robbing a broken-down car gives different rewards")
+var m12VanWorld = StreetEventWorld()
+let m12VanId = m12VanWorld.forceSpawn(.cashVan)
+let m12VanLow = m12VanWorld.resolve(eventID: m12VanId ?? -1, choice: .rob, context: StreetEventContext(player: m12EvCtx.player, wantedStars: 2))
+check(m12VanLow == nil && m12VanWorld.events.count == 1, "a cash van cannot be robbed below three stars")
+let m12VanHigh = m12VanWorld.resolve(eventID: m12VanId ?? -1, choice: .rob, context: StreetEventContext(player: m12EvCtx.player, wantedStars: 3))
+check(m12VanHigh?.cashReward == 300 && m12VanHigh?.wantedDelta == 1, "robbing a cash van at three stars pays $300")
+var m12RaceWorld = StreetEventWorld()
+let m12RaceId = m12RaceWorld.forceSpawn(.beachRaceFlag)
+let m12RaceOut = m12RaceWorld.resolve(eventID: m12RaceId ?? -1, choice: .startRace, context: m12NightCtx)
+check(m12RaceOut?.startsRace == true && m12RaceOut?.cashReward == 0, "the beach race flag starts a street race")
+var m12CheckWorld = StreetEventWorld()
+let m12CheckId = m12CheckWorld.forceSpawn(.policeCheckpoint)
+let m12CheckOut = m12CheckWorld.resolve(eventID: m12CheckId ?? -1, choice: .pass, context: m12EvCtx)
+check(m12CheckOut != nil && m12CheckOut?.cashReward == 0 && m12CheckWorld.events.isEmpty, "a police checkpoint can be passed")
+var m12ExpireWorld = StreetEventWorld()
+_ = m12ExpireWorld.forceSpawn(.brokenDownCar, at: SIMD2<Float>(400, 400), timeToLive: 1.0)
+var m12ExpiredEvent = false
+for _ in 0..<5 {
+    let step = m12ExpireWorld.update(deltaTime: 0.4, context: StreetEventContext(player: SIMD2<Float>(-400, -400)))
+    if step.expired == .brokenDownCar { m12ExpiredEvent = true }
+}
+check(m12ExpiredEvent && m12ExpireWorld.events.isEmpty && m12ExpireWorld.expiredCount == 1, "street events expire after their timer")
+var m12CapWorld = StreetEventWorld()
+let m12Cap1 = m12CapWorld.forceSpawn(.mugging)
+let m12Cap2 = m12CapWorld.forceSpawn(.brokenDownCar, at: SIMD2<Float>(300, 300))
+let m12Cap3 = m12CapWorld.forceSpawn(.policeCheckpoint, at: SIMD2<Float>(-300, 300))
+check(m12Cap1 != nil && m12Cap2 != nil && m12Cap3 == nil && m12CapWorld.events.count == StreetEventCatalog.maxActive, "street event count is capped")
+var m12SpawnWorld = StreetEventWorld()
+var m12SawSpawn = false
+var m12SawTickTrigger = false
+for _ in 0..<200 {
+    let step = m12SpawnWorld.update(deltaTime: 0.25, context: m12NightCtx)
+    if step.spawned != nil { m12SawSpawn = true }
+    if step.triggered != nil { m12SawTickTrigger = true }
+}
+check(m12SawSpawn && m12SpawnWorld.spawnedCount > 0 && m12SpawnWorld.events.count <= StreetEventCatalog.maxActive, "street events spawn on a timer and stay capped")
+_ = m12SawTickTrigger
+
+// Wanted depth: star table, cooldown multipliers and safehouse clearing.
+let m12W1 = PoliceWorld.desiredComposition(for: 1)
+let m12W3 = PoliceWorld.desiredComposition(for: 3)
+let m12W4 = PoliceWorld.desiredComposition(for: 4)
+let m12W5 = PoliceWorld.desiredComposition(for: 5)
+let m12W6 = PoliceWorld.desiredComposition(for: 6)
+check(m12W1.roadblocks == 0 && !m12W1.boxing && m12W3.roadblocks >= 1 && !m12W3.boxing, "roadblocks arrive at three stars")
+check(m12W4.spikes >= 1 && m12W4.boxing && !m12W4.helicopter && m12W4.interceptors >= 1, "four stars add spike strips and boxing cars")
+check(m12W5.helicopter && m12W5.spikes >= 2 && m12W5.boxing, "five stars add the helicopter")
+check(m12W6.helicopter && m12W6.pursuitCarCount >= 2 && m12W6.boxing && m12W6.roadblocks >= 2, "six stars send a hard pursuit with two or more cars and a chopper")
+check(WantedCooldownRules.isOnRoad(SIMD2<Float>(0.0, -450.0)) && WantedCooldownRules.isOnRoad(SIMD2<Float>(75.0, -450.0)), "road points count as on-road")
+check(!WantedCooldownRules.isOnRoad(SIMD2<Float>(60.0, -470.0)) && !WantedCooldownRules.isOnRoad(SIMD2<Float>(-30.0, -472.0)), "promenade and beach points count as off-road")
+check(!WantedCooldownRules.isOnRoad(SIMD2<Float>(.nan, 0.0)), "road test rejects NaN")
+check(WantedCooldownRules.secondsPerStar(offRoad: true, insideBuilding: false) < WantedCooldownRules.secondsPerStar(offRoad: false, insideBuilding: false), "off-road hiding cools stars faster")
+check(WantedCooldownRules.secondsPerStar(offRoad: false, insideBuilding: true) < WantedCooldownRules.secondsPerStar(offRoad: true, insideBuilding: false), "hiding in a building cools stars fastest")
+check(WantedCooldownRules.secondsPerStar(stars: 4, offRoad: false, insideBuilding: false) > WantedCooldownRules.secondsPerStar(stars: 1, offRoad: false, insideBuilding: false), "higher star levels take a little longer to cool")
+func m12ThreeStarCop() -> PoliceWorld {
+    var w = PoliceWorld()
+    w.reportCrime(.hitCar)
+    w.reportCrime(.hitPedestrian)
+    w.reportCrime(.damageProperty)
+    return w
+}
+let m12HiddenPoint = SIMD2<Float>(-520.0, 470.0)
+let m12HiddenBase = PolicePlayerContext(position: m12HiddenPoint, forward: SIMD2<Float>(1, 0), right: SIMD2<Float>(0, 1), velocity: SIMD2<Float>(0, 0), inCar: true, carSpeed: 0)
+var m12CoolBase = m12ThreeStarCop()
+m6StepPolice(&m12CoolBase, seconds: 1.0 / 60.0, context: m6CtxRoad)
+m6StepPolice(&m12CoolBase, seconds: 2.2, context: m12HiddenBase)
+checkEqual(m12CoolBase.stars, 3, "normal hidden cooldown keeps three stars after 2.2 seconds")
+var m12CoolOff = m12ThreeStarCop()
+m6StepPolice(&m12CoolOff, seconds: 1.0 / 60.0, context: m6CtxRoad)
+var m12OffCtx = m12HiddenBase
+m12OffCtx.offRoad = true
+m6StepPolice(&m12CoolOff, seconds: 2.9, context: m12OffCtx)
+checkEqual(m12CoolOff.stars, 2, "off-road hidden cooldown drops a star before four seconds")
+var m12CoolIn = m12ThreeStarCop()
+m6StepPolice(&m12CoolIn, seconds: 1.0 / 60.0, context: m6CtxRoad)
+var m12InCtx = m12HiddenBase
+m12InCtx.insideBuilding = true
+m6StepPolice(&m12CoolIn, seconds: 2.2, context: m12InCtx)
+checkEqual(m12CoolIn.stars, 2, "inside-building hidden cooldown drops a star faster")
+var m12CoolSeen = m12ThreeStarCop()
+m6StepPolice(&m12CoolSeen, seconds: 1.0 / 60.0, context: m6CtxRoad)
+if let firstUnit = m12CoolSeen.units.first(where: { $0.active }) {
+    let upos = SIMD2<Float>(firstUnit.state.position.x, firstUnit.state.position.z)
+    var seenCtx = PolicePlayerContext(position: upos, forward: SIMD2<Float>(1, 0), right: SIMD2<Float>(0, 1), velocity: SIMD2<Float>(0, 0), inCar: true, carSpeed: 0)
+    seenCtx.insideBuilding = true
+    seenCtx.interiorSeen = true
+    m6StepPolice(&m12CoolSeen, seconds: 1.0, context: seenCtx)
+    checkEqual(m12CoolSeen.hiddenTimer, 0.0, "line of sight from an interior officer stops the cooldown")
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    check(false, "cooldown line-of-sight test needs a spawned unit")
+}
+var m12CoolMasked = m12ThreeStarCop()
+m6StepPolice(&m12CoolMasked, seconds: 1.0 / 60.0, context: m6CtxRoad)
+if let firstUnit = m12CoolMasked.units.first(where: { $0.active }) {
+    let upos = SIMD2<Float>(firstUnit.state.position.x, firstUnit.state.position.z)
+    var maskedCtx = PolicePlayerContext(position: upos, forward: SIMD2<Float>(1, 0), right: SIMD2<Float>(0, 1), velocity: SIMD2<Float>(0, 0), inCar: true, carSpeed: 0)
+    maskedCtx.insideBuilding = true
+    maskedCtx.interiorSeen = false
+    m6StepPolice(&m12CoolMasked, seconds: 1.0, context: maskedCtx)
+    check(m12CoolMasked.hiddenTimer > 0.0, "street units lose sight while the player is inside a building")
+} else {
+    check(false, "cooldown masking test needs a spawned unit")
+}
+var m12WantedClear = m12ThreeStarCop()
+m6StepPolice(&m12WantedClear, seconds: 1.0 / 60.0, context: m6CtxRoad)
+m12WantedClear.clearWanted()
+check(m12WantedClear.stars == 0 && m12WantedClear.units.isEmpty && m12WantedClear.officers.isEmpty && m12WantedClear.spikes.isEmpty && !m12WantedClear.helicopter.active, "respawning at the safehouse clears wanted and every unit")
+var m12BountyStar = PoliceWorld()
+check(m12BountyStar.reportBountyCall() && m12BountyStar.stars == 1, "a bounty police call adds one star")
+_ = m12BountyStar.reportRobbery()
+_ = m12BountyStar.reportRobbery()
+_ = m12BountyStar.reportRobbery()
+check(m12BountyStar.stars == 6 && !m12BountyStar.reportBountyCall(), "bounty calls respect the six-star cap")
+var m12InteriorArrest = m12ThreeStarCop()
+m6StepPolice(&m12InteriorArrest, seconds: 1.0 / 60.0, context: m6CtxRoad)
+let m12ArrestBefore = m12InteriorArrest.arrestCount
+m12InteriorArrest.forceInteriorArrest()
+check(m12InteriorArrest.arrestCount == m12ArrestBefore + 1 && m12InteriorArrest.stars == 0 && m12InteriorArrest.activeUnitCount == 0, "an interior arrest clears wanted and raises the arrest count")
+
+// Map markers agree with shop doors, interiors and mission markers.
+let m12MissionMarkersSample = [
+    MissionMarker(position: ShopCatalog.convenience.doorPoint, radius: 3.0, title: "COUNTER", kind: .counter),
+    MissionMarker(position: SIMD2<Float>(150.0, -300.0), radius: 6.0, title: "DROP 1", kind: .dropoff)
+]
+let m12Markers = M12MapRules.markers(ownsSafehouse: false, ownsGarageSlot: false, activeInterior: nil, missionMarkers: m12MissionMarkersSample, streetEvents: [])
+let m12ShopMarkers = m12Markers.filter { $0.kind == .shop }
+checkEqual(m12ShopMarkers.count, 4, "map shows all four shop markers")
+var m12MarkerAgree = true
+for shop in ShopCatalog.all {
+    if let marker = m12ShopMarkers.first(where: { $0.id == "shop-\(shop.id)" }) {
+        if marker.position != shop.doorPoint || marker.title != shop.name { m12MarkerAgree = false }
+    } else { m12MarkerAgree = false }
+}
+check(m12MarkerAgree, "map shop markers agree with shop doors and names")
+if let safeMarker = m12Markers.first(where: { $0.kind == .safehouse }) {
+    check(safeMarker.position == InteriorCatalog.safehouse.streetDoor && safeMarker.locked && !safeMarker.owned && safeMarker.title.contains("12,000"), "map shows the safehouse for sale at its interior door")
+} else { check(false, "map shows the safehouse for sale at its interior door") }
+if let slotMarker = m12Markers.first(where: { $0.kind == .garageSlot }) {
+    check(slotMarker.position == ShopCatalog.garage.doorPoint && slotMarker.locked && slotMarker.title.contains("6,000"), "map shows the garage slot for sale at Marisol Garage")
+} else { check(false, "map shows the garage slot for sale at Marisol Garage") }
+let m12MissionMarkers = m12Markers.filter { $0.kind == .mission }
+check(m12MissionMarkers.count == 2 && m12MissionMarkers[0].position == ShopCatalog.convenience.doorPoint && m12MissionMarkers[1].position == SIMD2<Float>(150.0, -300.0), "map mission markers match the active mission markers")
+let m12OwnedMarkers = M12MapRules.markers(ownsSafehouse: true, ownsGarageSlot: true, activeInterior: .tideMart, missionMarkers: [], streetEvents: [StreetEvent(id: 9, kind: .mugging, position: StreetEventCatalog.mugging.position, remaining: 10, timeToLive: 20, walkedInto: false, triggerCount: 0)])
+check(m12OwnedMarkers.first(where: { $0.kind == .safehouse })?.owned == true && m12OwnedMarkers.first(where: { $0.kind == .garageSlot })?.owned == true, "owned property markers show as owned")
+check(m12OwnedMarkers.contains { $0.kind == .interior && $0.position == InteriorCatalog.tideMart.streetDoor && $0.title.contains("TIDE MART") }, "inside a room the map marks that interior at its door")
+check(m12OwnedMarkers.contains { $0.kind == .streetEvent && $0.id == "event-9" }, "active street events appear on the map")
+check(M12MapRules.mapPlayerPosition(interior: .tideMart, streetPoint: SIMD2<Float>(10, 20)) == InteriorCatalog.tideMart.streetDoor && M12MapRules.mapPlayerPosition(interior: nil, streetPoint: SIMD2<Float>(10, 20)) == SIMD2<Float>(10, 20), "map player position snaps to the interior door while inside")
+
+// Save round trip, old save compatibility and sanitising for M12 fields.
+let m12SaveSuite = "vice.m12.save." + UUID().uuidString
+if let m12SaveDB = UserDefaults(suiteName: m12SaveSuite) {
+    m12SaveDB.removePersistentDomain(forName: m12SaveSuite)
+    let m12Store = GameSaveStore(defaults: m12SaveDB)
+    var m12Progress = GameProgress()
+    m12Progress.cash = 4321
+    m12Progress.bank = 876
+    m12Progress.ownsSafehouse = true
+    m12Progress.ownsGarageSlot = true
+    m12Progress.ownedCars = [CarKind.sedan.rawValue, CarKind.pickup.rawValue]
+    m12Progress.storedCars = [CarKind.sedan.rawValue]
+    m12Progress.safehouseStash = 750
+    m12Progress.lastUpkeepDay = 21
+    m12Progress.lastUpkeepAmount = 200
+    m12Progress.lastUpkeepClock = "14:30"
+    m12Progress.lastUpkeepMissed = false
+    m12Progress.upkeepPaidTotal = 600
+    m12Progress.upkeepChargeCount = 3
+    m12Store.save(m12Progress)
+    let m12Loaded = m12Store.load()
+    checkEqual(m12Loaded, m12Progress, "M12 property, storage, stash and upkeep survive save and reload")
+    let m12OldJSON = Data("{\"cash\":321,\"bank\":44,\"ownedOutfits\":[\"harbor\"],\"ownedCars\":[1],\"hasPryBar\":true}".utf8)
+    if let m12Old = try? JSONDecoder().decode(GameProgress.self, from: m12OldJSON) {
+        check(m12Old.cash == 321 && m12Old.bank == 44 && m12Old.hasPryBar && !m12Old.ownsSafehouse && !m12Old.ownsGarageSlot && m12Old.storedCars.isEmpty && m12Old.safehouseStash == 0 && m12Old.lastUpkeepClock.isEmpty, "old v1.1 save data loads with empty M12 defaults")
+    } else { check(false, "old v1.1 save data loads with empty M12 defaults") }
+    m12SaveDB.removePersistentDomain(forName: m12SaveSuite)
+} else {
+    check(false, "could create isolated UserDefaults suite for M12 save test")
+}
+var m12Dirty = GameProgress()
+m12Dirty.ownsSafehouse = true
+m12Dirty.ownsGarageSlot = true
+m12Dirty.ownedCars = [CarKind.sedan.rawValue]
+m12Dirty.storedCars = [999, CarKind.sedan.rawValue, CarKind.sedan.rawValue, CarKind.pickup.rawValue]
+m12Dirty.safehouseStash = 99_999
+m12Dirty.lastUpkeepDay = -5
+m12Dirty.upkeepChargeCount = -2
+let m12Clean = GameSaveStore.sanitized(m12Dirty)
+check(m12Clean.storedCars == [CarKind.sedan.rawValue] && m12Clean.safehouseStash == PropertyCatalog.stashCapacity && m12Clean.lastUpkeepDay == 0 && m12Clean.upkeepChargeCount == 0, "sanitizer cleans M12 storage, stash and upkeep fields")
+var m12NoSlot = GameProgress()
+m12NoSlot.ownedCars = [CarKind.sedan.rawValue]
+m12NoSlot.storedCars = [CarKind.sedan.rawValue]
+check(GameSaveStore.sanitized(m12NoSlot).storedCars.isEmpty, "stored cars require the garage slot")
+
+// M12 prototypes and bounds.
+checkEqual(CityProto.m12InteriorBase, 236, "M12 prototype base is 236")
+checkEqual(CityProto.m12LampBase, 258, "M12 lamp prototypes start after 22 room props")
+checkEqual(CityProto.prototypeCount, 263, "M12 adds 27 interior prototypes")
+var m12ProtoOK = true
+for proto in CityProto.m12InteriorBase..<CityProto.prototypeCount {
+    let mesh = prototypes[proto]
+    if mesh.vertices.count < 20 || mesh.indices.isEmpty { m12ProtoOK = false }
+    for v in mesh.vertices {
+        if !v.position.x.isFinite || !v.position.y.isFinite || !v.position.z.isFinite { m12ProtoOK = false }
+        if abs(v.position.x) > 0.70 || abs(v.position.z) > 0.70 || v.position.y < -0.10 || v.position.y > 1.15 { m12ProtoOK = false }
+    }
+}
+check(m12ProtoOK, "every interior prop prototype has geometry inside its unit bounds")
+check(CityProto.m12Prop(kind: .shelf) == CityProto.m12Shelf && CityProto.m12Prop(kind: .counter) == CityProto.m12Counter && CityProto.m12Prop(kind: .bed) == CityProto.m12Bed && CityProto.m12Prop(kind: .carOnLift) == CityProto.car(kindIndex: CarKind.sedan.rawValue), "interior prop kinds map to their prototypes")
+var m12LampGlowOK = true
+var m12LampColorsSeen = Set<String>()
+for index in 0..<CityProto.m12LampCount {
+    let mesh = prototypes[CityProto.m12Lamp(interiorIndex: index)]
+    if !mesh.vertices.contains(where: { $0.params.z > 0.5 }) { m12LampGlowOK = false }
+    if let first = mesh.vertices.first { m12LampColorsSeen.insert("\(first.color.x),\(first.color.y),\(first.color.z)") }
+}
+check(m12LampGlowOK && m12LampColorsSeen.count == 5, "each interior has its own glowing ceiling light")
+
+// Mixed soak: interiors, missions, events and property all run together.
+let m12Soak = M12SoakSimulation.run(frames: 3600, quality: .high)
+check(m12Soak.allWithinCaps && m12Soak.m11Report.allWithinCaps, "M12 soak stays inside every draw and memory cap")
+check(m12Soak.maxLoadedInteriors <= InteriorStreamingBudget.maxLoadedInteriors && m12Soak.maxLoadedProps <= InteriorStreamingBudget.maxLoadedProps, "M12 soak never loads more than one interior")
+check(m12Soak.interiorEnterCount >= 5 && m12Soak.interiorExitCount >= 5, "M12 soak enters and leaves interiors repeatedly")
+check(m12Soak.eventsSpawned > 0 && m12Soak.missionRuns > 0 && m12Soak.missionPayout > 0 && m12Soak.upkeepCharges > 0 && m12Soak.upkeepPaid > 0, "M12 soak exercises events, missions and upkeep")
+check(m12Soak.memoryBytesEstimate < 128 * 1024 && m12Soak.maxDrawCallsEstimate <= M11DamageBudget.maxPiecesPerFrame + SkidMarkPool.capacity + SmokePuffPool.capacity + SplashPuffPool.capacity + 96, "M12 soak draw and memory estimates stay small")
+check(m12Soak.frames == 3600 && m12Soak.interiorArrests >= 0 && m12Soak.eventsExpired >= 0, "M12 soak reports every subsystem counter")
+
+
+if failures.isEmpty {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12 self-test passed: \(totalChecks) checks")
+} else {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }

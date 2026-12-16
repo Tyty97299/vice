@@ -221,6 +221,9 @@ struct AudioFrameSnapshot: Equatable {
     var engineClass: EngineClass = .fourCylinder
     var engineRunning: Bool = true
     var misfire: Float = 0.0
+    // M12 interior ambience: profile index and fade level (0 outside).
+    var interiorAmbienceRaw: Int = -1
+    var interiorLevel: Float = 0.0
 }
 
 enum AudioCue: Equatable {

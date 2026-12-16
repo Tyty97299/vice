@@ -118,6 +118,59 @@ final class PhoneMapView: UIView {
             dot.stroke()
         }
 
+        // M12 places: owned property, locked property, street events and the
+        // room the player is standing in. Shop and mission dots are already
+        // drawn above from the same door and marker data.
+        for marker in s.m12MapMarkers {
+            let p = mapPoint(marker.position.x, marker.position.y)
+            switch marker.kind {
+            case .shop, .mission:
+                continue
+            case .safehouse:
+                let color = marker.owned ? M7Style.mint : M7Style.gold
+                let path = UIBezierPath()
+                path.move(to: CGPoint(x: p.x, y: p.y - 6.0))
+                path.addLine(to: CGPoint(x: p.x + 6.0, y: p.y))
+                path.addLine(to: CGPoint(x: p.x, y: p.y + 6.0))
+                path.addLine(to: CGPoint(x: p.x - 6.0, y: p.y))
+                path.close()
+                if marker.locked {
+                    color.setStroke()
+                    path.lineWidth = 1.8
+                    path.stroke()
+                } else {
+                    color.setFill()
+                    path.fill()
+                    UIColor(white: 1.0, alpha: 0.85).setStroke()
+                    path.lineWidth = 1.0
+                    path.stroke()
+                }
+            case .garageSlot:
+                let color = marker.owned ? M7Style.mint : M7Style.gold
+                let box = UIBezierPath(roundedRect: CGRect(x: p.x - 5.5, y: p.y - 5.5, width: 11, height: 11), cornerRadius: 2.5)
+                if marker.locked {
+                    color.setStroke()
+                    box.lineWidth = 1.6
+                    box.stroke()
+                } else {
+                    color.setFill()
+                    box.fill()
+                }
+            case .streetEvent:
+                let dot = UIBezierPath(ovalIn: CGRect(x: p.x - 5.0, y: p.y - 5.0, width: 10, height: 10))
+                M7Style.coral.withAlphaComponent(0.95).setFill()
+                dot.fill()
+                UIColor(white: 1.0, alpha: 0.9).setStroke()
+                dot.lineWidth = 1.0
+                dot.stroke()
+            case .interior:
+                let ring = UIBezierPath(ovalIn: CGRect(x: p.x - 8.5, y: p.y - 8.5, width: 17, height: 17))
+                M7Style.cyan.setStroke()
+                ring.lineWidth = 2.0
+                ring.stroke()
+            }
+        }
+
         // Mission markers: first is the active target (gold), the rest are
         // future checkpoints (cyan).
         for (index, marker) in s.missionMapMarkers.enumerated() {
@@ -310,14 +363,58 @@ final class PhoneMapView: UIView {
             (shop.name as NSString).draw(at: CGPoint(x: rightX + 12.0, y: shopY), withAttributes: nameAttrs)
             shopY += 16.0
         }
-        let tipAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 8.5, weight: .medium),
-            .foregroundColor: UIColor.white.withAlphaComponent(0.62)
+        ("PLACES · PROPERTY · EVENTS" as NSString).draw(at: CGPoint(x: rightX, y: shopY + 4.0), withAttributes: captionAttrs)
+        var placeY = shopY + 17.0
+        let placeAttrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: 8.5, weight: .semibold),
+            .foregroundColor: UIColor.white.withAlphaComponent(0.86)
         ]
-        ("TIPS" as NSString).draw(at: CGPoint(x: rightX, y: shopY + 6.0), withAttributes: captionAttrs)
-        let tipText = "Use TAXI, DELIVERY, RACE and ROBBERY in the Missions tab.\nCash drops from hit pedestrians: walk over it to collect.\nWalk up to a shop and tap USE to open it."
+        func drawPlaceRow(_ text: String, color: UIColor, hollow: Bool) {
+            let dot = UIBezierPath(ovalIn: CGRect(x: rightX, y: placeY + 2.5, width: 7.0, height: 7.0))
+            if hollow {
+                color.setStroke()
+                dot.lineWidth = 1.2
+                dot.stroke()
+            } else {
+                color.setFill()
+                dot.fill()
+            }
+            (text as NSString).draw(at: CGPoint(x: rightX + 12.0, y: placeY), withAttributes: placeAttrs)
+            placeY += 14.0
+        }
+        if let safehouse = s.m12MapMarkers.first(where: { $0.kind == .safehouse }) {
+            drawPlaceRow(safehouse.owned ? "SAFEHOUSE · OWNED · SPAWN & SAVE" : "SAFEHOUSE · FOR SALE $12,000", color: safehouse.owned ? M7Style.mint : M7Style.gold, hollow: safehouse.locked)
+        }
+        if let slot = s.m12MapMarkers.first(where: { $0.kind == .garageSlot }) {
+            let stored = s.storedCars.count
+            drawPlaceRow(slot.owned ? "GARAGE SLOT · OWNED · \(stored) STORED" : "GARAGE SLOT · $6,000 AT MARISOL", color: slot.owned ? M7Style.mint : M7Style.gold, hollow: slot.locked)
+        }
+        let walkIns = s.m12MapMarkers.filter { $0.kind == .shop }.map { $0.title }.joined(separator: " · ")
+        if !walkIns.isEmpty {
+            let walkAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 8.0, weight: .medium),
+                .foregroundColor: UIColor.white.withAlphaComponent(0.68)
+            ]
+            (("WALK-IN DOORS · " + walkIns) as NSString).draw(
+                in: CGRect(x: rightX, y: placeY, width: rightColumnW, height: 24.0),
+                withAttributes: walkAttrs
+            )
+            placeY += 24.0
+        }
+        let eventMarkers = s.m12MapMarkers.filter { $0.kind == .streetEvent }
+        for marker in eventMarkers.prefix(2) {
+            drawPlaceRow("EVENT · \(marker.title)", color: M7Style.coral, hollow: false)
+        }
+        if let inside = s.m12MapMarkers.first(where: { $0.kind == .interior }) {
+            drawPlaceRow(inside.title, color: M7Style.cyan, hollow: true)
+        }
+        let tipAttrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: 8.0, weight: .medium),
+            .foregroundColor: UIColor.white.withAlphaComponent(0.60)
+        ]
+        let tipText = "Walk into a door and tap USE. Doors match the storefronts.\nUpkeep and property buying live in the MONEY tab."
         (tipText as NSString).draw(
-            in: CGRect(x: rightX, y: shopY + 19.0, width: rightColumnW, height: 54.0),
+            in: CGRect(x: rightX, y: bounds.maxY - 34.0, width: rightColumnW, height: 28.0),
             withAttributes: tipAttrs
         )
         if s.missionRivalActive {
@@ -349,7 +446,7 @@ private final class MissionCardView: UIView {
     init(kind: MissionKind) {
         self.kind = kind
         self.accent = M7Style.color(for: kind.accent)
-        self.actionButton = M7Style.button("START", accent: M7Style.color(for: kind.accent), height: 27, filled: true)
+        self.actionButton = M7Style.button("START", accent: M7Style.color(for: kind.accent), height: 24, filled: true)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         backgroundColor = UIColor.white.withAlphaComponent(0.055)
@@ -367,20 +464,22 @@ private final class MissionCardView: UIView {
         header.alignment = .firstBaseline
         header.spacing = 6
 
-        let briefLabel = M7Style.label(kind.brief, size: 8.5, weight: .medium, color: M7Style.secondaryText, lines: 2)
+        let briefLabel = M7Style.label(kind.brief, size: 8.0, weight: .medium, color: M7Style.secondaryText, lines: 1)
+        briefLabel.adjustsFontSizeToFitWidth = true
+        briefLabel.minimumScaleFactor = 0.72
         briefLabel.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
 
         let stack = UIStackView(arrangedSubviews: [header, briefLabel, statusLabel, actionButton])
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.axis = .vertical
         stack.alignment = .fill
-        stack.spacing = 3
+        stack.spacing = 2
         addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 8),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8)
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 6),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6)
         ])
         actionButton.addAction(UIAction { [weak self] _ in
             self?.onAction?()
@@ -397,6 +496,8 @@ private final class MissionCardView: UIView {
         case .taxi: return "$0.35/m"
         case .streetRace: return "$400"
         case .storeRobbery: return "$150"
+        case .courier: return "$560"
+        case .bounty: return "$350"
         }
     }
 
@@ -441,21 +542,26 @@ final class PhoneMissionsTabView: UIView {
             }
             cards.append(card)
         }
-        // 2 x 2 grid in MissionKind.allCases order.
-        let topRow = UIStackView(arrangedSubviews: [cards[0], cards[1]])
-        let bottomRow = UIStackView(arrangedSubviews: [cards[2], cards[3]])
-        for row in [topRow, bottomRow] {
+        // Two columns, one row per pair of mission kinds (four in M10, six in M12).
+        var rows: [UIStackView] = []
+        var index = 0
+        while index < cards.count {
+            let left = cards[index]
+            let right = index + 1 < cards.count ? cards[index + 1] : nil
+            let row = UIStackView(arrangedSubviews: right.map { [left, $0] } ?? [left])
             row.axis = .horizontal
             row.distribution = .fillEqually
             row.alignment = .fill
             row.spacing = 8
+            rows.append(row)
+            index += 2
         }
-        let grid = UIStackView(arrangedSubviews: [topRow, bottomRow])
+        let grid = UIStackView(arrangedSubviews: rows)
         grid.translatesAutoresizingMaskIntoConstraints = false
         grid.axis = .vertical
         grid.distribution = .fillEqually
         grid.alignment = .fill
-        grid.spacing = 8
+        grid.spacing = 6
         addSubview(grid)
         NSLayoutConstraint.activate([
             grid.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -477,16 +583,27 @@ final class PhoneMissionsTabView: UIView {
 final class PhoneMoneyTabView: UIView {
     var onDeposit: ((Int?) -> String)?
     var onWithdraw: ((Int?) -> String)?
+    var onBuySafehouse: (() -> String)?
+    var onBuyGarageSlot: (() -> String)?
+    var onStashDeposit: (() -> String)?
+    var onStashWithdraw: (() -> String)?
     var onMessage: ((String) -> Void)?
 
     private let cashValue = M7Style.label("$0", size: 29, weight: .heavy, color: M7Style.mint, mono: true)
     private let bankValue = M7Style.label("$0", size: 29, weight: .heavy, color: M7Style.cyan, mono: true)
     private let countersLabel = M7Style.label("", size: 10, weight: .semibold, color: UIColor(white: 1.0, alpha: 0.82))
     private let detailLabel = M7Style.label("", size: 9.5, weight: .medium, color: M7Style.secondaryText)
+    private let propertyLabel = M7Style.label("", size: 10, weight: .bold, color: M7Style.gold, lines: 2)
+    private let upkeepLabel = M7Style.label("", size: 9.5, weight: .medium, color: UIColor(white: 1.0, alpha: 0.82), lines: 3)
+    private let stashLabel = M7Style.label("", size: 9.5, weight: .semibold, color: M7Style.mint, lines: 2)
     private var deposit100: UIButton!
     private var withdraw100: UIButton!
     private var depositAll: UIButton!
     private var withdrawAll: UIButton!
+    private var buySafehouse: UIButton!
+    private var buyGarageSlot: UIButton!
+    private var stashDeposit: UIButton!
+    private var stashWithdraw: UIButton!
 
     init() {
         super.init(frame: .zero)
@@ -530,33 +647,48 @@ final class PhoneMoneyTabView: UIView {
         panelsRow.alignment = .fill
         panelsRow.spacing = 8
 
-        let leftStack = UIStackView(arrangedSubviews: [panelsRow, countersLabel, detailLabel])
+        let leftStack = UIStackView(arrangedSubviews: [
+            panelsRow, countersLabel, detailLabel, propertyLabel, upkeepLabel, stashLabel
+        ])
         leftStack.axis = .vertical
         leftStack.alignment = .fill
-        leftStack.spacing = 6
+        leftStack.spacing = 5
 
-        deposit100 = M7Style.button("DEPOSIT $100", accent: M7Style.mint, height: 38, filled: true)
-        withdraw100 = M7Style.button("WITHDRAW $100", accent: M7Style.cyan, height: 38, filled: true)
-        depositAll = M7Style.button("DEPOSIT ALL", accent: M7Style.mint, height: 38)
-        withdrawAll = M7Style.button("WITHDRAW ALL", accent: M7Style.cyan, height: 38)
+        deposit100 = M7Style.button("DEPOSIT $100", accent: M7Style.mint, height: 32, filled: true)
+        withdraw100 = M7Style.button("WITHDRAW $100", accent: M7Style.cyan, height: 32, filled: true)
+        depositAll = M7Style.button("DEPOSIT ALL", accent: M7Style.mint, height: 32)
+        withdrawAll = M7Style.button("WITHDRAW ALL", accent: M7Style.cyan, height: 32)
         let row1 = UIStackView(arrangedSubviews: [deposit100, withdraw100])
         let row2 = UIStackView(arrangedSubviews: [depositAll, withdrawAll])
-        for row in [row1, row2] {
+        buySafehouse = M7Style.button("BUY SAFEHOUSE $12K", accent: M7Style.gold, height: 32, filled: true)
+        buyGarageSlot = M7Style.button("BUY GARAGE SLOT $6K", accent: M7Style.gold, height: 32, filled: true)
+        stashDeposit = M7Style.button("STASH CASH", accent: M7Style.mint, height: 32)
+        stashWithdraw = M7Style.button("TAKE STASH", accent: M7Style.cyan, height: 32)
+        let row3 = UIStackView(arrangedSubviews: [buySafehouse, buyGarageSlot])
+        let row4 = UIStackView(arrangedSubviews: [stashDeposit, stashWithdraw])
+        for row in [row1, row2, row3, row4] {
             row.axis = .horizontal
             row.distribution = .fillEqually
             row.alignment = .fill
-            row.spacing = 8
+            row.spacing = 6
+        }
+        for button in [buySafehouse, buyGarageSlot] {
+            button?.titleLabel?.adjustsFontSizeToFitWidth = true
+            button?.titleLabel?.minimumScaleFactor = 0.72
         }
         let moneyCaption = M7Style.label("MOVE MONEY · INSTANT · NO FEE", size: 8.5, weight: .heavy, color: M7Style.secondaryText)
+        let propertyCaption = M7Style.label("PROPERTY · SAFEHOUSE & GARAGE SLOT", size: 8.5, weight: .heavy, color: M7Style.secondaryText)
         let moneyNote = M7Style.label(
-            "Deposit cash to keep it safe from police. Purchases take cash first, then bank.",
-            size: 9, weight: .medium, color: M7Style.secondaryText, lines: 3
+            "Weekly upkeep takes cash first, then bank. Stash money is safe from busted.",
+            size: 8.5, weight: .medium, color: M7Style.secondaryText, lines: 2
         )
-        let rightStack = UIStackView(arrangedSubviews: [moneyCaption, row1, row2, moneyNote])
+        let rightStack = UIStackView(arrangedSubviews: [
+            moneyCaption, row1, row2, propertyCaption, row3, row4, moneyNote
+        ])
         rightStack.axis = .vertical
         rightStack.alignment = .fill
-        rightStack.spacing = 8
-        rightStack.widthAnchor.constraint(equalToConstant: 290).isActive = true
+        rightStack.spacing = 6
+        rightStack.widthAnchor.constraint(equalToConstant: 300).isActive = true
 
         let root = UIStackView(arrangedSubviews: [leftStack, rightStack])
         root.translatesAutoresizingMaskIntoConstraints = false
@@ -567,7 +699,7 @@ final class PhoneMoneyTabView: UIView {
         NSLayoutConstraint.activate([
             root.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
             root.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
-            root.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            root.topAnchor.constraint(equalTo: topAnchor, constant: 2),
             root.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor)
         ])
 
@@ -587,6 +719,22 @@ final class PhoneMoneyTabView: UIView {
             guard let self = self else { return }
             self.onMessage?(self.onWithdraw?(nil) ?? "")
         }, for: .touchUpInside)
+        buySafehouse.addAction(UIAction { [weak self] _ in
+            guard let self = self else { return }
+            self.onMessage?(self.onBuySafehouse?() ?? "")
+        }, for: .touchUpInside)
+        buyGarageSlot.addAction(UIAction { [weak self] _ in
+            guard let self = self else { return }
+            self.onMessage?(self.onBuyGarageSlot?() ?? "")
+        }, for: .touchUpInside)
+        stashDeposit.addAction(UIAction { [weak self] _ in
+            guard let self = self else { return }
+            self.onMessage?(self.onStashDeposit?() ?? "")
+        }, for: .touchUpInside)
+        stashWithdraw.addAction(UIAction { [weak self] _ in
+            guard let self = self else { return }
+            self.onMessage?(self.onStashWithdraw?() ?? "")
+        }, for: .touchUpInside)
     }
 
     required init?(coder: NSCoder) {
@@ -598,11 +746,35 @@ final class PhoneMoneyTabView: UIView {
         bankValue.text = HUDMoney.text(stats.bank)
         countersLabel.text = "Missions \(stats.completedMissions) done · \(stats.failedMissions) failed · Robberies \(stats.robberies) · Busted \(stats.busts)"
         detailLabel.text = "Lifetime earned \(HUDMoney.text(stats.totalEarned)) · spent \(HUDMoney.text(stats.totalSpent))"
+        let safehouseText = stats.ownsSafehouse ? "SAFEHOUSE OWNED" : "SAFEHOUSE $12,000"
+        let garageText = stats.ownsGarageSlot ? "GARAGE SLOT OWNED" : "GARAGE SLOT $6,000"
+        propertyLabel.text = "\(safehouseText) · \(garageText) · STORED CARS \(stats.storedCars.count)"
+        if stats.weeklyUpkeep > 0 {
+            var text = "UPKEEP $\(stats.weeklyUpkeep)/WEEK · NEXT DAY \(stats.nextUpkeepDay) · TODAY DAY \(stats.currentGameDay) · PAID \(HUDMoney.text(stats.upkeepPaidTotal))"
+            if stats.lastUpkeepDay > 0 || stats.lastUpkeepAmount > 0 || stats.lastUpkeepMissed {
+                let tag = stats.lastUpkeepMissed ? "MISSED" : "PAID"
+                text += " · LAST \(tag) \(HUDMoney.text(stats.lastUpkeepAmount)) AT \(stats.lastUpkeepClock)"
+            }
+            upkeepLabel.text = text
+            upkeepLabel.textColor = stats.lastUpkeepMissed ? M7Style.coral : UIColor(white: 1.0, alpha: 0.82)
+        } else {
+            upkeepLabel.text = "NO PROPERTY UPKEEP · BUY THE SAFEHOUSE OR GARAGE SLOT"
+            upkeepLabel.textColor = M7Style.secondaryText
+        }
+        if stats.ownsSafehouse {
+            stashLabel.text = "STASH \(HUDMoney.text(stats.safehouseStash)) / \(HUDMoney.text(PropertyCatalog.stashCapacity)) · SAFE FROM BUSTED"
+        } else {
+            stashLabel.text = "STASH LOCKED · COMES WITH THE SAFEHOUSE"
+        }
         deposit100.isEnabled = stats.cash > 0
         depositAll.isEnabled = stats.cash > 0
         withdraw100.isEnabled = stats.bank > 0
         withdrawAll.isEnabled = stats.bank > 0
-        for button in [deposit100, withdraw100, depositAll, withdrawAll] {
+        buySafehouse.isEnabled = !stats.ownsSafehouse
+        buyGarageSlot.isEnabled = !stats.ownsGarageSlot
+        stashDeposit.isEnabled = stats.ownsSafehouse && stats.cash > 0 && stats.safehouseStash < PropertyCatalog.stashCapacity
+        stashWithdraw.isEnabled = stats.ownsSafehouse && stats.safehouseStash > 0
+        for button in [deposit100, withdraw100, depositAll, withdrawAll, buySafehouse, buyGarageSlot, stashDeposit, stashWithdraw] {
             button?.alpha = (button?.isEnabled ?? false) ? 1.0 : 0.4
         }
     }
@@ -951,7 +1123,7 @@ final class PhoneSettingsTabView: UIView {
         translatesAutoresizingMaskIntoConstraints = false
         backgroundColor = .clear
 
-        let titleLabel = M7Style.label(M11Version.settingsLabel, size: 13, weight: .heavy, color: .white)
+        let titleLabel = M7Style.label(M12Version.settingsLabel, size: 13, weight: .heavy, color: .white)
         let saveLabel = M7Style.label(
             "Saved on this device. Cash on hand drops when busted; bank money is safe. No network connection.",
             size: 9, weight: .medium, color: M7Style.secondaryText, lines: 2
@@ -1117,6 +1289,10 @@ final class PhoneMenuView: UIView {
     var onAbortMission: (() -> String)?
     var onDeposit: ((Int?) -> String)?
     var onWithdraw: ((Int?) -> String)?
+    var onBuySafehouse: (() -> String)?
+    var onBuyGarageSlot: (() -> String)?
+    var onStashDeposit: (() -> String)?
+    var onStashWithdraw: (() -> String)?
     var onBuyOutfit: ((String) -> String)?
     var onEquipOutfit: ((String?) -> String)?
     var onChangeSettings: ((RenderSettings) -> Void)?
@@ -1277,6 +1453,22 @@ final class PhoneMenuView: UIView {
         }
         moneyView.onWithdraw = { [weak self] amount in
             self?.onWithdraw?(amount) ?? ""
+        }
+        moneyView.onBuySafehouse = { [weak self] in
+            let message = self?.onBuySafehouse?() ?? ""
+            if message.hasPrefix("Bought") { self?.onUIEvent?() }
+            return message
+        }
+        moneyView.onBuyGarageSlot = { [weak self] in
+            let message = self?.onBuyGarageSlot?() ?? ""
+            if message.hasPrefix("Bought") { self?.onUIEvent?() }
+            return message
+        }
+        moneyView.onStashDeposit = { [weak self] in
+            self?.onStashDeposit?() ?? ""
+        }
+        moneyView.onStashWithdraw = { [weak self] in
+            self?.onStashWithdraw?() ?? ""
         }
         moneyView.onMessage = { [weak self] message in
             if !message.isEmpty { self?.setStatus(message) }

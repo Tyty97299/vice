@@ -568,26 +568,37 @@ final class GameAudioEngine {
             : 0.0
         loopTargets[AudioLoop.horn.rawValue] = (inCar && snapshot.horn) ? 0.42 : 0.0
 
-        // Air, surf and city beds.
-        loopTargets[AudioLoop.wind.rawValue] = AudioMath.windGain(speedMps: inCar ? speedMps : snapshot.speedMps, inCar: inCar)
-        loopTargets[AudioLoop.surf.rawValue] = AudioMath.beachGain(z: snapshot.z)
-        loopTargets[AudioLoop.cityBed.rawValue] = 0.14
-        loopTargets[AudioLoop.trafficNear.rawValue] = AudioMath.nearbyGain(count: snapshot.nearbyTrafficCount, cap: 8) * 0.42
-        loopTargets[AudioLoop.crowdNear.rawValue] = AudioMath.nearbyGain(count: snapshot.nearbyPedestrianCount, cap: 14) * 0.34
+        // Air, surf and city beds. Inside an interior each room has its own
+        // mix profile and the street beds are pulled down.
+        let interiorLevel = AudioMath.clamp01(snapshot.interiorLevel)
+        let interiorProfile = InteriorSoundProfile(rawValue: snapshot.interiorAmbienceRaw)
+        let interiorMix = interiorProfile?.mix
+        let streetGain = 1.0 - interiorLevel
+        loopTargets[AudioLoop.wind.rawValue] = AudioMath.windGain(speedMps: inCar ? speedMps : snapshot.speedMps, inCar: inCar) * streetGain
+            + (interiorMix?.wind ?? 0.0) * interiorLevel
+        loopTargets[AudioLoop.surf.rawValue] = AudioMath.beachGain(z: snapshot.z) * streetGain
+            + (interiorMix?.surf ?? 0.0) * interiorLevel
+        loopTargets[AudioLoop.cityBed.rawValue] = 0.14 * streetGain
+            + (interiorMix?.cityBed ?? 0.0) * interiorLevel
+        loopTargets[AudioLoop.trafficNear.rawValue] = AudioMath.nearbyGain(count: snapshot.nearbyTrafficCount, cap: 8) * 0.42 * streetGain
+            + (interiorMix?.traffic ?? 0.0) * interiorLevel
+        loopTargets[AudioLoop.crowdNear.rawValue] = AudioMath.nearbyGain(count: snapshot.nearbyPedestrianCount, cap: 14) * 0.34 * streetGain
+            + (interiorMix?.crowd ?? 0.0) * interiorLevel
 
-        // Police.
+        // Police sirens and the chopper are muffled while inside a room.
+        let sirenDuck = 1.0 - interiorLevel * (1.0 - (interiorMix?.siren ?? 0.4))
         loopTargets[AudioLoop.sirenNear.rawValue] = AudioMath.sirenGain(
             distance: snapshot.nearestPoliceDistance,
             unitCount: snapshot.policeUnitCount
-        )
+        ) * sirenDuck
         loopTargets[AudioLoop.sirenFar.rawValue] = AudioMath.sirenBackupGain(
             distance: snapshot.nearestPoliceDistance,
             unitCount: snapshot.policeUnitCount
-        )
+        ) * sirenDuck
         loopTargets[AudioLoop.helicopter.rawValue] = AudioMath.heliGain(
             distance: snapshot.helicopterDistance,
             active: snapshot.helicopterActive
-        )
+        ) * sirenDuck
 
         // Radio: starts in the car, fades on foot, ducks under briefs and wanted heat.
         radio.setInCar(inCar)

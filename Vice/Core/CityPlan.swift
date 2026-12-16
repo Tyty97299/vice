@@ -148,7 +148,36 @@ enum CityProto {
     static let m11Wiper = m11IndicatorLamp + 1
     static let m11RepairSpark = m11Wiper + 1
     static let m11EffectCount = 13
-    static let prototypeCount = m11RepairSpark + 1
+
+    // M12 interior room shell and prop prototypes appended after M11 so every
+    // existing prototype index stays stable.
+    static let m12InteriorBase = m11RepairSpark + 1
+    static let m12Floor = m12InteriorBase
+    static let m12Wall = m12Floor + 1
+    static let m12Ceiling = m12Wall + 1
+    static let m12Shelf = m12Ceiling + 1
+    static let m12Counter = m12Shelf + 1
+    static let m12Register = m12Counter + 1
+    static let m12Fridge = m12Register + 1
+    static let m12Rack = m12Fridge + 1
+    static let m12Mirror = m12Rack + 1
+    static let m12ChangingRoom = m12Mirror + 1
+    static let m12CashierDesk = m12ChangingRoom + 1
+    static let m12Lift = m12CashierDesk + 1
+    static let m12ToolWall = m12Lift + 1
+    static let m12Workbench = m12ToolWall + 1
+    static let m12Bed = m12Workbench + 1
+    static let m12Wardrobe = m12Bed + 1
+    static let m12TV = m12Wardrobe + 1
+    static let m12Drawer = m12TV + 1
+    static let m12Crate = m12Drawer + 1
+    static let m12Plant = m12Crate + 1
+    static let m12Chair = m12Plant + 1
+    static let m12Door = m12Chair + 1
+    static let m12LampBase = m12Door + 1
+    static let m12LampCount = 5
+    static let m12PropCount = 22 + m12LampCount
+    static let prototypeCount = m12LampBase + m12LampCount
     /// Helicopter rotor hub offset in helicopter body local space.
     static let heliRotorLocalY: Float = 1.32
     static let heliRotorLocalZ: Float = 0.15
@@ -192,6 +221,36 @@ enum CityProto {
         let s = min(max(style, 0), m7OutfitCount - 1)
         let p = min(max(part, 0), m7OutfitPartCount - 1)
         return m7OutfitBase + s * m7OutfitPartCount + p
+    }
+
+    static func m12Lamp(interiorIndex: Int) -> Int {
+        let index = ((interiorIndex % m12LampCount) + m12LampCount) % m12LampCount
+        return m12LampBase + index
+    }
+
+    static func m12Prop(kind: InteriorPropKind) -> Int {
+        switch kind {
+        case .shelf: return m12Shelf
+        case .counter: return m12Counter
+        case .register: return m12Register
+        case .fridge: return m12Fridge
+        case .rack: return m12Rack
+        case .mirror: return m12Mirror
+        case .changingRoom: return m12ChangingRoom
+        case .cashierDesk: return m12CashierDesk
+        case .lift: return m12Lift
+        case .carOnLift: return car(kindIndex: CarKind.sedan.rawValue)
+        case .toolWall: return m12ToolWall
+        case .workbench: return m12Workbench
+        case .bed: return m12Bed
+        case .wardrobe: return m12Wardrobe
+        case .tv: return m12TV
+        case .drawer: return m12Drawer
+        case .crate: return m12Crate
+        case .plant: return m12Plant
+        case .chair: return m12Chair
+        case .clerk: return player
+        }
     }
 
     static func store(kind: ShopKind) -> Int {

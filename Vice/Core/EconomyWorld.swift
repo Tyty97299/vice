@@ -212,8 +212,8 @@ enum PurchaseOutcome: Equatable {
     case unknownItem
 }
 
-/// Everything M7 keeps on the device. Cash and bank are saved with outfits,
-/// owned cars, the pry bar and lifetime counters.
+/// Everything M7 to M12 keeps on the device. Cash and bank are saved with
+/// outfits, owned cars, the pry bar, lifetime counters, property and upkeep.
 struct GameProgress: Codable, Equatable {
     var cash: Int = 0
     var bank: Int = 0
@@ -227,8 +227,116 @@ struct GameProgress: Codable, Equatable {
     var failedMissions: Int = 0
     var busts: Int = 0
     var robberies: Int = 0
+    // M12 property, storage and upkeep ledger.
+    var ownsSafehouse: Bool = false
+    var ownsGarageSlot: Bool = false
+    var storedCars: [Int] = []
+    var safehouseStash: Int = 0
+    var lastUpkeepDay: Int = 0
+    var lastUpkeepAmount: Int = 0
+    var lastUpkeepClock: String = ""
+    var lastUpkeepMissed: Bool = false
+    var upkeepPaidTotal: Int = 0
+    var upkeepChargeCount: Int = 0
+
+    init(
+        cash: Int = 0, bank: Int = 0, ownedOutfits: [String] = [], equippedOutfit: String? = nil,
+        ownedCars: [Int] = [], hasPryBar: Bool = false, totalEarned: Int = 0, totalSpent: Int = 0,
+        completedMissions: Int = 0, failedMissions: Int = 0, busts: Int = 0, robberies: Int = 0,
+        ownsSafehouse: Bool = false, ownsGarageSlot: Bool = false, storedCars: [Int] = [],
+        safehouseStash: Int = 0, lastUpkeepDay: Int = 0, lastUpkeepAmount: Int = 0,
+        lastUpkeepClock: String = "", lastUpkeepMissed: Bool = false,
+        upkeepPaidTotal: Int = 0, upkeepChargeCount: Int = 0
+    ) {
+        self.cash = cash
+        self.bank = bank
+        self.ownedOutfits = ownedOutfits
+        self.equippedOutfit = equippedOutfit
+        self.ownedCars = ownedCars
+        self.hasPryBar = hasPryBar
+        self.totalEarned = totalEarned
+        self.totalSpent = totalSpent
+        self.completedMissions = completedMissions
+        self.failedMissions = failedMissions
+        self.busts = busts
+        self.robberies = robberies
+        self.ownsSafehouse = ownsSafehouse
+        self.ownsGarageSlot = ownsGarageSlot
+        self.storedCars = storedCars
+        self.safehouseStash = safehouseStash
+        self.lastUpkeepDay = lastUpkeepDay
+        self.lastUpkeepAmount = lastUpkeepAmount
+        self.lastUpkeepClock = lastUpkeepClock
+        self.lastUpkeepMissed = lastUpkeepMissed
+        self.upkeepPaidTotal = upkeepPaidTotal
+        self.upkeepChargeCount = upkeepChargeCount
+    }
 
     static let empty = GameProgress()
+}
+
+extension GameProgress {
+    enum CodingKeys: String, CodingKey {
+        case cash, bank, ownedOutfits, equippedOutfit, ownedCars, hasPryBar
+        case totalEarned, totalSpent, completedMissions, failedMissions, busts, robberies
+        case ownsSafehouse, ownsGarageSlot, storedCars, safehouseStash
+        case lastUpkeepDay, lastUpkeepAmount, lastUpkeepClock, lastUpkeepMissed
+        case upkeepPaidTotal, upkeepChargeCount
+    }
+
+    /// Old M7 to M11 saves do not contain the M12 keys, so every new field
+    /// falls back to its default and the save still loads.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        cash = try c.decodeIfPresent(Int.self, forKey: .cash) ?? 0
+        bank = try c.decodeIfPresent(Int.self, forKey: .bank) ?? 0
+        ownedOutfits = try c.decodeIfPresent([String].self, forKey: .ownedOutfits) ?? []
+        equippedOutfit = try c.decodeIfPresent(String.self, forKey: .equippedOutfit)
+        ownedCars = try c.decodeIfPresent([Int].self, forKey: .ownedCars) ?? []
+        hasPryBar = try c.decodeIfPresent(Bool.self, forKey: .hasPryBar) ?? false
+        totalEarned = try c.decodeIfPresent(Int.self, forKey: .totalEarned) ?? 0
+        totalSpent = try c.decodeIfPresent(Int.self, forKey: .totalSpent) ?? 0
+        completedMissions = try c.decodeIfPresent(Int.self, forKey: .completedMissions) ?? 0
+        failedMissions = try c.decodeIfPresent(Int.self, forKey: .failedMissions) ?? 0
+        busts = try c.decodeIfPresent(Int.self, forKey: .busts) ?? 0
+        robberies = try c.decodeIfPresent(Int.self, forKey: .robberies) ?? 0
+        ownsSafehouse = try c.decodeIfPresent(Bool.self, forKey: .ownsSafehouse) ?? false
+        ownsGarageSlot = try c.decodeIfPresent(Bool.self, forKey: .ownsGarageSlot) ?? false
+        storedCars = try c.decodeIfPresent([Int].self, forKey: .storedCars) ?? []
+        safehouseStash = try c.decodeIfPresent(Int.self, forKey: .safehouseStash) ?? 0
+        lastUpkeepDay = try c.decodeIfPresent(Int.self, forKey: .lastUpkeepDay) ?? 0
+        lastUpkeepAmount = try c.decodeIfPresent(Int.self, forKey: .lastUpkeepAmount) ?? 0
+        lastUpkeepClock = try c.decodeIfPresent(String.self, forKey: .lastUpkeepClock) ?? ""
+        lastUpkeepMissed = try c.decodeIfPresent(Bool.self, forKey: .lastUpkeepMissed) ?? false
+        upkeepPaidTotal = try c.decodeIfPresent(Int.self, forKey: .upkeepPaidTotal) ?? 0
+        upkeepChargeCount = try c.decodeIfPresent(Int.self, forKey: .upkeepChargeCount) ?? 0
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(cash, forKey: .cash)
+        try c.encode(bank, forKey: .bank)
+        try c.encode(ownedOutfits, forKey: .ownedOutfits)
+        try c.encodeIfPresent(equippedOutfit, forKey: .equippedOutfit)
+        try c.encode(ownedCars, forKey: .ownedCars)
+        try c.encode(hasPryBar, forKey: .hasPryBar)
+        try c.encode(totalEarned, forKey: .totalEarned)
+        try c.encode(totalSpent, forKey: .totalSpent)
+        try c.encode(completedMissions, forKey: .completedMissions)
+        try c.encode(failedMissions, forKey: .failedMissions)
+        try c.encode(busts, forKey: .busts)
+        try c.encode(robberies, forKey: .robberies)
+        try c.encode(ownsSafehouse, forKey: .ownsSafehouse)
+        try c.encode(ownsGarageSlot, forKey: .ownsGarageSlot)
+        try c.encode(storedCars, forKey: .storedCars)
+        try c.encode(safehouseStash, forKey: .safehouseStash)
+        try c.encode(lastUpkeepDay, forKey: .lastUpkeepDay)
+        try c.encode(lastUpkeepAmount, forKey: .lastUpkeepAmount)
+        try c.encode(lastUpkeepClock, forKey: .lastUpkeepClock)
+        try c.encode(lastUpkeepMissed, forKey: .lastUpkeepMissed)
+        try c.encode(upkeepPaidTotal, forKey: .upkeepPaidTotal)
+        try c.encode(upkeepChargeCount, forKey: .upkeepChargeCount)
+    }
 }
 
 final class GameSaveStore {
@@ -329,6 +437,20 @@ final class GameSaveStore {
         clean.failedMissions = max(clean.failedMissions, 0)
         clean.busts = max(clean.busts, 0)
         clean.robberies = max(clean.robberies, 0)
+        let ownedSet = Set(clean.ownedCars)
+        var seenStored = Set<Int>()
+        var stored: [Int] = []
+        for kind in clean.storedCars where validKinds.contains(kind) && ownedSet.contains(kind) {
+            if seenStored.insert(kind).inserted { stored.append(kind) }
+        }
+        clean.storedCars = clean.ownsGarageSlot ? stored : []
+        clean.safehouseStash = min(max(clean.safehouseStash, 0), PropertyCatalog.stashCapacity)
+        if !clean.ownsSafehouse { clean.safehouseStash = 0 }
+        clean.lastUpkeepDay = max(clean.lastUpkeepDay, 0)
+        clean.lastUpkeepAmount = max(clean.lastUpkeepAmount, 0)
+        if clean.lastUpkeepClock.count > 48 { clean.lastUpkeepClock = String(clean.lastUpkeepClock.prefix(48)) }
+        clean.upkeepPaidTotal = min(max(clean.upkeepPaidTotal, 0), EconomyWorld.maxBalance)
+        clean.upkeepChargeCount = max(clean.upkeepChargeCount, 0)
         return clean
     }
 }
@@ -348,6 +470,17 @@ struct EconomyWorld {
     private(set) var failedMissions: Int
     private(set) var busts: Int
     private(set) var robberies: Int
+    // M12 property ownership, stored cars, stash and upkeep ledger.
+    private(set) var ownsSafehouse: Bool
+    private(set) var ownsGarageSlot: Bool
+    private(set) var storedCars: [Int]
+    private(set) var safehouseStash: Int
+    private(set) var lastUpkeepDay: Int
+    private(set) var lastUpkeepAmount: Int
+    private(set) var lastUpkeepClock: String
+    private(set) var lastUpkeepMissed: Bool
+    private(set) var upkeepPaidTotal: Int
+    private(set) var upkeepChargeCount: Int
 
     init(progress: GameProgress = .empty) {
         let clean = GameSaveStore.sanitized(progress)
@@ -363,6 +496,16 @@ struct EconomyWorld {
         failedMissions = clean.failedMissions
         busts = clean.busts
         robberies = clean.robberies
+        ownsSafehouse = clean.ownsSafehouse
+        ownsGarageSlot = clean.ownsGarageSlot
+        storedCars = clean.storedCars
+        safehouseStash = clean.safehouseStash
+        lastUpkeepDay = clean.lastUpkeepDay
+        lastUpkeepAmount = clean.lastUpkeepAmount
+        lastUpkeepClock = clean.lastUpkeepClock
+        lastUpkeepMissed = clean.lastUpkeepMissed
+        upkeepPaidTotal = clean.upkeepPaidTotal
+        upkeepChargeCount = clean.upkeepChargeCount
     }
 
     init(store: GameSaveStore) {
@@ -380,7 +523,107 @@ struct EconomyWorld {
             ownedCars: ownedCarKinds(), hasPryBar: hasPryBar,
             totalEarned: totalEarned, totalSpent: totalSpent,
             completedMissions: completedMissions, failedMissions: failedMissions,
-            busts: busts, robberies: robberies
+            busts: busts, robberies: robberies,
+            ownsSafehouse: ownsSafehouse, ownsGarageSlot: ownsGarageSlot,
+            storedCars: storedCars, safehouseStash: safehouseStash,
+            lastUpkeepDay: lastUpkeepDay, lastUpkeepAmount: lastUpkeepAmount,
+            lastUpkeepClock: lastUpkeepClock, lastUpkeepMissed: lastUpkeepMissed,
+            upkeepPaidTotal: upkeepPaidTotal, upkeepChargeCount: upkeepChargeCount
+        )
+    }
+
+    var weeklyUpkeep: Int {
+        PropertyCatalog.weeklyUpkeep(ownsSafehouse: ownsSafehouse, ownsGarageSlot: ownsGarageSlot)
+    }
+
+    var nextUpkeepDay: Int {
+        guard ownsSafehouse || ownsGarageSlot else { return 0 }
+        return lastUpkeepDay + PropertyCatalog.upkeepPeriodDays
+    }
+
+    var stashCapacityRemaining: Int {
+        max(0, PropertyCatalog.stashCapacity - safehouseStash)
+    }
+
+    mutating func buySafehouse(gameDay: Int = 0) -> PurchaseOutcome {
+        if ownsSafehouse { return .alreadyOwned }
+        guard debit(PropertyCatalog.safehousePrice) else { return .notEnoughFunds }
+        ownsSafehouse = true
+        lastUpkeepDay = max(gameDay, 0)
+        return .purchased(cost: PropertyCatalog.safehousePrice)
+    }
+
+    mutating func buyGarageSlot(gameDay: Int = 0) -> PurchaseOutcome {
+        if ownsGarageSlot { return .alreadyOwned }
+        guard debit(PropertyCatalog.garageSlotPrice) else { return .notEnoughFunds }
+        ownsGarageSlot = true
+        lastUpkeepDay = max(gameDay, 0)
+        for kind in ownedCars.sorted() where !storedCars.contains(kind) {
+            storedCars.append(kind)
+        }
+        return .purchased(cost: PropertyCatalog.garageSlotPrice)
+    }
+
+    func storedCarKinds() -> [Int] {
+        ownsGarageSlot ? storedCars : []
+    }
+
+    @discardableResult
+    mutating func storeCarInGarage(_ kind: CarKind) -> Bool {
+        guard ownsGarageSlot, ownsCar(kind) else { return false }
+        if !storedCars.contains(kind.rawValue) { storedCars.append(kind.rawValue) }
+        return true
+    }
+
+    @discardableResult
+    mutating func takeStoredCar(_ kind: CarKind) -> Bool {
+        guard ownsGarageSlot, ownsCar(kind), let index = storedCars.firstIndex(of: kind.rawValue) else { return false }
+        storedCars.remove(at: index)
+        return true
+    }
+
+    /// Safehouse stash. Returns the amount actually moved.
+    @discardableResult
+    mutating func depositToStash(_ amount: Int? = nil) -> Int {
+        guard ownsSafehouse else { return 0 }
+        let requested = amount ?? cash
+        let moved = min(max(requested, 0), min(cash, stashCapacityRemaining))
+        guard moved > 0 else { return 0 }
+        cash -= moved
+        safehouseStash += moved
+        return moved
+    }
+
+    @discardableResult
+    mutating func withdrawFromStash(_ amount: Int? = nil) -> Int {
+        guard ownsSafehouse else { return 0 }
+        let requested = amount ?? safehouseStash
+        let moved = min(max(requested, 0), safehouseStash)
+        guard moved > 0 else { return 0 }
+        safehouseStash -= moved
+        cash = min(EconomyWorld.maxBalance, cash + moved)
+        return moved
+    }
+
+    /// Charges one weekly upkeep when a full period has passed. Cash pays
+    /// first, then bank. A short balance pays what is left and records a miss.
+    @discardableResult
+    mutating func processUpkeep(gameDay: Int, elapsed: Float? = nil) -> UpkeepCharge? {
+        let due = weeklyUpkeep
+        guard due > 0, gameDay >= lastUpkeepDay + PropertyCatalog.upkeepPeriodDays else { return nil }
+        let available = min(totalFunds, due)
+        let paid = available > 0 ? (debit(available) ? available : 0) : 0
+        let missed = paid < due
+        upkeepChargeCount += 1
+        lastUpkeepDay = gameDay
+        lastUpkeepAmount = paid
+        lastUpkeepMissed = missed
+        upkeepPaidTotal = min(EconomyWorld.maxBalance, upkeepPaidTotal + paid)
+        let clock = elapsed.map { PropertyCatalog.clockText($0) } ?? "00:00"
+        lastUpkeepClock = clock
+        return UpkeepCharge(
+            week: upkeepChargeCount, gameDay: gameDay, clockText: clock,
+            due: due, paid: paid, missed: missed
         )
     }
 
@@ -485,6 +728,9 @@ struct EconomyWorld {
         if ownedCars.contains(kind.rawValue) { return .alreadyOwned }
         guard debit(sale.price) else { return .notEnoughFunds }
         ownedCars.insert(kind.rawValue)
+        if ownsGarageSlot && !storedCars.contains(kind.rawValue) {
+            storedCars.append(kind.rawValue)
+        }
         return .purchased(cost: sale.price)
     }
 

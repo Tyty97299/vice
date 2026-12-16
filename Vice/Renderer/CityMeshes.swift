@@ -157,6 +157,17 @@ extension ProceduralMesh {
         result.append(makeCityPrototype { $0.addM11IndicatorLamp() })
         result.append(makeCityPrototype { $0.addM11Wiper() })
         result.append(makeCityPrototype { $0.addM11RepairSpark() })
+        // M12 interior room shell, props and one ceiling light per interior.
+        result.append(makeCityPrototype { $0.addM12Floor() })
+        result.append(makeCityPrototype { $0.addM12Wall() })
+        result.append(makeCityPrototype { $0.addM12Ceiling() })
+        for kind in [InteriorPropKind.shelf, .counter, .register, .fridge, .rack, .mirror, .changingRoom, .cashierDesk, .lift, .toolWall, .workbench, .bed, .wardrobe, .tv, .drawer, .crate, .plant, .chair] {
+            result.append(makeCityPrototype { $0.addM12InteriorProp(kind) })
+        }
+        result.append(makeCityPrototype { $0.addM12Door() })
+        for index in 0..<CityProto.m12LampCount {
+            result.append(makeCityPrototype { $0.addM12InteriorLamp(interiorIndex: index) })
+        }
         return result
     }
 
