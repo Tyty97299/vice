@@ -27,6 +27,8 @@ struct HUDModel {
     let memoryBytes: UInt64
     let stamina: Float
     let clockText: String
+    let pedestrians: Int
+    let wantedStars: Int
 }
 
 final class GameViewController: UIViewController, MTKViewDelegate {
@@ -43,6 +45,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private let vehiclePanel = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
     private let vehicleLabel = UILabel()
     private let minimapView = MinimapView(frame: .zero)
+    private let wantedHUD = WantedHUDView(frame: .zero)
     private let metrics = FrameMetrics(reportInterval: 1.0)
     private let settingsStore: GraphicsSettingsStore
     private let deviceLogger = Logger(subsystem: "com.tyty97299.vice", category: "Device")
@@ -159,6 +162,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         view.addSubview(runButton)
         view.addSubview(sprintButton)
         view.addSubview(carButton)
+        wantedHUD.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(wantedHUD)
 
         configureSettingsButton()
         view.addSubview(vehiclePanel)
@@ -190,6 +195,11 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             hud.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             hud.topAnchor.constraint(equalTo: view.topAnchor),
             hud.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            wantedHUD.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            wantedHUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: 6),
+            wantedHUD.widthAnchor.constraint(equalToConstant: 196),
+            wantedHUD.heightAnchor.constraint(equalToConstant: 56),
 
             overlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             overlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -563,6 +573,12 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         let sample = metrics.record(at: timestamp)
         renderer.draw(in: view)
         let stats = renderer.worldSnapshot()
+        wantedHUD.update(
+            stars: stats.wantedStars,
+            units: stats.policeUnits,
+            arrestFlash: stats.arrestFlash,
+            spikeFlash: stats.spikeFlash
+        )
 
         if timestamp - lastMinimapRefresh >= 0.05 {
             lastMinimapRefresh = timestamp
@@ -598,7 +614,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
                 chunksTotal: stats.totalChunks,
                 memoryBytes: stats.memoryBytes,
                 stamina: stats.stamina,
-                clockText: stats.clockText
+                clockText: stats.clockText,
+                pedestrians: stats.pedestrianCount,
+                wantedStars: stats.wantedStars
             )
             hud.update(model)
             log(sample: sample, timing: timing, stats: stats)
@@ -772,7 +790,7 @@ final class GameHUDView: UIView {
 
         let memMB = Double(model.memoryBytes) / 1_048_576.0
         let staminaPct = Int((model.stamina / PlayerPhysicsConstants.maxStamina * 100.0).rounded())
-        worldLabel.text = "CHUNKS \(model.chunksLoaded)/\(model.chunksTotal)  ·  MEM \(String(format: "%.0f MB", memMB))  ·  STAMINA \(staminaPct)%  ·  \(model.clockText)"
+        worldLabel.text = "CHUNKS \(model.chunksLoaded)/\(model.chunksTotal)  ·  MEM \(String(format: "%.0f MB", memMB))  ·  STAMINA \(staminaPct)%  ·  PEDS \(model.pedestrians)  ·  WANTED \(model.wantedStars)/6  ·  \(model.clockText)"
 
         let output = model.edrActive ? String(format: "EDR %.1fx", model.edrHeadroom) : "SDR"
         modeLabel.text = "\(model.qualityTitle.uppercased())  ·  \(model.skyTitle.uppercased())  ·  \(output)  ·  REFL \(model.reflectionTitle)"
@@ -820,9 +838,9 @@ final class GameHUDView: UIView {
         )
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        titleLabel.accessibilityLabel = "Vice, M5 Marisol realism build"
+        titleLabel.accessibilityLabel = "Vice, M6 Marisol wanted build"
 
-        editionLabel.text = "M5"
+        editionLabel.text = "M6"
         editionLabel.font = UIFont.systemFont(ofSize: 9, weight: .bold)
         editionLabel.textColor = UIColor(white: 1.0, alpha: 0.78)
         editionLabel.backgroundColor = UIColor.white.withAlphaComponent(0.12)
@@ -835,7 +853,7 @@ final class GameHUDView: UIView {
             editionLabel.heightAnchor.constraint(equalToConstant: 20)
         ])
 
-        subtitleLabel.text = "MARISOL · DRIVE"
+        subtitleLabel.text = "MARISOL · WANTED"
         subtitleLabel.font = UIFont.systemFont(ofSize: 9, weight: .medium)
         subtitleLabel.textColor = UIColor(white: 1.0, alpha: 0.62)
 
@@ -1093,6 +1111,142 @@ final class MoveStickView: UIView {
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let active = activeTouch, touches.contains(active) else { return }
         reset()
+    }
+}
+
+/// Six-star wanted HUD with arrest and spike alerts. Hidden while clean so
+/// the M5 HUD stays uncluttered.
+final class WantedHUDView: UIView {
+    private var stars = 0
+    private var policeUnits = 0
+    private var arrestFlash: Float = 0.0
+    private var spikeFlash: Float = 0.0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = false
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+        isAccessibilityElement = true
+        accessibilityLabel = "No wanted level"
+        isHidden = true
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(stars: Int, units: Int, arrestFlash: Float, spikeFlash: Float) {
+        let clamped = min(max(stars, 0), 6)
+        let safeArrest = arrestFlash.isFinite ? max(arrestFlash, 0.0) : 0.0
+        let safeSpike = spikeFlash.isFinite ? max(spikeFlash, 0.0) : 0.0
+        let show = clamped > 0 || safeArrest > 0 || safeSpike > 0
+        isHidden = !show
+        if self.stars == clamped && policeUnits == units
+            && abs(self.arrestFlash - safeArrest) < 0.05
+            && abs(self.spikeFlash - safeSpike) < 0.05 {
+            return
+        }
+        self.stars = clamped
+        policeUnits = max(units, 0)
+        self.arrestFlash = safeArrest
+        self.spikeFlash = safeSpike
+        if safeArrest > 0 {
+            accessibilityLabel = "Busted"
+        } else if safeSpike > 0 {
+            accessibilityLabel = "Spiked tires"
+        } else if clamped > 0 {
+            accessibilityLabel = "Wanted level \(clamped) of 6, \(max(units, 0)) police units"
+        } else {
+            accessibilityLabel = "No wanted level"
+        }
+        setNeedsDisplay()
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let w = bounds.width
+        let h = bounds.height
+        guard w > 20, h > 20 else { return }
+        _ = ctx
+        let alert: String
+        if arrestFlash > 0 {
+            alert = "BUSTED"
+        } else if spikeFlash > 0 {
+            alert = "SPIKED TIRES"
+        } else {
+            alert = "WANTED  \(stars)/6"
+        }
+        let panel = UIBezierPath(roundedRect: CGRect(x: 6, y: 4, width: w - 12, height: 24), cornerRadius: 12)
+        UIColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 0.66).setFill()
+        panel.fill()
+        UIColor(white: 1.0, alpha: 0.20).setStroke()
+        panel.lineWidth = 1.0
+        panel.stroke()
+
+        let starSize: CGFloat = 20
+        let spacing: CGFloat = 5
+        let total = starSize * 6 + spacing * 5
+        let startX = (w - total) * 0.5
+        let pulse = CGFloat(0.70 + 0.30 * (0.5 + 0.5 * sin(CFAbsoluteTimeGetCurrent() * 12.0)))
+        for index in 0..<6 {
+            let cx = startX + CGFloat(index) * (starSize + spacing) + starSize * 0.5
+            let cy: CGFloat = 16
+            let path = WantedHUDView.starPath(
+                center: CGPoint(x: cx, y: cy), outer: starSize * 0.5, inner: starSize * 0.22
+            )
+            if index < stars {
+                if arrestFlash > 0 {
+                    UIColor(red: 1.0, green: 0.22, blue: 0.18, alpha: pulse).setFill()
+                } else {
+                    UIColor(red: 1.0, green: 0.78, blue: 0.18, alpha: 0.96).setFill()
+                }
+                path.fill()
+                UIColor(white: 1.0, alpha: 0.38).setStroke()
+                path.lineWidth = 0.8
+                path.stroke()
+            } else {
+                UIColor(white: 0.42, alpha: 0.55).setStroke()
+                path.lineWidth = 1.1
+                path.stroke()
+            }
+        }
+
+        let alertColor: UIColor
+        if arrestFlash > 0 {
+            alertColor = UIColor(red: 1.0, green: 0.32, blue: 0.28, alpha: 1.0)
+        } else if spikeFlash > 0 {
+            alertColor = UIColor(red: 1.0, green: 0.72, blue: 0.22, alpha: 1.0)
+        } else {
+            alertColor = UIColor(white: 1.0, alpha: 0.90)
+        }
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: 10, weight: .heavy),
+            .foregroundColor: alertColor,
+            .kern: 1.2
+        ]
+        let text = alert as NSString
+        let size = text.size(withAttributes: attributes)
+        text.draw(at: CGPoint(x: (w - size.width) * 0.5, y: 33), withAttributes: attributes)
+    }
+
+    private static func starPath(center: CGPoint, outer: CGFloat, inner: CGFloat) -> UIBezierPath {
+        let path = UIBezierPath()
+        for index in 0..<10 {
+            let radius = index % 2 == 0 ? outer : inner
+            let angle = -CGFloat.pi * 0.5 + CGFloat(index) * CGFloat.pi / 5.0
+            let point = CGPoint(
+                x: center.x + cos(angle) * radius,
+                y: center.y + sin(angle) * radius
+            )
+            if index == 0 {
+                path.move(to: point)
+            } else {
+                path.addLine(to: point)
+            }
+        }
+        path.close()
+        return path
     }
 }
 

@@ -39,6 +39,10 @@
 		C1C0DE00000000000000001E /* ChaseCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000001F /* ChaseCamera.swift */; };
 		C1C0DE000000000000000020 /* CityMeshesM5.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000020 /* CityMeshesM5.swift */; };
 		C1C0DE000000000000000021 /* CharacterRig.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000021 /* CharacterRig.swift */; };
+		C1C0DE000000000000000022 /* CityMeshesM6.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000022 /* CityMeshesM6.swift */; };
+		C1C0DE000000000000000023 /* PedestrianWorld.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000023 /* PedestrianWorld.swift */; };
+		C1C0DE000000000000000024 /* PoliceWorld.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000024 /* PoliceWorld.swift */; };
+		C1C0DE000000000000000025 /* SirenAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000025 /* SirenAudio.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -76,6 +80,10 @@
 		B1C0DE00000000000000001F /* ChaseCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChaseCamera.swift; sourceTree = "<group>"; };
 		B1C0DE000000000000000020 /* CityMeshesM5.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CityMeshesM5.swift; sourceTree = "<group>"; };
 		B1C0DE000000000000000021 /* CharacterRig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterRig.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000022 /* CityMeshesM6.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CityMeshesM6.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000023 /* PedestrianWorld.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PedestrianWorld.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000024 /* PoliceWorld.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoliceWorld.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000025 /* SirenAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SirenAudio.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -123,6 +131,7 @@
 				B1C0DE000000000000000001 /* AppDelegate.swift */,
 				B1C0DE000000000000000002 /* GameViewController.swift */,
 				B1C0DE00000000000000000B /* GraphicsSettingsOverlay.swift */,
+				B1C0DE000000000000000025 /* SirenAudio.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -139,6 +148,7 @@
 				B1C0DE00000000000000000C /* PassTimestampRecorder.swift */,
 				B1C0DE00000000000000001C /* CityMeshes.swift */,
 				B1C0DE000000000000000020 /* CityMeshesM5.swift */,
+				B1C0DE000000000000000022 /* CityMeshesM6.swift */,
 			);
 			path = Renderer;
 			sourceTree = "<group>";
@@ -165,6 +175,8 @@
 				B1C0DE00000000000000001E /* CarWorld.swift */,
 				B1C0DE00000000000000001F /* ChaseCamera.swift */,
 				B1C0DE000000000000000021 /* CharacterRig.swift */,
+				B1C0DE000000000000000023 /* PedestrianWorld.swift */,
+				B1C0DE000000000000000024 /* PoliceWorld.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -277,6 +289,10 @@
 				C1C0DE00000000000000001E /* ChaseCamera.swift in Sources */,
 				C1C0DE000000000000000020 /* CityMeshesM5.swift in Sources */,
 				C1C0DE000000000000000021 /* CharacterRig.swift in Sources */,
+				C1C0DE000000000000000022 /* CityMeshesM6.swift in Sources */,
+				C1C0DE000000000000000023 /* PedestrianWorld.swift in Sources */,
+				C1C0DE000000000000000024 /* PoliceWorld.swift in Sources */,
+				C1C0DE000000000000000025 /* SirenAudio.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -345,7 +361,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/Vice-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -353,7 +369,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.5.0;
+				MARKETING_VERSION = 0.6.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tyty97299.vice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -369,7 +385,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/Vice-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -377,7 +393,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.5.0;
+				MARKETING_VERSION = 0.6.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tyty97299.vice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

@@ -10,7 +10,11 @@ extension ProceduralMesh {
     /// 6...29 detailed buildings (two styles x floors 3...14), 30...39 neon
     /// signs, 40 palm, 41 lamp, 42 legacy mannequin (unused), 43...46 detailed
     /// car bodies, 47...50 lamps and beam, 51 detailed wheel, 52...61
-    /// articulated character parts, 62...68 street props, 69...73 light pools.
+    /// articulated character parts, 62...68 street props, 69...73 light pools,
+    /// 74...153 M6 pedestrian outfits x 10 parts, 154 bag, 155 phone,
+    /// 156...157 police cars, 158...159 red/blue lenses, 160...161 red/blue
+    /// pools, 162...163 helicopter body and rotor, 164 searchlight,
+    /// 165 spike strip, 166 roadblock barrier.
     static func cityPrototypes() -> [MeshData] {
         var result: [MeshData] = []
         result.reserveCapacity(CityProto.prototypeCount)
@@ -71,6 +75,35 @@ extension ProceduralMesh {
             let color = CityProto.neonColor(wordIndex: index)
             result.append(makeCityPrototype { $0.addNeonPool(color: color) })
         }
+        // M6 crowd outfits, accessories, police fleet, helicopter and props.
+        for style in 0..<CityProto.pedStyleCount {
+            for part in 0..<CityProto.pedPartCount {
+                result.append(makeCityPrototype {
+                    $0.addM6CharacterOutfit(style: style, part: part)
+                })
+            }
+        }
+        result.append(makeCityPrototype { $0.addM6Bag() })
+        result.append(makeCityPrototype { $0.addM6Phone() })
+        result.append(makeCityPrototype { $0.addM6PoliceCar(kind: .sedan) })
+        result.append(makeCityPrototype { $0.addM6PoliceCar(kind: .coupe) })
+        result.append(makeCityPrototype {
+            $0.addM6PoliceLens(color: SIMD3<Float>(1.0, 0.05, 0.035), strength: 15.0)
+        })
+        result.append(makeCityPrototype {
+            $0.addM6PoliceLens(color: SIMD3<Float>(0.06, 0.20, 1.0), strength: 16.0)
+        })
+        result.append(makeCityPrototype {
+            $0.addM6PolicePool(color: SIMD3<Float>(1.0, 0.06, 0.04))
+        })
+        result.append(makeCityPrototype {
+            $0.addM6PolicePool(color: SIMD3<Float>(0.08, 0.20, 1.0))
+        })
+        result.append(makeCityPrototype { $0.addM6HelicopterBody() })
+        result.append(makeCityPrototype { $0.addM6HelicopterRotor() })
+        result.append(makeCityPrototype { $0.addM6SearchlightPool() })
+        result.append(makeCityPrototype { $0.addM6SpikeStrip() })
+        result.append(makeCityPrototype { $0.addM6RoadblockBarrier() })
         return result
     }
 

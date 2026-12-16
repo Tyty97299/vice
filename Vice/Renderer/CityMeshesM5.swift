@@ -50,10 +50,13 @@ extension MeshBuilder {
     static var characterHairParams: SIMD4<Float> { SIMD4<Float>(0.0, 0.62, 0.0, 0.0) }
 
     /// Hips and pelvis. Joint origin at y = 0; mesh spans about -0.13...0.10.
-    mutating func addCharacterHips() {
-        let trousers = MeshBuilder.characterTrousers
+    mutating func addCharacterHips(
+        trousers: SIMD3<Float> = MeshBuilder.characterTrousers,
+        beltColor: SIMD3<Float> = SIMD3<Float>(0.075, 0.050, 0.032),
+        buckle: SIMD3<Float> = SIMD3<Float>(0.72, 0.62, 0.34)
+    ) {
         let trousersParams = MeshBuilder.characterTrouserParams
-        let belt = SIMD3<Float>(0.075, 0.050, 0.032)
+        let belt = beltColor
         let beltParams = SIMD4<Float>(0.18, 0.44, 0.0, 0.0)
         addYLoft([
             YLoftSection(y: -0.130, cx: 0, cz: 0, rx: 0.130, rz: 0.085, exponent: 0.70),
@@ -68,7 +71,7 @@ extension MeshBuilder {
         addRoundedBox(
             center: SIMD3<Float>(0.0, 0.085, 0.103),
             size: SIMD3<Float>(0.052, 0.045, 0.022),
-            roundness: 0.45, color: SIMD3<Float>(0.72, 0.62, 0.34),
+            roundness: 0.45, color: buckle,
             params: SIMD4<Float>(0.85, 0.24, 0.0, 0.0)
         )
         addRoundedBox(
@@ -79,11 +82,14 @@ extension MeshBuilder {
     }
 
     /// Shirt torso with placket, buttons, chest pocket and collar.
-    mutating func addCharacterTorso() {
-        let shirt = MeshBuilder.characterShirt
+    mutating func addCharacterTorso(
+        shirt: SIMD3<Float> = MeshBuilder.characterShirt,
+        skin: SIMD3<Float> = MeshBuilder.characterSkin,
+        collar: SIMD3<Float> = SIMD3<Float>(0.86, 0.83, 0.74),
+        badge: Bool = false
+    ) {
         let shirtDark = shirt * 0.72
         let shirtParams = MeshBuilder.characterShirtParams
-        let skin = MeshBuilder.characterSkin
         let skinParams = MeshBuilder.characterSkinParams
         addYLoft([
             YLoftSection(y: -0.045, cx: 0, cz: 0, rx: 0.148, rz: 0.098, exponent: 0.68),
@@ -117,12 +123,12 @@ extension MeshBuilder {
         addYLoft([
             YLoftSection(y: 0.445, cx: 0, cz: 0, rx: 0.105, rz: 0.084, exponent: 0.8),
             YLoftSection(y: 0.505, cx: 0, cz: 0, rx: 0.082, rz: 0.070, exponent: 0.8)
-        ], ringCount: 16, color: SIMD3<Float>(0.86, 0.83, 0.74), params: shirtParams)
+        ], ringCount: 16, color: collar, params: shirtParams)
         for side in [Float(-1.0), Float(1.0)] {
             addRoundedBox(
                 center: SIMD3<Float>(side * 0.058, 0.455, 0.086),
                 size: SIMD3<Float>(0.070, 0.055, 0.026),
-                roundness: 0.55, color: SIMD3<Float>(0.86, 0.83, 0.74), params: shirtParams
+                roundness: 0.55, color: collar, params: shirtParams
             )
         }
         // Open collar V shows a little neck skin at the top.
@@ -131,21 +137,38 @@ extension MeshBuilder {
             radii: SIMD3<Float>(0.040, 0.042, 0.026),
             rings: 5, sectors: 10, color: skin, params: skinParams
         )
+        if badge {
+            let gold = SIMD3<Float>(0.88, 0.69, 0.24)
+            let goldParams = SIMD4<Float>(0.86, 0.22, 0.0, 0.0)
+            addRoundedBox(
+                center: SIMD3<Float>(0.088, 0.338, 0.118),
+                size: SIMD3<Float>(0.060, 0.072, 0.020),
+                roundness: 0.45, color: gold, params: goldParams
+            )
+            addEllipsoid(
+                center: SIMD3<Float>(0.088, 0.338, 0.132),
+                radii: SIMD3<Float>(0.016, 0.021, 0.008),
+                rings: 4, sectors: 8, color: gold * 1.08, params: goldParams
+            )
+        }
     }
 
-    mutating func addCharacterNeck() {
+    mutating func addCharacterNeck(skin: SIMD3<Float> = MeshBuilder.characterSkin) {
         addYLoft([
             YLoftSection(y: -0.02, cx: 0, cz: 0, rx: 0.060, rz: 0.058, exponent: 0.9),
             YLoftSection(y: 0.045, cx: 0, cz: 0, rx: 0.055, rz: 0.054, exponent: 0.9),
             YLoftSection(y: 0.085, cx: 0, cz: 0.005, rx: 0.058, rz: 0.058, exponent: 0.9)
-        ], ringCount: 14, color: MeshBuilder.characterSkin, params: MeshBuilder.characterSkinParams)
+        ], ringCount: 14, color: skin, params: MeshBuilder.characterSkinParams)
     }
 
-    /// Head with jaw, nose, ears, eyes, brows, mouth and short styled hair.
-    mutating func addCharacterHead() {
-        let skin = MeshBuilder.characterSkin
+    /// Head with jaw, nose, ears, eyes, brows, mouth and styled hair.
+    mutating func addCharacterHead(
+        skin: SIMD3<Float> = MeshBuilder.characterSkin,
+        hair: SIMD3<Float> = MeshBuilder.characterHair,
+        hairStyle: Int = 0,
+        cap: Bool = false
+    ) {
         let skinParams = MeshBuilder.characterSkinParams
-        let hair = MeshBuilder.characterHair
         let hairParams = MeshBuilder.characterHairParams
         let eyeWhite = SIMD3<Float>(0.82, 0.80, 0.74)
         let eyeParams = SIMD4<Float>(0.0, 0.28, 0.0, 0.0)
@@ -171,11 +194,51 @@ extension MeshBuilder {
         addEllipsoid(center: SIMD3<Float>(0.0, 0.160, -0.026), radii: SIMD3<Float>(0.101, 0.083, 0.098), rings: 9, sectors: 16, color: hair, params: hairParams)
         addEllipsoid(center: SIMD3<Float>(0.0, 0.212, 0.040), radii: SIMD3<Float>(0.078, 0.040, 0.058), rings: 6, sectors: 14, color: hair, params: hairParams)
         addEllipsoid(center: SIMD3<Float>(0.0, 0.185, -0.075), radii: SIMD3<Float>(0.088, 0.072, 0.055), rings: 6, sectors: 12, color: hair, params: hairParams)
+        if hairStyle == 1 {
+            // Long hair falls over the back and shoulders.
+            addEllipsoid(center: SIMD3<Float>(0.0, 0.040, -0.078), radii: SIMD3<Float>(0.108, 0.168, 0.062), rings: 8, sectors: 14, color: hair, params: hairParams)
+            for side in [Float(-1.0), Float(1.0)] {
+                addEllipsoid(center: SIMD3<Float>(side * 0.092, 0.062, -0.010), radii: SIMD3<Float>(0.036, 0.132, 0.058), rings: 6, sectors: 10, color: hair, params: hairParams)
+            }
+        } else if hairStyle == 2 {
+            // Bun at the back of the crown.
+            addEllipsoid(center: SIMD3<Float>(0.0, 0.205, -0.108), radii: SIMD3<Float>(0.064, 0.064, 0.060), rings: 6, sectors: 12, color: hair, params: hairParams)
+        } else if hairStyle == 3 {
+            // Short curls around the crown.
+            for k in 0..<5 {
+                let angle = Float(k) * (2.0 * Float.pi / 5.0)
+                addEllipsoid(
+                    center: SIMD3<Float>(cosf(angle) * 0.062, 0.208, sinf(angle) * 0.050 + 0.010),
+                    radii: SIMD3<Float>(0.040, 0.038, 0.040), rings: 5, sectors: 9, color: hair, params: hairParams
+                )
+            }
+        }
+        if cap {
+            let navy = SIMD3<Float>(0.035, 0.055, 0.105)
+            let navyParams = SIMD4<Float>(0.0, 0.72, 0.0, 0.0)
+            addYLoft([
+                YLoftSection(y: 0.198, cx: 0, cz: -0.012, rx: 0.100, rz: 0.100, exponent: 0.85),
+                YLoftSection(y: 0.238, cx: 0, cz: -0.016, rx: 0.112, rz: 0.110, exponent: 0.85),
+                YLoftSection(y: 0.284, cx: 0, cz: -0.016, rx: 0.132, rz: 0.126, exponent: 0.85)
+            ], ringCount: 16, color: navy, params: navyParams)
+            addRoundedBox(
+                center: SIMD3<Float>(0.0, 0.206, 0.052),
+                size: SIMD3<Float>(0.185, 0.026, 0.150), roundness: 0.55,
+                color: SIMD3<Float>(0.018, 0.022, 0.032), params: navyParams
+            )
+            addRoundedBox(
+                center: SIMD3<Float>(0.0, 0.255, 0.098),
+                size: SIMD3<Float>(0.062, 0.052, 0.022), roundness: 0.5,
+                color: SIMD3<Float>(0.88, 0.69, 0.24), params: SIMD4<Float>(0.86, 0.22, 0.0, 0.0)
+            )
+        }
     }
 
     /// Upper arm: shirt sleeve with rolled cuff, bare skin below.
-    mutating func addCharacterUpperArm() {
-        let shirt = MeshBuilder.characterShirt
+    mutating func addCharacterUpperArm(
+        shirt: SIMD3<Float> = MeshBuilder.characterShirt,
+        skin: SIMD3<Float> = MeshBuilder.characterSkin
+    ) {
         let shirtParams = MeshBuilder.characterShirtParams
         addYLoft([
             YLoftSection(y: 0.048, cx: 0, cz: 0, rx: 0.032, rz: 0.034, exponent: 0.95),
@@ -192,11 +255,10 @@ extension MeshBuilder {
             YLoftSection(y: -0.165, cx: 0, cz: 0, rx: 0.047, rz: 0.049, exponent: 0.9),
             YLoftSection(y: -0.225, cx: 0, cz: 0, rx: 0.044, rz: 0.047, exponent: 0.9),
             YLoftSection(y: -0.292, cx: 0, cz: 0, rx: 0.040, rz: 0.043, exponent: 0.9)
-        ], ringCount: 14, color: MeshBuilder.characterSkin, params: MeshBuilder.characterSkinParams)
+        ], ringCount: 14, color: skin, params: MeshBuilder.characterSkinParams)
     }
 
-    mutating func addCharacterLowerArm() {
-        let skin = MeshBuilder.characterSkin
+    mutating func addCharacterLowerArm(skin: SIMD3<Float> = MeshBuilder.characterSkin) {
         let skinParams = MeshBuilder.characterSkinParams
         addYLoft([
             YLoftSection(y: 0.022, cx: 0, cz: 0, rx: 0.039, rz: 0.042, exponent: 0.9),
@@ -213,8 +275,7 @@ extension MeshBuilder {
     }
 
     /// Hand with palm, four fingers and a thumb. Extends down -Y from wrist.
-    mutating func addCharacterHand() {
-        let skin = MeshBuilder.characterSkin
+    mutating func addCharacterHand(skin: SIMD3<Float> = MeshBuilder.characterSkin) {
         let skinParams = MeshBuilder.characterSkinParams
         addYLoft([
             YLoftSection(y: 0.015, cx: 0, cz: 0, rx: 0.028, rz: 0.034, exponent: 0.75),
@@ -242,8 +303,7 @@ extension MeshBuilder {
     }
 
     /// Trouser thigh, extends from hip joint to knee at y = -0.45.
-    mutating func addCharacterUpperLeg() {
-        let trousers = MeshBuilder.characterTrousers
+    mutating func addCharacterUpperLeg(trousers: SIMD3<Float> = MeshBuilder.characterTrousers) {
         let trousersParams = MeshBuilder.characterTrouserParams
         addYLoft([
             YLoftSection(y: 0.045, cx: 0, cz: 0, rx: 0.080, rz: 0.092, exponent: 0.72),
@@ -268,8 +328,7 @@ extension MeshBuilder {
     }
 
     /// Trouser shin, extends from knee to ankle at y = -0.45.
-    mutating func addCharacterLowerLeg() {
-        let trousers = MeshBuilder.characterTrousers
+    mutating func addCharacterLowerLeg(trousers: SIMD3<Float> = MeshBuilder.characterTrousers) {
         let trousersParams = MeshBuilder.characterTrouserParams
         addYLoft([
             YLoftSection(y: 0.030, cx: 0, cz: 0, rx: 0.058, rz: 0.063, exponent: 0.85),
@@ -287,8 +346,7 @@ extension MeshBuilder {
     }
 
     /// Leather shoe with sole, toe cap, laces and tongue. Sole sits at -0.105.
-    mutating func addCharacterFoot() {
-        let shoe = MeshBuilder.characterShoe
+    mutating func addCharacterFoot(shoe: SIMD3<Float> = MeshBuilder.characterShoe) {
         let shoeParams = MeshBuilder.characterShoeParams
         let soleColor = SIMD3<Float>(0.045, 0.040, 0.035)
         let soleParams = SIMD4<Float>(0.02, 0.78, 0.0, 0.0)
@@ -318,6 +376,11 @@ extension MeshBuilder {
             addRoundedBox(center: SIMD3<Float>(0.0, -0.007, lz), size: SIMD3<Float>(0.066, 0.012, 0.016), roundness: 0.6, color: SIMD3<Float>(0.09, 0.055, 0.030), params: shoeParams)
         }
     }
+}
+
+enum M5CarLivery {
+    case civil
+    case police
 }
 
 struct M5CarBuild {
@@ -451,7 +514,7 @@ extension MeshBuilder {
 
     // MARK: - M5 detailed car bodies
 
-    mutating func addM5CarBody(kind: CarKind) {
+    mutating func addM5CarBody(kind: CarKind, livery: M5CarLivery = .civil) {
         let def = CarCatalog.definition(for: kind)
         let L = def.halfLength
         let W = def.halfWidth
@@ -488,6 +551,16 @@ extension MeshBuilder {
             paint = SIMD3<Float>(0.045, 0.54, 0.53); paintParams = SIMD4<Float>(0.40, 0.22, 0.0, 0.0)
             paintDark = SIMD3<Float>(0.025, 0.28, 0.28)
             leather = SIMD3<Float>(0.68, 0.50, 0.32); leatherParams = SIMD4<Float>(0.0, 0.52, 0.0, 0.0)
+        }
+        if livery == .police {
+            // Black-and-white police livery: gloss black hull with white roof
+            // and door panels added by the M6 police builder.
+            paint = SIMD3<Float>(0.020, 0.024, 0.032)
+            paintParams = SIMD4<Float>(0.48, 0.16, 0.0, 0.0)
+            paintDark = SIMD3<Float>(0.012, 0.014, 0.020)
+            paintDarkParams = SIMD4<Float>(0.30, 0.30, 0.0, 0.0)
+            leather = SIMD3<Float>(0.045, 0.045, 0.050)
+            leatherParams = SIMD4<Float>(0.0, 0.66, 0.0, 0.0)
         }
         let belt = bottom + lowerH * 0.96
         let chrome = SIMD3<Float>(0.78, 0.80, 0.83)

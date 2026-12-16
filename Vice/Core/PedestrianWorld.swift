@@ -1,0 +1,802 @@
+import Foundation
+import simd
+
+// M6 crowd simulation. Pure Swift so the self-test can run it on any machine.
+// Forty pooled pedestrians share seven civilian outfits and the articulated
+// lead rig. Groups stroll the promenade and sidewalks, wait at bus stops,
+// cross at crosswalks, resolve against buildings and step clear of cars.
+
+enum PedestrianRole {
+    case stroller
+    case crossing
+    case busWaiter
+}
+
+/// Snapshot of one car used by the crowd avoidance check.
+struct PedestrianVehicle {
+    let state: VehicleState
+    let definition: CarDefinition
+    let isDriven: Bool
+}
+
+struct Pedestrian {
+    var id: Int
+    var style: Int
+    var heightScale: Float
+    var walkSpeed: Float
+    var position: SIMD3<Float>
+    var yaw: Float
+    var animation: CharacterAnimationState
+    var role: PedestrianRole
+    var groupIndex: Int
+    var formationSide: Float
+    var formationBack: Float
+    var hasBag: Bool
+    var hasPhone: Bool
+    var isCrossing: Bool
+    var currentSpeed: Float
+    var hurryTimer: Float
+    var hurtCooldown: Float
+    var sidestep: SIMD2<Float>
+    var sidestepTimer: Float
+    var homeYaw: Float
+}
+
+struct PedestrianGroup {
+    var members: [Int]
+    var path: [SIMD2<Float>]
+    var pathIndex: Int
+    var pathDirection: Int
+    var closed: Bool
+    var anchor: SIMD2<Float>
+    var yaw: Float
+    var speed: Float
+    var isBusStop: Bool
+    var crossingSegment: Int
+}
+
+struct PedestrianWorld {
+    static let pedestrianCount = 40
+    static let maxVisibleDistance: Float = 120.0
+    static let beachBusStopZ: Float = -461.7
+    static let promenadeMinZ: Float = -484.4
+
+    private(set) var peds: [Pedestrian] = []
+    private(set) var groups: [PedestrianGroup] = []
+    private(set) var simulationTime: Float = 0.0
+    private(set) var populationAnchor = SIMD2<Float>(CityPlan.playerStart.x, CityPlan.playerStart.y)
+
+    private var rngState: UInt64 = 0x4D36504544455354
+    private var zoneBeach = true
+
+    private struct GroupSpec {
+        let memberCount: Int
+        let role: PedestrianRole
+        let path: [SIMD2<Float>]
+        let startAnchor: SIMD2<Float>
+        let pathIndex: Int
+        let closed: Bool
+        let speed: Float
+        let crossingSegment: Int
+        let isBusStop: Bool
+        let homeYaw: Float
+    }
+
+    // MARK: - Deterministic helpers
+
+    private mutating func nextRandom() -> Float {
+        rngState &+= 0x9E3779B97F4A7C15
+        var z = rngState
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        z = z ^ (z >> 31)
+        return Float(z & 0x00FF_FFFF) / Float(0x0100_0000)
+    }
+
+    private static func clampValue(_ value: Float, _ low: Float, _ high: Float) -> Float {
+        min(max(value, low), high)
+    }
+
+    static func beachBusStops() -> [SIMD2<Float>] {
+        var stops: [SIMD2<Float>] = []
+        for col in 0..<CityPlan.chunkCount {
+            let cx = CityPlan.chunkCenter(col: col, row: 0).x
+            stops.append(SIMD2<Float>(cx - 43.0, beachBusStopZ))
+            stops.append(SIMD2<Float>(cx + 44.0, beachBusStopZ))
+        }
+        return stops
+    }
+
+    /// Matches the bus stop prop placed by `CityPlan.blockChunk`.
+    static func blockBusStop(col: Int, row: Int) -> SIMD2<Float>? {
+        guard col >= 0, col < CityPlan.chunkCount, row >= 1, row < CityPlan.chunkCount else { return nil }
+        let center = CityPlan.chunkCenter(col: col, row: row)
+        let busSideEast = CityPlan.random(col: col, row: row, salt: 140) < 0.5
+        let along = (CityPlan.random(col: col, row: row, salt: 141) - 0.5) * 34.0
+        return SIMD2<Float>(
+            center.x + (busSideEast ? 65.85 : -65.85),
+            center.y + along
+        )
+    }
+
+    private static func beachCrosswalks() -> [(x: Float, blockCx: Float, sideSign: Float)] {
+        var result: [(x: Float, blockCx: Float, sideSign: Float)] = []
+        for col in 0..<CityPlan.chunkCount {
+            let cx = CityPlan.chunkCenter(col: col, row: 1).x
+            result.append((cx + 67.5, cx, 1.0))
+            result.append((cx - 67.5, cx, -1.0))
+        }
+        return result
+    }
+
+    private static func formationPosition(anchor: SIMD2<Float>, yaw: Float, side: Float, back: Float) -> SIMD2<Float> {
+        let forward = SIMD2<Float>(sinf(yaw), cosf(yaw))
+        let right = SIMD2<Float>(-cosf(yaw), sinf(yaw))
+        return anchor + right * side - forward * back
+    }
+
+    private static func nearestPointOnSegment(
+        _ point: SIMD2<Float>,
+        _ a: SIMD2<Float>,
+        _ b: SIMD2<Float>
+    ) -> (point: SIMD2<Float>, distance: Float, t: Float) {
+        let ab = b - a
+        let lengthSq = simd_dot(ab, ab)
+        let t: Float = lengthSq > 1.0e-6 ? clampValue(simd_dot(point - a, ab) / lengthSq, 0.0, 1.0) : 0.0
+        let projected = a + ab * t
+        return (projected, simd_length(point - projected), t)
+    }
+
+    // MARK: - Init
+
+    init(world: CityCollisionWorld) {
+        var built: [Pedestrian] = []
+        built.reserveCapacity(PedestrianWorld.pedestrianCount)
+        for i in 0..<PedestrianWorld.pedestrianCount {
+            let style = i % 7
+            let height = 0.88 + Float((i * 7 + 3) % 11) / 10.0 * 0.24
+            let walk = 1.05 + Float((i * 5 + 1) % 13) / 12.0 * 0.75
+            let hasBag = (i % 5 == 0) || (i % 8 == 3)
+            let hasPhone = (i % 4 == 1) || (i % 9 == 4)
+            var animation = CharacterAnimationState()
+            animation.idleTime = Float(i) * 0.37
+            animation.phase = Float(i) * 0.61
+            built.append(Pedestrian(
+                id: i,
+                style: style,
+                heightScale: height,
+                walkSpeed: walk,
+                position: SIMD3<Float>(CityPlan.playerStart.x, CityPlan.promenadeGroundY, CityPlan.playerStart.y),
+                yaw: 0.0,
+                animation: animation,
+                role: .stroller,
+                groupIndex: 0,
+                formationSide: 0.0,
+                formationBack: 0.0,
+                hasBag: hasBag,
+                hasPhone: hasPhone,
+                isCrossing: false,
+                currentSpeed: 0.0,
+                hurryTimer: 0.0,
+                hurtCooldown: 0.0,
+                sidestep: SIMD2<Float>(0.0, 0.0),
+                sidestepTimer: 0.0,
+                homeYaw: 0.0
+            ))
+        }
+        self.peds = built
+        self.groups = []
+        self.rngState = 0x4D36504544455354
+        self.simulationTime = 0.0
+        self.zoneBeach = true
+        self.populationAnchor = SIMD2<Float>(CityPlan.playerStart.x, CityPlan.playerStart.y)
+        rebuildPopulation(around: SIMD2<Float>(CityPlan.playerStart.x, CityPlan.playerStart.y), world: world)
+    }
+
+    // MARK: - Population layout
+
+    private mutating func rebuildPopulation(around focus: SIMD2<Float>, world: CityCollisionWorld) {
+        let beach = focus.y < -438.0
+        zoneBeach = beach
+        populationAnchor = focus
+        let specs = beach ? beachSpecs(around: focus) : citySpecs(around: focus)
+        groups.removeAll(keepingCapacity: true)
+        var cursor = 0
+        for (groupIndex, spec) in specs.enumerated() {
+            var members: [Int] = []
+            members.reserveCapacity(spec.memberCount)
+            let startYaw: Float
+            if spec.isBusStop {
+                startYaw = spec.homeYaw
+            } else if spec.path.count >= 2 {
+                let dir = spec.path[spec.pathIndex] - spec.startAnchor
+                startYaw = simd_length(dir) > 0.001 ? atan2f(dir.x, dir.y) : 0.0
+            } else {
+                startYaw = 0.0
+            }
+            let group = PedestrianGroup(
+                members: [],
+                path: spec.path,
+                pathIndex: spec.pathIndex,
+                pathDirection: 1,
+                closed: spec.closed,
+                anchor: spec.startAnchor,
+                yaw: startYaw,
+                speed: spec.speed,
+                isBusStop: spec.isBusStop,
+                crossingSegment: spec.crossingSegment
+            )
+            for slot in 0..<spec.memberCount {
+                guard cursor < peds.count else { break }
+                let pedIndex = cursor
+                cursor += 1
+                members.append(pedIndex)
+                let side: Float
+                let back: Float
+                if spec.isBusStop {
+                    side = (Float(slot) - Float(spec.memberCount - 1) * 0.5) * 1.10
+                    back = 0.35 + Float(slot % 2) * 0.55
+                } else {
+                    side = (Float(slot) - Float(spec.memberCount - 1) * 0.5) * 0.68
+                    back = Float(slot % 2) * 0.95 + abs(side) * 0.15
+                }
+                var ped = peds[pedIndex]
+                ped.role = spec.role
+                ped.groupIndex = groupIndex
+                ped.formationSide = side
+                ped.formationBack = back
+                ped.homeYaw = spec.homeYaw
+                ped.hurryTimer = 0.0
+                ped.hurtCooldown = 0.0
+                ped.sidestep = SIMD2<Float>(0.0, 0.0)
+                ped.sidestepTimer = 0.0
+                ped.currentSpeed = 0.0
+                ped.isCrossing = false
+                var start = PedestrianWorld.formationPosition(
+                    anchor: spec.startAnchor, yaw: startYaw, side: side, back: back
+                )
+                start.x = PedestrianWorld.clampValue(start.x, -CityPlan.worldLimit + 1.0, CityPlan.worldLimit - 1.0)
+                start.y = PedestrianWorld.clampValue(start.y, PedestrianWorld.promenadeMinZ, CityPlan.worldLimit - 1.0)
+                let ground = world.groundHeight(x: start.x, z: start.y)
+                let boxes = world.colliders(near: start)
+                let resolved = PlayerController.resolveHorizontal(
+                    origin: start, target: start, feetY: ground, radius: 0.32, height: 1.70, boxes: boxes
+                )
+                let safeX = PedestrianWorld.clampValue(resolved.x, -CityPlan.worldLimit + 0.8, CityPlan.worldLimit - 0.8)
+                let safeZ = PedestrianWorld.clampValue(resolved.y, PedestrianWorld.promenadeMinZ, CityPlan.worldLimit - 0.8)
+                let finalGround = world.groundHeight(x: safeX, z: safeZ)
+                ped.position = SIMD3<Float>(safeX, finalGround, safeZ)
+                ped.yaw = startYaw
+                ped.animation.phase = Float((pedIndex * 7) % 19) * 0.33
+                peds[pedIndex] = ped
+            }
+            var builtGroup = group
+            builtGroup.members = members
+            groups.append(builtGroup)
+        }
+    }
+
+    private mutating func beachSpecs(around focus: SIMD2<Float>) -> [GroupSpec] {
+        var specs: [GroupSpec] = []
+        let sizes = [4, 4, 4, 3, 3, 3, 3]
+        let laneCount = sizes.count
+        for i in 0..<laneCount {
+            let z = -479.4 + Float(i) * (14.8 / Float(max(laneCount - 1, 1)))
+            let spanLeft = 22.0 + nextRandom() * 12.0
+            let spanRight = 22.0 + nextRandom() * 12.0
+            let rawX0 = max(focus.x - spanLeft, -540.0)
+            let rawX1 = min(focus.x + spanRight, 540.0)
+            let x0 = min(rawX0, rawX1 - 10.0)
+            let x1 = max(rawX1, x0 + 10.0)
+            let p0 = SIMD2<Float>(x0, z)
+            let p1 = SIMD2<Float>(x1, z)
+            let start = p0 + (p1 - p0) * (0.18 + nextRandom() * 0.26)
+            specs.append(GroupSpec(
+                memberCount: sizes[i],
+                role: .stroller,
+                path: [p0, p1],
+                startAnchor: start,
+                pathIndex: 1,
+                closed: false,
+                speed: 1.08 + nextRandom() * 0.62,
+                crossingSegment: -1,
+                isBusStop: false,
+                homeYaw: 0.0
+            ))
+        }
+
+        // Two crossing groups at the nearest coastal crosswalks. The
+        // crosswalk bars sit roughly 67.5 m from each block centre.
+        let crosswalks = PedestrianWorld.beachCrosswalks()
+        let sorted = crosswalks.sorted {
+            abs($0.x - focus.x) < abs($1.x - focus.x)
+        }
+        for chosen in sorted.prefix(2) {
+            let crossX = chosen.x
+            let sign = chosen.sideSign
+            let promenadeZ = -476.5 + nextRandom() * 2.5
+            let a = SIMD2<Float>(crossX, promenadeZ)
+            let b = SIMD2<Float>(crossX, -458.3)
+            let c = SIMD2<Float>(crossX, -441.6)
+            let d = SIMD2<Float>(crossX - sign * 12.0, -440.6)
+            let start = b + (a - b) * 0.16
+            specs.append(GroupSpec(
+                memberCount: 3,
+                role: .crossing,
+                path: [a, b, c, d],
+                startAnchor: start,
+                pathIndex: 1,
+                closed: false,
+                speed: 1.12 + nextRandom() * 0.34,
+                crossingSegment: 1,
+                isBusStop: false,
+                homeYaw: 0.0
+            ))
+        }
+
+        // Two bus stop crowds on the nearest beach chunk.
+        let col = min(max(Int(floorf((focus.x + 600.0) / 150.0)), 0), CityPlan.chunkCount - 1)
+        let cx = CityPlan.chunkCenter(col: col, row: 0).x
+        var stops = [SIMD2<Float>(cx - 43.0, PedestrianWorld.beachBusStopZ), SIMD2<Float>(cx + 44.0, PedestrianWorld.beachBusStopZ)]
+        stops.sort { abs($0.x - focus.x) < abs($1.x - focus.x) }
+        for stop in stops {
+            let anchor = SIMD2<Float>(stop.x, stop.y - 0.2)
+            specs.append(GroupSpec(
+                memberCount: 5,
+                role: .busWaiter,
+                path: [anchor],
+                startAnchor: anchor,
+                pathIndex: 0,
+                closed: false,
+                speed: 0.0,
+                crossingSegment: -1,
+                isBusStop: true,
+                homeYaw: 0.0
+            ))
+        }
+        return specs
+    }
+
+    private mutating func citySpecs(around focus: SIMD2<Float>) -> [GroupSpec] {
+        var specs: [GroupSpec] = []
+        let col = min(max(Int(roundf((focus.x + 525.0) / 150.0)), 0), CityPlan.chunkCount - 1)
+        let row = min(max(Int(roundf((focus.y + 525.0) / 150.0)), 1), CityPlan.chunkCount - 1)
+        let center = CityPlan.chunkCenter(col: col, row: row)
+        let cx = center.x
+        let cz = center.y
+        let ring: Float = 65.2
+
+        // Nearest sidewalk edge to the player.
+        let sA = SIMD2<Float>(cx - ring, cz - ring)
+        let sB = SIMD2<Float>(cx + ring, cz - ring)
+        let nA = SIMD2<Float>(cx + ring, cz + ring)
+        let nB = SIMD2<Float>(cx - ring, cz + ring)
+        let wA = SIMD2<Float>(cx - ring, cz + ring)
+        let wB = SIMD2<Float>(cx - ring, cz - ring)
+        let eA = SIMD2<Float>(cx + ring, cz - ring)
+        let eB = SIMD2<Float>(cx + ring, cz + ring)
+        let edges: [(a: SIMD2<Float>, b: SIMD2<Float>, tangent: SIMD2<Float>, inward: SIMD2<Float>)] = [
+            (sA, sB, SIMD2<Float>(1, 0), SIMD2<Float>(0, 1)),
+            (nA, nB, SIMD2<Float>(-1, 0), SIMD2<Float>(0, -1)),
+            (wA, wB, SIMD2<Float>(0, -1), SIMD2<Float>(1, 0)),
+            (eA, eB, SIMD2<Float>(0, 1), SIMD2<Float>(-1, 0))
+        ]
+        var bestEdge = 0
+        var bestDist = Float.greatestFiniteMagnitude
+        var bestProjection = sA
+        for (edgeIndex, edge) in edges.enumerated() {
+            let near = PedestrianWorld.nearestPointOnSegment(focus, edge.a, edge.b)
+            if near.distance < bestDist {
+                bestDist = near.distance
+                bestEdge = edgeIndex
+                bestProjection = near.point
+            }
+        }
+        let edge = edges[bestEdge]
+        let alongMinX = cx - ring + 1.0
+        let alongMaxX = cx + ring - 1.0
+        func clampEdgePoint(_ p: SIMD2<Float>) -> SIMD2<Float> {
+            SIMD2<Float>(
+                min(max(p.x, alongMinX), alongMaxX),
+                min(max(p.y, cz - ring + 1.0), cz + ring - 1.0)
+            )
+        }
+
+        let sizes = [4, 4, 4, 3, 3, 3]
+        for i in 0..<sizes.count {
+            let lateral = -1.05 + Float(i % 3) * 1.05
+            let halfLength = 22.0 + nextRandom() * 6.0
+            let p0raw = bestProjection - edge.tangent * halfLength + edge.inward * lateral
+            let p1raw = bestProjection + edge.tangent * halfLength + edge.inward * lateral
+            var p0 = clampEdgePoint(p0raw)
+            var p1 = clampEdgePoint(p1raw)
+            if simd_length(p1 - p0) < 10.0 {
+                p0 = clampEdgePoint(bestProjection - edge.tangent * 14.0 + edge.inward * lateral)
+                p1 = clampEdgePoint(bestProjection + edge.tangent * 14.0 + edge.inward * lateral)
+            }
+            let start = p0 + (p1 - p0) * (0.18 + nextRandom() * 0.26)
+            specs.append(GroupSpec(
+                memberCount: sizes[i],
+                role: .stroller,
+                path: [p0, p1],
+                startAnchor: start,
+                pathIndex: 1,
+                closed: false,
+                speed: 1.08 + nextRandom() * 0.62,
+                crossingSegment: -1,
+                isBusStop: false,
+                homeYaw: 0.0
+            ))
+        }
+
+        // A group that turns the nearest sidewalk corner.
+        let sxCorner: Float = focus.x >= cx ? 1.0 : -1.0
+        let szCorner: Float = focus.y >= cz ? 1.0 : -1.0
+        let corner = SIMD2<Float>(cx + sxCorner * ring, cz + szCorner * ring)
+        let c0 = corner + SIMD2<Float>(-sxCorner * 24.0, 0.0)
+        let c2 = corner + SIMD2<Float>(0.0, -szCorner * 24.0)
+        let cornerStart = c0 + (corner - c0) * 0.3
+        specs.append(GroupSpec(
+            memberCount: 3,
+            role: .stroller,
+            path: [c0, corner, c2],
+            startAnchor: cornerStart,
+            pathIndex: 1,
+            closed: false,
+            speed: 1.10 + nextRandom() * 0.42,
+            crossingSegment: -1,
+            isBusStop: false,
+            homeYaw: 0.0
+        ))
+
+        // Two groups that cross the road on the nearest corner crosswalks.
+        var corners: [SIMD2<Float>] = [
+            SIMD2<Float>(cx + ring, cz + ring),
+            SIMD2<Float>(cx - ring, cz + ring),
+            SIMD2<Float>(cx - ring, cz - ring),
+            SIMD2<Float>(cx + ring, cz - ring)
+        ]
+        corners.sort { simd_length($0 - focus) < simd_length($1 - focus) }
+        var crossingSpecs = 0
+        for cornerPoint in corners where crossingSpecs < 2 {
+            let cornerSx: Float = cornerPoint.x >= cx ? 1.0 : -1.0
+            let cornerSz: Float = cornerPoint.y >= cz ? 1.0 : -1.0
+            var path: [SIMD2<Float>]? = nil
+            // Prefer crossing the north or south road along the corner's x.
+            let neighborRow = row + (cornerSz > 0 ? 1 : -1)
+            let zNeighborValid = (neighborRow >= 1 && neighborRow < CityPlan.chunkCount)
+                || (row == 1 && cornerSz < 0)
+            if zNeighborValid {
+                let b = SIMD2<Float>(cornerPoint.x, cz + cornerSz * 84.8)
+                let c = b + SIMD2<Float>(-cornerSx * 10.0, 0.0)
+                path = [cornerPoint, b, c]
+            } else {
+                let neighborCol = col + (cornerSx > 0 ? 1 : -1)
+                if neighborCol >= 0 && neighborCol < CityPlan.chunkCount {
+                    let b = SIMD2<Float>(cx + cornerSx * 84.8, cornerPoint.y)
+                    let c = b + SIMD2<Float>(0.0, -cornerSz * 10.0)
+                    path = [cornerPoint, b, c]
+                }
+            }
+            guard let crossingPath = path else { continue }
+            crossingSpecs += 1
+            specs.append(GroupSpec(
+                memberCount: 3,
+                role: .crossing,
+                path: crossingPath,
+                startAnchor: cornerPoint,
+                pathIndex: 1,
+                closed: false,
+                speed: 1.12 + nextRandom() * 0.34,
+                crossingSegment: 0,
+                isBusStop: false,
+                homeYaw: 0.0
+            ))
+        }
+        // Fallback if both corners were on the map edge.
+        while crossingSpecs < 2 {
+            crossingSpecs += 1
+            let a = SIMD2<Float>(cx + ring, cz - 20.0 + Float(crossingSpecs) * 8.0)
+            let p0 = a + SIMD2<Float>(0.0, 18.0)
+            specs.append(GroupSpec(
+                memberCount: 3,
+                role: .stroller,
+                path: [a, p0],
+                startAnchor: a,
+                pathIndex: 1,
+                closed: false,
+                speed: 1.2,
+                crossingSegment: -1,
+                isBusStop: false,
+                homeYaw: 0.0
+            ))
+        }
+
+        // Bus stop crowds: nearest block stop and a second block stop.
+        var stopBlocks: [(col: Int, row: Int)] = [(col, row)]
+        if col + 1 < CityPlan.chunkCount {
+            stopBlocks.append((col + 1, row))
+        } else if col - 1 >= 0 {
+            stopBlocks.append((col - 1, row))
+        }
+        for block in stopBlocks {
+            guard let stop = PedestrianWorld.blockBusStop(col: block.col, row: block.row) else { continue }
+            let bx = CityPlan.chunkCenter(col: block.col, row: block.row).x
+            let east = stop.x > bx
+            let anchor = SIMD2<Float>(bx + (east ? 64.7 : -64.7), stop.y)
+            specs.append(GroupSpec(
+                memberCount: 5,
+                role: .busWaiter,
+                path: [anchor],
+                startAnchor: anchor,
+                pathIndex: 0,
+                closed: false,
+                speed: 0.0,
+                crossingSegment: -1,
+                isBusStop: true,
+                homeYaw: east ? Float.pi * 0.5 : -Float.pi * 0.5
+            ))
+        }
+        return specs
+    }
+
+    private mutating func ensurePopulation(_ focus: SIMD2<Float>, world: CityCollisionWorld) {
+        guard focus.x.isFinite, focus.y.isFinite else { return }
+        let safeFocus = SIMD2<Float>(
+            min(max(focus.x, -560.0), 560.0),
+            min(max(focus.y, -548.0), 560.0)
+        )
+        let beachNow = safeFocus.y < -438.0
+        if beachNow != zoneBeach || simd_distance(safeFocus, populationAnchor) > 55.0 {
+            rebuildPopulation(around: safeFocus, world: world)
+            return
+        }
+        for group in groups where !group.isBusStop {
+            if simd_distance(group.anchor, safeFocus) > 88.0 {
+                rebuildPopulation(around: safeFocus, world: world)
+                return
+            }
+        }
+    }
+
+    // MARK: - Simulation
+
+    private mutating func advanceGroup(_ group: inout PedestrianGroup, dt: Float) {
+        guard group.path.count >= 2, group.speed > 0.0 else { return }
+        var target = group.path[group.pathIndex]
+        var to = target - group.anchor
+        var dist = simd_length(to)
+        if dist < 0.5 {
+            if group.closed {
+                group.pathIndex = (group.pathIndex + 1) % group.path.count
+            } else if group.pathDirection > 0 {
+                if group.pathIndex >= group.path.count - 1 {
+                    group.pathDirection = -1
+                    group.pathIndex = max(group.path.count - 2, 0)
+                } else {
+                    group.pathIndex += 1
+                }
+            } else {
+                if group.pathIndex <= 0 {
+                    group.pathDirection = 1
+                    group.pathIndex = min(1, group.path.count - 1)
+                } else {
+                    group.pathIndex -= 1
+                }
+            }
+            target = group.path[group.pathIndex]
+            to = target - group.anchor
+            dist = simd_length(to)
+        }
+        guard dist > 0.001 else { return }
+        let dir = to / dist
+        let targetYaw = atan2f(dir.x, dir.y)
+        group.yaw = PlayerController.moveTowardAngle(current: group.yaw, target: targetYaw, maxStep: 6.0 * dt)
+        group.anchor += dir * min(dist, group.speed * dt)
+    }
+
+    mutating func update(
+        deltaTime: Float,
+        focus: SIMD2<Float>,
+        playerInCar: Bool,
+        vehicles: [PedestrianVehicle],
+        world: CityCollisionWorld
+    ) {
+        let dt = deltaTime.isFinite ? min(max(deltaTime, 0.0), 0.1) : 0.0
+        guard dt > 0.0 else { return }
+        simulationTime += dt
+        ensurePopulation(focus, world: world)
+        for groupIndex in groups.indices {
+            if groups[groupIndex].isBusStop { continue }
+            var group = groups[groupIndex]
+            advanceGroup(&group, dt: dt)
+            groups[groupIndex] = group
+        }
+        for pedIndex in peds.indices {
+            var ped = peds[pedIndex]
+            ped.hurtCooldown = max(0.0, ped.hurtCooldown - dt)
+            if ped.groupIndex < 0 || ped.groupIndex >= groups.count { continue }
+            let group = groups[ped.groupIndex]
+            let groupForward = SIMD2<Float>(sinf(group.yaw), cosf(group.yaw))
+            let groupRight = SIMD2<Float>(-cosf(group.yaw), sinf(group.yaw))
+            let target = group.anchor + groupRight * ped.formationSide - groupForward * ped.formationBack
+            let prev = SIMD2<Float>(ped.position.x, ped.position.z)
+
+            var startle = false
+            var pushDir = SIMD2<Float>(0.0, 0.0)
+            for vehicle in vehicles {
+                let carCenter = SIMD2<Float>(vehicle.state.position.x, vehicle.state.position.z)
+                let carForward = VehiclePhysics.forward(yaw: vehicle.state.yaw)
+                let carRight = VehiclePhysics.right(yaw: vehicle.state.yaw)
+                let carSpeed = abs(vehicle.state.speed)
+                let reach = max(vehicle.definition.halfLength - vehicle.definition.collisionRadius, 0.0)
+                let carRadius = max(vehicle.definition.collisionRadius, 0.3)
+                let probeOffsets = [carForward * reach, SIMD2<Float>(0.0, 0.0), carForward * -reach]
+                for offset in probeOffsets {
+                    let probe = carCenter + offset
+                    let delta = prev - probe
+                    let dist = simd_length(delta)
+                    let danger = carRadius + 5.2
+                    guard dist < danger else { continue }
+                    let approachingClose = carSpeed > 0.5 || dist < carRadius + 2.0
+                    guard approachingClose else { continue }
+                    startle = true
+                    let away: SIMD2<Float>
+                    if dist > 0.001 {
+                        away = delta / dist
+                    } else {
+                        away = carRight
+                    }
+                    let sideSign: Float = simd_dot(delta, carRight) >= 0.0 ? 1.0 : -1.0
+                    let sideDir = carRight * sideSign
+                    let closing: Float = simd_dot(vehicle.state.velocity, away)
+                    let aheadKick = carForward * (closing > 0.0 ? 0.4 : -0.2)
+                    let blend = sideDir * 0.72 + away * 0.64 + aheadKick
+                    let strength = 0.55 + max(0.0, (danger - dist) / danger) * 1.35
+                    pushDir += (simd_length(blend) > 0.001 ? simd_normalize(blend) : sideDir) * strength
+                }
+            }
+            if startle {
+                ped.hurryTimer = max(ped.hurryTimer, 1.35)
+                if simd_length(pushDir) > 0.001 {
+                    let dir = simd_normalize(pushDir)
+                    ped.sidestep = ped.sidestep * 0.5 + dir * 2.4
+                    ped.sidestepTimer = max(ped.sidestepTimer, 0.55)
+                }
+            } else {
+                ped.hurryTimer = max(0.0, ped.hurryTimer - dt)
+                ped.sidestepTimer = max(0.0, ped.sidestepTimer - dt)
+                if ped.sidestepTimer <= 0.0 {
+                    ped.sidestep *= expf(-6.0 * dt)
+                }
+            }
+
+            var next = prev
+            let toTarget = target - prev
+            let targetDist = simd_length(toTarget)
+            if targetDist > 0.001 {
+                let followRate: Float = group.isBusStop ? 2.6 : 5.5
+                let baseStep = targetDist * (1.0 - expf(-followRate * dt))
+                let extra = ped.hurryTimer > 0.0 ? 0.45 * dt : 0.0
+                next += (toTarget / targetDist) * min(targetDist, baseStep + extra)
+            }
+            if simd_length(ped.sidestep) > 0.01 {
+                next += ped.sidestep * dt
+                ped.sidestep *= expf(-3.2 * dt)
+            }
+            if ped.hurryTimer > 0.0 && simd_length(pushDir) > 0.001 {
+                next += simd_normalize(pushDir) * 1.9 * dt
+            }
+
+            next.x = min(max(next.x, -CityPlan.worldLimit + 1.0), CityPlan.worldLimit - 1.0)
+            next.y = min(max(next.y, PedestrianWorld.promenadeMinZ), CityPlan.worldLimit - 1.0)
+            let targetGround = world.groundHeight(x: next.x, z: next.y)
+            let boxes = world.colliders(near: next)
+            let resolved = PlayerController.resolveHorizontal(
+                origin: prev, target: next, feetY: targetGround, radius: 0.32, height: 1.70, boxes: boxes
+            )
+            var finalPoint = SIMD2<Float>(
+                min(max(resolved.x, -CityPlan.worldLimit + 0.8), CityPlan.worldLimit - 0.8),
+                min(max(resolved.y, PedestrianWorld.promenadeMinZ), CityPlan.worldLimit - 0.8)
+            )
+            var finalGround = world.groundHeight(x: finalPoint.x, z: finalPoint.y)
+            if world.isPointBlocked(x: finalPoint.x, y: finalGround + 0.9, z: finalPoint.y, margin: 0.04) {
+                // Never accept a position inside a building box; hold ground.
+                finalPoint = prev
+                finalGround = world.groundHeight(x: finalPoint.x, z: finalPoint.y)
+            }
+            let moved = finalPoint - prev
+            let instSpeed = simd_length(moved) / dt
+            ped.currentSpeed = ped.currentSpeed * 0.68 + instSpeed * 0.32
+            if simd_length(moved) > 0.001 {
+                let moveYaw = atan2f(moved.x, moved.y)
+                ped.yaw = PlayerController.moveTowardAngle(current: ped.yaw, target: moveYaw, maxStep: 7.5 * dt)
+            } else if group.isBusStop {
+                ped.yaw = PlayerController.moveTowardAngle(current: ped.yaw, target: ped.homeYaw, maxStep: 4.0 * dt)
+            }
+            ped.position = SIMD3<Float>(finalPoint.x, finalGround, finalPoint.y)
+            if ped.role == .crossing && group.crossingSegment >= 0 {
+                let activeSegment = group.pathDirection > 0 ? group.pathIndex - 1 : group.pathIndex
+                ped.isCrossing = activeSegment == group.crossingSegment
+            } else {
+                ped.isCrossing = false
+            }
+            let hurried = ped.hurryTimer > 0.0
+            let phoneTarget: Float = (ped.hasPhone && !hurried) ? 1.0 : 0.0
+            let carryTarget: Float = ped.hasBag ? 1.0 : 0.0
+            let animSpeed = max(ped.currentSpeed, hurried ? 2.9 : 0.0)
+            ped.animation = CharacterRig.updatedCrowdAnimation(
+                ped.animation,
+                speed: animSpeed,
+                deltaTime: dt,
+                hurry: hurried,
+                phoneTarget: phoneTarget,
+                carryTarget: carryTarget
+            )
+            peds[pedIndex] = ped
+        }
+    }
+
+    // MARK: - Queries and impacts
+
+    func visibleCount(near point: SIMD2<Float>, radius: Float) -> Int {
+        guard point.x.isFinite, point.y.isFinite, radius.isFinite, radius > 0.0 else { return 0 }
+        let rSq = radius * radius
+        var count = 0
+        for ped in peds {
+            let dx = ped.position.x - point.x
+            let dz = ped.position.z - point.y
+            if dx * dx + dz * dz <= rSq { count += 1 }
+        }
+        return count
+    }
+
+    var crossingCount: Int {
+        peds.filter { $0.isCrossing }.count
+    }
+
+    var busWaiterCount: Int {
+        peds.filter { $0.role == .busWaiter }.count
+    }
+
+    var bagCount: Int {
+        peds.filter { $0.hasBag }.count
+    }
+
+    var phoneCount: Int {
+        peds.filter { $0.hasPhone }.count
+    }
+
+    var distinctStyles: Int {
+        Set(peds.map { $0.style }).count
+    }
+
+    /// Marks pedestrians touched by the driven car and makes them jump clear.
+    /// Returns true when at least one new impact happened this frame.
+    mutating func checkDrivenCarHit(state: VehicleState, definition: CarDefinition) -> Bool {
+        let center = SIMD2<Float>(state.position.x, state.position.z)
+        let forward = VehiclePhysics.forward(yaw: state.yaw)
+        let right = VehiclePhysics.right(yaw: state.yaw)
+        let reach = max(definition.halfLength - definition.collisionRadius, 0.0)
+        let radius = max(definition.collisionRadius, 0.3)
+        let probes = [center + forward * reach, center, center - forward * reach]
+        var hit = false
+        for i in peds.indices where peds[i].hurtCooldown <= 0.0 {
+            let point = SIMD2<Float>(peds[i].position.x, peds[i].position.z)
+            for probe in probes {
+                let delta = point - probe
+                let limit = radius + 0.36
+                if simd_dot(delta, delta) < limit * limit {
+                    hit = true
+                    peds[i].hurtCooldown = 2.5
+                    peds[i].hurryTimer = 2.0
+                    let dir = simd_length(delta) > 0.001 ? simd_normalize(delta) : right
+                    peds[i].sidestep = dir * 3.0
+                    peds[i].sidestepTimer = 0.85
+                    break
+                }
+            }
+        }
+        return hit
+    }
+}

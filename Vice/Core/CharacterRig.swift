@@ -16,6 +16,9 @@ struct CharacterAnimationState: Equatable {
     var landingTimer: Float = 0.0
     var enterCarBlend: Float = 0.0
     var phase: Float = 0.0
+    /// M6 crowd poses: raise a phone in the right hand, carry a bag in the left.
+    var phoneBlend: Float = 0.0
+    var carryBlend: Float = 0.0
 }
 
 struct CharacterPartInstance {
@@ -32,6 +35,8 @@ struct CharacterPoseResult {
     let headHeight: Float
     let hipsHeight: Float
     let rootLift: Float
+    let leftHandTransform: simd_float4x4
+    let rightHandTransform: simd_float4x4
 }
 
 enum CharacterRig {
@@ -78,6 +83,49 @@ enum CharacterRig {
         let delta = target - value
         if abs(delta) <= step { return target }
         return value + (delta > 0.0 ? step : -step)
+    }
+
+    /// Drives one crowd pedestrian from ground speed instead of PlayerState.
+    /// Reuses the lead rig animation channels so walk, jog and idle match.
+    static func updatedCrowdAnimation(
+        _ current: CharacterAnimationState,
+        speed: Float,
+        deltaTime: Float,
+        hurry: Bool,
+        phoneTarget: Float,
+        carryTarget: Float
+    ) -> CharacterAnimationState {
+        let dt = min(max(deltaTime.isFinite ? deltaTime : 0.0, 0.0), 0.1)
+        var next = current
+        next.idleTime += dt
+        let s = speed.isFinite ? max(speed, 0.0) : 0.0
+        let moveTarget: Float = s > 0.18 ? 1.0 : 0.0
+        let jogTarget: Float = ((hurry && s > 1.3) || s > 2.9) ? 1.0 : 0.0
+        next.moveBlend = approach(current.moveBlend, moveTarget, dt: dt, rate: 8.0)
+        next.jogBlend = approach(current.jogBlend, jogTarget, dt: dt, rate: 6.0)
+        next.sprintBlend = approach(current.sprintBlend, 0.0, dt: dt, rate: 6.0)
+        next.airBlend = approach(current.airBlend, 0.0, dt: dt, rate: 10.0)
+        let strideRate = min(max(3.0 + s * 1.75, 2.2), 11.0) * (next.jogBlend > 0.5 ? 1.12 : 1.0)
+        next.phase += dt * strideRate
+        if !next.phase.isFinite { next.phase = 0.0 }
+        let twoPi = 2.0 * Float.pi
+        if next.phase > twoPi {
+            next.phase = next.phase.truncatingRemainder(dividingBy: twoPi)
+        }
+        next.phoneBlend = approach(current.phoneBlend, clamp01(phoneTarget), dt: dt, rate: 4.0)
+        next.carryBlend = approach(current.carryBlend, clamp01(carryTarget), dt: dt, rate: 4.0)
+        next.enterCarBlend = 0.0
+        next.landingTimer = max(0.0, current.landingTimer - dt)
+        return next
+    }
+
+    private static func scaleMatrix(_ scale: Float) -> simd_float4x4 {
+        simd_float4x4(columns: (
+            SIMD4<Float>(scale, 0, 0, 0),
+            SIMD4<Float>(0, scale, 0, 0),
+            SIMD4<Float>(0, 0, scale, 0),
+            SIMD4<Float>(0, 0, 0, 1)
+        ))
     }
 
     // MARK: - Matrix helpers
@@ -147,7 +195,8 @@ enum CharacterRig {
     static func solve(
         animation: CharacterAnimationState,
         basePosition: SIMD3<Float>,
-        yaw: Float
+        yaw: Float,
+        scale: Float = 1.0
     ) -> CharacterPoseResult {
         let safePos = SIMD3<Float>(
             basePosition.x.isFinite ? basePosition.x : 0.0,
@@ -155,6 +204,7 @@ enum CharacterRig {
             basePosition.z.isFinite ? basePosition.z : 0.0
         )
         let safeYaw = yaw.isFinite ? yaw : 0.0
+        let safeScale: Float = (scale.isFinite && scale > 0.1) ? min(max(scale, 0.6), 1.4) : 1.0
         let idleTime = animation.idleTime.isFinite ? animation.idleTime : 0.0
         let phase = animation.phase.isFinite ? animation.phase : 0.0
 
@@ -211,7 +261,8 @@ enum CharacterRig {
         var armForwardR = armBase + armSwing * cosf(phase)
         var elbowBendL = 0.22 + 0.025 * breath * breathWeight + elbowLift * (0.90 + 0.10 * sinf(phase))
         var elbowBendR = 0.22 + 0.025 * breath * breathWeight + elbowLift * (0.90 - 0.10 * sinf(phase))
-        let armOut = mix(0.105, 0.075, clamp01(jog * 0.6 + sprint * 0.4))
+        var armOut = mix(0.105, 0.075, clamp01(jog * 0.6 + sprint * 0.4))
+        armOut = mix(armOut, 0.055, clamp01(animation.phoneBlend) * 0.8)
 
         // Jump pose: legs tuck, arms lift for balance.
         if air > 0.0001 {
@@ -241,6 +292,18 @@ enum CharacterRig {
             elbowBendR += 0.20 * land
             torsoPitch += 0.16 * land
             hipsOffsetY -= 0.22 * land
+        }
+
+        // Crowd accessory poses: right arm lifts a phone, left arm carries a bag.
+        let phonePose = clamp01(animation.phoneBlend) * (1.0 - enter) * (1.0 - 0.5 * air)
+        if phonePose > 0.0001 {
+            armForwardR = mix(armForwardR, 0.58, phonePose)
+            elbowBendR = mix(elbowBendR, 1.86, phonePose)
+        }
+        let carryPose = clamp01(animation.carryBlend) * (1.0 - enter)
+        if carryPose > 0.0001 {
+            armForwardL = mix(armForwardL, 0.07, carryPose)
+            elbowBendL = mix(elbowBendL, 0.17, carryPose)
         }
 
         // Enter-car pose: duck, tuck knees and reach for the door.
@@ -317,8 +380,9 @@ enum CharacterRig {
         // Plant the lowest sole on the ground when grounded.
         let lowestSole = min(legL.soleY, legR.soleY)
         let plantWeight = (1.0 - 0.85 * air) * (1.0 - 0.55 * enter)
-        let rootLift = -lowestSole * plantWeight
+        let rootLift = -lowestSole * plantWeight * safeScale
         let root = transform(SIMD3<Float>(safePos.x, safePos.y + rootLift, safePos.z), yaw: safeYaw)
+            * scaleMatrix(safeScale)
 
         let parts: [CharacterPartInstance] = [
             CharacterPartInstance(prototype: CityProto.charHips, transform: root * hips),
@@ -349,13 +413,15 @@ enum CharacterRig {
 
         return CharacterPoseResult(
             parts: parts,
-            leftFootSoleY: legL.soleY + rootLift,
-            rightFootSoleY: legR.soleY + rootLift,
+            leftFootSoleY: legL.soleY * safeScale + rootLift,
+            rightFootSoleY: legR.soleY * safeScale + rootLift,
             leftHandForward: leftForward,
             rightHandForward: rightForward,
             headHeight: headWorld.y,
             hipsHeight: hipsWorld.y,
-            rootLift: rootLift
+            rootLift: rootLift,
+            leftHandTransform: root * armL.hand,
+            rightHandTransform: root * armR.hand
         )
     }
 }

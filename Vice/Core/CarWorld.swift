@@ -1,6 +1,17 @@
 import Foundation
 import simd
 
+enum TrafficSignalAxis {
+    case eastWest
+    case northSouth
+}
+
+enum TrafficSignalState {
+    case green
+    case yellow
+    case red
+}
+
 /// One car in the world. Parked cars never move on their own; traffic cars
 /// follow a fixed loop of waypoints on the inset road lanes.
 struct WorldCar {
@@ -29,11 +40,44 @@ struct CarMarker: Equatable {
 struct CarWorld {
     private(set) var cars: [WorldCar]
     let routes: [[SIMD2<Float>]]
+    /// Shared signal clock (seconds, 26 s full cycle).
+    private(set) var trafficTime: Float = 0.0
 
     static let trafficSpeed: Float = 5.6
     static let trafficTurnRate: Float = 1.5
     static let trafficStopDistance: Float = 5.5
     static let routeInset: Float = 2.4
+    static let trafficLaneOffset: Float = 3.0
+    static let trafficSignalPeriod: Float = 26.0
+    static let roadGridLines: [Float] = [-450.0, -300.0, -150.0, 0.0, 150.0, 300.0, 450.0]
+
+    /// 0...10 s east-west green, 10...12 yellow, 12...13 all-red,
+    /// 13...23 north-south green, 23...25 yellow, 25...26 all-red.
+    static func signalState(axis: TrafficSignalAxis, time: Float) -> TrafficSignalState {
+        let period = trafficSignalPeriod
+        var t = time.isFinite ? time.truncatingRemainder(dividingBy: period) : 0.0
+        if t < 0.0 { t += period }
+        switch axis {
+        case .eastWest:
+            if t < 10.0 { return .green }
+            if t < 12.0 { return .yellow }
+            return .red
+        case .northSouth:
+            if t >= 13.0 && t < 23.0 { return .green }
+            if t >= 23.0 && t < 25.0 { return .yellow }
+            return .red
+        }
+    }
+
+    static func axis(forDirection direction: SIMD2<Float>) -> TrafficSignalAxis {
+        abs(direction.x) >= abs(direction.y) ? .eastWest : .northSouth
+    }
+
+    static func nearestRoadLine(_ value: Float) -> Float {
+        guard value.isFinite else { return 0.0 }
+        let clamped = min(max(value, -450.0), 450.0)
+        return (clamped / 150.0).rounded() * 150.0
+    }
 
     /// Waypoints for a block loop. Inset lanes keep traffic clear of parked
     /// cars on the kerb and of the far lane.
@@ -57,13 +101,30 @@ struct CarWorld {
         ]
     }
 
-    static func defaultRoutes() -> [[SIMD2<Float>]] {
-        [
-            routeWaypoints(blockMinX: -300.0, blockMaxX: -150.0, blockMinZ: -300.0, blockMaxZ: -150.0),
-            routeWaypoints(blockMinX: 0.0, blockMaxX: 150.0, blockMinZ: 0.0, blockMaxZ: 150.0),
-            routeWaypoints(blockMinX: -150.0, blockMaxX: 0.0, blockMinZ: -450.0, blockMaxZ: -300.0),
-            routeWaypoints(blockMinX: 150.0, blockMaxX: 300.0, blockMinZ: -300.0, blockMaxZ: -150.0)
+    /// M6 lane loop around a 300 m city block pair. Points sit 3 m inside
+    /// the road centre lines, which is the right-hand lane for each leg.
+    static func laneLoop(minX: Float, maxX: Float, minZ: Float, maxZ: Float) -> [SIMD2<Float>] {
+        let o = trafficLaneOffset
+        return [
+            SIMD2<Float>(minX + o, minZ + o),
+            SIMD2<Float>(maxX - o, minZ + o),
+            SIMD2<Float>(maxX - o, maxZ - o),
+            SIMD2<Float>(minX + o, maxZ - o)
         ]
+    }
+
+    static func defaultRoutes() -> [[SIMD2<Float>]] {
+        var result: [[SIMD2<Float>]] = []
+        result.reserveCapacity(9)
+        let spans: [Float] = [-450.0, -150.0, 150.0]
+        for row in 0..<3 {
+            for col in 0..<3 {
+                let x0 = spans[col]
+                let z0 = spans[row]
+                result.append(laneLoop(minX: x0, maxX: x0 + 300.0, minZ: z0, maxZ: z0 + 300.0))
+            }
+        }
+        return result
     }
 
     /// Parked spots: (x, z, yaw). The first spot is the coupe beside the
@@ -109,19 +170,34 @@ struct CarWorld {
         .sedan
     ]
 
-    /// Traffic entries: (kind, route index, first target waypoint index).
-    static let trafficEntries: [(kind: CarKind, route: Int, waypoint: Int)] = [
-        (.sedan, 0, 1),
-        (.coupe, 1, 1),
-        (.pickup, 2, 1),
-        (.convertible, 3, 1),
-        (.sedan, 0, 3),
-        (.coupe, 1, 3)
+    /// M6 traffic entries: (kind, route index, target waypoint, start metres
+    /// along the segment before that waypoint). Eighteen cars over nine loops
+    /// cover every kind; the first sedan cruises the coastal road by the start.
+    static let trafficEntries: [(kind: CarKind, route: Int, waypoint: Int, along: Float)] = [
+        (.sedan, 1, 1, 100.0),
+        (.coupe, 1, 3, 40.0),
+        (.pickup, 4, 2, 250.0),
+        (.convertible, 4, 0, 40.0),
+        (.pickup, 0, 1, 240.0),
+        (.convertible, 0, 3, 80.0),
+        (.sedan, 2, 1, 30.0),
+        (.coupe, 2, 3, 120.0),
+        (.pickup, 3, 1, 70.0),
+        (.convertible, 3, 3, 20.0),
+        (.sedan, 5, 1, 90.0),
+        (.coupe, 5, 3, 50.0),
+        (.sedan, 6, 1, 55.0),
+        (.coupe, 6, 3, 25.0),
+        (.pickup, 7, 1, 35.0),
+        (.convertible, 7, 3, 65.0),
+        (.sedan, 8, 1, 15.0),
+        (.coupe, 8, 3, 80.0)
     ]
 
     init(world: CityCollisionWorld) {
         let routeList = CarWorld.defaultRoutes()
         self.routes = routeList
+        self.trafficTime = 0.0
         var built: [WorldCar] = []
         built.reserveCapacity(CarWorld.parkedSpots.count + CarWorld.trafficEntries.count)
 
@@ -151,10 +227,14 @@ struct CarWorld {
             guard !route.isEmpty else { continue }
             let wpIndex = ((entry.waypoint % route.count) + route.count) % route.count
             let prevIndex = (wpIndex - 1 + route.count) % route.count
-            let start = route[prevIndex]
+            let prev = route[prevIndex]
             let next = route[wpIndex]
-            let to = next - start
-            let yaw: Float = simd_length(to) > 0.001 ? atan2f(to.x, to.y) : 0.0
+            let to = next - prev
+            let segLength = simd_length(to)
+            let dir = segLength > 0.001 ? to / segLength : SIMD2<Float>(1.0, 0.0)
+            let along = min(max(entry.along.isFinite ? entry.along : 0.0, 0.0), max(segLength - 8.0, 0.0))
+            let start = prev + dir * along
+            let yaw: Float = segLength > 0.001 ? atan2f(dir.x, dir.y) : 0.0
             let definition = CarCatalog.definition(for: entry.kind)
             let state = VehiclePhysics.initialState(
                 definition: definition,
@@ -282,19 +362,29 @@ struct CarWorld {
         return true
     }
 
-    /// Advances traffic cars. Traffic follows its loop, slows for cars ahead
-    /// and stops for the player on foot. The driven car and parked cars are
-    /// left alone by the AI (the caller updates the driven car).
+    /// Advances traffic cars. Traffic follows lane loops, keeps distance,
+    /// stops at red lights and stop lines, yields to crossing pedestrians and
+    /// turns at grid junctions. The driven car and parked cars are left alone
+    /// by the AI (the caller updates the driven car).
     mutating func updateTraffic(
         drivenCarIndex: Int?,
         deltaTime: Float,
         world: CityCollisionWorld,
         raining: Bool,
-        playerPosition: SIMD2<Float>? = nil
+        playerPosition: SIMD2<Float>? = nil,
+        extraObstacles: [VehicleObstacle] = []
     ) {
         let dt: Float = deltaTime.isFinite ? min(max(deltaTime, 0.0), 0.1) : 0.0
         guard dt > 0.0, count > 1 else { return }
-        let allObstacles = obstacles(excluding: nil)
+        trafficTime += dt
+        if !trafficTime.isFinite {
+            trafficTime = 0.0
+        } else if trafficTime >= CarWorld.trafficSignalPeriod {
+            trafficTime = trafficTime.truncatingRemainder(dividingBy: CarWorld.trafficSignalPeriod)
+        }
+        let allObstacles = obstacles(excluding: nil) + extraObstacles
+        let signalTime = trafficTime
+        let laneOffset = CarWorld.trafficLaneOffset
 
         for index in cars.indices {
             if let driven = drivenCarIndex, index == driven { continue }
@@ -302,7 +392,7 @@ struct CarWorld {
             let routeIndex = cars[index].routeIndex
             guard routeIndex >= 0, routeIndex < routes.count else { continue }
             let route = routes[routeIndex]
-            guard !route.isEmpty else { continue }
+            guard route.count >= 2 else { continue }
 
             var car = cars[index]
             let def = car.definition
@@ -311,13 +401,39 @@ struct CarWorld {
             var target = route[wpIndex]
             var toTarget = target - center
             var distance = simd_length(toTarget)
-            if distance < 3.2 {
+            // Turn begins a few metres before the junction centre so the arc
+            // stays inside the 14 m road width at the speed limit.
+            if distance < 4.5 {
                 wpIndex = (wpIndex + 1) % route.count
                 target = route[wpIndex]
                 toTarget = target - center
                 distance = simd_length(toTarget)
             }
-            let targetYaw: Float = distance > 0.001 ? atan2f(toTarget.x, toTarget.y) : car.state.yaw
+            let prevIndex = (wpIndex - 1 + route.count) % route.count
+            let incomingVec = route[wpIndex] - route[prevIndex]
+            let incomingLen = simd_length(incomingVec)
+            let incomingDir: SIMD2<Float> = incomingLen > 0.001
+                ? incomingVec / incomingLen
+                : VehiclePhysics.forward(yaw: car.state.yaw)
+            // The corner point sits 3 m from the intersection centre line.
+            let intersection = SIMD2<Float>(
+                CarWorld.nearestRoadLine(target.x),
+                CarWorld.nearestRoadLine(target.y)
+            )
+            let incomingRight = SIMD2<Float>(-incomingDir.y, incomingDir.x)
+            let stopPoint = intersection - incomingDir * (CityPlan.roadStripWidth + def.halfLength)
+                + incomingRight * laneOffset
+            let stopGap = simd_dot(stopPoint - center, incomingDir)
+            let signal = CarWorld.signalState(axis: CarWorld.axis(forDirection: incomingDir), time: signalTime)
+            var mustStop = signal == .red
+            if signal == .yellow && stopGap > 5.0 { mustStop = true }
+            // If already across the line, clear the junction instead of stopping in it.
+            if stopGap < -1.0 { mustStop = false }
+
+            let steerTarget = mustStop ? stopPoint : target
+            let toSteer = steerTarget - center
+            let steerDistance = simd_length(toSteer)
+            let targetYaw: Float = steerDistance > 0.001 ? atan2f(toSteer.x, toSteer.y) : car.state.yaw
             let yawError = VehiclePhysics.wrapAngle(targetYaw - car.state.yaw)
             // Positive yawError means the target is to the right on screen.
             // Yaw turns negative for a right turn, so steering opposes it.
@@ -328,56 +444,71 @@ struct CarWorld {
             let radius = max(def.collisionRadius, 0.3)
             let frontProbe = center + forward * def.halfLength
 
-            var blocked = false
+            var desired = CarWorld.trafficSpeed
+            if !mustStop && distance < 16.0 {
+                desired = min(desired, 3.4)
+            }
+            if mustStop {
+                if stopGap <= 0.4 {
+                    desired = 0.0
+                } else {
+                    desired = min(desired, max(0.0, stopGap - 0.4) * 0.85)
+                }
+            }
+
             // Slow or stop for the player on foot in the lane ahead.
             if let player = playerPosition {
                 let toPlayer = player - frontProbe
                 let ahead = simd_dot(toPlayer, forward)
                 let lateral = abs(simd_dot(toPlayer, right))
-                if ahead > 0.0 && ahead < CarWorld.trafficStopDistance && lateral < 1.5 {
-                    blocked = true
+                let safeGap = CarWorld.trafficStopDistance
+                if ahead > 0.0 && ahead < safeGap + 7.0 && lateral < 1.6 {
+                    let excess = max(0.0, ahead - safeGap)
+                    desired = min(desired, excess * 0.85)
                 }
             }
-            // Slow or stop for cars in the same lane ahead. Cars in the other
-            // lane or parked at the kerb are ignored.
-            for obstacle in allObstacles {
+            // Keep distance from cars, police cars and roadblocks ahead in the lane.
+            let selfStart = index * 3
+            let selfEnd = selfStart + 3
+            let lookAhead = 6.5 + max(car.state.speed, 0.0) * 0.85
+            for (obsIndex, obstacle) in allObstacles.enumerated() {
+                if obsIndex >= selfStart && obsIndex < selfEnd { continue }
                 let toOther = obstacle.center - frontProbe
                 let ahead = simd_dot(toOther, forward)
-                guard ahead > 0.0, ahead < 7.0 else { continue }
+                guard ahead > 0.0, ahead < lookAhead else { continue }
                 let lateral = abs(simd_dot(toOther, right))
-                guard lateral < radius + obstacle.radius + 0.30 else { continue }
+                guard lateral < radius + obstacle.radius + 0.22 else { continue }
                 let gap = ahead - (radius + obstacle.radius)
-                if gap < 3.8 {
-                    blocked = true
-                    break
+                if gap <= 2.0 {
+                    desired = 0.0
+                } else {
+                    desired = min(desired, (gap - 2.0) * 0.85)
                 }
             }
-            // Do not let AI cars overlap each other or the player's car.
+
             var dynamicObstacles: [VehicleObstacle] = []
-            dynamicObstacles.reserveCapacity(allObstacles.count)
-            for (otherIndex, other) in cars.enumerated() where otherIndex != index {
-                let otherDef = other.definition
-                let otherRadius = max(otherDef.collisionRadius, 0.3)
-                let otherCenter = SIMD2<Float>(other.state.position.x, other.state.position.z)
-                for offset in VehiclePhysics.probeOffsets(definition: otherDef, yaw: other.state.yaw) {
-                    dynamicObstacles.append(VehicleObstacle(center: otherCenter + offset, radius: otherRadius))
-                }
+            dynamicObstacles.reserveCapacity(max(allObstacles.count - 3, 0))
+            for (obsIndex, obstacle) in allObstacles.enumerated() {
+                if obsIndex >= selfStart && obsIndex < selfEnd { continue }
+                dynamicObstacles.append(obstacle)
             }
 
             var input = VehicleInput()
             input.steering = steerInput
             let currentSpeed = car.state.speed
-            let desired = CarWorld.trafficSpeed
-            if blocked {
-                if currentSpeed > 0.4 {
+            if desired <= 0.02 {
+                input.brake = currentSpeed > 0.15
+                input.throttle = 0.0
+            } else if currentSpeed > desired + 0.55 {
+                if desired < 0.6 {
                     input.brake = true
                 } else {
-                    input.throttle = 0.0
+                    input.throttle = -min(0.75, max(0.35, (currentSpeed - desired) * 0.35))
                 }
-            } else if currentSpeed < desired - 0.3 {
-                input.throttle = min(1.0, 0.45 + (desired - currentSpeed) * 0.25)
-            } else if currentSpeed > desired + 0.9 {
-                input.throttle = -0.45
+            } else if currentSpeed < desired - 0.25 {
+                input.throttle = min(0.85, 0.35 + (desired - currentSpeed) * 0.25)
+            } else {
+                input.throttle = 0.12
             }
 
             let updated = VehiclePhysics.update(

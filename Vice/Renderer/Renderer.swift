@@ -79,6 +79,11 @@ struct WorldStats {
     let carSpeedKmh: Float
     let nearCarName: String?
     let carMarkers: [CarMarker]
+    let wantedStars: Int
+    let policeUnits: Int
+    let pedestrianCount: Int
+    let arrestFlash: Float
+    let spikeFlash: Float
 }
 
 /// M3 renderer frame graph, in encoder order:
@@ -147,6 +152,12 @@ final class Renderer {
     private let collisionWorld = CityCollisionWorld()
     private let cityStreamer = CityStreamer()
     private lazy var carWorld = CarWorld(world: collisionWorld)
+    private lazy var pedestrians = PedestrianWorld(world: collisionWorld)
+    private var policeWorld = PoliceWorld()
+    private lazy var sirenAudio = SirenAudio()
+    private var stolenCarIndices: Set<Int> = []
+    private var wasDrivenCollided = false
+    private var spikeFlashTimer: Float = 0.0
     private var drivenCarIndex: Int? = nil
     private var pendingExit = false
     private var pendingEnterCarIndex: Int? = nil
@@ -751,7 +762,12 @@ final class Renderer {
             carName: carName,
             carSpeedKmh: carSpeedKmh,
             nearCarName: nearCarName,
-            carMarkers: carWorld.markers(drivenCarIndex: drivenCarIndex)
+            carMarkers: carWorld.markers(drivenCarIndex: drivenCarIndex),
+            wantedStars: policeWorld.stars,
+            policeUnits: policeWorld.activeUnitCount + (policeWorld.helicopter.active ? 1 : 0) + policeWorld.activeOfficerCount,
+            pedestrianCount: pedestrians.visibleCount(near: SIMD2<Float>(playerX, playerZ), radius: 70.0),
+            arrestFlash: policeWorld.arrestFlash,
+            spikeFlash: spikeFlashTimer
         )
     }
 
@@ -795,6 +811,8 @@ final class Renderer {
             }
         }
         appendCarDraws(into: &grouped, nightFactor: nightFactor)
+        appendPedestrianDraws(into: &grouped, focus: focus)
+        appendPoliceDraws(into: &grouped, nightFactor: nightFactor, focus: focus)
         var draws: [InstanceDraw] = []
         for proto in grouped.keys.sorted() {
             guard proto >= 0, proto < prototypeMeshes.count, proto < instanceBuffers.count,
@@ -885,6 +903,238 @@ final class Renderer {
         }
     }
 
+    // MARK: - M6 crowd and police draws
+
+    /// CharacterRig pose part order [hips, torso, neck, head, armL x3,
+    /// armR x3, legL x3, legR x3] mapped to the ten outfit prototypes.
+    private static let posePartType: [Int] = [0, 1, 2, 3, 4, 5, 6, 4, 5, 6, 7, 8, 9, 7, 8, 9]
+
+    private static func rotationX(_ angle: Float) -> simd_float4x4 {
+        let c = cosf(angle)
+        let s = sinf(angle)
+        return simd_float4x4(columns: (
+            SIMD4<Float>(1.0, 0.0, 0.0, 0.0),
+            SIMD4<Float>(0.0, c, s, 0.0),
+            SIMD4<Float>(0.0, -s, c, 0.0),
+            SIMD4<Float>(0.0, 0.0, 0.0, 1.0)
+        ))
+    }
+
+    private static func rotationZ(_ angle: Float) -> simd_float4x4 {
+        let c = cosf(angle)
+        let s = sinf(angle)
+        return simd_float4x4(columns: (
+            SIMD4<Float>(c, s, 0.0, 0.0),
+            SIMD4<Float>(-s, c, 0.0, 0.0),
+            SIMD4<Float>(0.0, 0.0, 1.0, 0.0),
+            SIMD4<Float>(0.0, 0.0, 0.0, 1.0)
+        ))
+    }
+
+    /// Draws pooled pedestrians and police officers with the shared lead rig,
+    /// swapping in each outfit's ten prototypes. Bags hang from the left hand
+    /// grip and phones sit in the raised right hand.
+    private func appendPedestrianDraws(into grouped: inout [Int: [simd_float4x4]], focus: SIMD2<Float>) {
+        let cullRange: Float = 135.0
+        let cullSq = cullRange * cullRange
+        let bagLocal = CityPlan.yawTransform(position: SIMD3<Float>(0.0, -0.075, 0.0), yaw: 0.0)
+        let phoneLocal = Renderer.rotationX(1.30)
+            * CityPlan.yawTransform(position: SIMD3<Float>(0.0, -0.055, 0.035), yaw: 0.0)
+        for ped in pedestrians.peds {
+            let dx = ped.position.x - focus.x
+            let dz = ped.position.z - focus.y
+            if dx * dx + dz * dz > cullSq { continue }
+            let pose = CharacterRig.solve(
+                animation: ped.animation,
+                basePosition: ped.position,
+                yaw: ped.yaw,
+                scale: ped.heightScale
+            )
+            for (index, part) in pose.parts.enumerated() {
+                let partType = Renderer.posePartType[min(index, Renderer.posePartType.count - 1)]
+                grouped[CityProto.pedPart(style: ped.style, part: partType), default: []].append(part.transform)
+            }
+            if ped.hasBag {
+                grouped[CityProto.bag, default: []].append(pose.leftHandTransform * bagLocal)
+            }
+            if ped.hasPhone {
+                grouped[CityProto.phone, default: []].append(pose.rightHandTransform * phoneLocal)
+            }
+        }
+        for officer in policeWorld.officers where officer.active {
+            let dx = officer.position.x - focus.x
+            let dz = officer.position.z - focus.y
+            if dx * dx + dz * dz > cullSq { continue }
+            let pose = CharacterRig.solve(
+                animation: officer.animation,
+                basePosition: officer.position,
+                yaw: officer.yaw,
+                scale: 1.0
+            )
+            for (index, part) in pose.parts.enumerated() {
+                let partType = Renderer.posePartType[min(index, Renderer.posePartType.count - 1)]
+                grouped[CityProto.pedPart(style: CityProto.pedPoliceStyle, part: partType), default: []].append(part.transform)
+            }
+        }
+    }
+
+    /// Draws police cruisers, interceptors and roadblocks with flashing red/blue
+    /// lenses and coloured light pools, spike strips, and the helicopter with
+    /// its spinning rotor and ground searchlight.
+    private func appendPoliceDraws(
+        into grouped: inout [Int: [simd_float4x4]],
+        nightFactor: Float,
+        focus: SIMD2<Float>
+    ) {
+        let lightsOn = nightFactor > 0.35
+        for unit in policeWorld.units where unit.active {
+            let def = PoliceWorld.definition(for: unit.role)
+            let state = unit.state
+            let bodyProto = unit.kind == .coupe ? CityProto.interceptorCar : CityProto.policeCar
+            let body = VehiclePhysics.bodyTransform(state: state, definition: def)
+            grouped[bodyProto, default: []].append(body)
+
+            let bodyHalfW = def.halfWidth * 0.86
+            let wheelWidth: Float = 0.24
+            let wheelX = bodyHalfW + 0.10 - wheelWidth * 0.5
+            let axleZ = def.wheelbase * 0.5
+            for sx in [Float(-1.0), Float(1.0)] {
+                for sz in [Float(-1.0), Float(1.0)] {
+                    let wheel = VehiclePhysics.wheelMatrix(
+                        x: sx * wheelX, y: def.wheelRadius, z: sz * axleZ,
+                        width: wheelWidth, radius: def.wheelRadius, spin: state.wheelSpin
+                    )
+                    grouped[CityProto.carWheel, default: []].append(body * wheel)
+                }
+            }
+
+            let lampX = bodyHalfW * 0.66
+            let lampZ = def.halfLength - 0.20
+            for sx in [Float(-1.0), Float(1.0)] {
+                let headLocal = VehiclePhysics.localMatrix(
+                    x: sx * lampX, y: def.headlightY, z: lampZ,
+                    scaleX: 0.36, scaleY: 0.16, scaleZ: 0.10
+                )
+                grouped[CityProto.headlight, default: []].append(body * headLocal)
+                let tailLocal = VehiclePhysics.localMatrix(
+                    x: sx * lampX, y: def.taillightY, z: -lampZ,
+                    scaleX: 0.42, scaleY: 0.14, scaleZ: 0.09
+                )
+                grouped[CityProto.taillight, default: []].append(body * tailLocal)
+                if state.braking {
+                    let brakeLocal = VehiclePhysics.localMatrix(
+                        x: sx * lampX, y: def.taillightY, z: -(lampZ + 0.015),
+                        scaleX: 0.47, scaleY: 0.17, scaleZ: 0.10
+                    )
+                    grouped[CityProto.brakeLight, default: []].append(body * brakeLocal)
+                }
+            }
+            if lightsOn {
+                let beamBase = CityPlan.yawTransform(
+                    position: SIMD3<Float>(state.position.x, state.position.y + 0.022, state.position.z),
+                    yaw: state.yaw
+                )
+                for sx in [Float(-1.0), Float(1.0)] {
+                    let beamLocal = VehiclePhysics.localMatrix(
+                        x: sx * bodyHalfW * 0.56, y: 0.0, z: def.halfLength + 0.04,
+                        scaleX: 1.0, scaleY: 1.0, scaleZ: 1.0
+                    )
+                    grouped[CityProto.headlightBeam, default: []].append(beamBase * beamLocal)
+                }
+            }
+
+            // Roof light bar: alternating red and blue double flashes.
+            let bar = CityProto.policeLightBarLocal(kind: unit.kind)
+            let phase = lastElapsed * 2.7 + Float(unit.id) * 0.41
+            let frac = phase - floorf(phase)
+            let redOn = frac < 0.42
+            let blueOn = frac >= 0.50 && frac < 0.92
+            let lensY = bar.y + 0.036
+            let lensX = bar.halfWidth * 0.50
+            if redOn {
+                let local = VehiclePhysics.localMatrix(
+                    x: lensX, y: lensY, z: bar.z, scaleX: 0.92, scaleY: 1.0, scaleZ: 1.0
+                )
+                grouped[CityProto.policeLensRed, default: []].append(body * local)
+            }
+            if blueOn {
+                let local = VehiclePhysics.localMatrix(
+                    x: -lensX, y: lensY, z: bar.z, scaleX: 0.92, scaleY: 1.0, scaleZ: 1.0
+                )
+                grouped[CityProto.policeLensBlue, default: []].append(body * local)
+            }
+            if nightFactor > 0.2 && (redOn || blueOn) {
+                let sideOffset = VehiclePhysics.right(yaw: state.yaw) * (redOn ? 0.42 : -0.42)
+                let ground = collisionWorld.groundHeight(
+                    x: state.position.x + sideOffset.x, z: state.position.z + sideOffset.y
+                ) + 0.04
+                let poolMatrix = CityPlan.yawTransform(
+                    position: SIMD3<Float>(state.position.x + sideOffset.x, ground, state.position.z + sideOffset.y),
+                    yaw: state.yaw,
+                    scale: SIMD3<Float>(4.8, 1.0, 3.5)
+                )
+                if redOn {
+                    grouped[CityProto.poolRed, default: []].append(poolMatrix)
+                } else {
+                    grouped[CityProto.poolBlue, default: []].append(poolMatrix)
+                }
+            }
+
+            // Roadblock: two striped barriers flank the blocking car.
+            if unit.role == .roadblock {
+                let forward = VehiclePhysics.forward(yaw: state.yaw)
+                for side in [Float(-1.0), Float(1.0)] {
+                    let bx = state.position.x + forward.x * 3.55 * side
+                    let bz = state.position.z + forward.y * 3.55 * side
+                    let gy = collisionWorld.groundHeight(x: bx, z: bz)
+                    if abs(gy) <= 0.01 {
+                        let barrier = CityPlan.yawTransform(
+                            position: SIMD3<Float>(bx, gy + 0.02, bz),
+                            yaw: state.yaw + Float.pi * 0.5
+                        )
+                        grouped[CityProto.roadblockBarrier, default: []].append(barrier)
+                    }
+                }
+            }
+        }
+
+        let detailRangeSq: Float = 150.0 * 150.0
+        for strip in policeWorld.spikes where strip.active {
+            let dx = strip.position.x - focus.x
+            let dz = strip.position.y - focus.y
+            if dx * dx + dz * dz > detailRangeSq { continue }
+            let ground = collisionWorld.groundHeight(x: strip.position.x, z: strip.position.y) + 0.015
+            let matrix = CityPlan.yawTransform(
+                position: SIMD3<Float>(strip.position.x, ground, strip.position.y), yaw: strip.yaw
+            )
+            grouped[CityProto.spikeStrip, default: []].append(matrix)
+        }
+
+        let heli = policeWorld.helicopter
+        if heli.active {
+            let bodyMatrix = CityPlan.yawTransform(position: heli.position, yaw: heli.yaw)
+                * Renderer.rotationX(0.055) * Renderer.rotationZ(heli.bank)
+            grouped[CityProto.heliBody, default: []].append(bodyMatrix)
+            let rotorLocal = CityPlan.yawTransform(
+                position: SIMD3<Float>(0.0, CityProto.heliRotorLocalY, CityProto.heliRotorLocalZ),
+                yaw: heli.rotorPhase
+            )
+            grouped[CityProto.heliRotor, default: []].append(bodyMatrix * rotorLocal)
+            let lensLocal = VehiclePhysics.localMatrix(
+                x: 0.0, y: -0.55, z: 2.11, scaleX: 0.36, scaleY: 0.36, scaleZ: 0.30
+            )
+            grouped[CityProto.headlight, default: []].append(bodyMatrix * lensLocal)
+            let target = heli.searchlightTarget
+            let ground = collisionWorld.groundHeight(x: target.x, z: target.y) + 0.06
+            let poolMatrix = CityPlan.yawTransform(
+                position: SIMD3<Float>(target.x, ground, target.y),
+                yaw: heli.rotorPhase * 0.15,
+                scale: SIMD3<Float>(5.8, 1.0, 5.8)
+            )
+            grouped[CityProto.searchlight, default: []].append(poolMatrix)
+        }
+    }
+
     // MARK: - Car enter, exit and toggle
 
     private func handleCarToggle() {
@@ -944,6 +1194,11 @@ final class Renderer {
         jumpRequested = false
         chaseCamera = ChaseCamera.initialState(carYaw: state.yaw)
         lastCameraDragTime = -10.0
+        wasDrivenCollided = false
+        if !stolenCarIndices.contains(index) {
+            stolenCarIndices.insert(index)
+            policeWorld.reportCrime(.stealCar)
+        }
     }
 
     /// Safe standing spot beside the car: left side, right side, wider side
@@ -989,6 +1244,7 @@ final class Renderer {
         let ground = collisionWorld.groundHeight(x: target.x, z: target.y)
         carWorld.leaveCar(index, state: car.state)
         drivenCarIndex = nil
+        wasDrivenCollided = false
         pendingExit = false
         pendingEnterCarIndex = nil
         enterCarProgress = 0.0
@@ -1060,9 +1316,11 @@ final class Renderer {
         }
         let timeOfDay = DayNightCycle.timeOfDay(at: elapsed)
         let nightFactor = effectiveNightFactor(at: timeOfDay)
+        var drivenSpeedBefore: Float = 0.0
         if let index = drivenCarIndex, index >= 0, index < carWorld.count {
             let car = carWorld.cars[index]
             let def = car.definition
+            drivenSpeedBefore = abs(car.state.speed)
             let input = VehicleInput(throttle: moveInput.y, steering: moveInput.x, brake: pendingExit)
             let updated = VehiclePhysics.update(
                 state: car.state,
@@ -1070,7 +1328,7 @@ final class Renderer {
                 deltaTime: deltaTime,
                 definition: def,
                 world: collisionWorld,
-                obstacles: carWorld.obstacles(excluding: index),
+                obstacles: carWorld.obstacles(excluding: index) + policeWorld.obstacles(),
                 raining: true
             )
             carWorld.setDrivenState(index, state: updated)
@@ -1126,18 +1384,139 @@ final class Renderer {
             characterAnimation.enterCarBlend = 0.0
         }
         let playerPoint = SIMD2<Float>(playerState.position.x, playerState.position.z)
+        let focusPoint: SIMD2<Float>
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            let carPos = carWorld.cars[index].state.position
+            focusPoint = SIMD2<Float>(carPos.x, carPos.z)
+        } else {
+            focusPoint = playerPoint
+        }
         carWorld.updateTraffic(
             drivenCarIndex: drivenCarIndex,
             deltaTime: deltaTime,
             world: collisionWorld,
             raining: true,
-            playerPosition: drivenCarIndex == nil ? playerPoint : nil
+            playerPosition: drivenCarIndex == nil ? playerPoint : nil,
+            extraObstacles: policeWorld.obstacles()
         )
         if drivenCarIndex == nil && pendingEnterCarIndex == nil {
             nearCarIndex = carWorld.nearestCar(to: playerPoint, excluding: nil, requireStopped: true)
         } else {
             nearCarIndex = nil
         }
+
+        // M6 crowd simulation: traffic, the driven car and active police units
+        // are visible as moving vehicles so pedestrians step clear and hurry.
+        var pedVehicles: [PedestrianVehicle] = []
+        pedVehicles.reserveCapacity(carWorld.count + policeWorld.activeUnitCount)
+        for (index, car) in carWorld.cars.enumerated() {
+            pedVehicles.append(PedestrianVehicle(
+                state: car.state, definition: car.definition, isDriven: drivenCarIndex == index
+            ))
+        }
+        for unit in policeWorld.units where unit.active {
+            pedVehicles.append(PedestrianVehicle(
+                state: unit.state, definition: PoliceWorld.definition(for: unit.role), isDriven: false
+            ))
+        }
+        pedestrians.update(
+            deltaTime: deltaTime,
+            focus: focusPoint,
+            playerInCar: drivenCarIndex != nil,
+            vehicles: pedVehicles,
+            world: collisionWorld
+        )
+
+        // M6 crimes: hitting a pedestrian, hitting another car, and damaging
+        // property. Stealing a car is reported from enterCar(at:).
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            let car = carWorld.cars[index]
+            let carSpeed = abs(car.state.speed)
+            if carSpeed > 0.7 && pedestrians.checkDrivenCarHit(state: car.state, definition: car.definition) {
+                policeWorld.reportCrime(.hitPedestrian)
+            }
+            let center = SIMD2<Float>(car.state.position.x, car.state.position.z)
+            let forward = VehiclePhysics.forward(yaw: car.state.yaw)
+            let reach = max(car.definition.halfLength - car.definition.collisionRadius, 0.0)
+            let myRadius = max(car.definition.collisionRadius, 0.3)
+            let probes = [center + forward * reach, center, center - forward * reach]
+            let otherObstacles = carWorld.obstacles(excluding: index) + policeWorld.obstacles()
+            var hitOtherCar = false
+            if max(carSpeed, drivenSpeedBefore) > 1.8 {
+                for probe in probes {
+                    for obstacle in otherObstacles {
+                        let limit = myRadius + obstacle.radius - 0.06
+                        let delta = obstacle.center - probe
+                        if simd_dot(delta, delta) < limit * limit {
+                            hitOtherCar = true
+                            break
+                        }
+                    }
+                    if hitOtherCar { break }
+                }
+            }
+            if let crime = PoliceWorld.crimeForImpact(
+                previousCollided: wasDrivenCollided,
+                currentCollided: car.state.collided,
+                speedBefore: max(drivenSpeedBefore, carSpeed),
+                hitOtherCar: hitOtherCar
+            ) {
+                policeWorld.reportCrime(crime)
+            }
+            wasDrivenCollided = car.state.collided
+        } else {
+            wasDrivenCollided = false
+        }
+
+        // M6 wanted response: patrol units, interceptors, roadblocks, spike
+        // strips, helicopter and arresting officers.
+        let policePlayer: PolicePlayerContext
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            let car = carWorld.cars[index]
+            policePlayer = PolicePlayerContext(
+                position: SIMD2<Float>(car.state.position.x, car.state.position.z),
+                forward: VehiclePhysics.forward(yaw: car.state.yaw),
+                right: VehiclePhysics.right(yaw: car.state.yaw),
+                velocity: car.state.velocity,
+                inCar: true,
+                carSpeed: abs(car.state.speed)
+            )
+        } else {
+            policePlayer = PolicePlayerContext(
+                position: playerPoint,
+                forward: SIMD2<Float>(sinf(playerState.yaw), cosf(playerState.yaw)),
+                right: SIMD2<Float>(-cosf(playerState.yaw), sinf(playerState.yaw)),
+                velocity: playerState.horizontalVelocity,
+                inCar: false,
+                carSpeed: 0.0
+            )
+        }
+        policeWorld.update(
+            deltaTime: deltaTime,
+            player: policePlayer,
+            carWorld: carWorld,
+            world: collisionWorld,
+            raining: true
+        )
+        spikeFlashTimer = max(0.0, spikeFlashTimer - deltaTime)
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            let car = carWorld.cars[index]
+            let point = SIMD2<Float>(car.state.position.x, car.state.position.z)
+            if policeWorld.checkSpikeHit(position: point, speed: abs(car.state.speed)) {
+                var slowed = car.state
+                slowed.velocity *= 0.46
+                slowed.speed *= 0.46
+                slowed.braking = true
+                carWorld.setDrivenState(index, state: slowed)
+                spikeFlashTimer = 2.2
+            }
+        }
+        let sirenDistance = policeWorld.nearestPoliceDistance(to: focusPoint)
+        let sirenActive = policeWorld.stars > 0 && sirenDistance < 85.0 && policeWorld.arrestFlash <= 0.0
+        let sirenLevel: Float = sirenActive
+            ? max(0.22, min(0.7, 0.7 - sirenDistance / 140.0))
+            : 0.0
+        sirenAudio.update(active: sirenActive, level: sirenLevel)
         // Chase camera stays behind the car when moving; drag can orbit it at
         // any time and auto-align resumes after a short pause.
         if let index = drivenCarIndex, index >= 0, index < carWorld.count {
@@ -1154,13 +1533,6 @@ final class Renderer {
             }
             chaseCamera.pitch = ChaseCamera.clampedPitch(chaseCamera.pitch)
             chaseCamera.distance = ChaseCamera.clampedDistance(chaseCamera.distance)
-        }
-        let focusPoint: SIMD2<Float>
-        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
-            let carPos = carWorld.cars[index].state.position
-            focusPoint = SIMD2<Float>(carPos.x, carPos.z)
-        } else {
-            focusPoint = playerPoint
         }
         cityStreamer.update(focus: focusPoint)
         let instanceDraws = buildInstanceDraws(nightFactor: nightFactor, focus: focusPoint)

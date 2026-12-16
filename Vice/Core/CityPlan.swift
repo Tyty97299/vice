@@ -80,7 +80,46 @@ enum CityProto {
     static let fireEscape = roadSign + 1
     static let poolBase = fireEscape + 1
     static let poolCount = 5
-    static let prototypeCount = poolBase + poolCount
+
+    // M6 pedestrians, accessories, police fleet, helicopter and street props.
+    static let pedStyleCount = 8
+    static let pedPoliceStyle = 7
+    static let pedPartCount = 10
+    static let pedBase = poolBase + poolCount
+    static let bag = pedBase + pedStyleCount * pedPartCount
+    static let phone = bag + 1
+    static let policeCar = phone + 1
+    static let interceptorCar = policeCar + 1
+    static let policeLensRed = interceptorCar + 1
+    static let policeLensBlue = policeLensRed + 1
+    static let poolRed = policeLensBlue + 1
+    static let poolBlue = poolRed + 1
+    static let heliBody = poolBlue + 1
+    static let heliRotor = heliBody + 1
+    static let searchlight = heliRotor + 1
+    static let spikeStrip = searchlight + 1
+    static let roadblockBarrier = spikeStrip + 1
+    static let prototypeCount = roadblockBarrier + 1
+    /// Helicopter rotor hub offset in helicopter body local space.
+    static let heliRotorLocalY: Float = 1.32
+    static let heliRotorLocalZ: Float = 0.15
+
+    /// Roof light bar mounting point in car-body local space.
+    static func policeLightBarLocal(kind: CarKind) -> (y: Float, z: Float, halfWidth: Float) {
+        switch kind {
+        case .coupe: return (1.235, -0.14, 0.48)
+        case .convertible: return (0.98, -0.05, 0.44)
+        default: return (1.505, -0.22, 0.54)
+        }
+    }
+
+    /// Pedestrian prototype index: style 0...7, part 0...9 in rig part order
+    /// (hips, torso, neck, head, upper arm, lower arm, hand, upper leg, lower leg, foot).
+    static func pedPart(style: Int, part: Int) -> Int {
+        let s = min(max(style, 0), pedStyleCount - 1)
+        let p = min(max(part, 0), pedPartCount - 1)
+        return pedBase + s * pedPartCount + p
+    }
 
     /// Small street props fade out beyond this distance from the camera focus.
     static let smallDetailRange: Float = 135.0
@@ -96,7 +135,7 @@ enum CityProto {
 
     static func isSmallDetail(_ prototype: Int) -> Bool {
         switch prototype {
-        case bench, bin, hydrant, roadSign, busStop:
+        case bench, bin, hydrant, roadSign, busStop, spikeStrip, roadblockBarrier:
             return true
         default:
             return false

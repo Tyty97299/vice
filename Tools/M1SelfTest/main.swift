@@ -630,7 +630,7 @@ checkEqual(CityProto.building(style: .modern, floors: 14), 29, "last building pr
 checkEqual(CityProto.signBase, 30, "sign prototype base index")
 checkEqual(CityProto.signCount, 10, "ten neon sign prototypes")
 checkEqual(CityProto.player, 42, "player prototype index")
-checkEqual(CityProto.prototypeCount, 74, "74 shared prototypes")
+checkEqual(CityProto.prototypeCount, 167, "167 shared prototypes")
 
 var deterministicCity = true
 var sameChunkInstances = 0
@@ -1871,10 +1871,484 @@ for (m5Name, m5Proto) in [("red coupe", 0), ("navy sedan", 1), ("sand pickup", 2
 }
 check(m5PaintVerts == 4, "all four cars have painted rounded panels")
 
-if failures.isEmpty {
-    print("M1+M2+M3+M4+M5 self-test passed: \(totalChecks) checks")
+// MARK: - M6 crowds, smart traffic, wanted system and realism detail
+
+let m6World = CityCollisionWorld()
+let m6Start = SIMD2<Float>(CityPlan.playerStart.x, CityPlan.playerStart.y)
+
+// Catalog and M6 prototype geometry.
+checkEqual(CityProto.pedBase, 74, "pedestrian outfit prototypes start at index 74")
+checkEqual(CityProto.pedPart(style: 0, part: 0), CityProto.pedBase, "style 0 part 0 maps to the outfit base")
+checkEqual(CityProto.pedPart(style: CityProto.pedPoliceStyle, part: 9), CityProto.pedBase + 79, "police style last part is index 153")
+checkEqual(CityProto.bag, 154, "bag prototype index")
+checkEqual(CityProto.phone, 155, "phone prototype index")
+checkEqual(CityProto.policeCar, 156, "police car prototype index")
+checkEqual(CityProto.interceptorCar, 157, "interceptor prototype index")
+checkEqual(CityProto.policeLensRed, 158, "red lens prototype index")
+checkEqual(CityProto.policeLensBlue, 159, "blue lens prototype index")
+checkEqual(CityProto.poolRed, 160, "red pool prototype index")
+checkEqual(CityProto.poolBlue, 161, "blue pool prototype index")
+checkEqual(CityProto.heliBody, 162, "helicopter body prototype index")
+checkEqual(CityProto.heliRotor, 163, "helicopter rotor prototype index")
+checkEqual(CityProto.searchlight, 164, "searchlight prototype index")
+checkEqual(CityProto.spikeStrip, 165, "spike strip prototype index")
+checkEqual(CityProto.roadblockBarrier, 166, "roadblock barrier prototype index")
+
+var m6OutfitPartsOK = true
+var m6OutfitVertices = 0
+var m6TorsoColors = Set<UInt32>()
+func m6AverageColorKey(_ mesh: MeshData) -> UInt32 {
+    var r: Float = 0.0
+    var g: Float = 0.0
+    var b: Float = 0.0
+    for vertex in mesh.vertices {
+        r += vertex.color.x
+        g += vertex.color.y
+        b += vertex.color.z
+    }
+    let count = Float(max(mesh.vertices.count, 1))
+    let ri = UInt32(max(0, min(255, Int((r / count * 255.0).rounded()))))
+    let gi = UInt32(max(0, min(255, Int((g / count * 255.0).rounded()))))
+    let bi = UInt32(max(0, min(255, Int((b / count * 255.0).rounded()))))
+    return (ri << 16) | (gi << 8) | bi
+}
+for style in 0..<CityProto.pedStyleCount {
+    for part in 0..<CityProto.pedPartCount {
+        let mesh = prototypes[CityProto.pedPart(style: style, part: part)]
+        if mesh.vertices.isEmpty || mesh.indices.isEmpty { m6OutfitPartsOK = false }
+        m6OutfitVertices += mesh.vertices.count
+    }
+    m6TorsoColors.insert(m6AverageColorKey(prototypes[CityProto.pedPart(style: style, part: 1)]))
+}
+check(m6OutfitPartsOK, "all 80 pedestrian outfit part prototypes have geometry")
+check(m6OutfitVertices > 9000, "pedestrian outfits carry detailed clothing geometry (\(m6OutfitVertices) vertices)")
+checkEqual(m6TorsoColors.count, 8, "eight distinct shirt palettes, including the police uniform")
+let m6CivilianHead = prototypes[CityProto.pedPart(style: 0, part: 3)]
+let m6PoliceHead = prototypes[CityProto.pedPart(style: CityProto.pedPoliceStyle, part: 3)]
+check(m6PoliceHead.vertices.count > m6CivilianHead.vertices.count + 60, "police cap and badge add geometry to the head prototype")
+let m6PoliceTorso = prototypes[CityProto.pedPart(style: CityProto.pedPoliceStyle, part: 1)]
+check(m6PoliceTorso.vertices.count > 180, "police torso carries badge and uniform detail")
+
+let m6BagMesh = prototypes[CityProto.bag]
+let m6BagMinY = m6BagMesh.vertices.map { $0.position.y }.min() ?? 0.0
+let m6BagMaxY = m6BagMesh.vertices.map { $0.position.y }.max() ?? 0.0
+check(m6BagMesh.vertices.count > 300 && m6BagMinY < -0.42 && m6BagMaxY > -0.03, "bag prototype hangs from its grip with a rounded canvas body")
+let m6PhoneMesh = prototypes[CityProto.phone]
+let m6PhoneScreenVerts = m6PhoneMesh.vertices.filter { abs($0.params.w - 3.0) < 0.01 && $0.params.z > 2.0 }.count
+check(m6PhoneMesh.vertices.count > 150 && m6PhoneScreenVerts > 40, "phone prototype has a lit screen facing forward")
+
+let m6SedanMesh = prototypes[CityProto.car(kindIndex: 1)]
+let m6CoupeMesh = prototypes[CityProto.car(kindIndex: 0)]
+let m6PoliceMesh = prototypes[CityProto.policeCar]
+let m6InterceptorMesh = prototypes[CityProto.interceptorCar]
+let m6PoliceMaxZ = m6PoliceMesh.vertices.map { $0.position.z }.max() ?? 0.0
+let m6InterceptorMaxZ = m6InterceptorMesh.vertices.map { $0.position.z }.max() ?? 0.0
+check(m6PoliceMesh.vertices.count > m6SedanMesh.vertices.count + 400, "police cruiser adds livery, push bar and light bar to the sedan body")
+check(m6InterceptorMesh.vertices.count > m6CoupeMesh.vertices.count + 400, "police interceptor adds livery and equipment to the coupe body")
+check(m6PoliceMaxZ > CarCatalog.sedan.halfLength && m6InterceptorMaxZ > CarCatalog.coupe.halfLength, "police push bars sit proud of the front bumper")
+let m6PoliceWhiteBlue = m6PoliceMesh.vertices.filter { $0.params.x < 0.35 && $0.color.z > 0.35 }.count
+check(m6PoliceWhiteBlue > 250, "police livery paints white panels and blue stripes into the body")
+let m6PoliceDark = m6PoliceMesh.vertices.filter { $0.color.x < 0.06 && $0.color.y < 0.07 && $0.color.z < 0.11 && $0.params.x > 0.2 }.count
+check(m6PoliceDark > 800, "police body keeps the glossy black base paint")
+
+let m6LensRedMesh = prototypes[CityProto.policeLensRed]
+let m6LensBlueMesh = prototypes[CityProto.policeLensBlue]
+check(m6LensRedMesh.vertices.allSatisfy { abs($0.params.w - 3.0) < 0.01 && $0.params.z > 10.0 } && m6LensRedMesh.vertices.count > 200, "red light bar lens is always-emissive and bright")
+check(m6LensBlueMesh.vertices.allSatisfy { abs($0.params.w - 3.0) < 0.01 && $0.params.z > 10.0 } && m6LensBlueMesh.vertices.count > 200, "blue light bar lens is always-emissive and bright")
+let m6PoolRedMesh = prototypes[CityProto.poolRed]
+let m6PoolBlueMesh = prototypes[CityProto.poolBlue]
+check(m6PoolRedMesh.vertices.allSatisfy { $0.params.w == 0.0 } && (m6PoolRedMesh.vertices.map { $0.params.z }.max() ?? 0.0) > 4.0 && m6PoolRedMesh.vertices.count > 400, "red police pool is a night-gated radial light pool")
+check(m6PoolBlueMesh.vertices.allSatisfy { $0.params.w == 0.0 } && (m6PoolBlueMesh.vertices.map { $0.params.z }.max() ?? 0.0) > 4.0 && m6PoolBlueMesh.vertices.count > 400, "blue police pool is a night-gated radial light pool")
+let m6Bar = CityProto.policeLightBarLocal(kind: .sedan)
+let m6CoupeBar = CityProto.policeLightBarLocal(kind: .coupe)
+check(m6Bar.y > CarCatalog.sedan.bodyHeight - 0.2 && m6Bar.halfWidth > 0.4 && m6CoupeBar.y > CarCatalog.coupe.bodyHeight - 0.1, "roof light bar mounts sit on both police roofs")
+
+let m6HeliMesh = prototypes[CityProto.heliBody]
+let m6HeliMinZ = m6HeliMesh.vertices.map { $0.position.z }.min() ?? 0.0
+let m6HeliMaxZ = m6HeliMesh.vertices.map { $0.position.z }.max() ?? 0.0
+let m6HeliMinY = m6HeliMesh.vertices.map { $0.position.y }.min() ?? 0.0
+let m6HeliMaxY = m6HeliMesh.vertices.map { $0.position.y }.max() ?? 0.0
+check(m6HeliMesh.vertices.count > 2500, "helicopter hull has detailed fuselage, cockpit, skids and tail geometry (\(m6HeliMesh.vertices.count) vertices)")
+check(m6HeliMaxZ > 2.5 && m6HeliMinZ < -5.4, "helicopter spans nose to tail boom")
+check(m6HeliMinY < -1.1 && m6HeliMaxY > 1.2, "helicopter has landing skids and a rotor mast")
+let m6RotorMesh = prototypes[CityProto.heliRotor]
+let m6RotorRadius = m6RotorMesh.vertices.map { sqrtf($0.position.x * $0.position.x + $0.position.z * $0.position.z) }.max() ?? 0.0
+check(m6RotorMesh.vertices.count > 350 && m6RotorRadius > 3.5 && m6RotorRadius < 4.2, "rotor prototype has four long blades around a hub (\(m6RotorRadius) m)")
+let m6SearchMesh = prototypes[CityProto.searchlight]
+check(m6SearchMesh.vertices.count > 400 && m6SearchMesh.vertices.allSatisfy { abs($0.params.w - 3.0) < 0.01 } && (m6SearchMesh.vertices.map { $0.params.z }.max() ?? 0.0) > 3.0, "searchlight pool is an always-emissive ground spot")
+let m6SpikeMesh = prototypes[CityProto.spikeStrip]
+let m6SpikeHalfX = m6SpikeMesh.vertices.map { abs($0.position.x) }.max() ?? 0.0
+let m6SpikeMaxY = m6SpikeMesh.vertices.map { $0.position.y }.max() ?? 0.0
+check(m6SpikeMesh.vertices.count > 900 && abs(m6SpikeHalfX - PoliceWorld.spikeHalfWidth) < 0.05 && m6SpikeMaxY > 0.25, "spike strip spans the road width with raised steel spikes and warning ends")
+let m6BarrierMesh = prototypes[CityProto.roadblockBarrier]
+let m6BarrierHalfX = m6BarrierMesh.vertices.map { abs($0.position.x) }.max() ?? 0.0
+let m6BarrierMaxY = m6BarrierMesh.vertices.map { $0.position.y }.max() ?? 0.0
+let m6BarrierAmber = m6BarrierMesh.vertices.filter { abs($0.params.w - 3.0) < 0.01 && $0.params.z > 3.0 }.count
+check(m6BarrierMesh.vertices.count > 500 && m6BarrierHalfX > 1.6 && m6BarrierMaxY > 1.1 && m6BarrierAmber > 20, "roadblock barrier has striped board, A-frame legs and amber beacons")
+
+// Pedestrian crowd.
+var m6Peds = PedestrianWorld(world: m6World)
+checkEqual(m6Peds.peds.count, 40, "forty pooled pedestrians")
+check(m6Peds.visibleCount(near: m6Start, radius: 70.0) >= 20, "at least twenty pedestrians are visible near the start (\(m6Peds.visibleCount(near: m6Start, radius: 70.0)))")
+check(m6Peds.distinctStyles >= 7, "promenade crowd mixes seven civilian outfits")
+let m6PedHeights = m6Peds.peds.map { $0.heightScale }
+let m6PedSpeeds = m6Peds.peds.map { $0.walkSpeed }
+check((m6PedHeights.max() ?? 0) - (m6PedHeights.min() ?? 0) > 0.2, "pedestrians vary in height")
+check((m6PedSpeeds.max() ?? 0) - (m6PedSpeeds.min() ?? 0) > 0.5, "pedestrians vary in walking speed")
+check(m6Peds.bagCount > 0 && m6Peds.phoneCount > 0, "some pedestrians carry bags and phones")
+check(m6Peds.busWaiterCount >= 8, "bus stop crowds wait along the promenade (\(m6Peds.busWaiterCount) people)")
+let m6BeachStops = PedestrianWorld.beachBusStops()
+var m6BusWaitersNearStops = 0
+for ped in m6Peds.peds where ped.role == .busWaiter {
+    let point = SIMD2<Float>(ped.position.x, ped.position.z)
+    if m6BeachStops.contains(where: { simd_distance($0, point) < 7.0 }) { m6BusWaitersNearStops += 1 }
+}
+check(m6BusWaitersNearStops >= 8, "beach bus waiters stand at the bus stop props")
+var m6StartScreenshot: [SIMD2<Float>] = []
+for ped in m6Peds.peds { m6StartScreenshot.append(SIMD2<Float>(ped.position.x, ped.position.z)) }
+var m6CrossingSeen = false
+var m6PedsSafe = true
+for _ in 0..<30 {
+    m6Peds.update(deltaTime: 1.0 / 60.0, focus: m6Start, playerInCar: false, vehicles: [], world: m6World)
+    if m6Peds.crossingCount > 0 { m6CrossingSeen = true }
+}
+check(m6CrossingSeen, "some promenade groups walk across the coastal crossing")
+for _ in 0..<420 {
+    m6Peds.update(deltaTime: 1.0 / 60.0, focus: m6Start, playerInCar: false, vehicles: [], world: m6World)
+}
+for ped in m6Peds.peds {
+    if !ped.position.x.isFinite || !ped.position.y.isFinite || !ped.position.z.isFinite { m6PedsSafe = false }
+    if ped.position.z < PedestrianWorld.promenadeMinZ - 0.01 { m6PedsSafe = false }
+    if m6World.isPointBlocked(x: ped.position.x, y: ped.position.y + 0.9, z: ped.position.z, margin: 0.0) { m6PedsSafe = false }
+}
+check(m6PedsSafe, "beach pedestrians stay out of walls and never walk into the ocean for 8 seconds")
+var m6PedsMoved = 0
+for (index, ped) in m6Peds.peds.enumerated() {
+    let point = SIMD2<Float>(ped.position.x, ped.position.z)
+    if simd_distance(point, m6StartScreenshot[index]) > 1.5 { m6PedsMoved += 1 }
+}
+check(m6PedsMoved >= 24, "promenade groups cover ground and cross (\(m6PedsMoved) of 40 moved)")
+
+// City sidewalk crowd rebuild.
+var m6CityPeds = PedestrianWorld(world: m6World)
+let m6CityFocus = SIMD2<Float>(0.0, -300.0)
+var m6CityCrossingSeen = false
+for _ in 0..<120 {
+    m6CityPeds.update(deltaTime: 1.0 / 60.0, focus: m6CityFocus, playerInCar: false, vehicles: [], world: m6World)
+    if m6CityPeds.crossingCount > 0 { m6CityCrossingSeen = true }
+}
+check(m6CityPeds.visibleCount(near: m6CityFocus, radius: 70.0) >= 20, "at least twenty pedestrians are visible near a city block (\(m6CityPeds.visibleCount(near: m6CityFocus, radius: 70.0)))")
+check(m6CityPeds.distinctStyles >= 7 && m6CityPeds.busWaiterCount >= 8, "city crowd mixes outfits and waits at block bus stops")
+check(m6CityCrossingSeen, "city groups cross at the corner crossings")
+var m6CityPedsSafe = true
+for ped in m6CityPeds.peds {
+    if !ped.position.x.isFinite || !ped.position.y.isFinite || !ped.position.z.isFinite { m6CityPedsSafe = false }
+    if m6World.isPointBlocked(x: ped.position.x, y: ped.position.y + 0.9, z: ped.position.z, margin: 0.0) { m6CityPedsSafe = false }
+}
+check(m6CityPedsSafe, "city pedestrians stay on sidewalks and out of building walls")
+
+// Cars make pedestrians step away and hurry.
+var m6StartlePeds = PedestrianWorld(world: m6World)
+let m6ScareIndex = 5
+let m6ScareStart = m6StartlePeds.peds[m6ScareIndex].position
+var m6ScareState = VehiclePhysics.initialState(
+    definition: CarCatalog.sedan,
+    position: SIMD2<Float>(m6ScareStart.x, m6ScareStart.z + 2.3),
+    yaw: 0.0,
+    world: m6World
+)
+m6ScareState.velocity = SIMD2<Float>(0.0, 6.0)
+m6ScareState.speed = 6.0
+let m6ScareVehicle = PedestrianVehicle(state: m6ScareState, definition: CarCatalog.sedan, isDriven: true)
+let m6ScareCarPoint = SIMD2<Float>(m6ScareState.position.x, m6ScareState.position.z)
+let m6ScareDistBefore = simd_distance(SIMD2<Float>(m6ScareStart.x, m6ScareStart.z), m6ScareCarPoint)
+m6StartlePeds.update(deltaTime: 1.0 / 60.0, focus: m6Start, playerInCar: true, vehicles: [m6ScareVehicle], world: m6World)
+check(m6StartlePeds.peds[m6ScareIndex].hurryTimer > 0.5, "a close car startles a pedestrian into hurrying")
+for _ in 0..<36 {
+    m6StartlePeds.update(deltaTime: 1.0 / 60.0, focus: m6Start, playerInCar: true, vehicles: [m6ScareVehicle], world: m6World)
+}
+let m6ScarePed = m6StartlePeds.peds[m6ScareIndex]
+let m6ScareDistAfter = simd_distance(SIMD2<Float>(m6ScarePed.position.x, m6ScarePed.position.z), m6ScareCarPoint)
+check(m6ScareDistAfter > m6ScareDistBefore + 0.4, "a pedestrian steps away from an approaching car (\(m6ScareDistBefore) to \(m6ScareDistAfter) m)")
+check(m6ScarePed.animation.jogBlend > 0.5 || m6ScarePed.hurryTimer > 0.0, "hurrying pedestrians switch toward the jog cycle")
+
+// Scaled articulated crowd rig and held accessories.
+var m6CrowdAnim = CharacterAnimationState()
+for _ in 0..<90 {
+    m6CrowdAnim = CharacterRig.updatedCrowdAnimation(
+        m6CrowdAnim, speed: 1.3, deltaTime: 1.0 / 60.0, hurry: false, phoneTarget: 1.0, carryTarget: 1.0
+    )
+}
+check(m6CrowdAnim.moveBlend > 0.9 && m6CrowdAnim.jogBlend < 0.2, "walking crowd speed blends into the walk cycle")
+check(m6CrowdAnim.phoneBlend > 0.8 && m6CrowdAnim.carryBlend > 0.8, "phone and bag poses blend in while walking")
+for _ in 0..<60 {
+    m6CrowdAnim = CharacterRig.updatedCrowdAnimation(
+        m6CrowdAnim, speed: 3.2, deltaTime: 1.0 / 60.0, hurry: true, phoneTarget: 0.0, carryTarget: 1.0
+    )
+}
+check(m6CrowdAnim.jogBlend > 0.8, "hurrying crowd speed blends into the jog cycle")
+let m6ShortPed = m6Peds.peds.min(by: { $0.heightScale < $1.heightScale }) ?? m6Peds.peds[0]
+let m6TallPed = m6Peds.peds.max(by: { $0.heightScale < $1.heightScale }) ?? m6Peds.peds[0]
+let m6ShortPose = CharacterRig.solve(animation: m6ShortPed.animation, basePosition: SIMD3<Float>(0, 0, 0), yaw: 0.0, scale: m6ShortPed.heightScale)
+let m6TallPose = CharacterRig.solve(animation: m6TallPed.animation, basePosition: SIMD3<Float>(0, 0, 0), yaw: 0.0, scale: m6TallPed.heightScale)
+check(abs(min(m6ShortPose.leftFootSoleY, m6ShortPose.rightFootSoleY)) < 0.04 && abs(min(m6TallPose.leftFootSoleY, m6TallPose.rightFootSoleY)) < 0.04, "scaled pedestrians keep their feet planted")
+check(m6TallPose.headHeight > m6ShortPose.headHeight + 0.2, "height scale changes the articulated body height")
+var m6IdleCrowd = CharacterAnimationState()
+m6IdleCrowd.moveBlend = 0.0
+let m6IdleCrowdPose = CharacterRig.solve(animation: m6IdleCrowd, basePosition: SIMD3<Float>(0, 0, 0), yaw: 0.0)
+var m6PhoneCrowd = m6IdleCrowd
+m6PhoneCrowd.phoneBlend = 1.0
+let m6PhonePose = CharacterRig.solve(animation: m6PhoneCrowd, basePosition: SIMD3<Float>(0, 0, 0), yaw: 0.0)
+check(m6PhonePose.rightHandForward > m6IdleCrowdPose.rightHandForward + 0.15, "phone pose raises the right hand in front of the body")
+var m6CarryCrowd = m6IdleCrowd
+m6CarryCrowd.carryBlend = 1.0
+let m6CarryPose = CharacterRig.solve(animation: m6CarryCrowd, basePosition: SIMD3<Float>(0, 0, 0), yaw: 0.0)
+check(m6CarryPose.leftHandTransform.columns.3.y < m6IdleCrowdPose.leftHandTransform.columns.3.y - 0.02, "bag pose lowers the left hand to carry weight")
+
+// Smart traffic: lane loops, signals, stop lines and turns.
+var m6Traffic = CarWorld(world: m6World)
+checkEqual(m6Traffic.trafficCount, 18, "eighteen traffic cars share the nine lane loops")
+checkEqual(m6Traffic.routes.count, 9, "nine 300 m lane loops cover the road grid")
+let m6TrafficKinds = Set(m6Traffic.cars.filter { !$0.parked }.map { $0.kind })
+checkEqual(m6TrafficKinds.count, 4, "traffic includes all four car kinds")
+var m6LaneOffsetsOK = true
+for route in m6Traffic.routes {
+    for point in route {
+        let dx = abs(abs(point.x - CarWorld.nearestRoadLine(point.x)) - CarWorld.trafficLaneOffset)
+        let dz = abs(abs(point.y - CarWorld.nearestRoadLine(point.y)) - CarWorld.trafficLaneOffset)
+        if dx > 0.01 || dz > 0.01 { m6LaneOffsetsOK = false }
+    }
+}
+check(m6LaneOffsetsOK, "lane loops run three metres inside the road centre lines")
+check(CarWorld.signalState(axis: .eastWest, time: 0.0) == .green && CarWorld.signalState(axis: .northSouth, time: 0.0) == .red, "east-west starts green while north-south is red")
+check(CarWorld.signalState(axis: .eastWest, time: 11.0) == .yellow && CarWorld.signalState(axis: .eastWest, time: 12.5) == .red, "east-west goes yellow then all-red")
+check(CarWorld.signalState(axis: .northSouth, time: 14.0) == .green && CarWorld.signalState(axis: .northSouth, time: 24.0) == .yellow && CarWorld.signalState(axis: .northSouth, time: 25.5) == .red, "north-south follows the 26 second signal cycle")
+let m6PickupIndex = m6Traffic.parkedCount + 2
+let m6PickupStart = m6Traffic.cars[m6PickupIndex]
+check(m6PickupStart.kind == .pickup && m6PickupStart.state.position.z > 100.0 && m6PickupStart.state.position.z < 106.0, "second north-south traffic car starts south of its red light")
+func m6StepTraffic(_ world: inout CarWorld, seconds: Float, driven: Int? = nil, player: SIMD2<Float>? = nil) {
+    let steps = max(1, Int((seconds * 60.0).rounded()))
+    let dt = seconds / Float(steps)
+    for _ in 0..<steps {
+        world.updateTraffic(
+            drivenCarIndex: driven, deltaTime: dt, world: m6World, raining: true, playerPosition: player
+        )
+    }
+}
+m6StepTraffic(&m6Traffic, seconds: 11.0)
+let m6PickupStopped = m6Traffic.cars[m6PickupIndex]
+check(abs(m6PickupStopped.state.speed) < 0.7, "north-south pickup stops for the red light (\(m6PickupStopped.state.speed) m/s)")
+check(m6PickupStopped.state.position.z > 136.0 && m6PickupStopped.state.position.z < 141.6, "pickup stops at the stop line before the junction (z \(m6PickupStopped.state.position.z))")
+m6StepTraffic(&m6Traffic, seconds: 6.0)
+let m6PickupGo = m6Traffic.cars[m6PickupIndex]
+check(m6PickupGo.state.position.z > 143.0, "pickup moves off when its light turns green (z \(m6PickupGo.state.position.z))")
+var m6TrafficAllKindsMoved = false
+for (index, car) in m6Traffic.cars.enumerated() where !car.parked {
+    if index == m6PickupIndex { continue }
+    if simd_length(SIMD2<Float>(car.state.position.x, car.state.position.z)) > 0.0 && abs(car.state.speed) > 0.5 {
+        m6TrafficAllKindsMoved = true
+    }
+}
+check(m6TrafficAllKindsMoved, "traffic keeps flowing after the signal change")
+var m6TurnTraffic = CarWorld(world: m6World)
+let m6YawBefore = m6TurnTraffic.cars.map { $0.state.yaw }
+m6StepTraffic(&m6TurnTraffic, seconds: 22.0)
+var m6TurnSeen = false
+var m6TurnSafe = true
+for (index, car) in m6TurnTraffic.cars.enumerated() where !car.parked {
+    let yawDelta = abs(VehiclePhysics.wrapAngle(car.state.yaw - m6YawBefore[index]))
+    if yawDelta > 0.45 { m6TurnSeen = true }
+    if VehiclePhysics.hasBuildingCollision(state: car.state, definition: car.definition, world: m6World) { m6TurnSafe = false }
+    if !car.state.position.x.isFinite || !car.state.position.y.isFinite || !car.state.position.z.isFinite { m6TurnSafe = false }
+}
+check(m6TurnSeen, "traffic cars steer and turn at junctions")
+check(m6TurnSafe, "traffic never drives through buildings and keeps finite state")
+let m6MovingCars = m6TurnTraffic.cars.filter { !$0.parked }
+var m6CarSpacingOK = true
+for i in 0..<m6MovingCars.count {
+    let a = SIMD2<Float>(m6MovingCars[i].state.position.x, m6MovingCars[i].state.position.z)
+    for j in (i + 1)..<m6MovingCars.count {
+        let b = SIMD2<Float>(m6MovingCars[j].state.position.x, m6MovingCars[j].state.position.z)
+        if simd_distance(a, b) < 1.2 { m6CarSpacingOK = false }
+    }
+}
+check(m6CarSpacingOK, "traffic cars never pass through each other")
+
+// Wanted system composition, crimes, spikes, helicopter and roadblocks.
+checkEqual(PoliceWorld.maxStars, 6, "six wanted stars")
+let m6Comp1 = PoliceWorld.desiredComposition(for: 1)
+let m6Comp2 = PoliceWorld.desiredComposition(for: 2)
+let m6Comp3 = PoliceWorld.desiredComposition(for: 3)
+let m6Comp4 = PoliceWorld.desiredComposition(for: 4)
+let m6Comp5 = PoliceWorld.desiredComposition(for: 5)
+let m6Comp6 = PoliceWorld.desiredComposition(for: 6)
+check(m6Comp1.patrol == 1 && m6Comp1.vehicleCount == 1 && !m6Comp1.helicopter && m6Comp1.spikes == 0, "one star sends one patrol car")
+check(m6Comp2.patrol == 2 && m6Comp2.vehicleCount == 2 && !m6Comp2.helicopter, "two stars send two patrol cars")
+check(m6Comp3.patrol == 3 && m6Comp3.roadblocks == 1 && !m6Comp3.helicopter, "three stars add units and a roadblock")
+check(m6Comp4.helicopter && m6Comp4.roadblocks >= 1 && m6Comp4.spikes == 0, "four stars add the police helicopter")
+check(m6Comp5.interceptors == 2 && m6Comp5.spikes == 2 && m6Comp5.helicopter, "five stars add interceptors and spike strips")
+check(m6Comp6.interceptors == 3 && m6Comp6.roadblocks == 2 && m6Comp6.spikes == 3 && m6Comp6.patrol == 3 && m6Comp6.helicopter, "six stars send the full response")
+check(PoliceWorld.crimeForImpact(previousCollided: false, currentCollided: false, speedBefore: 6.0, hitOtherCar: true) == .hitCar, "hitting another car is a wanted crime")
+check(PoliceWorld.crimeForImpact(previousCollided: false, currentCollided: true, speedBefore: 4.0, hitOtherCar: false) == .damageProperty, "slamming into a building is property damage")
+check(PoliceWorld.crimeForImpact(previousCollided: true, currentCollided: true, speedBefore: 4.0, hitOtherCar: false) == nil, "sustained contact does not spam property stars")
+check(PoliceWorld.crimeForImpact(previousCollided: false, currentCollided: false, speedBefore: 0.8, hitOtherCar: true) == nil, "a gentle bump is not a car-hit crime")
+
+let m6PoliceCars = CarWorld(world: m6World)
+let m6RoadPoint = SIMD2<Float>(75.0, -450.0)
+let m6CtxRoad = PolicePlayerContext(
+    position: m6RoadPoint, forward: SIMD2<Float>(1.0, 0.0), right: SIMD2<Float>(0.0, 1.0),
+    velocity: SIMD2<Float>(0.0, 0.0), inCar: true, carSpeed: 0.0
+)
+func m6StepPolice(_ world: inout PoliceWorld, seconds: Float, context: PolicePlayerContext) {
+    let steps = max(1, Int((seconds * 60.0).rounded()))
+    let dt = seconds / Float(steps)
+    for _ in 0..<steps {
+        world.update(deltaTime: dt, player: context, carWorld: m6PoliceCars, world: m6World, raining: true)
+    }
+}
+var m6P1 = PoliceWorld()
+check(m6P1.reportCrime(.stealCar), "stealing a car reports a crime")
+checkEqual(m6P1.stars, 1, "stealing a car raises one star")
+check(!m6P1.reportCrime(.stealCar) && m6P1.stars == 1, "repeated theft reports inside the cooldown do not stack")
+m6StepPolice(&m6P1, seconds: 1.0 / 60.0, context: m6CtxRoad)
+checkEqual(m6P1.activeUnitCount, 1, "one star spawns one police car")
+check(m6P1.units.first?.role == .patrol && m6P1.units.first?.kind == .sedan, "one-star unit is a patrol sedan")
+check(!m6P1.helicopter.active && m6P1.spikes.isEmpty, "one star has no helicopter or spikes")
+
+var m6P2 = PoliceWorld()
+m6P2.reportCrime(.hitCar)
+m6P2.reportCrime(.hitPedestrian)
+checkEqual(m6P2.stars, 2, "hitting a car and a pedestrian raises two stars")
+m6StepPolice(&m6P2, seconds: 1.0 / 60.0, context: m6CtxRoad)
+checkEqual(m6P2.activeUnitCount, 2, "two stars spawn two patrol cars")
+check(m6P2.units.allSatisfy { $0.role == .patrol }, "two-star response is patrol cars only")
+
+var m6P3 = PoliceWorld()
+m6P3.reportCrime(.hitCar)
+m6P3.reportCrime(.hitPedestrian)
+m6P3.reportCrime(.damageProperty)
+checkEqual(m6P3.stars, 3, "three crimes raise three stars")
+m6StepPolice(&m6P3, seconds: 1.0 / 60.0, context: m6CtxRoad)
+let m6P3Patrol = m6P3.units.filter { $0.active && $0.role == .patrol }.count
+let m6P3Blocks = m6P3.units.filter { $0.active && $0.role == .roadblock }.count
+check(m6P3Patrol >= 2 && m6P3Blocks >= 1, "three stars add more units and a roadblock")
+check(!m6P3.helicopter.active, "three stars have no helicopter yet")
+
+var m6P4 = PoliceWorld()
+for crime in WantedCrime.allCases { m6P4.reportCrime(crime) }
+checkEqual(m6P4.stars, 4, "four distinct crimes raise four stars")
+m6StepPolice(&m6P4, seconds: 1.0 / 60.0, context: m6CtxRoad)
+check(m6P4.helicopter.active, "four stars call in the police helicopter")
+check(m6P4.units.contains { $0.role == .roadblock }, "four stars keep a roadblock on the road")
+for _ in 0..<120 {
+    m6StepPolice(&m6P4, seconds: 1.0 / 60.0, context: m6CtxRoad)
+}
+var m6PoliceUnitsSafe = true
+for unit in m6P4.units where unit.active {
+    let def = PoliceWorld.definition(for: unit.role)
+    if VehiclePhysics.hasBuildingCollision(state: unit.state, definition: def, world: m6World) { m6PoliceUnitsSafe = false }
+    if !unit.state.position.x.isFinite || !unit.state.position.y.isFinite || !unit.state.position.z.isFinite { m6PoliceUnitsSafe = false }
+}
+let m6HeliPos = m6P4.helicopter.position
+check(m6PoliceUnitsSafe, "police units chase without driving through buildings")
+check(m6HeliPos.x.isFinite && m6HeliPos.y > 15.0 && m6HeliPos.z.isFinite && m6P4.helicopter.rotorPhase.isFinite, "helicopter holds altitude and spins its rotor")
+check(simd_distance(SIMD2<Float>(m6HeliPos.x, m6HeliPos.z), m6RoadPoint) < 60.0, "helicopter orbits near the player")
+check(m6P4.helicopter.searchlightTarget.x.isFinite && m6P4.helicopter.searchlightTarget.y.isFinite, "helicopter searchlight has a finite ground target")
+
+var m6P5 = PoliceWorld()
+for crime in WantedCrime.allCases { m6P5.reportCrime(crime) }
+m6StepPolice(&m6P5, seconds: 0.86, context: m6CtxRoad)
+m6P5.reportCrime(.hitCar)
+checkEqual(m6P5.stars, 5, "a fifth crime raises five stars")
+m6StepPolice(&m6P5, seconds: 1.0 / 60.0, context: m6CtxRoad)
+let m6P5Interceptors = m6P5.units.filter { $0.active && $0.role == .interceptor }.count
+check(m6P5Interceptors >= 1, "five stars send faster interceptors")
+check(m6P5.units.contains { $0.role == .interceptor && $0.kind == .coupe }, "interceptors use the coupe police body")
+check(m6P5.spikes.count == 2, "five stars lay two spike strips (\(m6P5.spikes.count))")
+if let strip = m6P5.spikes.first {
+    check(m6P5.checkSpikeHit(position: strip.position, speed: 8.0), "driving over a spike strip pops the tyres")
+    check(!m6P5.checkSpikeHit(position: strip.position, speed: 8.0), "a triggered spike strip does not fire twice")
+    check(m6P5.spikes.first?.triggered == true, "spike strip records that it was hit")
+    if m6P5.spikes.count > 1 {
+        check(!m6P5.checkSpikeHit(position: m6P5.spikes[1].position, speed: 0.8), "a slow car does not trigger a spike strip")
+    }
+}
+
+var m6P6 = PoliceWorld()
+for crime in WantedCrime.allCases { m6P6.reportCrime(crime) }
+m6StepPolice(&m6P6, seconds: 0.86, context: m6CtxRoad)
+m6P6.reportCrime(.hitCar)
+m6StepPolice(&m6P6, seconds: 0.86, context: m6CtxRoad)
+m6P6.reportCrime(.hitPedestrian)
+checkEqual(m6P6.stars, 6, "six crimes raise the full six stars")
+m6StepPolice(&m6P6, seconds: 1.0 / 60.0, context: m6CtxRoad)
+let m6P6Patrol = m6P6.units.filter { $0.active && $0.role == .patrol }.count
+let m6P6Interceptors = m6P6.units.filter { $0.active && $0.role == .interceptor }.count
+let m6P6Blocks = m6P6.units.filter { $0.active && $0.role == .roadblock }.count
+check(m6P6Patrol >= 2 && m6P6Interceptors >= 2 && m6P6Blocks >= 1, "six stars send patrols, interceptors and roadblocks")
+check(m6P6.spikes.count == 3 && m6P6.helicopter.active, "six stars add three spike strips and the helicopter")
+m6StepPolice(&m6P6, seconds: 0.86, context: m6CtxRoad)
+m6P6.reportCrime(.damageProperty)
+checkEqual(m6P6.stars, 6, "wanted stars cap at six")
+let m6P6PoolCheck = m6P6.units.allSatisfy { $0.role != .interceptor || $0.kind == .coupe }
+check(m6P6PoolCheck, "all interceptors draw with the interceptor prototype")
+
+// Cooldown: hide far away and stars drop one at a time, then clear.
+var m6Cool = PoliceWorld()
+m6Cool.reportCrime(.hitCar)
+m6Cool.reportCrime(.stealCar)
+m6Cool.reportCrime(.hitPedestrian)
+checkEqual(m6Cool.stars, 3, "cooldown test starts at three stars")
+m6StepPolice(&m6Cool, seconds: 1.0 / 60.0, context: m6CtxRoad)
+let m6CoolUnitsSpawned = m6Cool.activeUnitCount
+check(m6CoolUnitsSpawned >= 2, "three-star units spawn before going into hiding")
+let m6FarCtx = PolicePlayerContext(
+    position: SIMD2<Float>(-500.0, 450.0), forward: SIMD2<Float>(1.0, 0.0), right: SIMD2<Float>(0.0, 1.0),
+    velocity: SIMD2<Float>(0.0, 0.0), inCar: true, carSpeed: 0.0
+)
+m6StepPolice(&m6Cool, seconds: 4.15, context: m6FarCtx)
+checkEqual(m6Cool.stars, 2, "four seconds out of sight cools three stars to two")
+m6StepPolice(&m6Cool, seconds: 4.15, context: m6FarCtx)
+checkEqual(m6Cool.stars, 1, "another four seconds cools two stars to one")
+m6StepPolice(&m6Cool, seconds: 4.15, context: m6FarCtx)
+checkEqual(m6Cool.stars, 0, "the last star clears after staying hidden")
+check(m6Cool.units.isEmpty && m6Cool.officers.isEmpty && m6Cool.spikes.isEmpty && !m6Cool.helicopter.active, "zero stars clear every police unit and prop")
+checkEqual(m6Cool.cooldownDropCount, 3, "cooldown drops one star at a time")
+
+// Foot officer chases and arrests the player on foot.
+var m6Arrest = PoliceWorld()
+m6Arrest.reportCrime(.hitCar)
+m6StepPolice(&m6Arrest, seconds: 1.0 / 60.0, context: m6CtxRoad)
+if let unit = m6Arrest.units.first(where: { $0.active && $0.role == .patrol }) {
+    let ucenter = SIMD2<Float>(unit.state.position.x, unit.state.position.z)
+    let uright = VehiclePhysics.right(yaw: unit.state.yaw)
+    let footPoint = ucenter + uright * 2.4
+    let m6FootCtx = PolicePlayerContext(
+        position: footPoint, forward: VehiclePhysics.forward(yaw: unit.state.yaw), right: uright,
+        velocity: SIMD2<Float>(0.0, 0.0), inCar: false, carSpeed: 0.0
+    )
+    var m6Arrested = false
+    var m6OfficerSeen = false
+    for _ in 0..<240 {
+        m6StepPolice(&m6Arrest, seconds: 1.0 / 60.0, context: m6FootCtx)
+        if m6Arrest.activeOfficerCount > 0 { m6OfficerSeen = true }
+        if m6Arrest.arrestCount > 0 { m6Arrested = true; break }
+    }
+    check(m6OfficerSeen, "on foot, a patrol unit sends an officer after the player")
+    check(m6Arrested, "the officer chases and arrests the player on foot")
+    checkEqual(m6Arrest.stars, 0, "an arrest clears the wanted stars")
+    check(m6Arrest.arrestFlash > 0.0, "an arrest triggers the BUSTED alert")
 } else {
-    print("M1+M2+M3+M4+M5 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    check(false, "foot arrest test needs a spawned patrol unit")
+    check(false, "the officer chases and arrests the player on foot")
+    check(false, "an arrest clears the wanted stars")
+    check(false, "an arrest triggers the BUSTED alert")
+}
+
+if failures.isEmpty {
+    print("M1+M2+M3+M4+M5+M6 self-test passed: \(totalChecks) checks")
+} else {
+    print("M1+M2+M3+M4+M5+M6 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }
