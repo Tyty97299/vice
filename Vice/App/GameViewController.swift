@@ -2546,38 +2546,32 @@ final class MinimapView: UIView {
         // centre line so the road network reads at a glance.
         let gridTop = point(0, CityPlan.halfExtent).y
         let gridBottom = point(0, CityPlan.promenadeNorthZ).y
-        var roadCenters: [(verticalX: CGFloat?, horizontalY: CGFloat?)] = []
+        var roadCenters: [(verticalX: CGFloat, horizontalY: CGFloat)] = []
         var roadLine: Float = -450.0
         while roadLine <= 450.01 {
-            roadCenters.append((point(roadLine, 0).x, point(0, roadLine).y))
+            let vx: CGFloat = point(roadLine, 0).x
+            let hy: CGFloat = point(0, roadLine).y
+            roadCenters.append((vx, hy))
             roadLine += 150.0
         }
         for (vx, hy) in roadCenters {
-            if let vx = vx {
-                ctx.setFillColor(UIColor(red: 0.09, green: 0.11, blue: 0.15, alpha: 0.98).cgColor)
-                ctx.fill(CGRect(x: vx - 3.0, y: gridTop, width: 6.0, height: max(gridBottom - gridTop, 1)))
-                ctx.setFillColor(UIColor(red: 0.40, green: 0.45, blue: 0.54, alpha: 0.98).cgColor)
-                ctx.fill(CGRect(x: vx - 1.9, y: gridTop, width: 3.8, height: max(gridBottom - gridTop, 1)))
-            }
-            if let hy = hy {
-                ctx.setFillColor(UIColor(red: 0.09, green: 0.11, blue: 0.15, alpha: 0.98).cgColor)
-                ctx.fill(CGRect(x: mapX, y: hy - 3.0, width: mapW, height: 6.0))
-                ctx.setFillColor(UIColor(red: 0.40, green: 0.45, blue: 0.54, alpha: 0.98).cgColor)
-                ctx.fill(CGRect(x: mapX, y: hy - 1.9, width: mapW, height: 3.8))
-            }
+            ctx.setFillColor(UIColor(red: 0.09, green: 0.11, blue: 0.15, alpha: 0.98).cgColor)
+            ctx.fill(CGRect(x: vx - 3.0, y: gridTop, width: 6.0, height: max(gridBottom - gridTop, 1)))
+            ctx.setFillColor(UIColor(red: 0.40, green: 0.45, blue: 0.54, alpha: 0.98).cgColor)
+            ctx.fill(CGRect(x: vx - 1.9, y: gridTop, width: 3.8, height: max(gridBottom - gridTop, 1)))
+            ctx.setFillColor(UIColor(red: 0.09, green: 0.11, blue: 0.15, alpha: 0.98).cgColor)
+            ctx.fill(CGRect(x: mapX, y: hy - 3.0, width: mapW, height: 6.0))
+            ctx.setFillColor(UIColor(red: 0.40, green: 0.45, blue: 0.54, alpha: 0.98).cgColor)
+            ctx.fill(CGRect(x: mapX, y: hy - 1.9, width: mapW, height: 3.8))
         }
         ctx.setStrokeColor(UIColor(red: 0.88, green: 0.82, blue: 0.58, alpha: 0.50).cgColor)
         ctx.setLineWidth(0.8)
         ctx.setLineDash(phase: 0, lengths: [3.0, 3.0])
         for (vx, hy) in roadCenters {
-            if let vx = vx {
-                ctx.move(to: CGPoint(x: vx, y: gridTop))
-                ctx.addLine(to: CGPoint(x: vx, y: gridBottom))
-            }
-            if let hy = hy {
-                ctx.move(to: CGPoint(x: mapX, y: hy))
-                ctx.addLine(to: CGPoint(x: mapX + mapW, y: hy))
-            }
+            ctx.move(to: CGPoint(x: vx, y: gridTop))
+            ctx.addLine(to: CGPoint(x: vx, y: gridBottom))
+            ctx.move(to: CGPoint(x: mapX, y: hy))
+            ctx.addLine(to: CGPoint(x: mapX + mapW, y: hy))
         }
         ctx.strokePath()
         ctx.setLineDash(phase: 0, lengths: [])

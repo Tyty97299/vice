@@ -145,8 +145,7 @@ final class M12StatusHUDView: UIView {
         }
     }
 
-    private func brighten(row: UIStackView, work: inout DispatchWorkItem?) {
-        work?.cancel()
+    private func brighten(row: UIStackView) -> DispatchWorkItem {
         row.layer.removeAllAnimations()
         UIView.animate(withDuration: 0.14, delay: 0.0, options: [.curveEaseOut, .allowUserInteraction, .beginFromCurrentState]) {
             row.alpha = CGFloat(M15HUDPolicy.barActiveAlpha)
@@ -162,8 +161,8 @@ final class M12StatusHUDView: UIView {
                 row.alpha = CGFloat(M15HUDPolicy.barIdleAlpha)
             }
         }
-        work = item
         DispatchQueue.main.asyncAfter(deadline: .now() + Double(M15HUDPolicy.barBrightenSeconds), execute: item)
+        return item
     }
 
     func update(stats: WorldStats, toastOverride: String? = nil) {
@@ -172,7 +171,10 @@ final class M12StatusHUDView: UIView {
         healthBar.progress = healthFraction
         healthBar.progressTintColor = healthFraction > 0.5 ? M7Style.mint : (healthFraction > 0.25 ? M7Style.gold : M7Style.coral)
         let healthChanged = lastHealth.map { abs($0 - health) > 0.25 } ?? false
-        if healthChanged { brighten(row: healthRow, work: &hideHealthWork) }
+        if healthChanged {
+            hideHealthWork?.cancel()
+            hideHealthWork = brighten(row: healthRow)
+        }
         lastHealth = health
 
         let armor = stats.playerArmor.isFinite ? min(max(stats.playerArmor, 0.0), 100.0) : 0.0
@@ -180,7 +182,10 @@ final class M12StatusHUDView: UIView {
         armorBar.progress = armorFraction
         let armorChanged = lastArmor.map { abs($0 - armor) > 0.25 } ?? false
         armorRow.isHidden = armor <= 0.01
-        if armorChanged && armor > 0.01 { brighten(row: armorRow, work: &hideArmorWork) }
+        if armorChanged && armor > 0.01 {
+            hideArmorWork?.cancel()
+            hideArmorWork = brighten(row: armorRow)
+        }
         lastArmor = armor
 
         if !isMinimal, let id = stats.interiorActiveID, stats.interiorPhase != .outside {

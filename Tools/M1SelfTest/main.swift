@@ -6732,7 +6732,8 @@ for row in 0..<CityPlan.chunkCount {
         for instance in spec.instances where instance.prototype >= CityProto.m15PropBase && instance.prototype < CityProto.prototypeCount {
             planted += 1
             m15KindsSeen.insert(instance.prototype - CityProto.m15PropBase)
-            if !instance.position.x.isFinite || !instance.position.y.isFinite || !instance.position.z.isFinite { m15PlacementsOK = false }
+            let translation = instance.transform.columns.3
+            if !translation.x.isFinite || !translation.y.isFinite || !translation.z.isFinite { m15PlacementsOK = false }
         }
         if planted > M15PropCatalog.maxPlantedPerChunk || planted == 0 { m15PlacementsOK = false }
     }
