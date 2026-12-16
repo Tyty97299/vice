@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v0.8.0.ipa
+    name: Build Vice_v0.9.0.ipa
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -21,14 +21,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Show toolchain
-        run: |
-          xcodebuild -version
-          xcodebuild -showsdks
+        run: xcodebuild -version
 
       - name: Draw the app icon
         run: python3 Tools/make_icon.py
 
-      - name: Run M1 to M8 math self-test
+      - name: Run M1 to M9 math self-test
         run: |
           set -o pipefail
           swiftc -O \
@@ -44,6 +42,8 @@ jobs:
             Vice/Core/CashPickupWorld.swift \
             Vice/Core/RenderSettings.swift \
             Vice/Core/AudioCore.swift \
+            Vice/Core/M9Core.swift \
+            Vice/Core/M9Skinning.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
             Vice/Core/ExposureMath.swift \
@@ -65,8 +65,8 @@ jobs:
             Vice/Core/PedestrianWorld.swift \
             Vice/Core/PoliceWorld.swift \
             Tools/M1SelfTest/main.swift \
-            -o /tmp/vice-m8-selftest
-          /tmp/vice-m8-selftest | tee /tmp/m8-selftest.log
+            -o /tmp/vice-m9-selftest
+          /tmp/vice-m9-selftest | tee /tmp/m9-selftest.log
 
       - name: Build for a generic iOS device without signing
         run: |
@@ -81,8 +81,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=0.8.0 \
-            CURRENT_PROJECT_VERSION=9 \
+            MARKETING_VERSION=0.9.0 \
+            CURRENT_PROJECT_VERSION=10 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -109,7 +109,7 @@ jobs:
           test -f "$APP_PATH/default.metallib"
           test -f "$APP_PATH/Assets.car"
           strings "$APP_PATH/default.metallib" > /tmp/metallib.strings
-          for fn in cityVertex cityShadowVertex meshFragment reflectionRTKernel reflectionSSRKernel reflectionCubemapKernel reflectionDenoiseKernel rainVertex rainFragment; do
+          for fn in cityVertex cityShadowVertex skinnedVertex skinnedShadowVertex sprayFragment meshFragment reflectionRTKernel reflectionSSRKernel reflectionCubemapKernel reflectionDenoiseKernel rainVertex rainFragment; do
             if ! grep -q "$fn" /tmp/metallib.strings; then
               echo "Missing shader function: $fn"
               exit 1
@@ -119,11 +119,11 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v0.8.0.ipa
+          rm -rf Payload Vice_v0.9.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v0.8.0.ipa
-          SIZE=$(stat -f%z Vice_v0.8.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v0.9.0.ipa
+          SIZE=$(stat -f%z Vice_v0.9.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
@@ -131,8 +131,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v0.8.0-ipa
-          path: Vice_v0.8.0.ipa
+          name: Vice_v0.9.0-ipa
+          path: Vice_v0.9.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -143,34 +143,35 @@ jobs:
           name: xcodebuild-log
           path: |
             /tmp/xcodebuild.log
-            /tmp/m8-selftest.log
+            /tmp/m9-selftest.log
           if-no-files-found: ignore
 
       - name: Attach the IPA to a release
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.8.0
-          name: Vice 0.8.0 — Sound & Radio (M8, unsigned)
+          tag_name: v0.9.0
+          name: Vice 0.9.0 — Realism Pass (M9, unsigned)
           body: |
-            Unsigned Vice 0.8.0 build (M8 Sound & Radio), made by GitHub Actions on a macOS runner. This release builds on v0.7.0 and adds a full on-device sound layer, three-station car radio, haptics and saved audio settings.
+            Unsigned Vice 0.9.0 build (M9 Realism pass), made by GitHub Actions on a macOS runner. This release builds on v0.8.0 and makes the city and its people look and move like a real place on a phone screen.
 
-            M8 adds:
-            - Audio engine: one AVAudioEngine graph built once, with 10 fixed pooled one-shot voices, 13 loop voices, 4 varispeed units and a soft limiter before the main mixer. Every sample is generated in code on device. No network. Ambient audio session respects the ring/silent switch, pauses when muted or backgrounded, and resumes after calls or other interruptions. Phone or shop open pauses gameplay audio.
-            - Gameplay SFX: footsteps by surface (asphalt, pavement, boardwalk, sand) and gait (walk, jog, sprint, jump, land); engine loop following RPM and five gears, tyre squeal on hard cornering and handbrake, brake hiss, car door open/close, speed-scaled crash impacts, horn; near traffic and crowd ambience, distant city bed, surf toward the beach, wind with speed; cash pickup, shop purchase, register robbery, mission start/complete/fail, wanted star gain, two-tone siren that changes with distance and police unit count, phone open/close taps and UI clicks; police helicopter rotor loop with Doppler pitch rise on approach and drop overhead.
-            - Radio in the car: starts with the engine. Three original Marisol stations — Neon Coast Radio (synthwave, 112 BPM), Marisol Beats (hip-hop beat, 88 BPM), Palms FM (chill latin, 100 BPM) — composed in code as seamless four-bar loops. No copyrighted music, no real artist or song names. Ducks under mission briefs and phone calls, lighter at high wanted heat. Stops on foot and leaves the ambient bed.
-            - Haptics: light taps on crashes, pedestrian and spike impacts, cash pickups and wanted star gains, with a toggle.
-            - Phone Audio page: seventh tab in the glass phone with master, music and SFX sliders, mute and haptics toggles, and the station list. Saved on device (vice.m8.audio.v1). Existing pages and shop panels are unchanged.
-            - In-car buttons: HORN and HANDBRAKE above GET OUT. Hold handbrake to brake hard; it also feeds tyre squeal and brake hiss.
-            - Performance: graph built once, fixed voice pool with priority stealing, pooled buffers generated once and reused, one bounded per-frame audio update. 60 fps target on iPhone 15 Pro, no network.
+            M9 adds:
+            - Characters and animation: full skinned rendering with a hand-authored 16-joint rig and joint limits. Walk, jog, sprint, turn, idle breathing, enter and exit car, fall and get up. Foot placement scales with speed, legs solve to the ground height on steps and slopes, the torso leans into turns and the player's head looks at nearby threats.
+            - Materials: detail maps generated at load time add normal, roughness and grime variation to asphalt, concrete, stucco, glass, metal and car paint. Glass gets reflection, transparency and grime. Car paint gets a clearcoat highlight and reflections.
+            - Street detail: lane markings, crosswalks, manholes, drains, patches and stains as decals; bevelled kerbs and sidewalks; signs, awnings, neon tubes with bloom, AC units, balconies, laundry, utility poles with wires, trash and palms.
+            - People: six civilian pedestrian archetypes with different builds, heights, clothes, hair and gaits, plus foot-patrol police near downtown. People pause to check phones, wait at crosswalks, sit on benches and walk in pairs.
+            - Weather and sky: a weather state machine cycles sun, cloud, rain showers and storms. Rain ramps wetness, puddle reflections, rain streaks, tyre spray, wipers on driven cars, a darker sky and distant lightning. The tropical sky has sun haze, sun bloom, drifting clouds and a sunset colour grade. Neon lights the street more at night.
+            - Post chain: bloom, exposure and tonemap, vignette, speed motion blur and subtle film grain with a Film Grain toggle in Graphics settings.
+            - Traffic: cars keep distance, use turn signals, slow for corners, queue at lights and park along the beachfront.
+            - Performance: shared prototypes, instancing, LOD and distance culling, a hard per-frame budget, and a Graphics tier setting. Low drops rain, decals and reflections for older iPhones. Medium and High scale them up for iPhone 15 Pro at 60 fps.
 
-            All v0.7.0 features remain: walking, driving, traffic, pedestrians, police and wanted stars, day/night, minimap, money, shops, missions, phone menu and save.
+            All v0.8.0 features remain: walking, driving, traffic, pedestrians, police and 6 stars, day/night, minimap, money, shops, missions, phone menu, audio, radio, haptics and save.
 
-            Self-test: M1 to M8 checks cover the earlier math, city, streaming, player, vehicles, crowds, police, economy, save and mission checks plus M8 audio: settings clamp/save/load round trip and corrupt fallback, radio station list and switching, radio mix and ducking, soft limiter, footstep surface and gait math, car and world audio math, siren and helicopter Doppler math, haptic mapping, fixed voice pool limits and stealing with no leaks, graph node and buffer budgets, generated buffer sizes and levels, seamless loop seams, distinct music beds and drivetrain gear/RPM behaviour.
+            Self-test: M1 to M9 checks cover weather state machine transitions, ramps and tier gating, animation clip coverage, joint limits, foot placement and IK, archetype variety, detail texture output, skinned mesh vertex/index/weight/joint budgets and palette layout, prototype, LOD and per-frame budgets with no growth, traffic turn signals, corner speed, queuing, pedestrian behaviours, Graphics tier limits, film grain save and load, and beachfront parking.
 
-            On-device checks still needed on a real iPhone: how the mix actually sounds (balance, engine/radio feel, footsteps and sirens), haptic feel, ring/silent switch and real phone-call interruption, glass blur look, Audio page layout, 60 fps performance and real device save persistence.
+            On-device checks still needed on a real iPhone: frame rate on iPhone 15 Pro and older devices at Low, real look of rain, reflections, neon and skinned motion, touch layout of the updated Graphics pages, audio mix, haptics, and real device save persistence.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned, so it cannot go on the App Store, and it must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v0.8.0.ipa
+          files: Vice_v0.9.0.ipa
           make_latest: true
           fail_on_unmatched_files: true

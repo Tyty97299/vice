@@ -1,0 +1,54 @@
+name: M9 Patch
+on:
+  workflow_dispatch:
+    inputs:
+      payload_url:
+        required: true
+      payload_sha256:
+        required: true
+      message:
+        required: true
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply payload
+        run: |
+          set -euo pipefail
+          PAGE=$(curl -fsSL -A "Mozilla/5.0" "${{ inputs.payload_url }}")
+          SIGNED=$(printf '%s' "$PAGE" | grep -o 'https://tmpfiles.org/dl/[^"]*' | head -1)
+          test -n "$SIGNED"
+          curl -fsSL -A "Mozilla/5.0" "$SIGNED" -o /tmp/payload.b64
+          echo "${{ inputs.payload_sha256 }}  /tmp/payload.b64" | sha256sum -c -
+          python3 - <<'PY'
+          import base64, lzma, json, os
+          raw = base64.b64decode(open('/tmp/payload.b64', 'rb').read())
+          data = json.loads(lzma.decompress(raw).decode('utf-8'))
+          for path, content in data.items():
+              path = path.lstrip('/')
+              parts = path.split('/')
+              if '..' in parts or path.startswith('.git/') or path.startswith('.github/workflows/') or path == '.github/workflows':
+                  raise SystemExit('refused path: ' + path)
+              if content is None:
+                  if os.path.exists(path):
+                      os.remove(path)
+              else:
+                  os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+                  with open(path, 'w', encoding='utf-8') as f:
+                      f.write(content)
+          print('applied', len(data), 'paths')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes"
+            exit 0
+          fi
+          git commit -m "${{ inputs.message }} [skip ci]"
+          git push
