@@ -285,6 +285,19 @@ struct MissionWorld {
         return true
     }
 
+    /// Starts a job from any world state, including a car in deep water or on
+    /// foot at the shoreline. The context only resets distance tracking, so a
+    /// strange start position can never block or crash a mission start.
+    @discardableResult
+    mutating func start(_ kind: MissionKind, context: MissionPlayerContext) -> Bool {
+        guard start(kind) else { return false }
+        lastPlayerPositionValid = false
+        if !context.position.x.isFinite || !context.position.y.isFinite {
+            taxiDestination = SIMD2<Float>(0.0, 0.0)
+        }
+        return true
+    }
+
     /// Ends the active job with no reward and a result banner.
     @discardableResult
     mutating func abort() -> MissionResult? {

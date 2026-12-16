@@ -27,6 +27,14 @@ func checkNear(_ value: Float, _ expected: Float, tolerance: Float, _ name: Stri
     }
 }
 
+func checkNear(_ value: Double, _ expected: Double, tolerance: Double, _ name: String) {
+    let ok = value.isFinite && abs(value - expected) <= tolerance
+    totalChecks += 1
+    if !ok {
+        failures.append("\(name): got \(value), expected \(expected) +/- \(tolerance)")
+    }
+}
+
 func checkEqual<T: Equatable>(_ value: T, _ expected: T, _ name: String) {
     totalChecks += 1
     if value != expected {
@@ -3905,7 +3913,7 @@ m9Store.save(m9GrainSettings)
 let m9ReloadedGrain = GraphicsSettingsStore(defaults: m9Defaults).load()
 check(!m9ReloadedGrain.filmGrainEnabled, "M9 film grain off survives save and reload")
 checkEqual(m9ReloadedGrain.quality, .low, "M9 quality survives save and reload with film grain")
-checkEqual(m9Defaults.string(forKey: "vice.graphics.settingsVersion"), "4", "M9 graphics settings save at version 4")
+checkEqual(m9Defaults.string(forKey: "vice.graphics.settingsVersion"), "5", "M10 graphics settings save at version 5")
 m9GrainSettings.filmGrainEnabled = true
 m9GrainSettings.quality = .high
 m9Store.save(m9GrainSettings)
@@ -3924,10 +3932,586 @@ if prototypes.count == 217 {
     check(!m9SprayMesh.vertices.isEmpty && m9SprayMesh.vertices.allSatisfy { $0.params.w > 21.5 && $0.params.w < 22.5 }, "M9 spray prototype uses the spray material flag")
 }
 
-if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9 self-test passed: \(totalChecks) checks")
+// MARK: - M10 performance, stability, first run and polish
+
+// Version and build numbers.
+checkEqual(M10Version.marketing, "1.0.0", "M10 version is 1.0.0")
+checkEqual(M10Version.build, "11", "M10 build is 11")
+checkEqual(M10Version.buildNumber, 11, "M10 numeric build is 11")
+check(M10Version.label.contains("1.0.0") && M10Version.settingsLabel.contains("BUILD 11"), "M10 labels show version and build")
+checkEqual(M10Version.releaseTag, "v1.0.0", "M10 release tag is v1.0.0")
+checkEqual(M10Version.ipaName, "Vice_v1.0.0.ipa", "M10 IPA name is Vice_v1.0.0.ipa")
+checkNear(M10Version.frameBudgetMs, 16.6, tolerance: 0.0001, "M10 frame budget is 16.6 ms")
+checkEqual(M10Version.targetFPS, 60, "M10 target is 60 fps")
+
+// Stated mission rewards match the pay rules.
+checkEqual(MissionPayRules.deliveryReward, MissionKind.delivery.baseReward, "M10 delivery stated pay matches mission")
+checkEqual(MissionPayRules.streetRaceReward, MissionKind.streetRace.baseReward, "M10 street race stated pay matches mission")
+checkEqual(MissionPayRules.storeRobberyReward, MissionKind.storeRobbery.baseReward, "M10 store robbery stated pay matches mission")
+checkEqual(MissionPayRules.taxiBaseFare, MissionWorld.taxiBaseFare, "M10 taxi base fare matches mission")
+checkNear(MissionPayRules.taxiPerMetre, MissionWorld.taxiPerMetre, tolerance: 0.0001, "M10 taxi per metre matches mission")
+for m10Distance in [Float(0.0), 200.0, 1234.5] {
+    checkEqual(MissionPayRules.statedReward(for: .taxi, taxiDistance: m10Distance), MissionWorld.taxiFare(distance: m10Distance), "M10 stated taxi pay matches fare at \(m10Distance) m")
+}
+
+// Frame budget accounting.
+var m10Budget = FrameBudgetAccounting()
+m10Budget.record(frameMs: 12.0)
+m10Budget.record(frameMs: 14.0)
+m10Budget.record(frameMs: 16.5)
+checkEqual(m10Budget.sampledFrames, 3, "M10 budget counts three good frames")
+check(m10Budget.withinBudget, "M10 frames inside 16.6 ms meet the budget")
+checkNear(m10Budget.averageMs, 42.5 / 3.0, tolerance: 0.001, "M10 average frame time is correct")
+checkEqual(m10Budget.overBudgetFrames, 0, "M10 no frames flagged over budget")
+m10Budget.record(frameMs: 20.0)
+check(!m10Budget.withinBudget, "M10 a 20 ms frame breaks the budget")
+checkEqual(m10Budget.overBudgetFrames, 1, "M10 one frame flagged over budget")
+checkNear(m10Budget.worstMs, 20.0, tolerance: 0.001, "M10 worst frame time is tracked")
+m10Budget.record(frameMs: .nan)
+m10Budget.record(frameMs: -3.0)
+checkEqual(m10Budget.sampledFrames, 4, "M10 invalid frame times are ignored")
+
+// Performance overlay numbers.
+let m10Perf = PerformanceOverlayModel(
+    fps: 59.5, frameMs: 16.8, drawCalls: 1234, triangleCount: 56789,
+    memoryBytes: 256 * 1024 * 1024, qualityTitle: "High", adaptiveActive: true
+)
+checkEqual(m10Perf.lines.count, 4, "M10 performance overlay shows four lines")
+check(m10Perf.lines[0].contains("FRAME") && m10Perf.lines[0].contains("16.8 ms") && m10Perf.lines[0].contains("FPS"), "M10 overlay shows frame time and fps")
+check(m10Perf.lines[1].contains("DRAW CALLS") && m10Perf.lines[1].contains("1,234"), "M10 overlay shows grouped draw calls")
+check(m10Perf.lines[2].contains("TRIANGLES") && m10Perf.lines[2].contains("56,789"), "M10 overlay shows grouped triangle count")
+check(m10Perf.lines[3].contains("256 MB") && m10Perf.lines[3].contains("AUTO"), "M10 overlay shows memory and adaptive tier")
+check(m10Perf.isOverBudget, "M10 overlay flags an over-budget sample")
+checkEqual(PerformanceOverlayModel.groupedInt(0), "0", "M10 number grouping zero")
+checkEqual(PerformanceOverlayModel.groupedInt(999), "999", "M10 number grouping below one thousand")
+checkEqual(PerformanceOverlayModel.groupedInt(1000), "1,000", "M10 number grouping one thousand")
+checkEqual(PerformanceOverlayModel.groupedInt(1234567), "1,234,567", "M10 number grouping millions")
+let m10SafePerf = PerformanceOverlayModel(
+    fps: .nan, frameMs: -.infinity, drawCalls: -4, triangleCount: -9,
+    memoryBytes: 0, qualityTitle: "Low"
+)
+check(m10SafePerf.fps == 0 && m10SafePerf.frameMs == 0 && m10SafePerf.drawCalls == 0 && m10SafePerf.triangleCount == 0, "M10 overlay sanitises bad values")
+check(!m10SafePerf.isOverBudget, "M10 zero frame time is inside budget")
+
+// Adaptive quality with slow hysteresis.
+let m10Step = 1.0 / 60.0
+var m10Adaptive = AdaptiveQualityController(baseQuality: .high)
+checkEqual(m10Adaptive.activeQuality, .high, "M10 adaptive starts at chosen quality")
+check(!m10Adaptive.isAdapted, "M10 adaptive is not adapted at start")
+check(m10Adaptive.update(frameMs: .nan, deltaTime: m10Step) == nil, "M10 adaptive ignores NaN frame time")
+check(m10Adaptive.update(frameMs: 30.0, deltaTime: 0.0) == nil, "M10 adaptive ignores zero delta")
+check(m10Adaptive.update(frameMs: 30.0, deltaTime: .nan) == nil, "M10 adaptive ignores NaN delta")
+checkNear(m10Adaptive.smoothedFrameMs, 16.6, tolerance: 0.001, "M10 adaptive smoothing is unchanged by bad input")
+for _ in 0..<90 { m10Adaptive.update(frameMs: 25.0, deltaTime: m10Step) }
+checkEqual(m10Adaptive.activeQuality, .high, "M10 adaptive holds quality for the first 1.5 slow seconds")
+checkEqual(m10Adaptive.stepDownCount, 0, "M10 no step-down inside the hold window")
+var m10DropChange: GraphicsQuality? = nil
+for _ in 0..<210 {
+    if let change = m10Adaptive.update(frameMs: 25.0, deltaTime: m10Step), m10DropChange == nil {
+        m10DropChange = change
+    }
+}
+checkEqual(m10DropChange, .medium, "M10 adaptive steps High down to Medium after sustained slow frames")
+checkEqual(m10Adaptive.activeQuality, .medium, "M10 adaptive active quality is Medium")
+checkEqual(m10Adaptive.stepDownCount, 1, "M10 adaptive takes one step in five slow seconds")
+check(m10Adaptive.isAdapted, "M10 adaptive reports adapted state")
+for _ in 0..<240 { m10Adaptive.update(frameMs: 11.5, deltaTime: m10Step) }
+checkEqual(m10Adaptive.activeQuality, .medium, "M10 adaptive does not step up after only four fast seconds")
+checkEqual(m10Adaptive.stepUpCount, 0, "M10 step-up count stays zero during short headroom")
+var m10UpChange: GraphicsQuality? = nil
+for _ in 0..<360 {
+    if let change = m10Adaptive.update(frameMs: 11.5, deltaTime: m10Step), m10UpChange == nil {
+        m10UpChange = change
+    }
+}
+checkEqual(m10UpChange, .high, "M10 adaptive steps back up to High after long headroom")
+checkEqual(m10Adaptive.activeQuality, .high, "M10 adaptive active quality is High again")
+checkEqual(m10Adaptive.stepUpCount, 1, "M10 step-up count is one")
+var m10FastFlip = false
+for _ in 0..<150 {
+    if m10Adaptive.update(frameMs: 25.0, deltaTime: m10Step) != nil { m10FastFlip = true }
+}
+check(!m10FastFlip, "M10 adaptive will not flip back inside the cooldown")
+for _ in 0..<400 {
+    m10Adaptive.update(frameMs: 25.0, deltaTime: m10Step)
+    if m10Adaptive.stepDownCount >= 2 { break }
+}
+checkEqual(m10Adaptive.stepDownCount, 2, "M10 adaptive steps down again after the cooldown")
+let m10CountsBefore = (m10Adaptive.stepDownCount, m10Adaptive.stepUpCount)
+for _ in 0..<3600 { m10Adaptive.update(frameMs: 16.0, deltaTime: m10Step) }
+checkEqual(m10Adaptive.stepDownCount, m10CountsBefore.0, "M10 dead-band frames never step quality down")
+checkEqual(m10Adaptive.stepUpCount, m10CountsBefore.1, "M10 dead-band frames never step quality up")
+
+var m10LowBase = AdaptiveQualityController(baseQuality: .low)
+for _ in 0..<600 { m10LowBase.update(frameMs: 30.0, deltaTime: m10Step) }
+checkEqual(m10LowBase.activeQuality, .low, "M10 adaptive never drops below Low")
+checkEqual(m10LowBase.stepDownCount, 0, "M10 Low base never steps down")
+
+var m10Ultra = AdaptiveQualityController(baseQuality: .ultra)
+var m10UltraChange: GraphicsQuality? = nil
+for _ in 0..<180 {
+    if let change = m10Ultra.update(frameMs: 25.0, deltaTime: m10Step), m10UltraChange == nil {
+        m10UltraChange = change
+    }
+}
+checkEqual(m10UltraChange, .high, "M10 adaptive steps Ultra down one rung to High")
+check(m10Ultra.activeQuality == .high || m10Ultra.activeQuality == .medium, "M10 adaptive never jumps more than one tier at once")
+
+var m10Forced = AdaptiveQualityController(baseQuality: .high)
+m10Forced.forceLowest()
+checkEqual(m10Forced.activeQuality, .low, "M10 memory pressure forces Low quality")
+check(m10Forced.isAdapted, "M10 forced Low keeps the chosen base quality")
+for _ in 0..<600 { m10Forced.update(frameMs: 11.0, deltaTime: m10Step) }
+checkEqual(m10Forced.activeQuality, .medium, "M10 forced Low recovers one tier after headroom")
+checkEqual(m10Forced.stepUpCount, 1, "M10 forced recovery steps up once in ten seconds")
+m10Forced.reset(baseQuality: .ultra)
+checkEqual(m10Forced.activeQuality, .ultra, "M10 adaptive reset restores the user quality")
+check(!m10Forced.isAdapted && m10Forced.cooldownRemaining == 0, "M10 adaptive reset clears timers")
+
+// Control settings and persistence.
+let m10ControlDefaults = ControlSettings()
+check(!m10ControlDefaults.invertLook && !m10ControlDefaults.leftHanded && !m10ControlDefaults.firstRunSeen, "M10 control defaults are off")
+checkNear(m10ControlDefaults.lookSensitivity, 1.0, tolerance: 0.0001, "M10 look sensitivity defaults to 1.0")
+checkNear(m10ControlDefaults.hudScale, 1.0, tolerance: 0.0001, "M10 HUD scale defaults to 100 percent")
+var m10ControlDirty = ControlSettings()
+m10ControlDirty.lookSensitivity = 9.0
+m10ControlDirty.hudScale = 0.1
+let m10ControlHigh = m10ControlDirty.clamped()
+checkNear(m10ControlHigh.lookSensitivity, 2.0, tolerance: 0.0001, "M10 look sensitivity clamps high")
+checkNear(m10ControlHigh.hudScale, 0.85, tolerance: 0.0001, "M10 HUD scale clamps low")
+m10ControlDirty.lookSensitivity = -3.0
+m10ControlDirty.hudScale = 9.0
+let m10ControlLow = m10ControlDirty.clamped()
+checkNear(m10ControlLow.lookSensitivity, 0.4, tolerance: 0.0001, "M10 look sensitivity clamps low")
+checkNear(m10ControlLow.hudScale, 1.25, tolerance: 0.0001, "M10 HUD scale clamps high")
+m10ControlDirty.lookSensitivity = .nan
+m10ControlDirty.hudScale = .nan
+let m10ControlNaN = m10ControlDirty.clamped()
+checkNear(m10ControlNaN.lookSensitivity, 1.0, tolerance: 0.0001, "M10 NaN sensitivity falls back to 1.0")
+checkNear(m10ControlNaN.hudScale, 1.0, tolerance: 0.0001, "M10 NaN HUD scale falls back to 1.0")
+
+let m10ControlSuite = "vice.m10.controls." + UUID().uuidString
+if let m10ControlDefaultsDB = UserDefaults(suiteName: m10ControlSuite) {
+    m10ControlDefaultsDB.removePersistentDomain(forName: m10ControlSuite)
+    let m10ControlStore = ControlSettingsStore(defaults: m10ControlDefaultsDB)
+    checkEqual(m10ControlStore.load(), ControlSettings(), "M10 control store starts with defaults")
+    var m10ControlSave = ControlSettings()
+    m10ControlSave.invertLook = true
+    m10ControlSave.lookSensitivity = 1.7
+    m10ControlSave.leftHanded = true
+    m10ControlSave.hudScale = 1.2
+    m10ControlSave.firstRunSeen = true
+    m10ControlStore.save(m10ControlSave)
+    let m10ControlLoaded = ControlSettingsStore(defaults: m10ControlDefaultsDB).load()
+    checkEqual(m10ControlLoaded, m10ControlSave.clamped(), "M10 control settings survive save and reload")
+    check(m10ControlLoaded.invertLook && m10ControlLoaded.leftHanded && m10ControlLoaded.firstRunSeen, "M10 saved control flags reload")
+    let m10ControlReset = m10ControlStore.resetFirstRun()
+    check(!m10ControlReset.firstRunSeen, "M10 reset first-run flag works")
+    let m10ControlMarked = m10ControlStore.markFirstRunSeen()
+    check(m10ControlMarked.firstRunSeen && m10ControlStore.load().firstRunSeen, "M10 first-run card stays seen after dismissal")
+    m10ControlDefaultsDB.set("bad", forKey: "vice.controls.hudScale")
+    checkNear(ControlSettingsStore(defaults: m10ControlDefaultsDB).load().hudScale, 1.0, tolerance: 0.0001, "M10 bad HUD scale value falls back safely")
+    m10ControlDefaultsDB.removePersistentDomain(forName: m10ControlSuite)
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    check(false, "M10 could create isolated control settings suite")
+}
+
+// Graphics store version 5: performance overlay and adaptive flag.
+let m10GraphicsSuite = "vice.m10.graphics." + UUID().uuidString
+if let m10GraphicsDB = UserDefaults(suiteName: m10GraphicsSuite) {
+    m10GraphicsDB.removePersistentDomain(forName: m10GraphicsSuite)
+    let m10GraphicsStore = GraphicsSettingsStore(defaults: m10GraphicsDB)
+    let m10GraphicsDefaults = RenderSettings()
+    check(!m10GraphicsDefaults.showPerformanceOverlay, "M10 performance overlay defaults off")
+    check(m10GraphicsDefaults.adaptiveQualityEnabled, "M10 adaptive quality defaults on")
+    var m10GraphicsSave = RenderSettings()
+    m10GraphicsSave.quality = .medium
+    m10GraphicsSave.filmGrainEnabled = false
+    m10GraphicsSave.showPerformanceOverlay = true
+    m10GraphicsSave.adaptiveQualityEnabled = false
+    m10GraphicsStore.save(m10GraphicsSave)
+    let m10GraphicsLoaded = GraphicsSettingsStore(defaults: m10GraphicsDB).load()
+    check(m10GraphicsLoaded.showPerformanceOverlay, "M10 performance overlay toggle survives reload")
+    check(!m10GraphicsLoaded.adaptiveQualityEnabled, "M10 adaptive quality toggle survives reload")
+    checkEqual(m10GraphicsLoaded.quality, .medium, "M10 quality survives reload with new graphics keys")
+    check(!m10GraphicsLoaded.filmGrainEnabled, "M10 film grain survives reload with new graphics keys")
+    checkEqual(m10GraphicsDB.string(forKey: "vice.graphics.settingsVersion"), "5", "M10 graphics settings save at version 5")
+    m10GraphicsDB.removePersistentDomain(forName: m10GraphicsSuite)
+    m10GraphicsDB.set("4", forKey: "vice.graphics.settingsVersion")
+    m10GraphicsDB.set("high", forKey: "vice.graphics.quality")
+    let m10GraphicsOld = m10GraphicsStore.load()
+    checkEqual(m10GraphicsOld.quality, .high, "M10 old version 4 settings still load")
+    check(!m10GraphicsOld.showPerformanceOverlay && m10GraphicsOld.adaptiveQualityEnabled, "M10 new keys default when loading old settings")
+    m10GraphicsDB.removePersistentDomain(forName: m10GraphicsSuite)
+} else {
+    check(false, "M10 could create isolated graphics settings suite")
+}
+
+// Save migration, corrupt fallback and missing save.
+let m10SaveSuite = "vice.m10.save." + UUID().uuidString
+if let m10SaveDB = UserDefaults(suiteName: m10SaveSuite) {
+    m10SaveDB.removePersistentDomain(forName: m10SaveSuite)
+    let m10SaveStore = GameSaveStore(defaults: m10SaveDB)
+    let m10Fresh = m10SaveStore.loadResult()
+    checkEqual(m10Fresh.status, .fresh, "M10 missing save starts fresh")
+    checkEqual(m10Fresh.progress, .empty, "M10 missing save is empty progress")
+    check(!m10Fresh.usedFallback, "M10 missing save is not a recovery")
+
+    var m10Legacy = GameProgress()
+    m10Legacy.cash = 777
+    m10Legacy.bank = 321
+    m10Legacy.ownedOutfits = ["neon"]
+    m10Legacy.equippedOutfit = "neon"
+    m10Legacy.ownedCars = [CarKind.sedan.rawValue]
+    m10Legacy.hasPryBar = true
+    m10Legacy.totalEarned = 900
+    m10Legacy.totalSpent = 100
+    m10Legacy.completedMissions = 3
+    m10Legacy.failedMissions = 1
+    m10Legacy.busts = 2
+    m10Legacy.robberies = 1
+    let m10LegacyData = try! JSONEncoder().encode(m10Legacy)
+    m10SaveDB.set(m10LegacyData, forKey: GameSaveStore.legacyStorageKey)
+    let m10Migrated = GameSaveStore(defaults: m10SaveDB).loadResult()
+    checkEqual(m10Migrated.status, .migratedV1, "M10 legacy v1 save reports migration")
+    checkEqual(m10Migrated.progress, m10Legacy, "M10 legacy v1 save migrates every field")
+    check(m10SaveDB.data(forKey: GameSaveStore.storageKey) != nil, "M10 migration writes version 2 save")
+    check(m10SaveDB.data(forKey: GameSaveStore.legacyStorageKey) == nil, "M10 migration removes legacy save")
+    let m10ReloadedV2 = m10SaveStore.loadResult()
+    checkEqual(m10ReloadedV2.status, .loaded, "M10 migrated save reloads as version 2")
+    checkEqual(m10ReloadedV2.progress, m10Legacy, "M10 migrated save keeps all values after reload")
+
+    var m10V2 = m10ReloadedV2.progress
+    m10V2.cash = 1234
+    m10V2.bank = 567
+    m10V2.completedMissions = 4
+    m10SaveStore.save(m10V2)
+    let m10V2Loaded = m10SaveStore.loadResult()
+    checkEqual(m10V2Loaded.status, .loaded, "M10 version 2 save loads normally")
+    checkEqual(m10V2Loaded.progress.cash, 1234, "M10 version 2 save keeps cash")
+    checkEqual(m10V2Loaded.progress.bank, 567, "M10 version 2 save keeps bank")
+    checkEqual(m10V2Loaded.progress.completedMissions, 4, "M10 version 2 save keeps mission count")
+
+    var m10DirtyLegacy = GameProgress()
+    m10DirtyLegacy.cash = -50
+    m10DirtyLegacy.bank = 99_999_999
+    m10DirtyLegacy.ownedOutfits = ["ghost"]
+    m10DirtyLegacy.equippedOutfit = "ghost"
+    m10DirtyLegacy.ownedCars = [999]
+    m10SaveDB.removeObject(forKey: GameSaveStore.storageKey)
+    m10SaveDB.set(try! JSONEncoder().encode(m10DirtyLegacy), forKey: GameSaveStore.legacyStorageKey)
+    let m10CleanMigrated = m10SaveStore.loadResult()
+    checkEqual(m10CleanMigrated.status, .migratedV1, "M10 dirty legacy save migrates")
+    checkEqual(m10CleanMigrated.progress.cash, 0, "M10 migration clamps negative cash")
+    checkEqual(m10CleanMigrated.progress.bank, EconomyWorld.maxBalance, "M10 migration clamps huge bank balance")
+    check(m10CleanMigrated.progress.ownedOutfits.isEmpty && m10CleanMigrated.progress.equippedOutfit == nil && m10CleanMigrated.progress.ownedCars.isEmpty, "M10 migration drops unknown items")
+
+    var m10Version1Envelope = GameProgress()
+    m10Version1Envelope.cash = 4321
+    m10Version1Envelope.bank = 55
+    m10SaveDB.removeObject(forKey: GameSaveStore.storageKey)
+    m10SaveDB.removeObject(forKey: GameSaveStore.legacyStorageKey)
+    m10SaveDB.set(try! JSONEncoder().encode(GameSaveEnvelope(version: 1, progress: m10Version1Envelope)), forKey: GameSaveStore.storageKey)
+    let m10EnvelopeMigrated = m10SaveStore.loadResult()
+    checkEqual(m10EnvelopeMigrated.status, .migratedV1, "M10 version 1 envelope migrates")
+    checkEqual(m10EnvelopeMigrated.progress.cash, 4321, "M10 version 1 envelope keeps cash")
+    let m10EnvelopeReload = m10SaveStore.loadResult()
+    checkEqual(m10EnvelopeReload.status, .loaded, "M10 migrated envelope reloads at version 2")
+    checkEqual(m10EnvelopeReload.progress.bank, 55, "M10 migrated envelope keeps bank")
+
+    let m10Corrupt = Data([0xff, 0x00, 0x13, 0x37, 0x42])
+    m10SaveDB.set(m10Corrupt, forKey: GameSaveStore.storageKey)
+    m10SaveDB.removeObject(forKey: GameSaveStore.legacyStorageKey)
+    let m10CorruptResult = m10SaveStore.loadResult()
+    checkEqual(m10CorruptResult.status, .recoveredCorrupt, "M10 corrupt save falls back cleanly")
+    checkEqual(m10CorruptResult.progress, .empty, "M10 corrupt save returns a clean game")
+    check(m10CorruptResult.usedFallback, "M10 corrupt save reports fallback")
+    check(m10SaveDB.data(forKey: GameSaveStore.corruptBackupKey) == m10Corrupt, "M10 corrupt save keeps one diagnostic backup")
+    check(m10SaveDB.data(forKey: GameSaveStore.storageKey) == nil, "M10 corrupt save slot is cleared")
+    checkEqual(m10SaveStore.loadResult().status, .fresh, "M10 load after corrupt recovery starts fresh")
+
+    let m10BadLegacy = Data("not a save file".utf8)
+    m10SaveDB.set(m10BadLegacy, forKey: GameSaveStore.legacyStorageKey)
+    m10SaveDB.removeObject(forKey: GameSaveStore.storageKey)
+    let m10BadLegacyResult = m10SaveStore.loadResult()
+    checkEqual(m10BadLegacyResult.status, .recoveredCorrupt, "M10 corrupt legacy save falls back cleanly")
+    checkEqual(m10BadLegacyResult.progress, .empty, "M10 corrupt legacy save returns empty progress")
+    check(m10SaveDB.data(forKey: GameSaveStore.legacyStorageKey) == nil, "M10 corrupt legacy save is cleared")
+
+    let m10FutureData = try! JSONEncoder().encode(GameSaveEnvelope(version: 99, progress: m10Legacy))
+    m10SaveDB.set(m10FutureData, forKey: GameSaveStore.storageKey)
+    let m10FutureResult = m10SaveStore.loadResult()
+    checkEqual(m10FutureResult.status, .unsupportedVersion, "M10 future save version is rejected safely")
+    checkEqual(m10FutureResult.progress, .empty, "M10 future save starts a clean game")
+    check(m10SaveDB.data(forKey: GameSaveStore.corruptBackupKey) == m10FutureData, "M10 future save is backed up before reset")
+
+    m10SaveStore.save(m10Legacy)
+    m10SaveStore.clear()
+    check(m10SaveDB.data(forKey: GameSaveStore.storageKey) == nil && m10SaveDB.data(forKey: GameSaveStore.legacyStorageKey) == nil && m10SaveDB.data(forKey: GameSaveStore.corruptBackupKey) == nil, "M10 clear removes new, legacy and backup save slots")
+    m10SaveDB.removePersistentDomain(forName: m10SaveSuite)
+} else {
+    check(false, "M10 could create isolated save suite")
+}
+
+// Long-session soak: crowd, traffic, pickups, police, cues and draw pools stay capped.
+checkEqual(SoakCaps.pedestrians, 48, "M10 crowd cap is 48 pedestrians")
+checkEqual(SoakCaps.pickups, 16, "M10 pickup cap is 16")
+checkEqual(SoakCaps.policeOfficers, 4, "M10 foot officer cap is 4")
+checkEqual(SoakCaps.audioCues, 64, "M10 audio cue cap is 64")
+checkEqual(SoakCaps.skinnedInstances, 160, "M10 skinned instance cap is 160")
+checkEqual(SoakCaps.sprayInstances, 96, "M10 spray instance cap is 96")
+check(SoakCaps.trafficVehicles >= CarWorld.parkedSpots.count, "M10 traffic cap covers the parked pool")
+let m10Soak = LongSessionSoak.run(frames: 36000)
+checkEqual(m10Soak.frames, 36000, "M10 soak simulates 36000 frames")
+checkNear(m10Soak.simulatedSeconds, 1200.0, tolerance: 0.2, "M10 soak covers a 20 minute session")
+check(m10Soak.dropAttempts >= 800, "M10 soak drops hundreds of cash wads")
+check(m10Soak.allCountsBounded, "M10 soak keeps every count within its cap")
+check(m10Soak.maxPickupsAlive > 0 && m10Soak.maxPickupsAlive <= CashPickupWorld.maxPickups, "M10 soak pickup pool stays capped (\(m10Soak.maxPickupsAlive))")
+check(m10Soak.pickupsCollected > 0, "M10 soak collects pickups over the session")
+check(m10Soak.droppedPickupValue > 0, "M10 soak drops real cash values")
+checkEqual(m10Soak.maxPedestrians, 48, "M10 soak crowd stays at the 48 pool")
+check(m10Soak.maxAudioCues <= SoakCaps.audioCues && m10Soak.maxSkinned <= SoakCaps.skinnedInstances && m10Soak.maxSpray <= SoakCaps.sprayInstances, "M10 soak render queues stay bounded")
+var m10DropWorld = CashPickupWorld()
+for m10DropIndex in 0..<5000 {
+    _ = m10DropWorld.drop(from: SIMD2<Float>(Float(m10DropIndex % 10), 0), seed: m10DropIndex)
+}
+checkEqual(m10DropWorld.pickups.count, CashPickupWorld.maxPickups, "M10 real pickup pool stops at 16")
+
+// Mission completion for all four types, reward payouts and free-roam return.
+let m10Ctx: (SIMD2<Float>, Bool, Float, Int) -> MissionPlayerContext = { position, inCar, speed, stars in
+    MissionPlayerContext(position: position, inCar: inCar, carSpeed: speed, wantedStars: stars, busted: false)
+}
+var m10Delivery = MissionWorld()
+check(m10Delivery.start(.delivery), "M10 delivery mission starts")
+checkEqual(m10Delivery.timeLimit, 100.0, "M10 delivery timer is 100 sec")
+var m10DeliveryStep = m10Delivery.update(deltaTime: 1.0, context: m10Ctx(MissionWorld.deliveryPickup, true, 0.0, 0))
+check(m10DeliveryStep == nil && m10Delivery.stage == 1 && m10Delivery.packageCollected, "M10 delivery picks up the package")
+check(m10Delivery.objective.lowercased().contains("deliver"), "M10 delivery objective updates to dropoff")
+let m10DeliveryResult = m10Delivery.update(deltaTime: 1.0, context: m10Ctx(MissionWorld.deliveryDropoff, true, 0.0, 0))
+checkEqual(m10DeliveryResult?.success, true, "M10 delivery finishes at the dropoff")
+checkEqual(m10DeliveryResult?.reward, MissionPayRules.statedReward(for: .delivery), "M10 delivery pays the stated reward")
+check(!m10Delivery.isActive && m10Delivery.phase == .succeeded && m10Delivery.activeKind == nil && m10Delivery.marker == nil, "M10 delivery returns to free roam")
+check(m10Delivery.update(deltaTime: 1.0, context: m10Ctx(MissionWorld.deliveryDropoff, true, 0.0, 0)) == nil, "M10 finished delivery emits no second result")
+var m10PayEcon = EconomyWorld()
+checkEqual(m10PayEcon.completeMission(reward: m10DeliveryResult?.reward ?? 0), 240, "M10 delivery reward pays into cash")
+checkEqual(m10PayEcon.cash, 240, "M10 delivery cash matches reward")
+var m10PayEcon2 = EconomyWorld()
+_ = m10PayEcon2.completeMission(reward: m10DeliveryResult?.reward ?? 0)
+checkEqual(m10PayEcon2.totalEarned, 240, "M10 mission pay counts as earned")
+var m10Next = MissionWorld()
+check(m10Next.start(.streetRace), "M10 next mission starts after delivery")
+_ = m10Next.abort()
+
+var m10Taxi = MissionWorld()
+check(m10Taxi.start(.taxi), "M10 taxi mission starts")
+_ = m10Taxi.update(deltaTime: 1.0, context: m10Ctx(MissionWorld.taxiPickup, true, 0.0, 0))
+checkEqual(m10Taxi.stage, 1, "M10 taxi picks up the passenger")
+check(m10Taxi.taxiPassengerAboard, "M10 taxi passenger is aboard")
+let m10TaxiDest = m10Taxi.taxiDestination
+if let m10TaxiMarker = m10Taxi.marker {
+    check(simd_distance(m10TaxiMarker.position, m10TaxiDest) < 0.001 && m10TaxiMarker.kind == .dropoff, "M10 taxi marker points at the dropoff")
+} else {
+    check(false, "M10 taxi marker exists after pickup")
+}
+var m10TaxiPos = MissionWorld.taxiPickup
+var m10TaxiDone: MissionResult? = nil
+var m10TaxiSteps = 0
+for _ in 0..<400 {
+    let m10TaxiDelta = m10TaxiDest - m10TaxiPos
+    let m10TaxiDist = simd_length(m10TaxiDelta)
+    if m10TaxiDist <= 1.5 {
+        if let result = m10Taxi.update(deltaTime: 0.5, context: m10Ctx(m10TaxiDest, true, 0.0, 0)) {
+            m10TaxiDone = result
+            break
+        }
+    } else {
+        let step = min(12.0, m10TaxiDist)
+        m10TaxiPos += (m10TaxiDelta / m10TaxiDist) * step
+        m10TaxiSteps += 1
+        if let result = m10Taxi.update(deltaTime: 0.5, context: m10Ctx(m10TaxiPos, true, 8.0, 0)) {
+            m10TaxiDone = result
+            break
+        }
+    }
+    if !m10Taxi.isActive { break }
+}
+check(m10TaxiSteps > 0, "M10 taxi drives toward the dropoff")
+checkEqual(m10TaxiDone?.success, true, "M10 taxi finishes at the dropoff")
+check(m10TaxiDone?.kind == .taxi && !m10Taxi.isActive && m10Taxi.activeKind == nil, "M10 taxi returns to free roam")
+let m10TaxiExpected = MissionWorld.taxiFare(distance: m10Taxi.distanceTravelled)
+checkEqual(m10TaxiDone?.reward, m10TaxiExpected, "M10 taxi pays the distance fare")
+checkEqual(m10TaxiDone?.reward, MissionPayRules.statedReward(for: .taxi, taxiDistance: m10Taxi.distanceTravelled), "M10 taxi reward matches the stated meter")
+check(m10TaxiExpected > MissionPayRules.taxiBaseFare, "M10 taxi meter grows with distance")
+check(m10Taxi.distanceTravelled.isFinite && m10Taxi.distanceTravelled > 0, "M10 taxi tracks distance")
+
+var m10Race = MissionWorld()
+check(m10Race.start(.streetRace), "M10 street race starts")
+check(m10Race.update(deltaTime: 0.1, context: m10Ctx(MissionWorld.raceStart, true, 0.0, 0)) == nil, "M10 street race reaches start line")
+checkEqual(m10Race.stage, 1, "M10 street race begins at the start line")
+check(m10Race.rival.active && !m10Race.rival.finished, "M10 street race spawns the rival")
+checkEqual(m10Race.marker?.kind, .checkpoint, "M10 street race marker becomes a checkpoint")
+checkEqual(m10Race.mapMarkers.count, 3, "M10 street race shows three checkpoints on the map")
+var m10RaceResult: MissionResult? = nil
+for m10Checkpoint in MissionWorld.raceCheckpoints {
+    if let result = m10Race.update(deltaTime: 0.1, context: m10Ctx(m10Checkpoint, true, 10.0, 0)) {
+        m10RaceResult = result
+    }
+}
+checkEqual(m10RaceResult?.success, true, "M10 street race finishes all checkpoints")
+checkEqual(m10RaceResult?.reward, MissionPayRules.statedReward(for: .streetRace), "M10 street race pays the stated reward")
+check(!m10Race.isActive && m10Race.activeKind == nil && !m10Race.rival.active, "M10 street race returns to free roam")
+
+var m10Rob = MissionWorld()
+check(m10Rob.start(.storeRobbery), "M10 store robbery starts")
+check(m10Rob.update(deltaTime: 1.0, context: m10Ctx(ShopCatalog.convenience.doorPoint, false, 0.0, 0)) == nil, "M10 store robbery waits for the counter")
+check(m10Rob.notifyCounterRobbed(), "M10 store robbery advances after robbing the counter")
+checkEqual(m10Rob.stage, 1, "M10 store robbery enters the escape stage")
+check(m10Rob.update(deltaTime: 1.0, context: m10Ctx(ShopCatalog.convenience.doorPoint, false, 0.0, 2)) == nil, "M10 store robbery stays active with wanted stars")
+let m10RobResult = m10Rob.update(deltaTime: 1.0, context: m10Ctx(ShopCatalog.convenience.doorPoint, false, 0.0, 0))
+checkEqual(m10RobResult?.success, true, "M10 store robbery finishes after losing the police")
+checkEqual(m10RobResult?.reward, MissionPayRules.statedReward(for: .storeRobbery), "M10 store robbery pays the stated reward")
+check(!m10Rob.isActive && m10Rob.activeKind == nil, "M10 store robbery returns to free roam")
+var m10RobEcon = EconomyWorld()
+_ = m10RobEcon.completeMission(reward: m10RobResult?.reward ?? 0)
+checkEqual(m10RobEcon.cash, 150, "M10 store robbery reward pays into cash")
+
+// Mission failure, busted and abort return to free roam with no soft lock.
+var m10Fail = MissionWorld()
+check(m10Fail.start(.delivery), "M10 failing delivery starts")
+var m10Timeout: MissionResult? = nil
+for _ in 0..<80 {
+    if let result = m10Fail.update(deltaTime: 2.0, context: m10Ctx(MissionWorld.deliveryPickup, true, 0.0, 0)) {
+        m10Timeout = result
+        break
+    }
+}
+checkEqual(m10Timeout?.success, false, "M10 delivery fails when the timer runs out")
+checkEqual(m10Timeout?.headline, "OUT OF TIME", "M10 timeout uses the out-of-time headline")
+checkEqual(m10Timeout?.reward, 0, "M10 failed mission pays nothing")
+check(!m10Fail.isActive && m10Fail.activeKind == nil && m10Fail.marker == nil, "M10 failed mission returns to free roam")
+check(m10Fail.start(.taxi), "M10 taxi can start after a failed delivery")
+_ = m10Fail.abort()
+check(!m10Fail.isActive, "M10 aborted mission returns to free roam")
+check(m10Fail.start(.storeRobbery), "M10 robbery can start after an abort")
+let m10BustedResult = m10Fail.notifyBusted()
+checkEqual(m10BustedResult?.success, false, "M10 busted fails the active mission")
+checkEqual(m10BustedResult?.reward, 0, "M10 busted mission pays nothing")
+check(!m10Fail.isActive && m10Fail.activeKind == nil, "M10 busted mission returns to free roam")
+
+// Strange mission start locations never crash or lock the mission system.
+var m10Weird = MissionWorld()
+let m10WaterContext = MissionPlayerContext(position: SIMD2<Float>(0.0, 5000.0), inCar: true, carSpeed: 0.0, wantedStars: 0, busted: false)
+check(m10Weird.start(.delivery, context: m10WaterContext), "M10 delivery starts inside an underwater car")
+for _ in 0..<5 { _ = m10Weird.update(deltaTime: 1.0, context: m10WaterContext) }
+check(m10Weird.isActive && m10Weird.timeRemaining.isFinite && m10Weird.timeRemaining < MissionWorld.deliveryTimeLimit, "M10 underwater delivery keeps a finite timer")
+let m10WaterAbort = m10Weird.abort()
+checkEqual(m10WaterAbort?.success, false, "M10 underwater mission aborts cleanly")
+checkEqual(m10WaterAbort?.reward, 0, "M10 underwater abort pays nothing")
+check(!m10Weird.isActive, "M10 underwater abort returns to free roam")
+let m10SwampContext = MissionPlayerContext(position: SIMD2<Float>(-420.0, -520.0), inCar: false, carSpeed: 0.0, wantedStars: 0, busted: false)
+check(m10Weird.start(.taxi, context: m10SwampContext), "M10 taxi starts on foot in the swamp")
+for _ in 0..<200 { _ = m10Weird.update(deltaTime: 1.0, context: m10SwampContext) }
+check(!m10Weird.isActive, "M10 swamp taxi on foot times out without a crash")
+checkEqual(m10Weird.lastResult?.success, false, "M10 swamp taxi timeout fails cleanly")
+checkEqual(m10Weird.lastResult?.headline, "OUT OF TIME", "M10 swamp taxi reports out of time")
+let m10NaNContext = MissionPlayerContext(position: SIMD2<Float>(.nan, .infinity), inCar: false, carSpeed: .nan, wantedStars: 0, busted: false)
+check(m10Weird.start(.streetRace, context: m10NaNContext), "M10 race accepts a non-finite start context")
+_ = m10Weird.update(deltaTime: .nan, context: m10NaNContext)
+check(m10Weird.isActive, "M10 non-finite context leaves the mission running safely")
+check(!m10Weird.start(.taxi, context: m10NaNContext), "M10 second mission is refused while one is active")
+_ = m10Weird.abort()
+check(!m10Weird.isActive, "M10 non-finite mission aborts cleanly")
+
+// Economy audit: shop prices, purchases, bank and busted cash loss.
+checkEqual(OutfitCatalog.outfit(id: "harbor")?.price, 40, "M10 Harbor outfit price is $40")
+checkEqual(OutfitCatalog.outfit(id: "neon")?.price, 120, "M10 Neon outfit price is $120")
+checkEqual(OutfitCatalog.outfit(id: "gold")?.price, 250, "M10 Gold outfit price is $250")
+checkEqual(GarageCatalog.sale(for: .sedan)?.price, 4000, "M10 sedan price is $4000")
+checkEqual(GarageCatalog.sale(for: .pickup)?.price, 9500, "M10 pickup price is $9500")
+checkEqual(GarageCatalog.sale(for: .convertible)?.price, 16500, "M10 convertible price is $16500")
+checkEqual(GarageCatalog.sale(for: .coupe)?.price, 24000, "M10 coupe price is $24000")
+checkEqual(GarageCatalog.repairCost, 150, "M10 repair cost is $150")
+checkEqual(HardwareCatalog.pryBarPrice, 35, "M10 pry bar price is $35")
+var m10Econ = EconomyWorld()
+m10Econ.addCash(35)
+checkEqual(m10Econ.buyOutfit("harbor"), .notEnoughFunds, "M10 shop refuses a purchase without enough cash")
+checkEqual(m10Econ.cash, 35, "M10 refused purchase leaves cash unchanged")
+m10Econ.addCash(5)
+checkEqual(m10Econ.buyOutfit("harbor"), .purchased(cost: 40), "M10 shop sells an outfit at the listed price")
+checkEqual(m10Econ.cash, 0, "M10 outfit purchase takes exactly the price")
+check(m10Econ.ownsOutfit("harbor") && m10Econ.equippedOutfit == "harbor", "M10 bought outfit is owned and worn")
+m10Econ.addCash(1000)
+m10Econ.deposit(400)
+check(m10Econ.cash == 600 && m10Econ.bank == 400, "M10 bank deposit moves cash into the bank")
+let m10BustLoss = m10Econ.registerBust()
+checkEqual(m10BustLoss, 600, "M10 busted loses all cash on hand")
+checkEqual(m10Econ.cash, 0, "M10 busted empties cash")
+checkEqual(m10Econ.bank, 400, "M10 bank money survives a bust")
+checkEqual(m10Econ.busts, 1, "M10 busted counter increments")
+check(m10Econ.withdraw(150), "M10 bank withdrawal works after a bust")
+check(m10Econ.cash == 150 && m10Econ.bank == 250, "M10 withdrawal moves bank money to cash")
+check(!m10Econ.withdraw(999), "M10 bank refuses an overdraft")
+check(!m10Econ.deposit(999), "M10 bank refuses depositing more cash than held")
+m10Econ.addCash(500)
+m10Econ.deposit(300)
+check(m10Econ.cash == 350 && m10Econ.bank == 550, "M10 bank totals add up after more deposits")
+
+// Touch layout and HUD bounds on 6.1 inch screens.
+for m10Screen in [TouchScreenSpec.iPhone61Landscape, TouchScreenSpec.iPhone61OlderLandscape] {
+    for m10Left in [false, true] {
+        let m10LayoutProblems = TouchLayout.validate(screen: m10Screen, leftHanded: m10Left)
+        check(m10LayoutProblems.isEmpty, "M10 touch layout clean at \(Int(m10Screen.width))x\(Int(m10Screen.height)) \(m10Left ? "left" : "right") handed: \(m10LayoutProblems.joined(separator: "; "))")
+        let m10Rects = TouchLayout.rects(screen: m10Screen, leftHanded: m10Left)
+        checkEqual(m10Rects.count, TouchControlID.allCases.count, "M10 layout includes every touch control")
+        check(m10Rects.values.allSatisfy { $0.width >= TouchLayout.minimumTapSize && $0.height >= TouchLayout.minimumTapSize }, "M10 every touch control is at least 44 pt")
+        if let m10Stick = m10Rects[.stick] {
+            if m10Left {
+                check(m10Stick.centerX > m10Screen.centerX, "M10 left-handed stick sits on the right side")
+            } else {
+                check(m10Stick.centerX < m10Screen.centerX, "M10 right-handed stick sits on the left side")
+            }
+        } else {
+            check(false, "M10 move stick exists")
+        }
+        if let m10PhoneRect = m10Rects[.phone], let m10GraphicsRect = m10Rects[.graphics] {
+            check(abs(m10PhoneRect.maxX - m10Screen.centerX + 4) < 0.01 && abs(m10GraphicsRect.x - m10Screen.centerX - 4) < 0.01, "M10 phone and graphics buttons sit centred with an 8 pt gap")
+        } else {
+            check(false, "M10 centre buttons exist")
+        }
+        let m10HUDProblems = HUDLayout.validate(screen: m10Screen)
+        check(m10HUDProblems.isEmpty, "M10 HUD panels fit the safe area: \(m10HUDProblems.joined(separator: "; "))")
+        let m10HUDWidgets = HUDLayout.widgets(screen: m10Screen)
+        checkEqual(m10HUDWidgets.count, 6, "M10 HUD layout checks six panels")
+        check(m10HUDWidgets.values.allSatisfy { $0.x >= m10Screen.safeLeft - 0.01 && $0.maxX <= m10Screen.safeMaxX + 0.01 && $0.y >= m10Screen.safeTop - 0.01 && $0.maxY <= m10Screen.safeMaxY + 0.01 }, "M10 every HUD panel stays inside safe bounds")
+    }
+}
+let m10OnFoot = Set(TouchLayout.visibleControls(inCar: false))
+let m10InCar = Set(TouchLayout.visibleControls(inCar: true))
+check(m10OnFoot.contains(.use) && m10OnFoot.contains(.jump) && m10OnFoot.contains(.run) && m10OnFoot.contains(.sprint), "M10 on-foot controls show use, jump, run and sprint")
+check(!m10OnFoot.contains(.horn) && !m10OnFoot.contains(.handbrake), "M10 on-foot controls hide horn and handbrake")
+check(m10InCar.contains(.horn) && m10InCar.contains(.handbrake) && m10InCar.contains(.car), "M10 in-car controls show horn, handbrake and exit")
+check(!m10InCar.contains(.use) && !m10InCar.contains(.jump) && !m10InCar.contains(.run) && !m10InCar.contains(.sprint), "M10 in-car controls hide on-foot actions")
+let m10RectA = TouchLayoutRect(x: 0, y: 0, width: 10, height: 10)
+check(m10RectA.intersects(TouchLayoutRect(x: 5, y: 5, width: 10, height: 10)), "M10 layout rect overlap detects intersection")
+check(!m10RectA.intersects(TouchLayoutRect(x: 20, y: 0, width: 10, height: 10)), "M10 layout rect overlap detects separation")
+
+// Loading screen progress and dismissal.
+check(LoadingScreenModel.progress(elapsed: 0.0, frames: 0) == 0.0, "M10 loading progress starts at zero")
+check(LoadingScreenModel.progress(elapsed: 0.4, frames: 2) > 0.0, "M10 loading progress rises mid-load")
+checkNear(LoadingScreenModel.progress(elapsed: 0.8, frames: 4), 1.0, tolerance: 0.0001, "M10 loading progress reaches one at ready")
+checkNear(LoadingScreenModel.progress(elapsed: 10.0, frames: 100), 1.0, tolerance: 0.0001, "M10 loading progress clamps at one")
+checkNear(LoadingScreenModel.progress(elapsed: .nan, frames: -5), 0.0, tolerance: 0.0001, "M10 loading progress sanitises bad input")
+check(!LoadingScreenModel.shouldDismiss(elapsed: 0.5, frames: 4), "M10 loading stays until the minimum display time")
+check(!LoadingScreenModel.shouldDismiss(elapsed: 0.8, frames: 3), "M10 loading stays until the frame target is reached")
+check(LoadingScreenModel.shouldDismiss(elapsed: 0.8, frames: 4), "M10 loading dismisses when time and frames are ready")
+check(!LoadingScreenModel.shouldDismiss(elapsed: 3.4, frames: 0), "M10 loading waits for the cap with no frames")
+check(LoadingScreenModel.shouldDismiss(elapsed: 3.5, frames: 0), "M10 loading dismisses at the maximum wait")
+check(LoadingScreenModel.shouldDismiss(elapsed: .nan, frames: 0), "M10 loading dismisses safely on NaN time")
+
+if failures.isEmpty {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10 self-test passed: \(totalChecks) checks")
+} else {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }

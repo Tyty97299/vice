@@ -17,6 +17,7 @@ final class GraphicsSettingsOverlay: UIView {
     private let intensitySlider = UISlider()
     private let thresholdSlider = UISlider()
     private let grainSwitch = UISwitch()
+    private let perfSwitch = UISwitch()
     private let radiusValue = UILabel()
     private let intensityValue = UILabel()
     private let thresholdValue = UILabel()
@@ -46,6 +47,7 @@ final class GraphicsSettingsOverlay: UIView {
         intensitySlider.value = safe.ssaoIntensity
         thresholdSlider.value = safe.bloomThreshold
         grainSwitch.isOn = safe.filmGrainEnabled
+        perfSwitch.isOn = safe.showPerformanceOverlay
 
         refreshLabels()
         statusLabel.text = status
@@ -115,7 +117,7 @@ final class GraphicsSettingsOverlay: UIView {
                 .foregroundColor: UIColor.white,
                 .font: UIFont.systemFont(ofSize: 12, weight: .bold)
             ], for: .selected)
-            control.heightAnchor.constraint(equalToConstant: 34).isActive = true
+            control.heightAnchor.constraint(equalToConstant: 30).isActive = true
         }
 
         radiusSlider.minimumValue = RenderSettings.ssaoRadiusRange.lowerBound
@@ -135,11 +137,14 @@ final class GraphicsSettingsOverlay: UIView {
         grainSwitch.addTarget(self, action: #selector(grainChanged(_:)), for: .valueChanged)
         grainSwitch.onTintColor = sliderTint
         grainSwitch.accessibilityLabel = "Film grain"
+        perfSwitch.addTarget(self, action: #selector(perfOverlayChanged(_:)), for: .valueChanged)
+        perfSwitch.onTintColor = sliderTint
+        perfSwitch.accessibilityLabel = "Performance overlay"
         radiusSlider.accessibilityLabel = "SSAO radius in metres"
         intensitySlider.accessibilityLabel = "SSAO intensity"
         thresholdSlider.accessibilityLabel = "Bloom threshold"
         for slider in [radiusSlider, intensitySlider, thresholdSlider] {
-            slider.heightAnchor.constraint(equalToConstant: 30).isActive = true
+            slider.heightAnchor.constraint(equalToConstant: 24).isActive = true
             slider.isContinuous = true
         }
 
@@ -162,7 +167,7 @@ final class GraphicsSettingsOverlay: UIView {
         noteLabel.numberOfLines = 0
         noteLabel.font = UIFont.systemFont(ofSize: 10, weight: .regular)
         noteLabel.textColor = UIColor(white: 1.0, alpha: 0.58)
-        noteLabel.text = "Quality picks the work: High and Ultra keep full rain, decals and ray-traced or SSR reflections. Medium keeps rain, decals and SSR. Low drops rain, decals and reflections for older iPhones. Film Grain adds a subtle post texture and can be turned off. Day/Night runs the 6-minute sun cycle; Sunset, Dusk and Night freeze the sky. Auto exposure stays on. Choices save automatically."
+        noteLabel.text = "Low drops rain, decals and reflections. Adaptive quality steps down when frames run long and recovers slowly. Perf overlay shows live frame numbers. Choices save automatically."
     }
 
     private func configureContent() {
@@ -220,14 +225,15 @@ final class GraphicsSettingsOverlay: UIView {
             intensitySlider,
             makeSliderHeader("BLOOM THRESHOLD", valueLabel: thresholdValue),
             thresholdSlider,
-            makeToggleRow("FILM GRAIN"),
+            makeToggleRow("FILM GRAIN", toggle: grainSwitch),
+            makeToggleRow("PERF OVERLAY", toggle: perfSwitch),
             noteLabel
         ])
         rightColumn.axis = .vertical
         rightColumn.alignment = .fill
-        rightColumn.spacing = 4
-        rightColumn.setCustomSpacing(8, after: rightColumn.arrangedSubviews[1])
-        rightColumn.setCustomSpacing(8, after: rightColumn.arrangedSubviews[3])
+        rightColumn.spacing = 2
+        rightColumn.setCustomSpacing(4, after: rightColumn.arrangedSubviews[1])
+        rightColumn.setCustomSpacing(4, after: rightColumn.arrangedSubviews[3])
 
         let columns = UIStackView(arrangedSubviews: [leftColumn, rightColumn])
         columns.axis = .horizontal
@@ -263,15 +269,15 @@ final class GraphicsSettingsOverlay: UIView {
         return label
     }
 
-    private func makeToggleRow(_ title: String) -> UIStackView {
+    private func makeToggleRow(_ title: String, toggle: UISwitch) -> UIStackView {
         let label = makeSectionLabel(title)
         let spacer = UIView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let row = UIStackView(arrangedSubviews: [label, spacer, grainSwitch])
+        let row = UIStackView(arrangedSubviews: [label, spacer, toggle])
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = 8
-        grainSwitch.transform = CGAffineTransform(scaleX: 0.82, y: 0.82)
+        toggle.transform = CGAffineTransform(scaleX: 0.82, y: 0.82)
         return row
     }
 
@@ -325,6 +331,11 @@ final class GraphicsSettingsOverlay: UIView {
 
     @objc private func grainChanged(_ sender: UISwitch) {
         settings.filmGrainEnabled = sender.isOn
+        pushSettings()
+    }
+
+    @objc private func perfOverlayChanged(_ sender: UISwitch) {
+        settings.showPerformanceOverlay = sender.isOn
         pushSettings()
     }
 

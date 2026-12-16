@@ -232,28 +232,84 @@ struct GameProgress: Codable, Equatable {
 }
 
 final class GameSaveStore {
-    static let storageKey = "vice.m7.save.v1"
+    /// Version 2 envelope key. Version 1 raw `GameProgress` lived under the
+    /// legacy key and is migrated on first load.
+    static let storageKey = "vice.save.v2"
+    static let legacyStorageKey = "vice.m7.save.v1"
+    static let corruptBackupKey = "vice.save.corruptBackup"
+    static let currentSaveVersion = 2
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
     }
 
-    func load() -> GameProgress {
-        guard let data = defaults.data(forKey: GameSaveStore.storageKey),
-              let decoded = try? JSONDecoder().decode(GameProgress.self, from: data) else {
-            return .empty
+    /// Loads the save and reports which path was used. A missing save starts a
+    /// clean game. A corrupt or unreadable save is backed up and replaced by a
+    /// clean game instead of crashing. Version 1 saves are migrated to v2.
+    func loadResult() -> SaveLoadResult {
+        if let data = defaults.data(forKey: GameSaveStore.storageKey) {
+            if let envelope = try? JSONDecoder().decode(GameSaveEnvelope.self, from: data) {
+                if envelope.version > GameSaveStore.currentSaveVersion || envelope.version < 1 {
+                    return recoverCorrupt(data: data, status: .unsupportedVersion)
+                }
+                let clean = GameSaveStore.sanitized(envelope.progress)
+                if envelope.version < GameSaveStore.currentSaveVersion {
+                    persistEnvelope(clean)
+                    return SaveLoadResult(progress: clean, status: .migratedV1)
+                }
+                return SaveLoadResult(progress: clean, status: .loaded)
+            }
+            // Some early v1 builds may have written raw progress to this key.
+            if let legacy = try? JSONDecoder().decode(GameProgress.self, from: data) {
+                let clean = GameSaveStore.sanitized(legacy)
+                persistEnvelope(clean)
+                return SaveLoadResult(progress: clean, status: .migratedV1)
+            }
+            return recoverCorrupt(data: data, status: .recoveredCorrupt)
         }
-        return GameSaveStore.sanitized(decoded)
+
+        if let legacyData = defaults.data(forKey: GameSaveStore.legacyStorageKey) {
+            if let legacy = try? JSONDecoder().decode(GameProgress.self, from: legacyData) {
+                let clean = GameSaveStore.sanitized(legacy)
+                persistEnvelope(clean)
+                return SaveLoadResult(progress: clean, status: .migratedV1)
+            }
+            return recoverCorrupt(data: legacyData, status: .recoveredCorrupt, alsoRemoveLegacy: true)
+        }
+        return SaveLoadResult(progress: .empty, status: .fresh)
+    }
+
+    func load() -> GameProgress {
+        loadResult().progress
     }
 
     func save(_ progress: GameProgress) {
-        guard let data = try? JSONEncoder().encode(GameSaveStore.sanitized(progress)) else { return }
-        defaults.set(data, forKey: GameSaveStore.storageKey)
+        persistEnvelope(GameSaveStore.sanitized(progress))
     }
 
     func clear() {
         defaults.removeObject(forKey: GameSaveStore.storageKey)
+        defaults.removeObject(forKey: GameSaveStore.legacyStorageKey)
+        defaults.removeObject(forKey: GameSaveStore.corruptBackupKey)
+    }
+
+    private func persistEnvelope(_ progress: GameProgress) {
+        let envelope = GameSaveEnvelope(version: GameSaveStore.currentSaveVersion, progress: progress)
+        guard let data = try? JSONEncoder().encode(envelope) else { return }
+        defaults.set(data, forKey: GameSaveStore.storageKey)
+        defaults.removeObject(forKey: GameSaveStore.legacyStorageKey)
+    }
+
+    private func recoverCorrupt(data: Data, status: SaveLoadStatus, alsoRemoveLegacy: Bool = false) -> SaveLoadResult {
+        // Keep one bounded copy for diagnostics, then clear the bad slot so
+        // the next load starts clean without retrying the corrupt bytes.
+        defaults.set(data, forKey: GameSaveStore.corruptBackupKey)
+        defaults.removeObject(forKey: GameSaveStore.storageKey)
+        if alsoRemoveLegacy {
+            defaults.removeObject(forKey: GameSaveStore.legacyStorageKey)
+        }
+        return SaveLoadResult(progress: .empty, status: status)
     }
 
     static func sanitized(_ progress: GameProgress) -> GameProgress {
@@ -311,6 +367,10 @@ struct EconomyWorld {
 
     init(store: GameSaveStore) {
         self.init(progress: store.load())
+    }
+
+    init(store: GameSaveStore, loadResult: SaveLoadResult) {
+        self.init(progress: loadResult.progress)
     }
 
     var progress: GameProgress {

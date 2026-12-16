@@ -54,14 +54,21 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private let missionHUD = MissionHUDView(frame: .zero)
     private let phoneMenu = PhoneMenuView(frame: .zero)
     private let shopOverlay = ShopOverlayView(frame: .zero)
+    private let performanceOverlay = PerformanceOverlayView(frame: .zero)
+    private let loadingOverlay = LoadingOverlayView(frame: .zero)
+    private let firstRunCard = FirstRunCardView(frame: .zero)
     private let metrics = FrameMetrics(reportInterval: 1.0)
     private let settingsStore: GraphicsSettingsStore
     private let audioSettingsStore: AudioSettingsStore
+    private let controlStore: ControlSettingsStore
     private let deviceLogger = Logger(subsystem: "com.tyty97299.vice", category: "Device")
     private let frameLogger = Logger(subsystem: "com.tyty97299.vice", category: "Frame")
 
     private var settings: RenderSettings
+    private var userQuality: GraphicsQuality
+    private var adaptiveController: AdaptiveQualityController
     private var audioSettings: AudioSettings
+    private var controlSettings: ControlSettings
     private lazy var audio = GameAudioEngine()
     private var renderer: Renderer?
     private var startupError: String?
@@ -70,15 +77,27 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private var edrHeadroom: Float = 1.0
     private var lastMinimapRefresh: CFTimeInterval = 0.0
     private var lastPhoneRefresh: CFTimeInterval = 0.0
+    private var lastAdaptiveTimestamp: CFTimeInterval = 0.0
+    private var loadingStartTime: CFTimeInterval = 0.0
+    private var loadingDismissed = false
+    private var systemSuspended = false
+    private var rightHandedConstraints: [NSLayoutConstraint] = []
+    private var leftHandedConstraints: [NSLayoutConstraint] = []
+    private var leftHandedLayoutActive: Bool?
 
     init() {
         let store = GraphicsSettingsStore()
         let loadedSettings = store.load()
         self.settingsStore = store
         self.settings = loadedSettings
+        self.userQuality = loadedSettings.quality
+        self.adaptiveController = AdaptiveQualityController(baseQuality: loadedSettings.quality)
         let audioStore = AudioSettingsStore()
         self.audioSettingsStore = audioStore
         self.audioSettings = audioStore.load()
+        let controlsStore = ControlSettingsStore()
+        self.controlStore = controlsStore
+        self.controlSettings = controlsStore.load()
 
         let device = MTLCreateSystemDefaultDevice()
         self.metalView = MTKView(frame: .zero, device: device)
@@ -91,6 +110,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
 
         do {
             let renderer = try Renderer(device: device, settings: loadedSettings)
+            renderer.applyControlSettings(self.controlSettings)
             self.renderer = renderer
             let timestampState = renderer.gpuPassTimingSupported ? "on" : "off"
             deviceLogger.notice(
@@ -112,17 +132,28 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         view.isMultipleTouchEnabled = true
         configureMetalView()
         configureHierarchy()
+        configureLifecycleObservers()
 
         if let startupError = startupError {
+            loadingOverlay.isHidden = true
             showStartupError(startupError)
         } else {
             audio.apply(settings: audioSettings)
+            renderer?.applyControlSettings(controlSettings)
+            applyTouchLayout(leftHanded: controlSettings.leftHanded)
+            applyHUDScale()
+            applyPerformanceOverlayVisibility()
+            firstRunCard.configure(leftHanded: controlSettings.leftHanded)
         }
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         displayScreen = view.window?.windowScene?.screen
+        if loadingStartTime <= 0.0 {
+            loadingStartTime = CACurrentMediaTime()
+        }
+        lastAdaptiveTimestamp = 0.0
         applySettings(reconfigureDisplay: true)
         updateOverlayStatus()
     }
@@ -193,11 +224,15 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         view.addSubview(handbrakeButton)
         view.addSubview(cashHUD)
         view.addSubview(missionHUD)
+        view.addSubview(performanceOverlay)
         view.addSubview(overlay)
         view.addSubview(phoneMenu)
         view.addSubview(shopOverlay)
+        view.addSubview(loadingOverlay)
+        view.addSubview(firstRunCard)
         configureM7Callbacks()
         configureM8Callbacks()
+        firstRunCard.onDismiss = { [weak self] in self?.dismissFirstRunCard() }
 
         hud.translatesAutoresizingMaskIntoConstraints = false
         overlay.translatesAutoresizingMaskIntoConstraints = false
@@ -205,7 +240,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             self?.userChangedSettings(newSettings)
         }
         overlay.onClose = { [weak self] in
-            self?.overlay.isHidden = true
+            self?.closeGraphicsOverlay()
         }
 
         let safe = view.safeAreaLayoutGuide
@@ -247,66 +282,33 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             cashHUD.widthAnchor.constraint(equalToConstant: 156),
             cashHUD.heightAnchor.constraint(equalToConstant: 34),
 
-            // Movement stick: bottom-left, inside the safe area.
-            moveStick.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 22),
-            moveStick.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -18),
-            moveStick.widthAnchor.constraint(equalToConstant: 142),
-            moveStick.heightAnchor.constraint(equalToConstant: 142),
-
-            // Action buttons: bottom-right row above the bottom safe edge.
-            // GET IN / GET OUT sits at the far right, with JUMP to its left.
-            carButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -20),
-            carButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -22),
-            carButton.widthAnchor.constraint(equalToConstant: 96),
-            carButton.heightAnchor.constraint(equalToConstant: 64),
-
-            // In-car pedals: HORN and HANDBRAKE sit above GET OUT on the right edge.
-            handbrakeButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -20),
-            handbrakeButton.bottomAnchor.constraint(equalTo: carButton.topAnchor, constant: -10),
-            handbrakeButton.widthAnchor.constraint(equalToConstant: 104),
-            handbrakeButton.heightAnchor.constraint(equalToConstant: 44),
-
-            hornButton.trailingAnchor.constraint(equalTo: handbrakeButton.leadingAnchor, constant: -8),
-            hornButton.bottomAnchor.constraint(equalTo: handbrakeButton.bottomAnchor),
-            hornButton.widthAnchor.constraint(equalToConstant: 76),
-            hornButton.heightAnchor.constraint(equalToConstant: 44),
-
-            jumpButton.trailingAnchor.constraint(equalTo: carButton.leadingAnchor, constant: -10),
-            jumpButton.bottomAnchor.constraint(equalTo: carButton.bottomAnchor),
-            jumpButton.widthAnchor.constraint(equalToConstant: 64),
-            jumpButton.heightAnchor.constraint(equalToConstant: 64),
-
-            runButton.trailingAnchor.constraint(equalTo: jumpButton.leadingAnchor, constant: -10),
-            runButton.bottomAnchor.constraint(equalTo: jumpButton.bottomAnchor),
-            runButton.widthAnchor.constraint(equalToConstant: 64),
-            runButton.heightAnchor.constraint(equalToConstant: 64),
-
-            sprintButton.trailingAnchor.constraint(equalTo: runButton.leadingAnchor, constant: -10),
-            sprintButton.bottomAnchor.constraint(equalTo: jumpButton.bottomAnchor),
-            sprintButton.widthAnchor.constraint(equalToConstant: 64),
-            sprintButton.heightAnchor.constraint(equalToConstant: 64),
-
             // Bottom centre: PHONE on the left, GRAPHICS on the right.
-            phoneButton.trailingAnchor.constraint(equalTo: safe.centerXAnchor, constant: -5),
+            phoneButton.trailingAnchor.constraint(equalTo: safe.centerXAnchor, constant: -4),
             phoneButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -8),
-            phoneButton.heightAnchor.constraint(equalToConstant: 40),
-            phoneButton.widthAnchor.constraint(equalToConstant: 108),
+            phoneButton.heightAnchor.constraint(equalToConstant: 44),
+            phoneButton.widthAnchor.constraint(equalToConstant: 92),
 
-            settingsButton.leadingAnchor.constraint(equalTo: safe.centerXAnchor, constant: 5),
+            settingsButton.leadingAnchor.constraint(equalTo: safe.centerXAnchor, constant: 4),
             settingsButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -8),
-            settingsButton.heightAnchor.constraint(equalToConstant: 40),
-            settingsButton.widthAnchor.constraint(equalToConstant: 108),
+            settingsButton.heightAnchor.constraint(equalToConstant: 44),
+            settingsButton.widthAnchor.constraint(equalToConstant: 92),
 
             // Car name and speed panel: bottom centre above the buttons.
             vehiclePanel.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
             vehiclePanel.bottomAnchor.constraint(equalTo: settingsButton.topAnchor, constant: -8),
             vehiclePanel.heightAnchor.constraint(equalToConstant: 34),
 
-            // Shop USE prompt above GET IN on the right edge.
-            interactButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -20),
-            interactButton.bottomAnchor.constraint(equalTo: carButton.topAnchor, constant: -12),
-            interactButton.widthAnchor.constraint(equalToConstant: 162),
+            // Shop USE prompt: centred above PHONE / GRAPHICS.
+            interactButton.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            interactButton.bottomAnchor.constraint(equalTo: phoneButton.topAnchor, constant: -8),
+            interactButton.widthAnchor.constraint(equalToConstant: 180),
             interactButton.heightAnchor.constraint(equalToConstant: 44),
+
+            // Compact performance overlay: beside the mission panel, clear of
+            // the wanted stars, cash, minimap and right thumb controls.
+            performanceOverlay.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 316),
+            performanceOverlay.topAnchor.constraint(equalTo: safe.topAnchor, constant: 104),
+            performanceOverlay.widthAnchor.constraint(equalToConstant: 224),
 
             // Mission panel and result banner fill the screen but ignore touches.
             missionHUD.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -322,12 +324,136 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             shopOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             shopOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             shopOverlay.topAnchor.constraint(equalTo: view.topAnchor),
-            shopOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            shopOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            loadingOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            loadingOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            loadingOverlay.topAnchor.constraint(equalTo: view.topAnchor),
+            loadingOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            firstRunCard.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            firstRunCard.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            firstRunCard.topAnchor.constraint(equalTo: view.topAnchor),
+            firstRunCard.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        configureTouchLayout(safe: safe)
 
         if let renderer = renderer {
             hud.setHardwareRayTracing(renderer.capabilities.supportsRayTracing)
         }
+    }
+
+    /// Two constraint sets: right-handed (default) and a mirrored left-handed
+    /// set. Both use the same sizes and safe-area insets as M10Core's
+    /// TouchLayout so the self-test checks the real geometry.
+    private func configureTouchLayout(safe: UILayoutGuide) {
+        let stick = CGFloat(TouchLayout.stickSize)
+        let action = CGFloat(TouchLayout.actionSize)
+        let carW = CGFloat(TouchLayout.carWidth)
+        let carH = CGFloat(TouchLayout.carHeight)
+        let gap = CGFloat(TouchLayout.clusterGap)
+        let rowGap = CGFloat(TouchLayout.rowGap)
+        let pedalH = CGFloat(TouchLayout.pedalHeight)
+        let hornW = CGFloat(TouchLayout.hornWidth)
+        let brakeW = CGFloat(TouchLayout.handbrakeWidth)
+        let edge = CGFloat(TouchLayout.edgeInset)
+        let bottom = CGFloat(TouchLayout.bottomInset)
+
+        rightHandedConstraints = [
+            moveStick.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: edge),
+            moveStick.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -edge),
+            moveStick.widthAnchor.constraint(equalToConstant: stick),
+            moveStick.heightAnchor.constraint(equalToConstant: stick),
+
+            carButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -edge),
+            carButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -bottom),
+            carButton.widthAnchor.constraint(equalToConstant: carW),
+            carButton.heightAnchor.constraint(equalToConstant: carH),
+
+            jumpButton.trailingAnchor.constraint(equalTo: carButton.leadingAnchor, constant: -gap),
+            jumpButton.bottomAnchor.constraint(equalTo: carButton.bottomAnchor),
+            jumpButton.widthAnchor.constraint(equalToConstant: action),
+            jumpButton.heightAnchor.constraint(equalToConstant: action),
+
+            runButton.leadingAnchor.constraint(equalTo: jumpButton.leadingAnchor),
+            runButton.bottomAnchor.constraint(equalTo: jumpButton.topAnchor, constant: -rowGap),
+            runButton.widthAnchor.constraint(equalToConstant: action),
+            runButton.heightAnchor.constraint(equalToConstant: action),
+
+            sprintButton.leadingAnchor.constraint(equalTo: jumpButton.leadingAnchor),
+            sprintButton.bottomAnchor.constraint(equalTo: runButton.topAnchor, constant: -rowGap),
+            sprintButton.widthAnchor.constraint(equalToConstant: action),
+            sprintButton.heightAnchor.constraint(equalToConstant: action),
+
+            handbrakeButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -edge),
+            handbrakeButton.bottomAnchor.constraint(equalTo: carButton.topAnchor, constant: -gap),
+            handbrakeButton.widthAnchor.constraint(equalToConstant: brakeW),
+            handbrakeButton.heightAnchor.constraint(equalToConstant: pedalH),
+
+            hornButton.trailingAnchor.constraint(equalTo: handbrakeButton.leadingAnchor, constant: -gap),
+            hornButton.bottomAnchor.constraint(equalTo: handbrakeButton.bottomAnchor),
+            hornButton.widthAnchor.constraint(equalToConstant: hornW),
+            hornButton.heightAnchor.constraint(equalToConstant: pedalH)
+        ]
+
+        leftHandedConstraints = [
+            moveStick.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -edge),
+            moveStick.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -edge),
+            moveStick.widthAnchor.constraint(equalToConstant: stick),
+            moveStick.heightAnchor.constraint(equalToConstant: stick),
+
+            carButton.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: edge),
+            carButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -bottom),
+            carButton.widthAnchor.constraint(equalToConstant: carW),
+            carButton.heightAnchor.constraint(equalToConstant: carH),
+
+            jumpButton.leadingAnchor.constraint(equalTo: carButton.trailingAnchor, constant: gap),
+            jumpButton.bottomAnchor.constraint(equalTo: carButton.bottomAnchor),
+            jumpButton.widthAnchor.constraint(equalToConstant: action),
+            jumpButton.heightAnchor.constraint(equalToConstant: action),
+
+            runButton.leadingAnchor.constraint(equalTo: jumpButton.leadingAnchor),
+            runButton.bottomAnchor.constraint(equalTo: jumpButton.topAnchor, constant: -rowGap),
+            runButton.widthAnchor.constraint(equalToConstant: action),
+            runButton.heightAnchor.constraint(equalToConstant: action),
+
+            sprintButton.leadingAnchor.constraint(equalTo: jumpButton.leadingAnchor),
+            sprintButton.bottomAnchor.constraint(equalTo: runButton.topAnchor, constant: -rowGap),
+            sprintButton.widthAnchor.constraint(equalToConstant: action),
+            sprintButton.heightAnchor.constraint(equalToConstant: action),
+
+            handbrakeButton.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: edge),
+            handbrakeButton.bottomAnchor.constraint(equalTo: carButton.topAnchor, constant: -gap),
+            handbrakeButton.widthAnchor.constraint(equalToConstant: brakeW),
+            handbrakeButton.heightAnchor.constraint(equalToConstant: pedalH),
+
+            hornButton.leadingAnchor.constraint(equalTo: handbrakeButton.trailingAnchor, constant: gap),
+            hornButton.bottomAnchor.constraint(equalTo: handbrakeButton.bottomAnchor),
+            hornButton.widthAnchor.constraint(equalToConstant: hornW),
+            hornButton.heightAnchor.constraint(equalToConstant: pedalH)
+        ]
+        NSLayoutConstraint.activate(rightHandedConstraints)
+        leftHandedLayoutActive = false
+    }
+
+    private func applyTouchLayout(leftHanded: Bool) {
+        guard leftHandedLayoutActive != leftHanded, !leftHandedConstraints.isEmpty else { return }
+        NSLayoutConstraint.deactivate(leftHanded ? rightHandedConstraints : leftHandedConstraints)
+        NSLayoutConstraint.activate(leftHanded ? leftHandedConstraints : rightHandedConstraints)
+        leftHandedLayoutActive = leftHanded
+    }
+
+    private func applyHUDScale() {
+        let scale = CGFloat(controlSettings.hudScale)
+        let transform = CGAffineTransform(scaleX: scale, y: scale)
+        minimapView.transform = transform
+        cashHUD.transform = transform
+        wantedHUD.transform = transform
+        vehiclePanel.transform = transform
+    }
+
+    private func applyPerformanceOverlayVisibility() {
+        performanceOverlay.isHidden = !settings.showPerformanceOverlay
     }
 
     private func configureCameraGestures() {
@@ -532,7 +658,13 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         phoneMenu.onChangeSettings = { [weak self] newSettings in
             guard let self = self else { return }
             self.userChangedSettings(newSettings)
-            self.phoneMenu.update(settings: self.settings)
+            self.phoneMenu.update(settings: self.settingsForUI())
+        }
+        phoneMenu.onChangeControlSettings = { [weak self] newControls in
+            self?.userChangedControlSettings(newControls)
+        }
+        phoneMenu.onShowControls = { [weak self] in
+            self?.showControlsFromSettings()
         }
         phoneMenu.onResetProgress = { [weak self] in
             guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
@@ -597,18 +729,21 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         runButton.alpha = 1.0
         sprintButton.alpha = 1.0
         renderer.resetInputs()
-        phoneMenu.show(stats: renderer.worldSnapshot(), settings: settings, audioSettings: audioSettings)
-        renderer.setPaused(true)
         audio.playCue(.phoneOpen)
-        audio.setPaused(true)
+        phoneMenu.show(
+            stats: renderer.worldSnapshot(),
+            settings: settingsForUI(),
+            audioSettings: audioSettings,
+            controlSettings: controlSettings
+        )
         view.bringSubviewToFront(phoneMenu)
+        updatePauseState()
         lastPhoneRefresh = CACurrentMediaTime()
     }
 
     private func closePhone() {
         phoneMenu.hide()
-        renderer?.setPaused(false)
-        audio.setPaused(false)
+        updatePauseState()
         audio.playCue(.phoneClose)
     }
 
@@ -623,17 +758,129 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         sprintButton.alpha = 1.0
         renderer.resetInputs()
         shopOverlay.show(shop: shop, stats: stats)
-        renderer.setPaused(true)
-        audio.setPaused(true)
-        audio.playCue(.uiClick)
         view.bringSubviewToFront(shopOverlay)
+        audio.playCue(.uiClick)
+        updatePauseState()
     }
 
     private func closeShop() {
         shopOverlay.hide()
-        renderer?.setPaused(false)
-        audio.setPaused(false)
+        updatePauseState()
         audio.playCue(.uiClick)
+    }
+
+    /// Single source of truth for the paused state: phone, shop, graphics
+    /// panel, first-run card and system suspension all freeze simulation and
+    /// audio, then resume together when the last one closes.
+    private func updatePauseState() {
+        let modalPaused = systemSuspended
+            || phoneMenu.isShowing
+            || !shopOverlay.isHidden
+            || !overlay.isHidden
+            || !firstRunCard.isHidden
+        renderer?.setPaused(modalPaused)
+        audio.setPaused(modalPaused)
+        if modalPaused {
+            lastAdaptiveTimestamp = 0.0
+        }
+    }
+
+    private func applyControlSettings(_ newSettings: ControlSettings, persist: Bool) {
+        let safe = newSettings.clamped()
+        controlSettings = safe
+        if persist {
+            controlStore.save(safe)
+        }
+        renderer?.applyControlSettings(safe)
+        applyTouchLayout(leftHanded: safe.leftHanded)
+        applyHUDScale()
+        firstRunCard.configure(leftHanded: safe.leftHanded)
+        phoneMenu.update(controlSettings: safe)
+    }
+
+    private func userChangedControlSettings(_ newSettings: ControlSettings) {
+        applyControlSettings(newSettings, persist: true)
+        audio.playCue(.uiClick)
+    }
+
+    private func showControlsFromSettings() {
+        closePhone()
+        overlay.isHidden = true
+        showFirstRunCard()
+    }
+
+    private func showFirstRunCard() {
+        firstRunCard.configure(leftHanded: controlSettings.leftHanded)
+        firstRunCard.isHidden = false
+        view.bringSubviewToFront(firstRunCard)
+        moveStick.cancelTouch()
+        renderer?.resetInputs()
+        updatePauseState()
+    }
+
+    private func dismissFirstRunCard() {
+        guard !firstRunCard.isHidden else { return }
+        firstRunCard.isHidden = true
+        controlSettings = controlStore.markFirstRunSeen()
+        updatePauseState()
+        audio.playCue(.uiClick)
+    }
+
+    // MARK: - App lifecycle and memory safety
+
+    private func configureLifecycleObservers() {
+        let center = NotificationCenter.default
+        center.addObserver(
+            self, selector: #selector(appWillResignActive),
+            name: UIApplication.willResignActiveNotification, object: nil
+        )
+        center.addObserver(
+            self, selector: #selector(appDidEnterBackground),
+            name: UIApplication.didEnterBackgroundNotification, object: nil
+        )
+        center.addObserver(
+            self, selector: #selector(appDidBecomeActive),
+            name: UIApplication.didBecomeActiveNotification, object: nil
+        )
+        center.addObserver(
+            self, selector: #selector(appDidReceiveMemoryWarning),
+            name: UIApplication.didReceiveMemoryWarningNotification, object: nil
+        )
+    }
+
+    @objc private func appWillResignActive() {
+        systemSuspended = true
+        renderer?.saveProgressNow()
+        moveStick.cancelTouch()
+        renderer?.resetInputs()
+        updatePauseState()
+    }
+
+    @objc private func appDidEnterBackground() {
+        systemSuspended = true
+        renderer?.saveProgressNow()
+        metalView.isPaused = true
+        moveStick.cancelTouch()
+        renderer?.resetInputs()
+        updatePauseState()
+    }
+
+    @objc private func appDidBecomeActive() {
+        systemSuspended = false
+        metalView.isPaused = (renderer == nil)
+        lastAdaptiveTimestamp = 0.0
+        refreshEDRHeadroom()
+        updatePauseState()
+    }
+
+    @objc private func appDidReceiveMemoryWarning() {
+        renderer?.handleMemoryPressure()
+        guard settings.adaptiveQualityEnabled else { return }
+        let previous = settings.quality
+        adaptiveController.forceLowest()
+        if adaptiveController.activeQuality != previous {
+            applyAdaptiveQuality(adaptiveController.activeQuality)
+        }
     }
 
     private func showStartupError(_ message: String) {
@@ -648,6 +895,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         carButton.isHidden = true
         vehiclePanel.isHidden = true
         minimapView.isHidden = true
+        wantedHUD.isHidden = true
         phoneButton.isHidden = true
         interactButton.isHidden = true
         cashHUD.isHidden = true
@@ -656,6 +904,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         shopOverlay.isHidden = true
         hornButton.isHidden = true
         handbrakeButton.isHidden = true
+        performanceOverlay.isHidden = true
+        loadingOverlay.isHidden = true
+        firstRunCard.isHidden = true
 
         let label = UILabel()
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -766,21 +1017,93 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         runButton.alpha = 1.0
         sprintButton.alpha = 1.0
         renderer?.resetInputs()
-        overlay.show(settings: settings, status: currentStatusText())
+        overlay.show(settings: settingsForUI(), status: currentStatusText())
         view.bringSubviewToFront(overlay)
+        updatePauseState()
+    }
+
+    private func closeGraphicsOverlay() {
+        overlay.isHidden = true
+        updatePauseState()
+    }
+
+    /// Settings pages show the quality the user chose. The active quality can
+    /// be temporarily lower while adaptive stepping protects the frame rate.
+    private func settingsForUI() -> RenderSettings {
+        var copy = settings
+        copy.quality = userQuality
+        return copy
     }
 
     private func userChangedSettings(_ newSettings: RenderSettings) {
-        settings = newSettings.clamped()
-        settingsStore.save(settings)
+        var next = newSettings.clamped()
+        if next.quality != userQuality {
+            userQuality = next.quality
+            adaptiveController.reset(baseQuality: userQuality)
+            next.quality = adaptiveController.activeQuality
+        } else {
+            next.quality = adaptiveController.activeQuality
+        }
+        settings = next
+        // Save the user's chosen quality, never the temporary adaptive tier.
+        var saved = next
+        saved.quality = userQuality
+        settingsStore.save(saved)
         applySettings(reconfigureDisplay: true)
         updateOverlayStatus()
+        phoneMenu.update(settings: settingsForUI())
+    }
+
+    private func applyAdaptiveQuality(_ quality: GraphicsQuality) {
+        guard settings.quality != quality else { return }
+        settings.quality = quality
+        applySettings(reconfigureDisplay: true)
+        updateOverlayStatus()
+        phoneMenu.update(settings: settingsForUI())
+    }
+
+    private func updateLoading(timestamp: CFTimeInterval, frameCount: UInt64) {
+        guard !loadingDismissed else { return }
+        guard loadingStartTime > 0.0 else {
+            loadingStartTime = timestamp
+            return
+        }
+        let elapsed = timestamp - loadingStartTime
+        let frames = Int(min(frameCount, 10_000))
+        loadingOverlay.setProgress(LoadingScreenModel.progress(elapsed: elapsed, frames: frames))
+        guard LoadingScreenModel.shouldDismiss(elapsed: elapsed, frames: frames) else { return }
+        loadingDismissed = true
+        loadingOverlay.isHidden = true
+        lastAdaptiveTimestamp = 0.0
+        if !controlSettings.firstRunSeen {
+            showFirstRunCard()
+        } else {
+            updatePauseState()
+        }
+    }
+
+    private func updateAdaptiveQuality(timestamp: CFTimeInterval) {
+        let delta = lastAdaptiveTimestamp > 0.0 ? timestamp - lastAdaptiveTimestamp : 0.0
+        lastAdaptiveTimestamp = timestamp
+        guard settings.adaptiveQualityEnabled,
+              loadingDismissed,
+              !systemSuspended,
+              !phoneMenu.isShowing,
+              shopOverlay.isHidden,
+              overlay.isHidden,
+              firstRunCard.isHidden,
+              loadingOverlay.isHidden,
+              delta > 0.0, delta < 0.25 else { return }
+        if let next = adaptiveController.update(frameMs: delta * 1000.0, deltaTime: delta) {
+            applyAdaptiveQuality(next)
+        }
     }
 
     private func applySettings(reconfigureDisplay: Bool) {
         guard let renderer = renderer else { return }
         settings = settings.clamped()
         renderer.apply(settings: settings)
+        applyPerformanceOverlayVisibility()
 
         let screen = displayScreen ?? view.window?.windowScene?.screen
         let potential = Float(screen?.potentialEDRHeadroom ?? 1.0)
@@ -872,7 +1195,15 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             format: "%@ · %d/%d chunks · %.0f MB · %@",
             modeText, stats.chunkCount, stats.totalChunks, memMB, stats.clockText
         )
-        return "\(streamText) · \(reflectionText) · \(edrText) · \(timingText) · \(rtText)"
+        let adaptiveText: String
+        if settings.adaptiveQualityEnabled {
+            adaptiveText = adaptiveController.isAdapted
+                ? "Adaptive: \(settings.quality.title) active (chosen \(userQuality.title))"
+                : "Adaptive quality ready"
+        } else {
+            adaptiveText = "Adaptive quality off"
+        }
+        return "\(streamText) · \(reflectionText) · \(edrText) · \(timingText) · \(rtText) · \(adaptiveText)"
     }
 
     private func updateOverlayStatus() {
@@ -894,6 +1225,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         let timestamp = CACurrentMediaTime()
         let sample = metrics.record(at: timestamp)
         renderer.draw(in: view)
+        updateLoading(timestamp: timestamp, frameCount: renderer.renderedFrameCount)
+        updateAdaptiveQuality(timestamp: timestamp)
         let stats = renderer.worldSnapshot()
         let cues = renderer.drainAudioCues()
         audio.update(snapshot: renderer.audioFrameSnapshot(), cues: cues)
@@ -953,6 +1286,18 @@ final class GameViewController: UIViewController, MTKViewDelegate {
                 wantedStars: stats.wantedStars
             )
             hud.update(model)
+            if !performanceOverlay.isHidden {
+                let perfModel = PerformanceOverlayModel(
+                    fps: sample.fps,
+                    frameMs: sample.averageMs,
+                    drawCalls: stats.drawCalls,
+                    triangleCount: stats.triangleCount,
+                    memoryBytes: stats.memoryBytes,
+                    qualityTitle: settings.quality.title,
+                    adaptiveActive: adaptiveController.isAdapted
+                )
+                performanceOverlay.update(perfModel)
+            }
             log(sample: sample, timing: timing, stats: stats)
             updateOverlayStatus()
         }
@@ -1003,7 +1348,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             carButton.layer.borderColor = UIColor(red: 0.35, green: 0.95, blue: 1.0, alpha: 0.92).cgColor
             vehicleLabel.text = "GET IN · \(near.uppercased())"
             vehicleLabel.textColor = UIColor(red: 0.78, green: 0.96, blue: 1.0, alpha: 1.0)
-            vehiclePanel.isHidden = false
+            // Keep the centre bottom clear for the USE prompt near a shop.
+            vehiclePanel.isHidden = stats.nearShopPrompt != nil
         } else {
             carButton.alpha = 0.5
             carButton.isEnabled = false
@@ -1067,6 +1413,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             + "car_speed_kmh=\(String(format: "%.1f", stats.carSpeedKmh)) "
             + "near_car=\((stats.nearCarName ?? "none").replacingOccurrences(of: " ", with: "_")) "
             + "car_markers=\(stats.carMarkers.count) "
+            + "draw_calls=\(stats.drawCalls) triangles=\(stats.triangleCount) "
+            + "quality_active=\(settings.quality.rawValue) quality_user=\(userQuality.rawValue) "
+            + "adaptive=\(adaptiveController.isAdapted ? 1 : 0) "
             + "frames=\(String(sample.frameCount))"
         frameLogger.info("\(message, privacy: .public)")
     }
@@ -1111,6 +1460,11 @@ final class GameHUDView: UIView {
     }
 
     func update(_ model: HUDModel) {
+        // The compact performance overlay is the default debug view. The
+        // large legacy stats panel stays hidden, so skip its string work.
+        let outputText = model.edrActive ? String(format: "EDR %.1fx", model.edrHeadroom) : "SDR"
+        modeLabel.text = "\(model.qualityTitle.uppercased())  ·  \(model.skyTitle.uppercased())  ·  \(outputText)  ·  REFL \(model.reflectionTitle)"
+        if statsPanel.isHidden { return }
         fpsValue.text = "\(Int(model.fps.rounded()))"
         frameValue.text = String(format: "%.1f ms", model.frameMs)
         cpuValue.text = String(format: "%.1f ms", model.cpuMs)
@@ -1190,24 +1544,24 @@ final class GameHUDView: UIView {
         )
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        titleLabel.accessibilityLabel = "Vice, M6 Marisol wanted build"
+        titleLabel.accessibilityLabel = "Vice 1.0 build 11"
 
-        editionLabel.text = "M6"
-        editionLabel.font = UIFont.systemFont(ofSize: 9, weight: .bold)
-        editionLabel.textColor = UIColor(white: 1.0, alpha: 0.78)
-        editionLabel.backgroundColor = UIColor.white.withAlphaComponent(0.12)
+        editionLabel.text = "1.0"
+        editionLabel.font = UIFont.systemFont(ofSize: 9, weight: .heavy)
+        editionLabel.textColor = UIColor(white: 1.0, alpha: 0.86)
+        editionLabel.backgroundColor = M7Style.cyan.withAlphaComponent(0.22)
         editionLabel.textAlignment = .center
         editionLabel.layer.cornerRadius = 7
         editionLabel.layer.masksToBounds = true
         editionLabel.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            editionLabel.widthAnchor.constraint(equalToConstant: 34),
+            editionLabel.widthAnchor.constraint(equalToConstant: 36),
             editionLabel.heightAnchor.constraint(equalToConstant: 20)
         ])
 
-        subtitleLabel.text = "MARISOL · WANTED"
+        subtitleLabel.text = "MARISOL · WANTED · 1.0.0"
         subtitleLabel.font = UIFont.systemFont(ofSize: 9, weight: .medium)
-        subtitleLabel.textColor = UIColor(white: 1.0, alpha: 0.62)
+        subtitleLabel.textColor = UIColor(white: 1.0, alpha: 0.68)
 
         modeLabel.text = "HIGH · DAY/NIGHT · SDR · REFL RT"
         modeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
@@ -1280,6 +1634,7 @@ final class GameHUDView: UIView {
             statsPanel.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -20),
             statsPanel.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 12)
         ])
+        statsPanel.isHidden = true
     }
 
     private static func makePanel() -> UIVisualEffectView {

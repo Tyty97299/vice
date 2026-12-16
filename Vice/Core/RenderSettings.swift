@@ -133,6 +133,10 @@ struct RenderSettings: Equatable {
     var bloomThreshold: Float = 1.05
     /// M9: subtle film grain post pass, switchable in Graphics settings.
     var filmGrainEnabled: Bool = true
+    /// M10: compact on-screen performance numbers behind a Graphics toggle.
+    var showPerformanceOverlay: Bool = false
+    /// M10: slow adaptive quality stepping (can be turned off for testing).
+    var adaptiveQualityEnabled: Bool = true
 
     static let ssaoRadiusRange: ClosedRange<Float> = 0.20...1.50
     static let ssaoIntensityRange: ClosedRange<Float> = 0.40...2.20
@@ -165,10 +169,12 @@ final class GraphicsSettingsStore {
         static let ssaoIntensity = "vice.graphics.ssaoIntensity"
         static let bloomThreshold = "vice.graphics.bloomThreshold"
         static let filmGrain = "vice.graphics.filmGrain"
+        static let performanceOverlay = "vice.graphics.performanceOverlay"
+        static let adaptiveQuality = "vice.graphics.adaptiveQuality"
         static let version = "vice.graphics.settingsVersion"
     }
 
-    private static let currentVersion = "4"
+    private static let currentVersion = "5"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -200,6 +206,12 @@ final class GraphicsSettingsStore {
         if let number = defaults.object(forKey: Key.filmGrain) as? NSNumber {
             settings.filmGrainEnabled = number.boolValue
         }
+        if let number = defaults.object(forKey: Key.performanceOverlay) as? NSNumber {
+            settings.showPerformanceOverlay = number.boolValue
+        }
+        if let number = defaults.object(forKey: Key.adaptiveQuality) as? NSNumber {
+            settings.adaptiveQualityEnabled = number.boolValue
+        }
         return settings.clamped()
     }
 
@@ -212,6 +224,8 @@ final class GraphicsSettingsStore {
         defaults.set(safe.ssaoIntensity, forKey: Key.ssaoIntensity)
         defaults.set(safe.bloomThreshold, forKey: Key.bloomThreshold)
         defaults.set(safe.filmGrainEnabled, forKey: Key.filmGrain)
+        defaults.set(safe.showPerformanceOverlay, forKey: Key.performanceOverlay)
+        defaults.set(safe.adaptiveQualityEnabled, forKey: Key.adaptiveQuality)
         defaults.set(GraphicsSettingsStore.currentVersion, forKey: Key.version)
     }
 

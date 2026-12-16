@@ -64,6 +64,8 @@ struct WorldStats {
     let totalChunks: Int
     let streamedBytes: Int
     let memoryBytes: UInt64
+    let drawCalls: Int
+    let triangleCount: Int
     let playerX: Float
     let playerY: Float
     let playerZ: Float
@@ -174,6 +176,11 @@ final class Renderer {
     private(set) var settings: RenderSettings
     private(set) var latestTiming = FrameTimingSnapshot.empty
     private(set) var edrHeadroom: Float = 1.0
+    private(set) var lastDrawCalls: Int = 0
+    private(set) var lastTriangleCount: Int = 0
+    private(set) var renderedFrameCount: UInt64 = 0
+    private var cameraInvertLook = false
+    private var cameraLookSensitivity: Float = 1.0
 
     private let library: MTLLibrary
     private let commandQueue: MTLCommandQueue
@@ -832,6 +839,28 @@ final class Renderer {
         edrHeadroom = value.isFinite ? min(max(value, 1.0), 4.0) : 1.0
     }
 
+    /// Applies look inversion and sensitivity from the control settings page.
+    func applyControlSettings(_ controls: ControlSettings) {
+        let safe = controls.clamped()
+        cameraInvertLook = safe.invertLook
+        cameraLookSensitivity = safe.lookSensitivity
+    }
+
+    /// Called when the app moves to the background so progress is on disk.
+    func saveProgressNow() {
+        persistEconomy()
+    }
+
+    /// Releases transient GPU instance buffers on a memory warning. The next
+    /// frame rebuilds them as needed, so no gameplay state is lost.
+    func handleMemoryPressure() {
+        for index in instanceBuffers.indices {
+            instanceBuffers[index] = nil
+        }
+        sprayInstanceBuffer = nil
+        audioCues.removeAll(keepingCapacity: true)
+    }
+
     // MARK: - M7 pause, money, shops and missions
 
     /// Freezes the whole simulation while the phone or a shop panel is open.
@@ -996,7 +1025,19 @@ final class Renderer {
 
     func startMission(_ kind: MissionKind) -> String {
         if missionWorld.isActive { return "Finish or abort the current mission first." }
-        guard missionWorld.start(kind) else { return "Could not start that mission." }
+        var carSpeed: Float = 0.0
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            let speed = abs(carWorld.cars[index].state.speed)
+            carSpeed = speed.isFinite ? speed : 0.0
+        }
+        let context = MissionPlayerContext(
+            position: currentFocusPoint(),
+            inCar: drivenCarIndex != nil || pendingEnterCarIndex != nil,
+            carSpeed: carSpeed,
+            wantedStars: policeWorld.stars,
+            busted: false
+        )
+        guard missionWorld.start(kind, context: context) else { return "Could not start that mission." }
         emitAudioCue(.missionStart)
         return ""
     }
@@ -1191,14 +1232,19 @@ final class Renderer {
 
     func addCameraOrbit(deltaX: Float, deltaY: Float) {
         guard deltaX.isFinite, deltaY.isFinite else { return }
+        let sensitivity = cameraLookSensitivity.isFinite
+            ? min(max(cameraLookSensitivity, ControlSettings.lookSensitivityRange.lowerBound), ControlSettings.lookSensitivityRange.upperBound)
+            : 1.0
+        let dx = deltaX * sensitivity
+        let dy = deltaY * sensitivity * (cameraInvertLook ? -1.0 : 1.0)
         if drivenCarIndex != nil {
-            chaseCamera = ChaseCamera.rotated(chaseCamera, dragX: deltaX, dragY: deltaY)
+            chaseCamera = ChaseCamera.rotated(chaseCamera, dragX: dx, dragY: dy)
             lastCameraDragTime = CACurrentMediaTime()
             return
         }
-        orbitYaw = PlayerController.wrapAngle(orbitYaw - deltaX * 0.0052)
+        orbitYaw = PlayerController.wrapAngle(orbitYaw - dx * 0.0052)
         orbitPitch = min(
-            max(orbitPitch - deltaY * 0.0040, ThirdPersonCamera.minPitch),
+            max(orbitPitch - dy * 0.0040, ThirdPersonCamera.minPitch),
             ThirdPersonCamera.maxPitch
         )
     }
@@ -1279,6 +1325,8 @@ final class Renderer {
             totalChunks: cityStreamer.totalChunkCount,
             streamedBytes: streamBytes,
             memoryBytes: totalBytes,
+            drawCalls: lastDrawCalls,
+            triangleCount: lastTriangleCount,
             playerX: playerX,
             playerY: playerY,
             playerZ: playerZ,
@@ -2595,6 +2643,18 @@ final class Renderer {
         let instanceDraws = buildInstanceDraws(nightFactor: nightFactor, focus: focusPoint, weather: frameWeather)
         let skinnedGroups = prepareSkinnedDrawGroups()
         let sprayDraw = prepareSprayDraw()
+        let cascadeCount = min(shadowTextures.count, settings.quality.shadowCascadeCount)
+        let rainStreaks = (settings.quality.supportsRain && frameWeather.rainIntensity > 0.02)
+            ? min(M9PrototypeBudget.maxRainStreaksHigh,
+                  Int(Float(settings.quality.maxRainStreaks) * max(frameWeather.rainIntensity, 0.25)))
+            : 0
+        updateFrameCounters(
+            instanceDraws: instanceDraws,
+            skinnedGroups: skinnedGroups,
+            sprayDraw: sprayDraw,
+            cascadeCount: cascadeCount,
+            rainStreaks: rainStreaks
+        )
 
         let timestampSlot = timestampRecorder.acquire()
         let stampBuffer = timestampSlot?.buffer
@@ -2723,7 +2783,6 @@ final class Renderer {
 
         // 1. Shadow cascades.
         let shadowCPUStart = CACurrentMediaTime()
-        let cascadeCount = min(shadowTextures.count, settings.quality.shadowCascadeCount)
         for cascadeIndex in 0..<cascadeCount {
             let shadowTexture = shadowTextures[cascadeIndex]
             let pass = MTLRenderPassDescriptor()
@@ -2898,10 +2957,6 @@ final class Renderer {
         }
         // Light rain streaks in the same HDR pass (additive, depth tested).
         // Low quality and dry weather skip the rain draw completely.
-        let rainStreaks = (settings.quality.supportsRain && frameWeather.rainIntensity > 0.02)
-            ? min(M9PrototypeBudget.maxRainStreaksHigh,
-                  Int(Float(settings.quality.maxRainStreaks) * max(frameWeather.rainIntensity, 0.25)))
-            : 0
         if rainStreaks > 0 {
             frameBudget.addRain(rainStreaks)
             sceneEncoder.setDepthStencilState(rainDepthState)
@@ -3236,9 +3291,61 @@ final class Renderer {
                 )
             }
         }
+        renderedFrameCount &+= 1
         commandBuffer.present(drawable)
         commandBuffer.commit()
         didCommit = true
+    }
+
+    /// Counts real geometry draws and triangles for the performance overlay.
+    private func updateFrameCounters(
+        instanceDraws: [InstanceDraw],
+        skinnedGroups: [SkinnedDrawGroup],
+        sprayDraw: (buffer: MTLBuffer, count: Int)?,
+        cascadeCount: Int,
+        rainStreaks: Int
+    ) {
+        var draws = 0
+        var triangles = 0
+        let cascadePasses = max(cascadeCount, 0)
+
+        for draw in instanceDraws {
+            guard draw.prototype >= 0, draw.prototype < prototypeMeshes.count,
+                  let mesh = prototypeMeshes[draw.prototype] else { continue }
+            let tris = (mesh.indexCount / 3) * max(draw.count, 0)
+            triangles += tris * (1 + cascadePasses)
+            draws += 1 + cascadePasses
+        }
+        for group in skinnedGroups {
+            guard group.style >= 0, group.style < skinnedMeshes.count,
+                  let mesh = skinnedMeshes[group.style] else { continue }
+            let tris = (mesh.indexCount / 3) * max(group.count, 0)
+            triangles += tris * (1 + cascadePasses)
+            draws += 1 + cascadePasses
+        }
+        // Sky full-screen triangle.
+        draws += 1
+        triangles += 1
+        if let spray = sprayDraw, CityProto.propSpray < prototypeMeshes.count,
+           let mesh = prototypeMeshes[CityProto.propSpray] {
+            draws += 1
+            triangles += (mesh.indexCount / 3) * max(spray.count, 0)
+        }
+        if rainStreaks > 0 {
+            draws += 1
+            triangles += rainStreaks * 2
+        }
+        if settings.quality.supportsWetReflections {
+            draws += 2 // reflection trace + bilateral denoise
+        }
+        draws += 2 // SSAO + blur
+        let mipCount = bloomDownTextures.count
+        if mipCount >= 2 {
+            draws += mipCount + (mipCount - 1)
+        }
+        draws += 2 // auto exposure + tone map/world composite
+        lastDrawCalls = max(draws, 0)
+        lastTriangleCount = max(triangles, 0)
     }
 
     // MARK: - Targets

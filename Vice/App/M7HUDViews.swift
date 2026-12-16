@@ -1,4 +1,5 @@
 import UIKit
+import simd
 
 // M7 HUD and overlay building blocks: money formatting, shared glass styling,
 // the top-right cash pill with "+$X" popup, and the mission panel with brief,
@@ -449,5 +450,307 @@ final class MissionHUDView: UIView {
                 if self.bannerToken == token { self.banner.isHidden = true }
             })
         }
+    }
+}
+
+// MARK: - M10 performance overlay
+
+/// Compact liquid-glass panel toggled from Graphics settings. Shows frame
+/// time, draw calls, triangle count and memory so the owner can report real
+/// device numbers. Updated only when a new metrics sample arrives.
+final class PerformanceOverlayView: UIView {
+    private let card = M7GlassCardView(frame: .zero, style: .systemUltraThinMaterialDark)
+    private let headerLabel = M7Style.label("PERFORMANCE", size: 8.5, weight: .heavy, color: M7Style.cyan)
+    private let bodyLabel = M7Style.label("", size: 10, weight: .semibold, color: .white, mono: true, lines: 4)
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        isUserInteractionEnabled = false
+        isHidden = true
+
+        card.cornerRadius = 16
+        card.isUserInteractionEnabled = false
+        addSubview(card)
+        card.addSubview(headerLabel)
+        card.addSubview(bodyLabel)
+        bodyLabel.numberOfLines = 4
+        headerLabel.attributedText = NSAttributedString(
+            string: "PERFORMANCE",
+            attributes: [
+                .font: UIFont.systemFont(ofSize: 8.5, weight: .heavy),
+                .foregroundColor: M7Style.cyan,
+                .kern: 1.4
+            ]
+        )
+        NSLayoutConstraint.activate([
+            card.leadingAnchor.constraint(equalTo: leadingAnchor),
+            card.trailingAnchor.constraint(equalTo: trailingAnchor),
+            card.topAnchor.constraint(equalTo: topAnchor),
+            card.bottomAnchor.constraint(equalTo: bottomAnchor),
+
+            headerLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
+            headerLabel.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -12),
+            headerLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 8),
+
+            bodyLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
+            bodyLabel.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -12),
+            bodyLabel.topAnchor.constraint(equalTo: headerLabel.bottomAnchor, constant: 3),
+            bodyLabel.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -8)
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(_ model: PerformanceOverlayModel) {
+        let lines = model.lines
+        let text = lines.joined(separator: "\n")
+        if bodyLabel.text != text {
+            bodyLabel.text = text
+        }
+        accessibilityLabel = "Performance " + lines.joined(separator: ", ")
+    }
+}
+
+// MARK: - M10 loading screen
+
+/// Simple dark loading screen shown over the first frames. The city streams
+/// in behind it, so the first frame appears quickly and no touch reaches the
+/// game until loading finishes.
+final class LoadingOverlayView: UIView {
+    private let card = M7GlassCardView(frame: .zero, style: .systemUltraThinMaterialDark)
+    private let progressBar = M7ProgressBar(frame: .zero)
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        backgroundColor = UIColor(red: 0.012, green: 0.020, blue: 0.040, alpha: 0.94)
+        isUserInteractionEnabled = true
+        accessibilityViewIsModal = true
+
+        card.cornerRadius = 26
+        addSubview(card)
+
+        let titleLabel = UILabel()
+        titleLabel.attributedText = NSAttributedString(
+            string: "VICE",
+            attributes: [
+                .font: UIFont.systemFont(ofSize: 32, weight: .heavy),
+                .foregroundColor: UIColor.white,
+                .kern: 8.0
+            ]
+        )
+        titleLabel.textAlignment = .center
+        let subLabel = M7Style.label(
+            "MARISOL · WANTED", size: 10, weight: .bold,
+            color: UIColor(white: 1.0, alpha: 0.72), alignment: .center
+        )
+        let statusLabel = M7Style.label(
+            "LOADING CITY", size: 11, weight: .heavy, color: M7Style.cyan,
+            alignment: .center
+        )
+        statusLabel.attributedText = NSAttributedString(
+            string: "LOADING CITY",
+            attributes: [
+                .font: UIFont.systemFont(ofSize: 11, weight: .heavy),
+                .foregroundColor: M7Style.cyan,
+                .kern: 2.2
+            ]
+        )
+        progressBar.fillView.backgroundColor = M7Style.cyan
+        progressBar.heightAnchor.constraint(equalToConstant: 4).isActive = true
+        let tipLabel = M7Style.label(
+            "Drag the view to look around. PHONE opens jobs, money and settings.",
+            size: 10, weight: .medium, color: UIColor(white: 1.0, alpha: 0.76),
+            lines: 2, alignment: .center
+        )
+        let versionLabel = M7Style.label(
+            M10Version.settingsLabel, size: 8.5, weight: .semibold,
+            color: UIColor(white: 1.0, alpha: 0.52), alignment: .center
+        )
+
+        let stack = UIStackView(arrangedSubviews: [titleLabel, subLabel, statusLabel, progressBar, tipLabel, versionLabel])
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.axis = .vertical
+        stack.alignment = .fill
+        stack.spacing = 8
+        stack.setCustomSpacing(4, after: titleLabel)
+        stack.setCustomSpacing(14, after: subLabel)
+        stack.setCustomSpacing(12, after: progressBar)
+        card.addSubview(stack)
+
+        NSLayoutConstraint.activate([
+            card.centerXAnchor.constraint(equalTo: centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: centerYAnchor),
+            card.leadingAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.leadingAnchor, constant: 24),
+            card.trailingAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.trailingAnchor, constant: -24),
+            card.topAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.topAnchor, constant: 10),
+            card.bottomAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.bottomAnchor, constant: -10),
+
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 26),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -26),
+            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 20),
+            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -18)
+        ])
+        let preferredWidth = card.widthAnchor.constraint(equalToConstant: 420)
+        preferredWidth.priority = UILayoutPriority(750)
+        preferredWidth.isActive = true
+        setProgress(0.08)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func setProgress(_ value: Float) {
+        let clamped = min(max(value.isFinite ? value : 0.0, 0.0), 1.0)
+        if abs(progressBar.progress - clamped) > 0.005 {
+            progressBar.progress = clamped
+        }
+    }
+}
+
+// MARK: - M10 first-run controls card
+
+/// Short controls card shown once after the first load and re-openable from
+/// PHONE -> SETTINGS -> HOW TO PLAY.
+final class FirstRunCardView: UIView {
+    var onDismiss: (() -> Void)?
+
+    private let card = M7GlassCardView(frame: .zero, style: .systemUltraThinMaterialDark)
+    private let moveTitleLabel = M7Style.label("LEFT STICK", size: 9, weight: .heavy, color: M7Style.cyan)
+    private let moveDetailLabel = M7Style.label(
+        "Use the left stick to move. Hold RUN to jog, SPRINT to dash, JUMP to vault.",
+        size: 10, weight: .medium, color: UIColor(white: 1.0, alpha: 0.86), lines: 2
+    )
+    private let gotItButton = M7Style.button("GOT IT", accent: M7Style.cyan, height: 44, width: 164, filled: true)
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        backgroundColor = UIColor.black.withAlphaComponent(0.58)
+        isHidden = true
+        isUserInteractionEnabled = true
+        accessibilityViewIsModal = true
+
+        card.cornerRadius = 26
+        addSubview(card)
+
+        let titleLabel = UILabel()
+        titleLabel.attributedText = NSAttributedString(
+            string: "WELCOME TO VICE",
+            attributes: [
+                .font: UIFont.systemFont(ofSize: 20, weight: .heavy),
+                .foregroundColor: UIColor.white,
+                .kern: 2.4
+            ]
+        )
+        let subtitleLabel = M7Style.label(
+            "1.0.0 · QUICK CONTROLS", size: 9, weight: .heavy, color: M7Style.cyan
+        )
+        subtitleLabel.attributedText = NSAttributedString(
+            string: "1.0.0 · QUICK CONTROLS",
+            attributes: [
+                .font: UIFont.systemFont(ofSize: 9, weight: .heavy),
+                .foregroundColor: M7Style.cyan,
+                .kern: 1.4
+            ]
+        )
+        let headerStack = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
+        headerStack.axis = .vertical
+        headerStack.alignment = .leading
+        headerStack.spacing = 3
+
+        let leftColumn = UIStackView(arrangedSubviews: [
+            makeRow("DRAG TO LOOK", "Swipe the view to look around. Pinch to zoom."),
+            makeRow(moveTitleLabel, moveDetailLabel),
+            makeRow("USE", "Tap USE near shops and counters.")
+        ])
+        leftColumn.axis = .vertical
+        leftColumn.alignment = .fill
+        leftColumn.spacing = 12
+
+        let rightColumn = UIStackView(arrangedSubviews: [
+            makeRow("CAR", "Tap GET IN / GET OUT to enter or leave a car."),
+            makeRow("PHONE", "Tap PHONE for map, missions, money, outfits, audio and settings."),
+            makeRow("IN A CAR", "Hold HORN to beep. Hold HANDBRAKE to slow down or drift.")
+        ])
+        rightColumn.axis = .vertical
+        rightColumn.alignment = .fill
+        rightColumn.spacing = 12
+
+        let columns = UIStackView(arrangedSubviews: [leftColumn, rightColumn])
+        columns.axis = .horizontal
+        columns.alignment = .top
+        columns.distribution = .fillEqually
+        columns.spacing = 24
+
+        let hintLabel = M7Style.label(
+            "Re-open this card any time: PHONE → SETTINGS → HOW TO PLAY.",
+            size: 9, weight: .medium, color: UIColor(white: 1.0, alpha: 0.62), lines: 2
+        )
+        let footerSpacer = UIView()
+        footerSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let footer = UIStackView(arrangedSubviews: [hintLabel, footerSpacer, gotItButton])
+        footer.axis = .horizontal
+        footer.alignment = .center
+        footer.spacing = 14
+
+        let content = UIStackView(arrangedSubviews: [headerStack, columns, footer])
+        content.translatesAutoresizingMaskIntoConstraints = false
+        content.axis = .vertical
+        content.alignment = .fill
+        content.spacing = 12
+        card.addSubview(content)
+
+        NSLayoutConstraint.activate([
+            card.centerXAnchor.constraint(equalTo: centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: centerYAnchor),
+            card.leadingAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.leadingAnchor, constant: 18),
+            card.trailingAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.trailingAnchor, constant: -18),
+            card.topAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.topAnchor, constant: 8),
+            card.bottomAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.bottomAnchor, constant: -8),
+
+            content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 22),
+            content.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -22),
+            content.topAnchor.constraint(equalTo: card.topAnchor, constant: 16),
+            content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -16)
+        ])
+        let preferredWidth = card.widthAnchor.constraint(equalToConstant: 700)
+        preferredWidth.priority = UILayoutPriority(750)
+        preferredWidth.isActive = true
+
+        gotItButton.addAction(UIAction { [weak self] _ in self?.onDismiss?() }, for: .touchUpInside)
+        configure(leftHanded: false)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func configure(leftHanded: Bool) {
+        moveTitleLabel.text = leftHanded ? "RIGHT STICK" : "LEFT STICK"
+        moveDetailLabel.text = leftHanded
+            ? "Use the right stick to move. Hold RUN to jog, SPRINT to dash, JUMP to vault."
+            : "Use the left stick to move. Hold RUN to jog, SPRINT to dash, JUMP to vault."
+    }
+
+    private func makeRow(_ title: String, _ detail: String) -> UIView {
+        let titleLabel = M7Style.label(title, size: 9, weight: .heavy, color: M7Style.cyan)
+        let detailLabel = M7Style.label(
+            detail, size: 10, weight: .medium,
+            color: UIColor(white: 1.0, alpha: 0.86), lines: 2
+        )
+        return makeRow(titleLabel, detailLabel)
+    }
+
+    private func makeRow(_ titleLabel: UILabel, _ detailLabel: UILabel) -> UIView {
+        let stack = UIStackView(arrangedSubviews: [titleLabel, detailLabel])
+        stack.axis = .vertical
+        stack.alignment = .fill
+        stack.spacing = 2
+        return stack
     }
 }

@@ -929,9 +929,20 @@ final class PhoneSettingsTabView: UIView {
     var onClose: (() -> Void)?
     var onResetProgress: (() -> String)?
     var onMessage: ((String) -> Void)?
+    var onControlSettingsChanged: ((ControlSettings) -> Void)?
+    var onShowControls: (() -> Void)?
 
     private let statsLabel = M7Style.label("", size: 9.5, weight: .semibold, color: M7Style.cyan)
-    private let resetButton = M7Style.button("RESET SAVE DATA", accent: M7Style.coral, height: 38)
+    private let invertSwitch = UISwitch()
+    private let leftHandedSwitch = UISwitch()
+    private let sensitivitySlider = UISlider()
+    private let hudScaleSlider = UISlider()
+    private let sensitivityValue = M7Style.label("1.00x", size: 9.5, weight: .heavy, color: M7Style.cyan, mono: true, alignment: .right)
+    private let hudScaleValue = M7Style.label("100%", size: 9.5, weight: .heavy, color: M7Style.cyan, mono: true, alignment: .right)
+    private let howToButton = M7Style.button("HOW TO PLAY", accent: M7Style.cyan, height: 38)
+    private let resetButton = M7Style.button("RESET SAVE", accent: M7Style.coral, height: 38)
+    private let closeButton = M7Style.button("CLOSE PHONE", accent: M7Style.cyan, height: 38, filled: true)
+    private var controlSettings = ControlSettings()
     private var confirmingReset = false
     private var resetWorkItem: DispatchWorkItem?
 
@@ -940,44 +951,133 @@ final class PhoneSettingsTabView: UIView {
         translatesAutoresizingMaskIntoConstraints = false
         backgroundColor = .clear
 
-        let titleLabel = M7Style.label("VICE 0.9.0 · M9 REALISM", size: 13, weight: .heavy, color: .white)
-        let infoLabel = M7Style.label(
-            "All progress and audio settings save on this device. The game uses no network connection.",
-            size: 10, weight: .medium, color: UIColor(white: 1.0, alpha: 0.82), lines: 2
-        )
+        let titleLabel = M7Style.label(M10Version.settingsLabel, size: 13, weight: .heavy, color: .white)
         let saveLabel = M7Style.label(
-            "Saved: cash, bank, owned outfits and worn outfit, bought cars, pry bar, job counters, plus audio mix, haptics and radio station. Cash on hand is lost when busted; bank money is safe.",
-            size: 9.5, weight: .medium, color: M7Style.secondaryText, lines: 3
+            "Saved on this device. Cash on hand drops when busted; bank money is safe. No network connection.",
+            size: 9, weight: .medium, color: M7Style.secondaryText, lines: 2
         )
-        let closeButton = M7Style.button("CLOSE PHONE", accent: M7Style.cyan, height: 38, filled: true)
-        let buttons = UIStackView(arrangedSubviews: [resetButton, closeButton])
+
+        for toggle in [invertSwitch, leftHandedSwitch] {
+            toggle.translatesAutoresizingMaskIntoConstraints = false
+            toggle.onTintColor = M7Style.cyan
+            toggle.transform = CGAffineTransform(scaleX: 0.78, y: 0.78)
+        }
+        invertSwitch.accessibilityLabel = "Invert look"
+        leftHandedSwitch.accessibilityLabel = "Left-handed touch layout"
+        invertSwitch.addAction(UIAction { [weak self] _ in self?.controlChanged() }, for: .valueChanged)
+        leftHandedSwitch.addAction(UIAction { [weak self] _ in self?.controlChanged() }, for: .valueChanged)
+
+        for slider in [sensitivitySlider, hudScaleSlider] {
+            slider.translatesAutoresizingMaskIntoConstraints = false
+            slider.minimumTrackTintColor = M7Style.cyan
+            slider.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.18)
+            slider.isContinuous = true
+        }
+        sensitivitySlider.minimumValue = ControlSettings.lookSensitivityRange.lowerBound
+        sensitivitySlider.maximumValue = ControlSettings.lookSensitivityRange.upperBound
+        hudScaleSlider.minimumValue = ControlSettings.hudScaleRange.lowerBound
+        hudScaleSlider.maximumValue = ControlSettings.hudScaleRange.upperBound
+        sensitivitySlider.accessibilityLabel = "Look sensitivity"
+        hudScaleSlider.accessibilityLabel = "HUD scale"
+        sensitivitySlider.addAction(UIAction { [weak self] _ in self?.controlChanged() }, for: .valueChanged)
+        hudScaleSlider.addAction(UIAction { [weak self] _ in self?.controlChanged() }, for: .valueChanged)
+
+        func caption(_ text: String) -> UILabel {
+            M7Style.label(text, size: 9, weight: .heavy, color: UIColor(white: 1.0, alpha: 0.80))
+        }
+
+        func switchCell(_ text: String, _ toggle: UISwitch) -> UIStackView {
+            let spacer = UIView()
+            spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            let row = UIStackView(arrangedSubviews: [caption(text), spacer, toggle])
+            row.axis = .horizontal
+            row.alignment = .center
+            row.spacing = 6
+            return row
+        }
+
+        func sliderCell(_ text: String, _ slider: UISlider, _ value: UILabel) -> UIStackView {
+            value.widthAnchor.constraint(equalToConstant: 42).isActive = true
+            let row = UIStackView(arrangedSubviews: [caption(text), slider, value])
+            row.axis = .horizontal
+            row.alignment = .center
+            row.spacing = 6
+            return row
+        }
+
+        let toggleRow = UIStackView(arrangedSubviews: [
+            switchCell("INVERT LOOK", invertSwitch),
+            switchCell("LEFT-HANDED", leftHandedSwitch)
+        ])
+        toggleRow.axis = .horizontal
+        toggleRow.distribution = .fillEqually
+        toggleRow.alignment = .center
+        toggleRow.spacing = 14
+
+        let sliderRow = UIStackView(arrangedSubviews: [
+            sliderCell("LOOK SENS", sensitivitySlider, sensitivityValue),
+            sliderCell("HUD SCALE", hudScaleSlider, hudScaleValue)
+        ])
+        sliderRow.axis = .horizontal
+        sliderRow.distribution = .fillEqually
+        sliderRow.alignment = .center
+        sliderRow.spacing = 14
+
+        let buttons = UIStackView(arrangedSubviews: [howToButton, resetButton, closeButton])
         buttons.axis = .horizontal
         buttons.distribution = .fillEqually
         buttons.alignment = .fill
-        buttons.spacing = 10
-        buttons.widthAnchor.constraint(equalToConstant: 360).isActive = true
+        buttons.spacing = 8
 
-        let stack = UIStackView(arrangedSubviews: [titleLabel, infoLabel, saveLabel, statsLabel, buttons])
+        let stack = UIStackView(arrangedSubviews: [titleLabel, toggleRow, sliderRow, saveLabel, statsLabel, buttons])
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.axis = .vertical
-        stack.alignment = .leading
-        stack.spacing = 8
+        stack.alignment = .fill
+        stack.spacing = 6
         addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -6),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 6),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 4),
             stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor)
         ])
-        infoLabel.preferredMaxLayoutWidth = 560
-        saveLabel.preferredMaxLayoutWidth = 560
 
+        howToButton.addAction(UIAction { [weak self] _ in self?.onShowControls?() }, for: .touchUpInside)
         resetButton.addAction(UIAction { [weak self] _ in self?.resetTapped() }, for: .touchUpInside)
         closeButton.addAction(UIAction { [weak self] _ in self?.onClose?() }, for: .touchUpInside)
+        update(controlSettings: ControlSettings())
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    private func controlChanged() {
+        var next = controlSettings
+        next.invertLook = invertSwitch.isOn
+        next.leftHanded = leftHandedSwitch.isOn
+        next.lookSensitivity = sensitivitySlider.value
+        next.hudScale = hudScaleSlider.value
+        let safe = next.clamped()
+        controlSettings = safe
+        updateValueLabels(safe)
+        onControlSettingsChanged?(safe)
+    }
+
+    private func updateValueLabels(_ value: ControlSettings) {
+        sensitivityValue.text = String(format: "%.2fx", value.lookSensitivity)
+        hudScaleValue.text = "\(Int((value.hudScale * 100.0).rounded()))%"
+    }
+
+    func update(controlSettings newSettings: ControlSettings) {
+        let safe = newSettings.clamped()
+        controlSettings = safe
+        if invertSwitch.isOn != safe.invertLook { invertSwitch.isOn = safe.invertLook }
+        if leftHandedSwitch.isOn != safe.leftHanded { leftHandedSwitch.isOn = safe.leftHanded }
+        sensitivitySlider.value = safe.lookSensitivity
+        hudScaleSlider.value = safe.hudScale
+        updateValueLabels(safe)
+        leftHandedSwitch.accessibilityLabel = safe.leftHanded ? "Left-handed touch layout on" : "Left-handed touch layout off"
     }
 
     private func resetTapped() {
@@ -990,7 +1090,7 @@ final class PhoneSettingsTabView: UIView {
             let work = DispatchWorkItem { [weak self] in
                 guard let self = self else { return }
                 self.confirmingReset = false
-                self.resetButton.setTitle("RESET SAVE DATA", for: .normal)
+                self.resetButton.setTitle("RESET SAVE", for: .normal)
                 self.resetButton.backgroundColor = M7Style.coral.withAlphaComponent(0.15)
             }
             resetWorkItem = work
@@ -1000,7 +1100,7 @@ final class PhoneSettingsTabView: UIView {
         confirmingReset = false
         resetWorkItem?.cancel()
         resetWorkItem = nil
-        resetButton.setTitle("RESET SAVE DATA", for: .normal)
+        resetButton.setTitle("RESET SAVE", for: .normal)
         resetButton.backgroundColor = M7Style.coral.withAlphaComponent(0.15)
         let message = onResetProgress?() ?? ""
         onMessage?(message)
@@ -1021,6 +1121,8 @@ final class PhoneMenuView: UIView {
     var onEquipOutfit: ((String?) -> String)?
     var onChangeSettings: ((RenderSettings) -> Void)?
     var onChangeAudioSettings: ((AudioSettings) -> Void)?
+    var onChangeControlSettings: ((ControlSettings) -> Void)?
+    var onShowControls: (() -> Void)?
     var onUIEvent: (() -> Void)?
     var onResetProgress: (() -> String)?
 
@@ -1207,6 +1309,13 @@ final class PhoneMenuView: UIView {
         settingsView.onResetProgress = { [weak self] in
             self?.onResetProgress?() ?? ""
         }
+        settingsView.onControlSettingsChanged = { [weak self] newControls in
+            self?.onChangeControlSettings?(newControls)
+        }
+        settingsView.onShowControls = { [weak self] in
+            self?.onUIEvent?()
+            self?.onShowControls?()
+        }
         settingsView.onMessage = { [weak self] message in
             if !message.isEmpty { self?.setStatus(message) }
         }
@@ -1217,12 +1326,18 @@ final class PhoneMenuView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func show(stats: WorldStats, settings: RenderSettings, audioSettings: AudioSettings) {
+    func show(
+        stats: WorldStats,
+        settings: RenderSettings,
+        audioSettings: AudioSettings,
+        controlSettings: ControlSettings = ControlSettings()
+    ) {
         statusWorkItem?.cancel()
         statusWorkItem = nil
         statusLabel.text = ""
         graphicsView.update(settings: settings)
         audioView.update(settings: audioSettings)
+        settingsView.update(controlSettings: controlSettings)
         update(stats: stats)
         selectTab(0)
         isHidden = false
@@ -1262,6 +1377,10 @@ final class PhoneMenuView: UIView {
 
     func update(audioSettings: AudioSettings) {
         audioView.update(settings: audioSettings)
+    }
+
+    func update(controlSettings: ControlSettings) {
+        settingsView.update(controlSettings: controlSettings)
     }
 
     private func setStatus(_ message: String) {
