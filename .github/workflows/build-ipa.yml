@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v0.5.0.ipa
+    name: Build Vice_v0.6.0.ipa
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -28,7 +28,7 @@ jobs:
       - name: Draw the app icon
         run: python3 Tools/make_icon.py
 
-      - name: Run M1 to M5 math self-test
+      - name: Run M1 to M6 math self-test
         run: |
           set -o pipefail
           swiftc -O \
@@ -37,6 +37,7 @@ jobs:
             Vice/Renderer/ProceduralMesh.swift \
             Vice/Renderer/CityMeshes.swift \
             Vice/Renderer/CityMeshesM5.swift \
+            Vice/Renderer/CityMeshesM6.swift \
             Vice/Core/RenderSettings.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
@@ -56,9 +57,11 @@ jobs:
             Vice/Core/CarWorld.swift \
             Vice/Core/ChaseCamera.swift \
             Vice/Core/CharacterRig.swift \
+            Vice/Core/PedestrianWorld.swift \
+            Vice/Core/PoliceWorld.swift \
             Tools/M1SelfTest/main.swift \
-            -o /tmp/vice-m5-selftest
-          /tmp/vice-m5-selftest | tee /tmp/m5-selftest.log
+            -o /tmp/vice-m6-selftest
+          /tmp/vice-m6-selftest | tee /tmp/m6-selftest.log
 
       - name: Build for a generic iOS device without signing
         run: |
@@ -73,8 +76,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=0.5.0 \
-            CURRENT_PROJECT_VERSION=6 \
+            MARKETING_VERSION=0.6.0 \
+            CURRENT_PROJECT_VERSION=7 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -111,11 +114,11 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v0.5.0.ipa
+          rm -rf Payload Vice_v0.6.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v0.5.0.ipa
-          SIZE=$(stat -f%z Vice_v0.5.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v0.6.0.ipa
+          SIZE=$(stat -f%z Vice_v0.6.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
@@ -123,8 +126,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v0.5.0-ipa
-          path: Vice_v0.5.0.ipa
+          name: Vice_v0.6.0-ipa
+          path: Vice_v0.6.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -135,39 +138,38 @@ jobs:
           name: xcodebuild-log
           path: |
             /tmp/xcodebuild.log
-            /tmp/m5-selftest.log
+            /tmp/m6-selftest.log
           if-no-files-found: ignore
 
       - name: Attach the IPA to a release
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.5.0
-          name: Vice 0.5.0 — Marisol Realism (M5, unsigned)
+          tag_name: v0.6.0
+          name: Vice 0.6.0 — Marisol Wanted (M6, unsigned)
           body: |
-            Unsigned Vice 0.5.0 build (M5 Marisol Realism), made by GitHub Actions on a macOS runner. This release answers the owner feedback that v0.3.0 looked like a blocky Roblox game.
+            Unsigned Vice 0.6.0 build (M6 Marisol Wanted), made by GitHub Actions on a macOS runner. This release builds on v0.5.0 with realism first: the city is now alive with crowds, smart traffic and a six-star police response.
 
-            M5 adds:
-            - An articulated animated lead replaces the capsule. Sixteen instanced body parts (hips, torso, neck, head, upper and lower arms, hands, upper and lower legs, feet) are driven by hierarchical bone matrices. He has a teal shirt, navy trousers, brown shoes, short hair and simple face details. Procedural animation covers idle breathing and weight shift, walk, jog, sprint, jump, landing crouch and an enter-car climb. Feet stay planted on the ground and arms swing opposite the legs.
-            - Detailed buildings: window grids with glass, frames, mullions, transoms and stone sills; floor slab bands; balconies with railings; cornices and stepped art-deco crowns with neon fins; rooftop AC units, water tanks and antenna masts; striped shop awnings, glass doors, entrance canopies with support posts and warm downlights. Weathered stucco, cast concrete, cut stone and reflective glass materials use new procedural shader detail.
-            - Reworked cars: rounded Z-loft body panels, sloped glass greenhouses, body-colour pillars, wheel-arch flares and dark wheel wells, bumpers, chrome trim, mirrors, grilles, door handles, exhaust tips, twin stripes, spoilers, pickup bed with cargo crates and roll bar, convertible cockpit with seats and chrome-framed windshield. New tyres with five-spoke alloy rims and brake discs; rounded headlight, tail-light and brake-light lenses.
-            - Street and ground detail: asphalt lane dashes, double-yellow centre lines, kerb edge lines, stop bars, zebra crossings and repair patches; raised granite kerbs; tiled sidewalks and promenade paving; rippled sand dunes and a wet shoreline band; benches, bins, hydrants, traffic lights, bus stops, road signs and wall-mounted fire escapes; palms with curved ringed trunks and swaying leaflet fronds.
-            - Lighting and atmosphere: drifting two-layer clouds in the sky, sun and moon glow, height haze and distance fog, filmic ACES tonemapping, SSAO corner shadows, bloom on neon signs, lit windows with blinds and ceiling strips, and coloured neon light pools on the paving that glow at night.
-            - Speed: shared instanced prototypes, distance LOD culling for small street props, and all geometry generated in code on device. No network.
+            M6 adds:
+            - Pedestrians: forty pooled pedestrians share the articulated lead rig, with eight clothing palettes (colour-varied shirts, trousers, shoes, skin tones, hair styles, heights and walking speeds) and ten outfit parts each. Idle, walk and jog cycles blend from ground speed, feet stay planted with height scaling, and groups stroll the promenade, walk city sidewalks, turn corners, cross at crossings and wait in bus stop crowds. Pedestrians resolve against buildings, never enter the ocean, and step aside or hurry when a car comes close. Some carry a canvas bag in the left hand or hold a lit phone in the raised right hand.
+            - Smart traffic: eighteen cars over nine 300 m lane loops include all four car kinds. Cars follow lane offsets, keep following distance, stop at red lights and stop lines, obey yellow and all-red phases on a 26 second shared signal clock, slow for turns and steer at junctions. Headlights, tail lights, brake lights and night beams stay on moving traffic. No car drives through another car or a building.
+            - Six-star wanted system: six HUD stars rise for hitting a pedestrian, hitting another car, stealing a car and damaging property with cooldown protection. One or two stars send patrol cars that chase and block; three stars add more units and striped roadblock barriers; four stars call a police helicopter with spinning rotor and ground searchlight; five and six stars add faster coupe interceptors and spike strips. Police cars have black-and-white livery painted into the body, gold shields, POLICE lettering, push bars, spotlights, antennas and roof light bars that flash red and blue with coloured light pools on the road and a procedural two-tone siren. Staying out of sight and far from police cools stars one by one until they clear; on foot, patrol units drop officers who chase and arrest you (BUSTED alert).
+            - Realistic detail and speed: shared GPU-instanced prototypes with distance culling, a 40-pedestrian pool, bounded per-frame traffic and police budgets, and all geometry and audio generated on device. No network.
 
-            All v0.4.0 features remain: four drivable cars and driving physics, parked cars and traffic, GET IN / GET OUT, chase camera, minimap, day/night cycle, graphics settings and touch controls.
+            All v0.5.0 features remain: articulated lead character, detailed buildings and cars, street props, driving physics, parked cars, GET IN / GET OUT, chase camera, minimap, day/night cycle, graphics settings and touch controls.
 
             Controls (landscape):
             - Move stick: on foot, walk in the camera direction. In a car, up is throttle, down is brake then reverse, left and right steer.
-            - GET IN / GET OUT (bottom right): press GET IN near a stopped car to play the enter-car animation and drive away. GET OUT brakes to a stop and steps out on a clear side.
+            - GET IN / GET OUT (bottom right): press GET IN near a stopped car to drive away. GET OUT brakes to a stop and steps out on a clear side.
             - JUMP, RUN, SPRINT: on foot only. Drag outside the controls to orbit the camera; pinch to zoom.
             - GRAPHICS (bottom centre): quality, sky, debug views, SSAO and bloom.
+            - Wanted stars appear top centre once a crime is reported; drive away and break line of sight for four seconds per star to cool down.
 
-            Self-test: M1 to M5 checks cover math, city, streaming, player, vehicle physics, cars, traffic, chase camera, the articulated character rig, material prototypes and prop placement before the build.
+            Self-test: M1 to M6 checks cover math, city, streaming, player, vehicle physics, cars, traffic signals and lane following, chase camera, the articulated character rig, crowd outfits and accessories, pedestrian safety and avoidance, material prototypes, prop placement, police compositions, spikes, helicopter, cooldown sequence and foot arrest before the build.
 
-            On-device visuals, animation feel, touch feel, 60 fps performance, ray-traced reflection behaviour, EDR headroom and GPU timestamps need a physical iPhone to confirm.
+            On-device visuals, crowd and animation feel, touch feel, 60 fps performance, siren audio, ray-traced reflection behaviour, EDR headroom and GPU timestamps need a physical iPhone to confirm.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned, so it cannot go on the App Store, and it must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v0.5.0.ipa
+          files: Vice_v0.6.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
