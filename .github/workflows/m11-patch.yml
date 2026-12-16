@@ -28,8 +28,13 @@ jobs:
           MESSAGE: ${{ inputs.message }}
         run: |
           set -euo pipefail
-          curl -sSfL "$PAYLOAD_URL" -o /tmp/payload.txt
-          echo "$PAYLOAD_SHA256  /tmp/payload.txt" | sha256sum -c -
+          code=$(curl -sSL -A 'Mozilla/5.0' -w '%{http_code}' "$PAYLOAD_URL" -o /tmp/payload.txt || true)
+          echo "http=$code bytes=$(wc -c < /tmp/payload.txt)"
+          head -c 100 /tmp/payload.txt | tr -d '\n'; echo
+          if ! echo "$PAYLOAD_SHA256  /tmp/payload.txt" | sha256sum -c -; then
+            echo "::error title=Payload::HTTP $code bytes=$(wc -c < /tmp/payload.txt) head=$(head -c 80 /tmp/payload.txt | tr -d '\n')"
+            exit 1
+          fi
           python3 - <<'PY'
           import base64, json, lzma, os, subprocess
           data = open('/tmp/payload.txt', 'rb').read()
@@ -48,9 +53,11 @@ jobs:
           status = subprocess.run(['git', 'status', '--porcelain'], capture_output=True, text=True, check=True).stdout
           print('files written:', written)
           print(status[:2000])
-          if not status.strip():
-              print('no changes to commit')
-          else:
+          if status.strip():
               subprocess.run(['git', 'commit', '-m', os.environ['MESSAGE'] + ' [skip ci]'], check=True)
-              subprocess.run(['git', 'push'], check=True)
+              p = subprocess.run(['git', 'push'], capture_output=True, text=True)
+              print(p.stdout); print(p.stderr)
+              if p.returncode != 0:
+                  print('::error title=Push::' + (p.stderr or p.stdout).replace('\n',' ')[:300])
+                  raise SystemExit(p.returncode)
           PY
