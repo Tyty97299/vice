@@ -1,0 +1,31 @@
+name: M14 fix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+      - name: Patch CharacterRig
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('Vice/Core/CharacterRig.swift')
+          s = p.read_text()
+          old = '        let headWorld = root * head * SIMD4<Float>(0.0, 0.11, 0.0, 1.0)\n        let hipsWorld = root * hips * SIMD4<Float>(0.0, 0.0, 0.0, 1.0)'
+          new = '        let headWorld = root * (head * SIMD4<Float>(0.0, 0.11, 0.0, 1.0))\n        let hipsWorld = root * (hips * SIMD4<Float>(0.0, 0.0, 0.0, 1.0))'
+          assert s.count(old) == 1, s.count(old)
+          p.write_text(s.replace(old, new))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Vice/Core/CharacterRig.swift
+          git commit -m "Fix CharacterRig matrix-vector order [skip ci]"
+          git push origin HEAD:main
