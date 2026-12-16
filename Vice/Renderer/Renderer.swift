@@ -212,8 +212,15 @@ final class Renderer {
     private var missionBannerSerial: Int = 0
     private var missionBannerSuccess: Bool = true
     private var m7DropSeed: Int = 1
-    private lazy var sirenAudio = SirenAudio()
     private var stolenCarIndices: Set<Int> = []
+    private static let maxQueuedAudioCues = 64
+    private var audioCues: [AudioCue] = []
+    private var hornHeld = false
+    private var handbrakeHeld = false
+    private var lastAudioWantedStars = 0
+    private var lastHeliDistance: Float = 0.0
+    private var hadHeliDistance = false
+    private var lastSimulationDeltaTime: Float = 0.0
     private var wasDrivenCollided = false
     private var spikeFlashTimer: Float = 0.0
     private var drivenCarIndex: Int? = nil
@@ -727,10 +734,123 @@ final class Renderer {
         if paused {
             resetInputs()
             carToggleRequested = false
-            sirenAudio.update(active: false, level: 0.0)
+            hornHeld = false
+            handbrakeHeld = false
+            lastSimulationDeltaTime = 0.0
+            hadHeliDistance = false
         } else {
             lastFrameTime = CACurrentMediaTime()
         }
+    }
+
+    // MARK: - M8 audio snapshot and cue queue
+
+    func setHornHeld(_ held: Bool) {
+        hornHeld = held
+    }
+
+    func setHandbrakeHeld(_ held: Bool) {
+        handbrakeHeld = held
+    }
+
+    private func emitAudioCue(_ cue: AudioCue) {
+        if audioCues.count >= Renderer.maxQueuedAudioCues {
+            audioCues.removeFirst(audioCues.count - Renderer.maxQueuedAudioCues + 1)
+        }
+        audioCues.append(cue)
+    }
+
+    /// Bounded cue drain: at most `maxQueuedAudioCues` items per frame.
+    func drainAudioCues() -> [AudioCue] {
+        guard !audioCues.isEmpty else { return [] }
+        let drained = audioCues
+        audioCues.removeAll(keepingCapacity: true)
+        return drained
+    }
+
+    func audioFrameSnapshot() -> AudioFrameSnapshot {
+        var snap = AudioFrameSnapshot()
+        let point: SIMD2<Float>
+        let focusY: Float
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            let state = carWorld.cars[index].state
+            let speed = state.speed.isFinite ? abs(state.speed) : 0.0
+            snap.inCar = true
+            snap.speedMps = speed
+            snap.speedKmh = speed * 3.6
+            let rawThrottle = moveInput.y.isFinite ? moveInput.y : 0.0
+            snap.throttle = AudioMath.clamp(rawThrottle, -1.0, 1.0)
+            snap.steering = state.steering.isFinite ? state.steering : 0.0
+            snap.braking = pendingExit || handbrakeHeld || state.braking
+                || (snap.throttle < -0.05 && speed > 0.5)
+            snap.handbrake = handbrakeHeld
+            snap.horn = hornHeld
+            snap.grounded = true
+            snap.isSprinting = false
+            snap.x = state.position.x
+            snap.z = state.position.z
+            snap.footSurface = AudioMath.surface(x: snap.x, z: snap.z)
+            point = SIMD2<Float>(state.position.x, state.position.z)
+            focusY = state.position.y
+        } else {
+            let speed = playerState.speed.isFinite ? abs(playerState.speed) : 0.0
+            snap.inCar = false
+            snap.speedMps = speed
+            snap.speedKmh = speed * 3.6
+            snap.throttle = 0.0
+            snap.steering = 0.0
+            snap.braking = false
+            snap.handbrake = false
+            snap.horn = false
+            snap.grounded = playerState.grounded
+            snap.isSprinting = playerState.isSprinting
+            snap.x = playerState.position.x
+            snap.z = playerState.position.z
+            snap.footSurface = AudioMath.surface(x: snap.x, z: snap.z)
+            point = SIMD2<Float>(playerState.position.x, playerState.position.z)
+            focusY = playerState.position.y
+        }
+
+        // Near traffic ambience: one bounded pass over the fixed car list.
+        var trafficCount = 0
+        let trafficRadiusSq: Float = 42.0 * 42.0
+        for car in carWorld.cars where !car.parked {
+            let dx = car.state.position.x - point.x
+            let dz = car.state.position.z - point.y
+            if dx * dx + dz * dz <= trafficRadiusSq {
+                trafficCount += 1
+            }
+        }
+        snap.nearbyTrafficCount = min(trafficCount, 16)
+        snap.nearbyPedestrianCount = pedestrians.visibleCount(near: point, radius: 28.0)
+        snap.wantedStars = policeWorld.stars
+        snap.policeUnitCount = policeWorld.stars > 0 ? policeWorld.activeUnitCount : 0
+        let nearest = policeWorld.nearestPoliceDistance(to: point)
+        snap.nearestPoliceDistance = nearest.isFinite ? nearest : 999.0
+
+        let heli = policeWorld.helicopter
+        let hdx = heli.position.x - point.x
+        let hdz = heli.position.z - point.y
+        let horizontal = sqrtf(hdx * hdx + hdz * hdz)
+        let altitude = max(heli.position.y - focusY, 0.0)
+        let distance = sqrtf(horizontal * horizontal + altitude * altitude)
+        snap.helicopterActive = heli.active
+        snap.helicopterDistance = (heli.active && distance.isFinite) ? distance : 999.0
+        snap.helicopterOverhead = heli.active ? AudioMath.clamp01(1.0 - horizontal / 28.0) : 0.0
+        let dt = lastSimulationDeltaTime
+        if heli.active && hadHeliDistance && dt > 0.0001 {
+            let radial = (lastHeliDistance - distance) / dt
+            snap.helicopterRadialVelocity = radial.isFinite ? AudioMath.clamp(radial, -40.0, 40.0) : 0.0
+        }
+        if heli.active {
+            lastHeliDistance = distance
+            hadHeliDistance = true
+        } else {
+            hadHeliDistance = false
+        }
+        snap.missionBriefActive = missionWorld.isActive && missionWorld.briefTimer > 0.0
+        snap.phoneCallActive = false
+        return snap
     }
 
     private func persistEconomy() {
@@ -755,6 +875,7 @@ final class Renderer {
         missionBannerDetail = result.detail
         missionBannerSuccess = result.success
         missionBannerSerial &+= 1
+        emitAudioCue(result.success ? .missionComplete : .missionFail)
     }
 
     private func handlePlayerBusted() {
@@ -769,6 +890,7 @@ final class Renderer {
     func startMission(_ kind: MissionKind) -> String {
         if missionWorld.isActive { return "Finish or abort the current mission first." }
         guard missionWorld.start(kind) else { return "Could not start that mission." }
+        emitAudioCue(.missionStart)
         return ""
     }
 
@@ -786,6 +908,7 @@ final class Renderer {
         case .purchased(let cost):
             persistEconomy()
             recordCashPopup(-cost)
+            emitAudioCue(.shopPurchase)
             return "Bought \(outfit.name) for $\(cost). Now wearing it."
         case .alreadyOwned:
             return "You already own \(outfit.name)."
@@ -811,6 +934,7 @@ final class Renderer {
         case .purchased(let cost):
             persistEconomy()
             recordCashPopup(-cost)
+            emitAudioCue(.shopPurchase)
             return "Bought \(sale.name) for $\(cost). Use SPAWN to park it near you."
         case .alreadyOwned:
             return "You already own \(sale.name)."
@@ -853,6 +977,7 @@ final class Renderer {
             carWorld.repair(index)
             persistEconomy()
             recordCashPopup(-cost)
+            emitAudioCue(.shopPurchase)
             return "Repaired \(carWorld.cars[index].definition.name) for $\(cost)."
         case .notEnoughFunds:
             return "Repair costs $\(GarageCatalog.repairCost). Not enough funds."
@@ -866,6 +991,7 @@ final class Renderer {
         case .purchased(let cost):
             persistEconomy()
             recordCashPopup(-cost)
+            emitAudioCue(.shopPurchase)
             return "Bought a pry bar for $\(cost). Robberies now pay $\(economy.robberyTake)."
         case .alreadyOwned:
             return "You already own a pry bar."
@@ -891,6 +1017,7 @@ final class Renderer {
         _ = missionWorld.notifyCounterRobbed()
         persistEconomy()
         recordCashPopup(take)
+        emitAudioCue(.registerRob)
         return "Took $\(take) from the register. Wanted stars raised. Lose the police!"
     }
 
@@ -922,6 +1049,12 @@ final class Renderer {
         characterAnimation.pickupBlend = 0.0
         missionBannerTitle = ""
         missionBannerDetail = ""
+        lastAudioWantedStars = 0
+        lastArrestCount = 0
+        hornHeld = false
+        handbrakeHeld = false
+        hadHeliDistance = false
+        audioCues.removeAll(keepingCapacity: true)
         return "Save data reset. Cash, bank, outfits and cars are cleared."
     }
 
@@ -1598,6 +1731,10 @@ final class Renderer {
     /// One simulation step for the M7 layer: store prompt, cash pickups and
     /// pickup bend, busted cash loss, mission progress and cooldown timers.
     private func updateM7Simulation(deltaTime: Float, playerPoint: SIMD2<Float>, focusPoint: SIMD2<Float>) {
+        if policeWorld.stars > lastAudioWantedStars {
+            emitAudioCue(.wantedStar)
+        }
+        lastAudioWantedStars = policeWorld.stars
         registerCooldown = max(0.0, registerCooldown - deltaTime)
         if policeWorld.arrestCount > lastArrestCount {
             lastArrestCount = policeWorld.arrestCount
@@ -1616,6 +1753,7 @@ final class Renderer {
             economy.addCash(amount)
             persistEconomy()
             recordCashPopup(amount)
+            emitAudioCue(.cashPickup)
             cashPickupAnimationTimer = 0.46
         }
         if cashPickupAnimationTimer > 0.0 {
@@ -1673,6 +1811,7 @@ final class Renderer {
         characterAnimation.airBlend = 0.0
         characterAnimation.pickupBlend = 0.0
         cashPickupAnimationTimer = 0.0
+        emitAudioCue(.carDoorOpen)
     }
 
     private func enterCarSeatPosition(for index: Int) -> SIMD3<Float> {
@@ -1708,6 +1847,7 @@ final class Renderer {
             stolenCarIndices.insert(index)
             policeWorld.reportCrime(.stealCar)
         }
+        emitAudioCue(.carDoorClose)
     }
 
     /// Safe standing spot beside the car: left side, right side, wider side
@@ -1779,6 +1919,10 @@ final class Renderer {
         orbitYaw = car.state.yaw
         orbitPitch = ThirdPersonCamera.defaultPitch
         cameraDistance = ThirdPersonCamera.defaultDistance
+        hornHeld = false
+        handbrakeHeld = false
+        emitAudioCue(.carDoorOpen)
+        emitAudioCue(.carDoorClose)
     }
 
     // MARK: - Draw
@@ -1819,6 +1963,7 @@ final class Renderer {
         }
         let elapsed = lastElapsed
         let deltaTime: Float = paused ? 0.0 : Float(min(max(rawDelta, 0.0), 0.1))
+        lastSimulationDeltaTime = deltaTime
         frameCounter &+= 1
         let frameID = frameCounter
         let timeOfDay = DayNightCycle.timeOfDay(at: elapsed)
@@ -1837,7 +1982,7 @@ final class Renderer {
             let car = carWorld.cars[index]
             let def = carWorld.driveDefinition(for: index)
             drivenSpeedBefore = abs(car.state.speed)
-            let input = VehicleInput(throttle: moveInput.y, steering: moveInput.x, brake: pendingExit)
+            let input = VehicleInput(throttle: moveInput.y, steering: moveInput.x, brake: pendingExit || handbrakeHeld)
             let updated = VehiclePhysics.update(
                 state: car.state,
                 input: input,
@@ -1883,6 +2028,7 @@ final class Renderer {
                 enterCar(at: enterIndex)
             }
         } else {
+            let wasGrounded = playerState.grounded
             let wasAirborne = !playerState.grounded
             let fallSpeed = -playerState.verticalVelocity
             let playerInput = PlayerInput(move: moveInput, run: runHeld, sprint: sprintHeld, jump: jumpNow)
@@ -1898,6 +2044,12 @@ final class Renderer {
                 characterAnimation, state: playerState, deltaTime: deltaTime, landed: landed
             )
             characterAnimation.enterCarBlend = 0.0
+            if jumpNow && wasGrounded && !playerState.grounded {
+                emitAudioCue(.jump)
+            }
+            if landed {
+                emitAudioCue(.land(intensity: AudioMath.clamp01(fallSpeed / 9.0)))
+            }
         }
         let playerPoint = SIMD2<Float>(playerState.position.x, playerState.position.z)
         if let index = drivenCarIndex, index >= 0, index < carWorld.count {
@@ -1949,6 +2101,7 @@ final class Renderer {
             let carSpeed = abs(car.state.speed)
             if carSpeed > 0.7 && pedestrians.checkDrivenCarHit(state: car.state, definition: car.definition) {
                 policeWorld.reportCrime(.hitPedestrian)
+                emitAudioCue(.pedImpact(intensity: AudioMath.clamp01(carSpeed / 16.0)))
                 for hitPoint in pedestrians.lastHitPedestrianPositions.prefix(3) {
                     cashPickups.drop(from: hitPoint, seed: m7DropSeed)
                     m7DropSeed += 1
@@ -1987,6 +2140,7 @@ final class Renderer {
                 let impactSpeed = max(drivenSpeedBefore, carSpeed)
                 let impactDamage = min(0.22, max(0.05, impactSpeed * 0.006))
                 carWorld.addDamage(index, amount: impactDamage)
+                emitAudioCue(.crash(intensity: AudioMath.clamp01(impactSpeed / 28.0)))
             }
             wasDrivenCollided = car.state.collided
         } else {
@@ -2035,14 +2189,11 @@ final class Renderer {
                 carWorld.setDrivenState(index, state: slowed)
                 carWorld.addDamage(index, amount: 0.08)
                 spikeFlashTimer = 2.2
+                emitAudioCue(.spikeHit)
             }
         }
-        let sirenDistance = policeWorld.nearestPoliceDistance(to: focusPoint)
-        let sirenActive = policeWorld.stars > 0 && sirenDistance < 85.0 && policeWorld.arrestFlash <= 0.0
-        let sirenLevel: Float = sirenActive
-            ? max(0.22, min(0.7, 0.7 - sirenDistance / 140.0))
-            : 0.0
-        sirenAudio.update(active: sirenActive, level: sirenLevel)
+        // M8 sirens and helicopter are driven from audioFrameSnapshot() and
+        // GameAudioEngine (distance, unit count, radial velocity).
         // Chase camera stays behind the car when moving; drag can orbit it at
         // any time and auto-align resumes after a short pause.
         if let index = drivenCarIndex, index >= 0, index < carWorld.count {

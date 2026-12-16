@@ -44,6 +44,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private let runButton = UIButton(type: .custom)
     private let sprintButton = UIButton(type: .custom)
     private let carButton = UIButton(type: .custom)
+    private let hornButton = UIButton(type: .custom)
+    private let handbrakeButton = UIButton(type: .custom)
     private let vehiclePanel = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
     private let vehicleLabel = UILabel()
     private let minimapView = MinimapView(frame: .zero)
@@ -54,10 +56,13 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private let shopOverlay = ShopOverlayView(frame: .zero)
     private let metrics = FrameMetrics(reportInterval: 1.0)
     private let settingsStore: GraphicsSettingsStore
+    private let audioSettingsStore: AudioSettingsStore
     private let deviceLogger = Logger(subsystem: "com.tyty97299.vice", category: "Device")
     private let frameLogger = Logger(subsystem: "com.tyty97299.vice", category: "Frame")
 
     private var settings: RenderSettings
+    private var audioSettings: AudioSettings
+    private lazy var audio = GameAudioEngine()
     private var renderer: Renderer?
     private var startupError: String?
     private weak var displayScreen: UIScreen?
@@ -71,6 +76,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         let loadedSettings = store.load()
         self.settingsStore = store
         self.settings = loadedSettings
+        let audioStore = AudioSettingsStore()
+        self.audioSettingsStore = audioStore
+        self.audioSettings = audioStore.load()
 
         let device = MTLCreateSystemDefaultDevice()
         self.metalView = MTKView(frame: .zero, device: device)
@@ -107,6 +115,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
 
         if let startupError = startupError {
             showStartupError(startupError)
+        } else {
+            audio.apply(settings: audioSettings)
         }
     }
 
@@ -174,16 +184,20 @@ final class GameViewController: UIViewController, MTKViewDelegate {
 
         configureSettingsButton()
         configureM7Controls()
+        configureM8Controls()
         view.addSubview(vehiclePanel)
         view.addSubview(phoneButton)
         view.addSubview(settingsButton)
         view.addSubview(interactButton)
+        view.addSubview(hornButton)
+        view.addSubview(handbrakeButton)
         view.addSubview(cashHUD)
         view.addSubview(missionHUD)
         view.addSubview(overlay)
         view.addSubview(phoneMenu)
         view.addSubview(shopOverlay)
         configureM7Callbacks()
+        configureM8Callbacks()
 
         hud.translatesAutoresizingMaskIntoConstraints = false
         overlay.translatesAutoresizingMaskIntoConstraints = false
@@ -245,6 +259,17 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             carButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -22),
             carButton.widthAnchor.constraint(equalToConstant: 96),
             carButton.heightAnchor.constraint(equalToConstant: 64),
+
+            // In-car pedals: HORN and HANDBRAKE sit above GET OUT on the right edge.
+            handbrakeButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -20),
+            handbrakeButton.bottomAnchor.constraint(equalTo: carButton.topAnchor, constant: -10),
+            handbrakeButton.widthAnchor.constraint(equalToConstant: 104),
+            handbrakeButton.heightAnchor.constraint(equalToConstant: 44),
+
+            hornButton.trailingAnchor.constraint(equalTo: handbrakeButton.leadingAnchor, constant: -8),
+            hornButton.bottomAnchor.constraint(equalTo: handbrakeButton.bottomAnchor),
+            hornButton.widthAnchor.constraint(equalToConstant: 76),
+            hornButton.heightAnchor.constraint(equalToConstant: 44),
 
             jumpButton.trailingAnchor.constraint(equalTo: carButton.leadingAnchor, constant: -10),
             jumpButton.bottomAnchor.constraint(equalTo: carButton.bottomAnchor),
@@ -426,6 +451,42 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         shopOverlay.translatesAutoresizingMaskIntoConstraints = false
     }
 
+    private func configureM8Controls() {
+        configureActionButton(hornButton, title: "HORN", accessibility: "Hold to sound horn")
+        hornButton.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .heavy)
+        hornButton.layer.cornerRadius = 22
+        hornButton.backgroundColor = M7Style.cyan.withAlphaComponent(0.16)
+        hornButton.layer.borderWidth = 1.0
+        hornButton.layer.borderColor = M7Style.cyan.withAlphaComponent(0.72).cgColor
+        hornButton.isHidden = true
+        hornButton.addTarget(self, action: #selector(hornDown), for: .touchDown)
+        hornButton.addTarget(self, action: #selector(hornUp), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
+
+        configureActionButton(handbrakeButton, title: "HANDBRAKE", accessibility: "Hold handbrake")
+        handbrakeButton.titleLabel?.font = UIFont.systemFont(ofSize: 10, weight: .heavy)
+        handbrakeButton.layer.cornerRadius = 22
+        handbrakeButton.backgroundColor = M7Style.coral.withAlphaComponent(0.16)
+        handbrakeButton.layer.borderWidth = 1.0
+        handbrakeButton.layer.borderColor = M7Style.coral.withAlphaComponent(0.75).cgColor
+        handbrakeButton.isHidden = true
+        handbrakeButton.addTarget(self, action: #selector(handbrakeDown), for: .touchDown)
+        handbrakeButton.addTarget(self, action: #selector(handbrakeUp), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
+    }
+
+    private func configureM8Callbacks() {
+        phoneMenu.onUIEvent = { [weak self] in
+            self?.audio.playCue(.uiClick)
+        }
+        phoneMenu.onChangeAudioSettings = { [weak self] newSettings in
+            guard let self = self else { return }
+            let clean = newSettings.clamped()
+            self.audioSettings = clean
+            self.audioSettingsStore.save(clean)
+            self.audio.apply(settings: clean)
+            self.phoneMenu.update(audioSettings: clean)
+        }
+    }
+
     private func configureM7Callbacks() {
         phoneMenu.onClose = { [weak self] in self?.closePhone() }
         phoneMenu.onStartMission = { [weak self] kind in
@@ -445,12 +506,14 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         phoneMenu.onDeposit = { [weak self] amount in
             guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
             let message = renderer.deposit(amount)
+            if message.hasPrefix("Deposited") { self.audio.playCue(.uiClick) }
             self.phoneMenu.update(stats: renderer.worldSnapshot())
             return message
         }
         phoneMenu.onWithdraw = { [weak self] amount in
             guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
             let message = renderer.withdraw(amount)
+            if message.hasPrefix("Withdrew") { self.audio.playCue(.uiClick) }
             self.phoneMenu.update(stats: renderer.worldSnapshot())
             return message
         }
@@ -474,6 +537,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         phoneMenu.onResetProgress = { [weak self] in
             guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
             let message = renderer.resetProgress()
+            self.audio.playCue(.uiClick)
             self.phoneMenu.update(stats: renderer.worldSnapshot())
             return message
         }
@@ -500,6 +564,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         shopOverlay.onSpawnCar = { [weak self] kind in
             guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
             let message = renderer.spawnOwnedCar(kind)
+            if message.contains("parked nearby") { self.audio.playCue(.uiClick) }
             self.shopOverlay.refresh(stats: renderer.worldSnapshot())
             return message
         }
@@ -532,8 +597,10 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         runButton.alpha = 1.0
         sprintButton.alpha = 1.0
         renderer.resetInputs()
-        phoneMenu.show(stats: renderer.worldSnapshot(), settings: settings)
+        phoneMenu.show(stats: renderer.worldSnapshot(), settings: settings, audioSettings: audioSettings)
         renderer.setPaused(true)
+        audio.playCue(.phoneOpen)
+        audio.setPaused(true)
         view.bringSubviewToFront(phoneMenu)
         lastPhoneRefresh = CACurrentMediaTime()
     }
@@ -541,6 +608,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private func closePhone() {
         phoneMenu.hide()
         renderer?.setPaused(false)
+        audio.setPaused(false)
+        audio.playCue(.phoneClose)
     }
 
     private func openNearbyShop() {
@@ -555,12 +624,16 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         renderer.resetInputs()
         shopOverlay.show(shop: shop, stats: stats)
         renderer.setPaused(true)
+        audio.setPaused(true)
+        audio.playCue(.uiClick)
         view.bringSubviewToFront(shopOverlay)
     }
 
     private func closeShop() {
         shopOverlay.hide()
         renderer?.setPaused(false)
+        audio.setPaused(false)
+        audio.playCue(.uiClick)
     }
 
     private func showStartupError(_ message: String) {
@@ -581,6 +654,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         missionHUD.isHidden = true
         phoneMenu.isHidden = true
         shopOverlay.isHidden = true
+        hornButton.isHidden = true
+        handbrakeButton.isHidden = true
 
         let label = UILabel()
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -624,6 +699,26 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     @objc private func jumpDown() {
         jumpButton.alpha = 0.7
         renderer?.requestJump()
+    }
+
+    @objc private func hornDown() {
+        hornButton.alpha = 0.7
+        renderer?.setHornHeld(true)
+    }
+
+    @objc private func hornUp() {
+        hornButton.alpha = 1.0
+        renderer?.setHornHeld(false)
+    }
+
+    @objc private func handbrakeDown() {
+        handbrakeButton.alpha = 0.7
+        renderer?.setHandbrakeHeld(true)
+    }
+
+    @objc private func handbrakeUp() {
+        handbrakeButton.alpha = 1.0
+        renderer?.setHandbrakeHeld(false)
     }
 
     @objc private func carToggle() {
@@ -800,6 +895,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         let sample = metrics.record(at: timestamp)
         renderer.draw(in: view)
         let stats = renderer.worldSnapshot()
+        let cues = renderer.drainAudioCues()
+        audio.update(snapshot: renderer.audioFrameSnapshot(), cues: cues)
         wantedHUD.update(
             stars: stats.wantedStars,
             units: stats.policeUnits,
@@ -880,6 +977,10 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             jumpButton.isHidden = true
             runButton.isHidden = true
             sprintButton.isHidden = true
+            hornButton.isHidden = false
+            handbrakeButton.isHidden = false
+            hornButton.alpha = 1.0
+            handbrakeButton.alpha = 1.0
             var vehicleText = "\(stats.carName.uppercased()) · \(Int(stats.carSpeedKmh.rounded())) km/h"
             if stats.carDamage > GarageCatalog.repairThreshold {
                 vehicleText += " · DMG \(Int((stats.carDamage * 100.0).rounded()))%"
@@ -892,6 +993,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         jumpButton.isHidden = false
         runButton.isHidden = false
         sprintButton.isHidden = false
+        hornButton.isHidden = true
+        handbrakeButton.isHidden = true
         sprintButton.alpha = stats.stamina < 1.0 ? 0.45 : (sprintButton.isHighlighted ? 0.7 : 1.0)
         if let near = stats.nearCarName {
             carButton.alpha = 1.0

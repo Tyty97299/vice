@@ -2913,10 +2913,454 @@ for _ in 0..<60 {
 check(m7StoreTimeout?.success == false && m7StoreTimeout?.headline == "OUT OF TIME" && m7StoreTimeout?.kind == .storeRobbery, "store robbery fails if the player never reaches the counter in time")
 check(m7Store.isActive == false && m7Store.marker == nil && m7Store.completedRuns >= 1 && m7Store.failedRuns >= 2, "mission world tracks repeated completions and failures")
 
-if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7 self-test passed: \(totalChecks) checks")
+// MARK: - M8 audio core tests
+
+// Settings defaults, clamping and persistence.
+let m8DefaultSettings = AudioSettings()
+checkNear(m8DefaultSettings.master, 0.80, tolerance: 0.0001, "M8 default master volume")
+checkNear(m8DefaultSettings.music, 0.72, tolerance: 0.0001, "M8 default music volume")
+checkNear(m8DefaultSettings.sfx, 0.86, tolerance: 0.0001, "M8 default SFX volume")
+check(!m8DefaultSettings.muted && m8DefaultSettings.hapticsEnabled, "M8 default mute off and haptics on")
+checkEqual(m8DefaultSettings.stationIndex, 0, "M8 default station is Neon Coast Radio")
+let m8DirtySettings = AudioSettings(master: .nan, music: 5.0, sfx: -3.0, muted: true, hapticsEnabled: false, stationIndex: 8).clamped()
+checkNear(m8DirtySettings.master, AudioSettings.defaultMaster, tolerance: 0.0001, "M8 NaN master falls back to default")
+checkNear(m8DirtySettings.music, 1.0, tolerance: 0.0001, "M8 music clamps above one")
+checkNear(m8DirtySettings.sfx, 0.0, tolerance: 0.0001, "M8 SFX clamps below zero")
+checkEqual(m8DirtySettings.stationIndex, 2, "M8 station index wraps into the three stations")
+checkEqual(AudioSettings(stationIndex: -1).clamped().stationIndex, 2, "M8 negative station index wraps")
+checkEqual(AudioSettings(master: 0.42, music: 0.33, sfx: 0.61, muted: true, hapticsEnabled: false, stationIndex: 2).masterPercent, 42, "M8 master percent readout")
+
+let m8DefaultsName = "vice.m8.selftest"
+if let m8Defaults = UserDefaults(suiteName: m8DefaultsName) {
+    m8Defaults.removePersistentDomain(forName: m8DefaultsName)
+    let m8Store = AudioSettingsStore(defaults: m8Defaults)
+    checkEqual(m8Store.load(), AudioSettings(), "M8 empty audio store loads defaults")
+    var m8Saved = AudioSettings()
+    m8Saved.master = 0.42
+    m8Saved.music = 0.33
+    m8Saved.sfx = 0.61
+    m8Saved.muted = true
+    m8Saved.hapticsEnabled = false
+    m8Saved.stationIndex = 2
+    m8Store.save(m8Saved)
+    checkEqual(m8Store.load(), m8Saved, "M8 audio settings save and load round trip")
+    m8Store.save(AudioSettings(master: 9.0, music: -1.0, sfx: 0.5, muted: false, hapticsEnabled: true, stationIndex: 10))
+    let m8Reloaded = m8Store.load()
+    checkNear(m8Reloaded.master, 1.0, tolerance: 0.0001, "M8 saved master is clamped on reload")
+    checkNear(m8Reloaded.music, 0.0, tolerance: 0.0001, "M8 saved music is clamped on reload")
+    checkEqual(m8Reloaded.stationIndex, 1, "M8 saved station wraps on reload")
+    m8Defaults.set(Data("corrupt".utf8), forKey: AudioSettingsStore.storageKey)
+    checkEqual(m8Store.load(), AudioSettings(), "M8 corrupt audio save falls back to defaults")
+    m8Store.clear()
+    checkEqual(m8Store.load(), AudioSettings(), "M8 cleared audio store loads defaults")
+    m8Defaults.removePersistentDomain(forName: m8DefaultsName)
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    check(false, "could create isolated UserDefaults suite for M8 audio settings")
+    check(false, "M8 empty audio store loads defaults")
+    check(false, "M8 audio settings save and load round trip")
+}
+
+// Radio catalog, station switching and mixing.
+checkEqual(RadioCatalog.count, 3, "M8 radio has three stations")
+checkEqual(RadioCatalog.station(at: 0).name, "Neon Coast Radio", "M8 station 0 is Neon Coast Radio")
+checkEqual(RadioCatalog.station(at: 1).name, "Marisol Beats", "M8 station 1 is Marisol Beats")
+checkEqual(RadioCatalog.station(at: 2).name, "Palms FM", "M8 station 2 is Palms FM")
+checkEqual(Set(RadioCatalog.stations.map { $0.name }).count, 3, "M8 station names are unique")
+check(RadioCatalog.stations.allSatisfy { !$0.tagline.isEmpty }, "M8 stations have taglines")
+checkEqual(RadioCatalog.station(at: 0).style, .synthwave, "M8 station 0 is synthwave")
+checkEqual(RadioCatalog.station(at: 1).style, .hipHop, "M8 station 1 is a hip-hop beat")
+checkEqual(RadioCatalog.station(at: 2).style, .latinChill, "M8 station 2 is chill latin")
+checkEqual(RadioCatalog.station(at: 0).bpm, 112, "M8 synthwave station BPM")
+checkEqual(RadioCatalog.station(at: 1).bpm, 88, "M8 hip-hop station BPM")
+checkEqual(RadioCatalog.station(at: 2).bpm, 100, "M8 latin station BPM")
+var m8Radio = RadioController()
+checkEqual(m8Radio.station.name, "Neon Coast Radio", "M8 radio starts on Neon Coast Radio")
+check(!m8Radio.isOn, "M8 radio is off before the car engine starts")
+m8Radio.setInCar(true)
+check(m8Radio.isOn, "M8 radio starts with the engine")
+check(m8Radio.selectStation(1), "M8 switching to station 1 reports a change")
+checkEqual(m8Radio.station.name, "Marisol Beats", "M8 station switch selects Marisol Beats")
+check(!m8Radio.selectStation(1), "M8 selecting the same station reports no change")
+checkEqual(m8Radio.nextStation().name, "Palms FM", "M8 next station moves to Palms FM")
+checkEqual(m8Radio.nextStation().name, "Neon Coast Radio", "M8 next station wraps to Neon Coast Radio")
+checkEqual(m8Radio.previousStation().name, "Palms FM", "M8 previous station wraps to Palms FM")
+check(!m8Radio.selectStation(4), "M8 out-of-range station wraps back to current")
+checkEqual(m8Radio.stationIndex, 2, "M8 station index sanitised after out-of-range select")
+m8Radio.setInCar(false)
+check(!m8Radio.isOn, "M8 radio stops when the engine turns off")
+checkEqual(m8Radio.stationIndex, 2, "M8 station choice survives leaving the car")
+let m8WalkMix = AudioMath.radioMix(inCar: false, speedKmh: 10, missionBrief: false, phoneCall: false, wantedStars: 0, stationIndex: 1, musicVolume: 0.8)
+check(!m8WalkMix.isPlaying && m8WalkMix.gain == 0.0, "M8 radio is silent on foot")
+checkEqual(m8WalkMix.stationIndex, 1, "M8 radio keeps the chosen station on foot")
+let m8CarMix = AudioMath.radioMix(inCar: true, speedKmh: 0, missionBrief: false, phoneCall: false, wantedStars: 0, stationIndex: 1, musicVolume: 0.8)
+check(m8CarMix.isPlaying && m8CarMix.gain > 0.4, "M8 radio plays in the car")
+let m8FastMix = AudioMath.radioMix(inCar: true, speedKmh: 140, missionBrief: false, phoneCall: false, wantedStars: 0, stationIndex: 1, musicVolume: 0.8)
+check(m8FastMix.gain > m8CarMix.gain, "M8 radio lifts slightly with road speed")
+checkEqual(AudioMath.radioMix(inCar: true, speedKmh: 0, missionBrief: false, phoneCall: false, wantedStars: 0, stationIndex: 0, musicVolume: 0.0).gain, 0.0, "M8 zero music volume silences the radio")
+let m8BriefMix = AudioMath.radioMix(inCar: true, speedKmh: 0, missionBrief: true, phoneCall: false, wantedStars: 0, stationIndex: 0, musicVolume: 0.8)
+check(m8BriefMix.duck < 0.5 && m8BriefMix.gain < m8CarMix.gain, "M8 radio ducks under mission briefs")
+checkNear(AudioMath.radioDuck(missionBrief: true, phoneCall: false, wantedStars: 0), 0.42, tolerance: 0.0001, "M8 mission brief duck level")
+checkNear(AudioMath.radioDuck(missionBrief: false, phoneCall: true, wantedStars: 0), 0.32, tolerance: 0.0001, "M8 phone call duck level")
+checkNear(AudioMath.radioDuck(missionBrief: true, phoneCall: true, wantedStars: 0), 0.32, tolerance: 0.0001, "M8 phone call duck wins over brief")
+checkNear(AudioMath.radioDuck(missionBrief: false, phoneCall: false, wantedStars: 3), 0.82, tolerance: 0.0001, "M8 radio ducks mildly at high wanted heat")
+checkNear(AudioMath.radioDuck(missionBrief: false, phoneCall: false, wantedStars: 1), 1.0, tolerance: 0.0001, "M8 radio stays full at low wanted heat")
+
+// Mixing and limiter math.
+checkNear(AudioMath.softLimit(0.5), 0.5, tolerance: 0.0001, "M8 soft limiter is linear below the knee")
+checkNear(AudioMath.softLimit(0.78), 0.78, tolerance: 0.0001, "M8 soft limiter is linear at the knee")
+check(AudioMath.softLimit(2.0) > 0.78 && AudioMath.softLimit(2.0) < 1.0, "M8 soft limiter caps loud peaks below full scale")
+checkNear(AudioMath.softLimit(-3.0), -AudioMath.softLimit(3.0), tolerance: 0.0001, "M8 soft limiter is symmetric")
+check(AudioMath.softLimit(1e6) <= 1.0 && AudioMath.softLimit(1e6) > 0.99, "M8 soft limiter never passes 1.0")
+check(AudioMath.softLimit(1.2) > AudioMath.softLimit(0.9), "M8 soft limiter stays monotonic")
+checkEqual(AudioMath.softLimit(.nan), 0.0, "M8 soft limiter sanitises NaN")
+checkEqual(AudioMath.clamp01(.nan, fallback: 0.5), 0.5, "M8 clamp01 uses fallback for NaN")
+checkNear(AudioMath.approach(current: 0, target: 1, deltaTime: 0, rate: 6), 0.0, tolerance: 0.0001, "M8 smoothing holds on zero delta")
+checkNear(AudioMath.approach(current: 0, target: 1, deltaTime: 1.0, rate: 6), 0.9975, tolerance: 0.002, "M8 smoothing converges on target")
+checkNear(AudioMath.approach(current: 0.3, target: 0.9, deltaTime: -1, rate: 6), 0.3, tolerance: 0.0001, "M8 smoothing ignores negative delta")
+checkNear(AudioMath.approach(current: 0.3, target: .nan, deltaTime: 0.1, rate: 6), 0.3, tolerance: 0.0001, "M8 smoothing ignores NaN target")
+let m8MutedGains = AudioMath.groupGains(master: 0.8, music: 0.7, sfx: 0.9, muted: true)
+check(m8MutedGains.master == 0 && m8MutedGains.music == 0 && m8MutedGains.sfx == 0, "M8 mute sets every bus to zero")
+let m8OpenGains = AudioMath.groupGains(master: 2.0, music: -1.0, sfx: .nan, muted: false)
+checkNear(m8OpenGains.master, 1.0, tolerance: 0.0001, "M8 master bus clamps")
+checkNear(m8OpenGains.music, 0.0, tolerance: 0.0001, "M8 music bus clamps")
+checkNear(m8OpenGains.sfx, AudioSettings.defaultSFX, tolerance: 0.0001, "M8 SFX bus falls back for NaN")
+
+// Surfaces, footsteps, car and world audio math.
+checkEqual(AudioMath.surface(x: -30, z: -520), .sand, "M8 beach sand surface")
+checkEqual(AudioMath.surface(x: -30, z: -472), .boardwalk, "M8 promenade boardwalk surface")
+checkEqual(AudioMath.surface(x: -375, z: -375), .pavement, "M8 city pavement surface")
+checkEqual(AudioMath.surface(x: -450, z: -300), .asphalt, "M8 city road surface")
+checkEqual(AudioMath.surface(x: -30, z: -453), .asphalt, "M8 beach road surface")
+checkEqual(AudioMath.surface(x: .nan, z: .nan), .boardwalk, "M8 NaN position falls back to the player start surface")
+checkEqual(GroundSurface.allCases.count, 4, "M8 four footstep surfaces")
+checkEqual(AudioMath.gait(speed: 0.2, sprinting: false), .walk, "M8 slow movement is a walk")
+checkEqual(AudioMath.gait(speed: 2.0, sprinting: false), .jog, "M8 jog gait at run speed")
+checkEqual(AudioMath.gait(speed: 4.0, sprinting: true), .sprint, "M8 sprint gait at sprint speed")
+checkEqual(AudioMath.gait(speed: 0.5, sprinting: true), .walk, "M8 sprint held while almost still is still a walk")
+checkEqual(AudioMath.gait(speed: 4.0, sprinting: false), .jog, "M8 fast movement without sprint stays jog")
+checkEqual(AudioMath.footstepCadence(speed: 0.0, sprinting: false), 0.0, "M8 no footsteps while idle")
+let m8WalkCadence = AudioMath.footstepCadence(speed: 1.0, sprinting: false)
+let m8JogCadence = AudioMath.footstepCadence(speed: 2.4, sprinting: false)
+let m8SprintCadence = AudioMath.footstepCadence(speed: 4.5, sprinting: true)
+check(m8WalkCadence > 1.0 && m8WalkCadence < m8JogCadence && m8JogCadence < m8SprintCadence, "M8 footstep cadence rises with gait")
+checkEqual(AudioMath.footstepGain(speed: 0.1, sprinting: false, surface: .asphalt), 0.0, "M8 no footstep gain while still")
+let m8WalkGain = AudioMath.footstepGain(speed: 1.0, sprinting: false, surface: .asphalt)
+let m8SprintGain = AudioMath.footstepGain(speed: 4.5, sprinting: true, surface: .asphalt)
+check(m8SprintGain > m8WalkGain && m8SprintGain <= 1.0, "M8 sprint steps are louder than walk steps")
+let m8SandGain = AudioMath.footstepGain(speed: 2.0, sprinting: false, surface: .sand)
+let m8AsphaltGain = AudioMath.footstepGain(speed: 2.0, sprinting: false, surface: .asphalt)
+let m8PavementGain = AudioMath.footstepGain(speed: 2.0, sprinting: false, surface: .pavement)
+check(m8SandGain < m8AsphaltGain && m8AsphaltGain < m8PavementGain, "M8 footstep gain follows the surface")
+check((0..<12).allSatisfy { AudioMath.footstepVariant(stepIndex: $0, surface: .asphalt) >= 0 && AudioMath.footstepVariant(stepIndex: $0, surface: .asphalt) <= 2 }, "M8 footstep variants stay in range")
+checkEqual(AudioMath.footstepVariant(stepIndex: 3, surface: .pavement), 2, "M8 footstep variant cycles deterministically")
+checkNear(AudioMath.engineRate(rpm: 2400), 1.0, tolerance: 0.0001, "M8 engine rate 1.0 at 2400 rpm")
+checkNear(AudioMath.engineRate(rpm: 850), 0.55, tolerance: 0.0001, "M8 engine rate idles at low pitch")
+checkNear(AudioMath.engineRate(rpm: 6500), 2.30, tolerance: 0.0001, "M8 engine rate caps at redline")
+check(AudioMath.engineGain(rpm: 5000, throttle: 1.0, speed: 80) > AudioMath.engineGain(rpm: 850, throttle: 0, speed: 0), "M8 engine gain rises with rpm and throttle")
+check(AudioMath.engineGain(rpm: 2400, throttle: 0.5, speed: 30) <= 0.65, "M8 engine gain stays inside the mix budget")
+checkEqual(AudioMath.tireSquealIntensity(speed: 3, steering: 0.5, throttle: 1, handbrake: false), 0.0, "M8 no tyre squeal at low speed")
+checkEqual(AudioMath.tireSquealIntensity(speed: 15, steering: 0, throttle: 1, handbrake: false), 0.0, "M8 no tyre squeal when driving straight")
+let m8Squeal = AudioMath.tireSquealIntensity(speed: 15, steering: 0.4, throttle: 0.8, handbrake: false)
+check(m8Squeal > 0.4 && m8Squeal <= 1.0, "M8 hard cornering makes tyre squeal")
+check(AudioMath.tireSquealIntensity(speed: 15, steering: 0, throttle: 0, handbrake: true) >= 0.7, "M8 handbrake makes tyres squeal")
+checkEqual(AudioMath.brakeHissGain(speed: 15, braking: false, handbrake: false), 0.0, "M8 no brake hiss without braking")
+checkEqual(AudioMath.brakeHissGain(speed: 0, braking: true, handbrake: false), 0.0, "M8 no brake hiss while stopped")
+check(AudioMath.brakeHissGain(speed: 20, braking: true, handbrake: false) > AudioMath.brakeHissGain(speed: 5, braking: true, handbrake: false), "M8 brake hiss rises with speed")
+check(AudioMath.brakeHissGain(speed: 20, braking: false, handbrake: true) > AudioMath.brakeHissGain(speed: 20, braking: true, handbrake: false), "M8 handbrake hiss is stronger than foot brake")
+checkEqual(AudioMath.windGain(speedMps: 1.0, inCar: false), 0.0, "M8 no wind at walking pace")
+check(AudioMath.windGain(speedMps: 28, inCar: true) > AudioMath.windGain(speedMps: 28, inCar: false), "M8 car speed wind is louder than on-foot wind")
+check(AudioMath.windGain(speedMps: 28, inCar: true) <= 0.52, "M8 wind gain stays in budget")
+checkEqual(AudioMath.nearbyGain(count: 0, cap: 8), 0.0, "M8 no nearby traffic when count is zero")
+checkNear(AudioMath.nearbyGain(count: 4, cap: 8), 0.5, tolerance: 0.0001, "M8 near traffic gain scales with count")
+checkNear(AudioMath.nearbyGain(count: 40, cap: 8), 1.0, tolerance: 0.0001, "M8 near traffic gain caps at one")
+checkEqual(AudioMath.nearbyGain(count: 3, cap: 0), 0.0, "M8 zero cap is safe")
+checkEqual(AudioMath.beachGain(z: -300), 0.0, "M8 no surf far inland")
+let m8PromenadeSurf = AudioMath.beachGain(z: -472)
+let m8SandSurf = AudioMath.beachGain(z: -520)
+check(m8PromenadeSurf > 0.1 && m8SandSurf > m8PromenadeSurf, "M8 surf grows from promenade to sand")
+check(m8SandSurf <= 0.82 && AudioMath.beachGain(z: .nan).isFinite, "M8 surf gain stays bounded and finite")
+checkEqual(AudioMath.sirenGain(distance: 20, unitCount: 0), 0.0, "M8 no siren with zero police units")
+checkEqual(AudioMath.sirenGain(distance: 160, unitCount: 3), 0.0, "M8 siren is silent out of range")
+check(AudioMath.sirenGain(distance: 10, unitCount: 1) > AudioMath.sirenGain(distance: 70, unitCount: 1), "M8 siren gets louder up close")
+check(AudioMath.sirenGain(distance: 30, unitCount: 4) > AudioMath.sirenGain(distance: 30, unitCount: 1), "M8 more police units raise the siren level")
+checkEqual(AudioMath.sirenBackupGain(distance: 30, unitCount: 1), 0.0, "M8 no backup siren voice with one unit")
+check(AudioMath.sirenBackupGain(distance: 30, unitCount: 3) > 0.0, "M8 backup siren voice joins with more units")
+check(AudioMath.sirenRate(unitCount: 4, distance: 12) > AudioMath.sirenRate(unitCount: 1, distance: 110), "M8 siren pitch shifts with units and distance")
+check(AudioMath.heliGain(distance: 10, active: false) == 0.0, "M8 no helicopter sound when inactive")
+check(AudioMath.heliGain(distance: 10, active: true) > AudioMath.heliGain(distance: 90, active: true), "M8 helicopter gets louder up close")
+checkEqual(AudioMath.heliGain(distance: 180, active: true), 0.0, "M8 helicopter is silent out of range")
+let m8HeliApproach = AudioMath.heliDopplerRate(radialVelocity: 12, overhead: 0)
+let m8HeliHover = AudioMath.heliDopplerRate(radialVelocity: 0, overhead: 0)
+let m8HeliRecede = AudioMath.heliDopplerRate(radialVelocity: -12, overhead: 0)
+let m8HeliOverhead = AudioMath.heliDopplerRate(radialVelocity: 0, overhead: 1)
+check(m8HeliApproach > m8HeliHover && m8HeliRecede < m8HeliHover, "M8 helicopter Doppler rises approaching and falls receding")
+check(m8HeliOverhead < m8HeliHover, "M8 helicopter pitch drops as it passes overhead")
+check(m8HeliApproach <= 1.20 && m8HeliRecede >= 0.84, "M8 helicopter pitch shift is clamped")
+check(AudioMath.heliDopplerRate(radialVelocity: .nan, overhead: .nan).isFinite, "M8 helicopter Doppler handles NaN")
+
+// Haptics and cue mapping.
+check(AudioMath.haptic(for: .crash(intensity: 0.8)).isActive, "M8 crash triggers a haptic")
+check(AudioMath.haptic(for: .pedImpact(intensity: 0.4)).isActive, "M8 pedestrian impact triggers a haptic")
+check(AudioMath.haptic(for: .spikeHit).isActive, "M8 spike hit triggers a haptic")
+check(AudioMath.haptic(for: .cashPickup).isActive, "M8 cash pickup triggers a haptic")
+check(AudioMath.haptic(for: .wantedStar).isActive, "M8 wanted star gain triggers a haptic")
+check(!AudioMath.haptic(for: .uiClick).isActive && !AudioMath.haptic(for: .shopPurchase).isActive, "M8 UI and shop cues have no haptic")
+if case .light(let m8LowHaptic) = AudioMath.haptic(for: .crash(intensity: 0.1)) { check(m8LowHaptic >= 0.0 && m8LowHaptic <= 1.0, "M8 crash haptic intensity is bounded") } else { check(false, "M8 crash haptic is a light tap") }
+check(AudioMath.haptic(for: .crash(intensity: 1.0)).intensity > AudioMath.haptic(for: .crash(intensity: 0.1)).intensity, "M8 stronger crash gives a stronger light haptic")
+let m8AllCues: [AudioCue] = [
+    .jump, .land(intensity: 0.5), .carDoorOpen, .carDoorClose, .crash(intensity: 0.8),
+    .crash(intensity: 0.2), .pedImpact(intensity: 0.5), .spikeHit, .handbrake, .cashPickup,
+    .shopPurchase, .registerRob, .missionStart, .missionComplete, .missionFail,
+    .wantedStar, .phoneOpen, .phoneClose, .uiClick
+]
+check(m8AllCues.allSatisfy { $0.oneShot() != nil }, "M8 every audio cue maps to a one-shot sound")
+check(m8AllCues.allSatisfy { cue in
+    guard let (effect, scale) = cue.oneShot() else { return false }
+    return effect.duration > 0.0 && effect.gain > 0.0 && effect.gain <= 1.0 && scale > 0.0 && scale <= 1.0
+}, "M8 cue one-shot gains and durations are in budget")
+checkEqual(AudioCue.crash(intensity: 0.9).oneShot()?.0, .crashHeavy, "M8 hard crash uses the heavy crash sound")
+checkEqual(AudioCue.crash(intensity: 0.1).oneShot()?.0, .crashLight, "M8 light crash uses the light crash sound")
+checkEqual(AudioCue.handbrake.oneShot()?.0, .handbrake, "M8 handbrake cue mapping")
+
+// Fixed voice pool: hard limit, stealing, release and no leaks.
+checkEqual(AudioVoicePool.maxVoices, 10, "M8 fixed one-shot voice count is ten")
+var m8Pool = AudioVoicePool()
+checkEqual(m8Pool.capacity, 10, "M8 voice pool capacity matches budget")
+checkEqual(m8Pool.activeCount, 0, "M8 voice pool starts empty")
+checkEqual(m8Pool.freeCount, 10, "M8 voice pool starts with ten free voices")
+for index in 0..<10 {
+    let slot = m8Pool.allocate(.footstep(surface: .asphalt, variant: index % 3), duration: 0.2, priority: 1)
+    check(slot >= 0 && slot < 10, "M8 voice slot \(index) stays inside the fixed pool")
+}
+checkEqual(m8Pool.activeCount, 10, "M8 ten voices fill the pool")
+checkEqual(m8Pool.freeCount, 0, "M8 full pool has no free voices")
+let m8StealSlot = m8Pool.allocate(.crashHeavy, duration: 0.75, priority: 5)
+check(m8StealSlot >= 0 && m8StealSlot < 10, "M8 busy pool reuses a fixed slot")
+checkEqual(m8Pool.activeCount, 10, "M8 voice pool never exceeds its limit")
+check(m8Pool.activeSounds.contains(.crashHeavy), "M8 newest cue is present after stealing a voice")
+for _ in 0..<200 {
+    _ = m8Pool.allocate(.uiClick, duration: 0.06, priority: 2)
+    check(m8Pool.activeCount <= AudioVoicePool.maxVoices, "M8 pool stays bounded under repeated cues")
+}
+m8Pool.update(deltaTime: .nan)
+m8Pool.update(deltaTime: -1.0)
+checkEqual(m8Pool.activeCount, 10, "M8 bad delta time does not leak or free voices")
+m8Pool.update(deltaTime: 0.05)
+checkEqual(m8Pool.activeCount, 10, "M8 long cues stay active after a short update")
+m8Pool.update(deltaTime: 5.0)
+checkEqual(m8Pool.activeCount, 0, "M8 all voices release after their durations")
+checkEqual(m8Pool.freeCount, 10, "M8 all ten slots return after release")
+checkEqual(m8Pool.totalRemaining, 0.0, "M8 no residual voice time is left")
+var m8PriorityPool = AudioVoicePool()
+_ = m8PriorityPool.allocate(.cashPickup, duration: 5.0, priority: 5)
+for _ in 0..<9 {
+    _ = m8PriorityPool.allocate(.uiClick, duration: 5.0, priority: 1)
+}
+_ = m8PriorityPool.allocate(.wantedStar, duration: 0.3, priority: 3)
+check(m8PriorityPool.activeSounds.contains(.cashPickup), "M8 stealing keeps the highest priority voice")
+check(m8PriorityPool.activeSounds.contains(.wantedStar), "M8 incoming cue takes the lowest priority slot")
+checkEqual(m8PriorityPool.activeCount, 10, "M8 priority stealing keeps the pool full, not overfull")
+m8PriorityPool.stopAll()
+checkEqual(m8PriorityPool.activeCount, 0, "M8 stopAll releases every voice")
+var m8BadDurationPool = AudioVoicePool()
+_ = m8BadDurationPool.allocate(.jump, duration: .nan, priority: 0)
+_ = m8BadDurationPool.allocate(.land, duration: -4.0, priority: 0)
+checkEqual(m8BadDurationPool.activeCount, 2, "M8 invalid durations fall back to a short safe voice")
+m8BadDurationPool.update(deltaTime: 1.0)
+checkEqual(m8BadDurationPool.activeCount, 0, "M8 fallback duration voices still release")
+
+// Fixed graph budget and pooled buffers.
+checkEqual(AudioGraphBudget.oneShotVoices, 10, "M8 graph has ten fixed one-shot voices")
+checkEqual(AudioGraphBudget.loopVoices, 13, "M8 graph has thirteen fixed loop voices")
+checkEqual(AudioGraphBudget.loopNodeCount, 13, "M8 loop enum count matches graph budget")
+checkEqual(AudioGraphBudget.varispeedUnits, 4, "M8 graph has four varispeed units")
+checkEqual(AudioGraphBudget.varispeedLoopCount, 4, "M8 varispeed loop count matches graph budget")
+checkEqual(AudioGraphBudget.totalPlayerNodes, 23, "M8 total player nodes stay small and fixed")
+check(AudioLoop.engine.usesVarispeed && AudioLoop.sirenNear.usesVarispeed && AudioLoop.sirenFar.usesVarispeed && AudioLoop.helicopter.usesVarispeed, "M8 engine, two sirens and helicopter use varispeed")
+check(!AudioLoop.radio.usesVarispeed && AudioLoop.radio.usesMusicMixer, "M8 radio uses the music mixer")
+check(!AudioLoop.engine.usesMusicMixer && AudioLoop.engine.bufferKind == .engineLoop, "M8 engine loop routes to the SFX mixer")
+checkEqual(AudioLoop.allCases.firstIndex(of: .radio) ?? -1, 12, "M8 radio loop index is fixed at the end")
+check(AudioBufferKind.allCases.count <= SynthesizedAudioBank.maxBuffers, "M8 generated buffer count fits the fixed buffer budget")
+checkEqual(AudioBufferKind.loopKinds.count, 11, "M8 eleven generated loop buffers")
+checkEqual(AudioBufferKind.oneShotKinds.count, 19, "M8 nineteen generated one-shot buffers")
+checkEqual(AudioBufferKind.footstepKinds.count, 12, "M8 twelve generated footstep buffers")
+checkEqual(AudioBufferKind.musicKinds.count, 3, "M8 three generated radio music buffers")
+checkEqual(AudioBufferKind.loopKinds.count + AudioBufferKind.oneShotKinds.count + AudioBufferKind.footstepKinds.count + AudioBufferKind.musicKinds.count, AudioBufferKind.allCases.count, "M8 buffer groups cover every kind exactly once")
+checkEqual(Set(AudioBufferKind.allCases.map { $0.rawValue }).count, AudioBufferKind.allCases.count, "M8 buffer kind raw values are unique")
+checkEqual(AudioBufferKind.footstep(.asphalt, variant: 0), .footstepAsphalt0, "M8 asphalt footstep kind 0")
+checkEqual(AudioBufferKind.footstep(.pavement, variant: 2), .footstepPavement2, "M8 pavement footstep kind 2")
+checkEqual(AudioBufferKind.footstep(.boardwalk, variant: 99), .footstepBoardwalk2, "M8 footstep variant clamps high")
+checkEqual(AudioBufferKind.footstep(.sand, variant: -3), .footstepSand0, "M8 footstep variant clamps low")
+checkEqual(AudioBufferKind.music(forStation: 1), .radioMarisolBeats, "M8 station 1 maps to Marisol Beats music")
+checkEqual(AudioBufferKind.music(forStation: 2), .radioPalmsFM, "M8 station 2 maps to Palms FM music")
+check(AudioBufferKind.engineLoop.isLoop && !AudioBufferKind.engineLoop.isMusic && AudioBufferKind.radioNeonCoast.isMusic, "M8 loop and music buffer flags")
+checkEqual(SoundEffect.footstep(surface: .sand, variant: 1).bufferKind, .footstepSand1, "M8 footstep effect maps to its buffer")
+checkEqual(SoundEffect.crashHeavy.duration, 0.75, "M8 heavy crash buffer duration")
+
+let m8Bank = SynthesizedAudioBank()
+checkEqual(m8Bank.cachedCount, 0, "M8 audio bank starts empty")
+checkEqual(m8Bank.generationCount, 0, "M8 audio bank generation counter starts at zero")
+m8Bank.preloadAll()
+checkEqual(m8Bank.cachedCount, AudioBufferKind.allCases.count, "M8 audio bank caches one buffer per kind")
+checkEqual(m8Bank.generationCount, AudioBufferKind.allCases.count, "M8 audio bank generates each buffer once")
+check(m8Bank.cachedCount <= SynthesizedAudioBank.maxBuffers, "M8 audio bank never exceeds its buffer cap")
+_ = m8Bank.sample(for: .engineLoop)
+_ = m8Bank.sample(for: .radioNeonCoast)
+_ = m8Bank.sample(for: .footstepAsphalt0)
+checkEqual(m8Bank.generationCount, AudioBufferKind.allCases.count, "M8 repeated buffer requests reuse cached audio")
+checkEqual(m8Bank.cachedCount, AudioBufferKind.allCases.count, "M8 repeated buffer requests do not add cache entries")
+
+let m8RMS: ([Float]) -> Float = { samples in
+    guard !samples.isEmpty else { return 0 }
+    var sum: Double = 0
+    for value in samples { sum += Double(value) * Double(value) }
+    return Float((sum / Double(samples.count)).squareRoot())
+}
+var m8AllBuffersFinite = true
+var m8AllBuffersInRange = true
+var m8AllBuffersNonSilent = true
+var m8LengthMatches = true
+for kind in AudioBufferKind.allCases {
+    let samples = m8Bank.sample(for: kind)
+    let expectedCount: Int
+    if kind == .radioNeonCoast {
+        expectedCount = AudioSynth.musicFrameCount(style: .synthwave)
+    } else if kind == .radioMarisolBeats {
+        expectedCount = AudioSynth.musicFrameCount(style: .hipHop)
+    } else if kind == .radioPalmsFM {
+        expectedCount = AudioSynth.musicFrameCount(style: .latinChill)
+    } else {
+        expectedCount = AudioSynth.frames(kind.duration)
+    }
+    if samples.count != expectedCount { m8LengthMatches = false }
+    var peak: Float = 0
+    for value in samples {
+        if !value.isFinite { m8AllBuffersFinite = false; break }
+        let a = abs(value)
+        if a > 1.0 { m8AllBuffersInRange = false }
+        if a > peak { peak = a }
+    }
+    if peak < 0.05 { m8AllBuffersNonSilent = false }
+}
+check(m8LengthMatches, "M8 every generated buffer has the expected frame count")
+check(m8AllBuffersFinite, "M8 every generated sample is finite")
+check(m8AllBuffersInRange, "M8 no generated buffer clips past full scale")
+check(m8AllBuffersNonSilent, "M8 every generated buffer makes sound")
+
+// Seamless loops and music loops.
+var m8LoopsSeamless = true
+var m8MusicSeamless = true
+var m8LoopLevelsOK = true
+for kind in AudioBufferKind.loopKinds {
+    let samples = m8Bank.sample(for: kind)
+    guard samples.count > 8 else { m8LoopsSeamless = false; continue }
+    var maxStep: Float = 0
+    for i in 1..<samples.count {
+        let step = abs(samples[i] - samples[i - 1])
+        if step > maxStep { maxStep = step }
+    }
+    let seam = abs(samples[0] - samples[samples.count - 1])
+    if seam > max(0.02, maxStep * 1.5) { m8LoopsSeamless = false }
+    let rms = m8RMS(samples)
+    if rms < 0.015 || rms > 0.9 { m8LoopLevelsOK = false }
+}
+for kind in AudioBufferKind.musicKinds {
+    let samples = m8Bank.sample(for: kind)
+    guard samples.count > 8 else { m8MusicSeamless = false; continue }
+    var maxStep: Float = 0
+    for i in 1..<samples.count {
+        let step = abs(samples[i] - samples[i - 1])
+        if step > maxStep { maxStep = step }
+    }
+    let seam = abs(samples[0] - samples[samples.count - 1])
+    if seam > max(0.005, maxStep * 1.5) { m8MusicSeamless = false }
+    let rms = m8RMS(samples)
+    if rms < 0.02 || rms > 0.9 { m8LoopLevelsOK = false }
+}
+check(m8LoopsSeamless, "M8 every SFX, ambience, siren and engine loop joins seamlessly")
+check(m8MusicSeamless, "M8 every radio music bed loops seamlessly")
+check(m8LoopLevelsOK, "M8 loop and music levels are sane, not silent and not blown out")
+checkEqual(AudioSynth.musicFrameCount(style: .synthwave), 378000, "M8 Neon Coast loop is exactly 4 bars at 112 BPM")
+checkEqual(AudioSynth.musicFrameCount(style: .hipHop), 481364, "M8 Marisol Beats loop is exactly 4 bars at 88 BPM")
+checkEqual(AudioSynth.musicFrameCount(style: .latinChill), 423360, "M8 Palms FM loop is exactly 4 bars at 100 BPM")
+let m8Neon = m8Bank.sample(for: .radioNeonCoast)
+let m8Beats = m8Bank.sample(for: .radioMarisolBeats)
+let m8Palms = m8Bank.sample(for: .radioPalmsFM)
+check(Array(m8Neon.prefix(2048)) != Array(m8Beats.prefix(2048)), "M8 Neon Coast and Marisol Beats are different music")
+check(Array(m8Neon.prefix(2048)) != Array(m8Palms.prefix(2048)), "M8 Neon Coast and Palms FM are different music")
+check(Array(m8Beats.prefix(2048)) != Array(m8Palms.prefix(2048)), "M8 Marisol Beats and Palms FM are different music")
+check(m8Neon.count != m8Beats.count && m8Beats.count != m8Palms.count && m8Neon.count != m8Palms.count, "M8 three radio beds have distinct bar lengths")
+check(AudioBufferKind.radioNeonCoast.duration > 8.0 && AudioBufferKind.radioMarisolBeats.duration > 10.0, "M8 radio loops are multi-second seamless beds")
+
+// Sound character checks: surfaces and key one-shots differ.
+let m8AsphaltStep = m8Bank.sample(for: .footstepAsphalt0)
+let m8PavementStep = m8Bank.sample(for: .footstepPavement0)
+let m8BoardwalkStep = m8Bank.sample(for: .footstepBoardwalk0)
+let m8SandStep = m8Bank.sample(for: .footstepSand0)
+check(m8AsphaltStep != m8PavementStep && m8PavementStep != m8BoardwalkStep && m8BoardwalkStep != m8SandStep, "M8 footsteps differ by surface")
+check(m8Bank.sample(for: .footstepAsphalt0) != m8Bank.sample(for: .footstepAsphalt1) && m8Bank.sample(for: .footstepAsphalt1) != m8Bank.sample(for: .footstepAsphalt2), "M8 footstep variants differ")
+check(m8Bank.sample(for: .doorOpen) != m8Bank.sample(for: .doorClose), "M8 car door open and close sounds differ")
+check(m8Bank.sample(for: .missionComplete) != m8Bank.sample(for: .missionFail) && m8Bank.sample(for: .missionStart) != m8Bank.sample(for: .missionFail), "M8 mission start, complete and fail sounds differ")
+check(m8Bank.sample(for: .cashPickup) != m8Bank.sample(for: .shopPurchase), "M8 pickup and shop purchase sounds differ")
+check(m8Bank.sample(for: .crashHeavy).count > m8Bank.sample(for: .crashLight).count, "M8 heavy crash is longer than light crash")
+check(m8Bank.sample(for: .engineLoop) != m8Bank.sample(for: .trafficNearLoop) && m8Bank.sample(for: .surfLoop) != m8Bank.sample(for: .cityBedLoop), "M8 engine, traffic, surf and city beds are distinct")
+
+// Drivetrain: gear follows speed, RPM follows gear and throttle, shifts drop RPM.
+var m8Drive = VehicleDrivetrain()
+let m8Idle = m8Drive.update(deltaTime: 0.1, speedKmh: 0, throttle: 0, inCar: true)
+checkEqual(m8Idle.gear, 1, "M8 drivetrain idles in first gear")
+checkNear(m8Idle.rpm, VehicleDrivetrain.idleRPM, tolerance: 1.0, "M8 drivetrain idle RPM")
+check(m8Idle.volume > 0.0 && m8Idle.rate <= 0.56, "M8 idle engine has a low, quiet loop")
+var m8OnFoot = VehicleDrivetrain()
+let m8NoCar = m8OnFoot.update(deltaTime: 0.1, speedKmh: 120, throttle: 1.0, inCar: false)
+checkEqual(m8NoCar.volume, 0.0, "M8 engine loop is silent outside the car")
+checkEqual(m8NoCar.gear, 1, "M8 drivetrain resets to first gear outside the car")
+checkEqual(m8NoCar.rate, AudioMath.engineRate(rpm: m8NoCar.rpm), "M8 engine rate uses RPM outside the car")
+var m8Shift = VehicleDrivetrain()
+for kmh in stride(from: Float(0), through: 28, by: 1.0) {
+    _ = m8Shift.update(deltaTime: 0.05, speedKmh: kmh, throttle: 1.0, inCar: true)
+}
+var m8Settled = EngineOutput(gear: 1, rpm: 0, load: 0, rate: 0, volume: 0)
+for _ in 0..<120 {
+    m8Settled = m8Shift.update(deltaTime: 0.05, speedKmh: 28, throttle: 1.0, inCar: true)
+}
+checkEqual(m8Settled.gear, 1, "M8 drivetrain holds first gear below the shift speed")
+let m8RpmBeforeShift = m8Settled.rpm
+let m8Upshift = m8Shift.update(deltaTime: 0.05, speedKmh: 31, throttle: 1.0, inCar: true)
+checkEqual(m8Upshift.gear, 2, "M8 drivetrain upshifts at 30 km/h")
+check(m8Upshift.rpm < m8RpmBeforeShift, "M8 RPM drops after an upshift")
+var m8GearsSeen = Set<Int>()
+var m8GearProgression = VehicleDrivetrain()
+for kmh in stride(from: Float(0), through: 185, by: 2.0) {
+    let out = m8GearProgression.update(deltaTime: 0.05, speedKmh: kmh, throttle: 1.0, inCar: true)
+    m8GearsSeen.insert(out.gear)
+}
+check(m8GearsSeen == Set([1, 2, 3, 4, 5]), "M8 drivetrain uses all five gears on a full acceleration run")
+checkEqual(m8GearProgression.gear, 5, "M8 drivetrain holds fifth gear at top speed")
+check(m8GearProgression.rpm <= VehicleDrivetrain.redlineRPM && m8GearProgression.rpm >= VehicleDrivetrain.idleRPM, "M8 RPM stays between idle and redline")
+let m8AfterBrake = m8GearProgression.update(deltaTime: 0.05, speedKmh: 18, throttle: 0.0, inCar: true)
+checkEqual(m8AfterBrake.gear, 1, "M8 drivetrain downshifts to first when stopping")
+check(m8AfterBrake.rpm < m8GearProgression.rpm || m8AfterBrake.rpm <= VehicleDrivetrain.redlineRPM, "M8 downshift keeps RPM in range")
+for _ in 0..<80 {
+    _ = m8GearProgression.update(deltaTime: 0.05, speedKmh: 0, throttle: 0.0, inCar: true)
+}
+let m8Stop = m8GearProgression.update(deltaTime: 0.05, speedKmh: 0, throttle: 0.0, inCar: true)
+checkEqual(m8Stop.gear, 1, "M8 drivetrain settles in first gear when stopped")
+checkNear(m8Stop.rpm, VehicleDrivetrain.idleRPM, tolerance: 25.0, "M8 RPM settles to idle when stopped")
+var m8High = VehicleDrivetrain()
+var m8HighOut = EngineOutput(gear: 1, rpm: 0, load: 0, rate: 0, volume: 0)
+for _ in 0..<120 {
+    m8HighOut = m8High.update(deltaTime: 0.05, speedKmh: 210, throttle: 1.0, inCar: true)
+}
+check(m8HighOut.rpm <= VehicleDrivetrain.redlineRPM && m8HighOut.rate <= 2.30 && m8HighOut.volume <= 0.65, "M8 top-speed engine stays inside RPM, rate and volume limits")
+var m8Rev = VehicleDrivetrain()
+let m8Blip = m8Rev.update(deltaTime: 0.1, speedKmh: 0, throttle: 1.0, inCar: true)
+check(m8Blip.rpm > VehicleDrivetrain.idleRPM, "M8 throttle blips RPM while stationary")
+
+if failures.isEmpty {
+    print("M1+M2+M3+M4+M5+M6+M7+M8 self-test passed: \(totalChecks) checks")
+} else {
+    print("M1+M2+M3+M4+M5+M6+M7+M8 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }

@@ -921,13 +921,13 @@ final class PhoneSettingsTabView: UIView {
         translatesAutoresizingMaskIntoConstraints = false
         backgroundColor = .clear
 
-        let titleLabel = M7Style.label("VICE 0.7.0 · M7 MONEY & MISSIONS", size: 13, weight: .heavy, color: .white)
+        let titleLabel = M7Style.label("VICE 0.8.0 · M8 SOUND & RADIO", size: 13, weight: .heavy, color: .white)
         let infoLabel = M7Style.label(
-            "All progress saves on this device. The game uses no network connection.",
+            "All progress and audio settings save on this device. The game uses no network connection.",
             size: 10, weight: .medium, color: UIColor(white: 1.0, alpha: 0.82), lines: 2
         )
         let saveLabel = M7Style.label(
-            "Saved: cash, bank, owned outfits and worn outfit, bought cars, pry bar, and job counters. Cash on hand is lost when busted; bank money is safe.",
+            "Saved: cash, bank, owned outfits and worn outfit, bought cars, pry bar, job counters, plus audio mix, haptics and radio station. Cash on hand is lost when busted; bank money is safe.",
             size: 9.5, weight: .medium, color: M7Style.secondaryText, lines: 3
         )
         let closeButton = M7Style.button("CLOSE PHONE", accent: M7Style.cyan, height: 38, filled: true)
@@ -1001,6 +1001,8 @@ final class PhoneMenuView: UIView {
     var onBuyOutfit: ((String) -> String)?
     var onEquipOutfit: ((String?) -> String)?
     var onChangeSettings: ((RenderSettings) -> Void)?
+    var onChangeAudioSettings: ((AudioSettings) -> Void)?
+    var onUIEvent: (() -> Void)?
     var onResetProgress: (() -> String)?
 
     private(set) var isShowing = false
@@ -1019,6 +1021,7 @@ final class PhoneMenuView: UIView {
     private let moneyView = PhoneMoneyTabView()
     private let outfitsView = PhoneOutfitsTabView()
     private let graphicsView = PhoneGraphicsTabView()
+    private let audioView = PhoneAudioTabView()
     private let settingsView = PhoneSettingsTabView()
     private var tabViews: [UIView] = []
     private var selectedTabIndex = 0
@@ -1067,7 +1070,7 @@ final class PhoneMenuView: UIView {
         tabBar.spacing = 6
         phoneCard.addSubview(tabBar)
 
-        let tabTitles = ["MAP", "MISSIONS", "MONEY", "OUTFITS", "GRAPHICS", "SETTINGS"]
+        let tabTitles = ["MAP", "MISSIONS", "MONEY", "OUTFITS", "GRAPHICS", "AUDIO", "SETTINGS"]
         for (index, title) in tabTitles.enumerated() {
             let button = UIButton(type: .system)
             button.translatesAutoresizingMaskIntoConstraints = false
@@ -1078,7 +1081,11 @@ final class PhoneMenuView: UIView {
             button.layer.borderWidth = 0.8
             button.heightAnchor.constraint(equalToConstant: 30).isActive = true
             button.addAction(UIAction { [weak self] _ in
-                self?.selectTab(index)
+                guard let self = self else { return }
+                if self.selectedTabIndex != index {
+                    self.onUIEvent?()
+                }
+                self.selectTab(index)
             }, for: .touchUpInside)
             tabButtons.append(button)
             tabBar.addArrangedSubview(button)
@@ -1088,7 +1095,7 @@ final class PhoneMenuView: UIView {
         contentContainer.backgroundColor = .clear
         phoneCard.addSubview(contentContainer)
 
-        tabViews = [mapView, missionsView, moneyView, outfitsView, graphicsView, settingsView]
+        tabViews = [mapView, missionsView, moneyView, outfitsView, graphicsView, audioView, settingsView]
         for view in tabViews {
             contentContainer.addSubview(view)
             NSLayoutConstraint.activate([
@@ -1130,6 +1137,7 @@ final class PhoneMenuView: UIView {
         preferredWidth.isActive = true
 
         closeButton.addAction(UIAction { [weak self] _ in
+            self?.onUIEvent?()
             self?.onClose?()
         }, for: .touchUpInside)
 
@@ -1153,16 +1161,26 @@ final class PhoneMenuView: UIView {
             if !message.isEmpty { self?.setStatus(message) }
         }
         outfitsView.onBuyOutfit = { [weak self] id in
-            self?.onBuyOutfit?(id) ?? ""
+            let message = self?.onBuyOutfit?(id) ?? ""
+            if message.hasPrefix("Bought") { self?.onUIEvent?() }
+            return message
         }
         outfitsView.onEquipOutfit = { [weak self] id in
-            self?.onEquipOutfit?(id) ?? ""
+            let message = self?.onEquipOutfit?(id) ?? ""
+            if message.hasPrefix("Now wearing") { self?.onUIEvent?() }
+            return message
         }
         outfitsView.onMessage = { [weak self] message in
             if !message.isEmpty { self?.setStatus(message) }
         }
         graphicsView.onChangeSettings = { [weak self] newSettings in
             self?.onChangeSettings?(newSettings)
+        }
+        audioView.onChangeSettings = { [weak self] newSettings in
+            self?.onChangeAudioSettings?(newSettings)
+        }
+        audioView.onUIEvent = { [weak self] in
+            self?.onUIEvent?()
         }
         settingsView.onClose = { [weak self] in
             self?.onClose?()
@@ -1180,11 +1198,12 @@ final class PhoneMenuView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func show(stats: WorldStats, settings: RenderSettings) {
+    func show(stats: WorldStats, settings: RenderSettings, audioSettings: AudioSettings) {
         statusWorkItem?.cancel()
         statusWorkItem = nil
         statusLabel.text = ""
         graphicsView.update(settings: settings)
+        audioView.update(settings: audioSettings)
         update(stats: stats)
         selectTab(0)
         isHidden = false
@@ -1220,6 +1239,10 @@ final class PhoneMenuView: UIView {
 
     func update(settings: RenderSettings) {
         graphicsView.update(settings: settings)
+    }
+
+    func update(audioSettings: AudioSettings) {
+        audioView.update(settings: audioSettings)
     }
 
     private func setStatus(_ message: String) {
