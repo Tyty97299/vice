@@ -1,0 +1,37 @@
+name: M14 fix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+      - name: Patch M14PlayerView
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('Vice/App/M14PlayerView.swift')
+          s = p.read_text()
+          repls = [
+            ('        let guard = ellipse(-46, -12, 23, 19)\n        stroke(ctx, path: guard, color: polymer, width: 6.0)',
+             '        let triggerGuard = ellipse(-46, -12, 23, 19)\n        stroke(ctx, path: triggerGuard, color: polymer, width: 6.0)'),
+            ('        let guard = ellipse(-24, -24, 27, 21)\n        stroke(ctx, path: guard, color: steelDark, width: 6.5)',
+             '        let triggerGuard = ellipse(-24, -24, 27, 21)\n        stroke(ctx, path: triggerGuard, color: steelDark, width: 6.5)'),
+          ]
+          for old, new in repls:
+              assert s.count(old) == 1, old
+              s = s.replace(old, new)
+          p.write_text(s)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Vice/App/M14PlayerView.swift
+          git commit -m "Rename trigger guard variables in M14PlayerView [skip ci]"
+          git push origin HEAD:main
