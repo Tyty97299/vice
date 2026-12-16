@@ -20,7 +20,7 @@ jobs:
 
       - name: Apply M3 source files and push
         env:
-          PATCH_URL: "https://tmpfiles.org/dl/1797382482.95be2f9cbc37e664/wrAJrrEMCKdZ/m3-src4.tar.gz"
+          PATCH_URL: "https://tmpfiles.org/dl/1797382767.a0c43482ef0122fc/wRAzrfENPj0R/m3-src5.tar.gz"
         run: |
           set -euo pipefail
           curl -fsSL "$PATCH_URL" -o /tmp/m3-src.tar.gz
