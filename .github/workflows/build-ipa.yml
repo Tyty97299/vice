@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v0.9.0.ipa
+    name: Build Vice_v1.0.0.ipa
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -26,7 +26,7 @@ jobs:
       - name: Draw the app icon
         run: python3 Tools/make_icon.py
 
-      - name: Run M1 to M9 math self-test
+      - name: Run M1 to M10 math self-test
         run: |
           set -o pipefail
           swiftc -O \
@@ -45,6 +45,7 @@ jobs:
             Vice/Core/AudioCore.swift \
             Vice/Core/M9Core.swift \
             Vice/Core/M9Skinning.swift \
+            Vice/Core/M10Core.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
             Vice/Core/ExposureMath.swift \
@@ -66,8 +67,19 @@ jobs:
             Vice/Core/PedestrianWorld.swift \
             Vice/Core/PoliceWorld.swift \
             Tools/M1SelfTest/main.swift \
-            -o /tmp/vice-m9-selftest
-          /tmp/vice-m9-selftest | tee /tmp/m9-selftest.log
+            -o /tmp/vice-m10-selftest
+          set +e
+          /tmp/vice-m10-selftest > /tmp/m10-selftest.log 2>&1
+          STATUS=$?
+          tail -n 12 /tmp/m10-selftest.log
+          if [ "$STATUS" -ne 0 ]; then
+            LINES=$(grep -E "FAIL:|self-test FAILED|Fatal|error" /tmp/m10-selftest.log | head -12 | sed 's/%/%25/g')
+            if [ -z "$LINES" ]; then LINES=$(tail -n 6 /tmp/m10-selftest.log | sed 's/%/%25/g'); fi
+            printf '%s\n' "$LINES" | while IFS= read -r line; do
+              echo "::error title=SelfTest::$line"
+            done
+          fi
+          exit $STATUS
 
       - name: Build for a generic iOS device without signing
         run: |
@@ -82,8 +94,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=0.9.0 \
-            CURRENT_PROJECT_VERSION=10 \
+            MARKETING_VERSION=1.0.0 \
+            CURRENT_PROJECT_VERSION=11 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -120,11 +132,11 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v0.9.0.ipa
+          rm -rf Payload Vice_v1.0.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v0.9.0.ipa
-          SIZE=$(stat -f%z Vice_v0.9.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.0.0.ipa
+          SIZE=$(stat -f%z Vice_v1.0.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
@@ -132,8 +144,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v0.9.0-ipa
-          path: Vice_v0.9.0.ipa
+          name: Vice_v1.0.0-ipa
+          path: Vice_v1.0.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -144,34 +156,34 @@ jobs:
           name: xcodebuild-log
           path: |
             /tmp/xcodebuild.log
-            /tmp/m9-selftest.log
+            /tmp/m10-selftest.log
           if-no-files-found: ignore
 
       - name: Attach the IPA to a release
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.9.0
-          name: Vice 0.9.0 — Realism Pass (M9, unsigned)
+          tag_name: v1.0.0
+          name: Vice 1.0.0 — Performance & Stability Pass (M10, unsigned)
           body: |
-            Unsigned Vice 0.9.0 (M9 Realism pass), built by GitHub Actions on a macOS runner on top of v0.8.0.
+            Unsigned Vice 1.0.0 (M10 performance, stability and first-run pass), built by GitHub Actions on a macOS runner on top of v0.9.0. Version 1.0.0, build 11.
 
-            M9 adds:
-            - Skinned characters: a hand-authored 16-joint rig with joint limits, full skinned body meshes and palettes. Walk, jog, sprint, turn, idle, enter/exit car, fall/get up, foot placement matched to speed, leg IK on steps and slopes, torso lean into turns and head look-at.
-            - Materials: load-time detail maps (normal, roughness, grime) on streets, walls, glass, metal and car paint. Reflective dirty glass, clearcoat car paint, street decals, facade and street props, wires, neon tubes and bloom.
-            - Life: six civilian pedestrian archetypes plus foot-patrol police, phone stops, crosswalk waits, bench sitting and pairs.
-            - Weather and sky: a weather state machine with rain ramps, wet streets, puddles, rain streaks, tyre spray, wipers, darker sky and distant lightning. Sun haze, sun bloom, cloud drift and sunset grade.
-            - Post chain: bloom, exposure/tonemap, vignette, speed motion blur and film grain with a Graphics toggle.
-            - Traffic: distance keeping, turn signals, corner slowing, queueing at lights and beachfront parking.
-            - Performance: shared prototypes, instancing, LOD/distance culling, hard per-frame budget, and Low / Medium / High graphics tiers. Low drops rain, decals and reflections for older iPhones.
+            M10 adds:
+            - Performance overlay behind a Graphics toggle: frame time, FPS, draw calls, triangle count and memory, plus a compact live HUD readout.
+            - Adaptive quality with slow hysteresis: sustained slow frames step High/Ultra down to Medium and Low; long headroom steps back up toward the chosen quality. The saved setting is never overwritten by automatic steps.
+            - Real per-frame draw call and triangle accounting, transient GPU buffer release on memory warnings, and a shorter startup path with the city streaming behind a simple loading screen.
+            - Stability: version 2 save format with automatic migration from v0.9.0 saves, one-slot corrupt backup and clean-new-game fallback for corrupt, missing or future saves. Saves flush on background and termination. Lifecycle handling pauses cleanly for calls, backgrounding and memory warnings. Missions start safely in any state, including a car in deep water, on foot at the shore or with non-finite input. Crowd, traffic, pickup, police, audio cue and render pools stay capped over a 20-minute soak.
+            - First run and controls: a quick controls card shown once (drag to look, stick to move, USE, CAR, PHONE, HORN and HANDBRAKE) and re-openable from PHONE → SETTINGS → HOW TO PLAY. Settings adds invert look, look sensitivity, left-handed touch layout and HUD scale.
+            - Touch layout rebuilt for 6.1 inch screens: 44 pt minimum targets, no control under the notch, no overlap on foot or in a car, and a clear ring around the steering thumb rest. Left-handed mode mirrors the stick and action clusters.
+            - Polish: dark-backing glass panels, consistent type scale, clearer mission HUD and prompts, version labels updated to 1.0.0, and a compact Settings page.
 
-            All v0.8.0 features remain: walking, driving, traffic, pedestrians, police and 6 stars, day/night, minimap, money, shops, missions, phone menu, audio, radio, haptics and save.
+            All v0.9.0 features remain: walking, driving, traffic, pedestrians, police and 6 stars, day/night, weather, minimap, money, shops, missions, phone menu, audio, radio, haptics and save.
 
-            Self-test: M1 to M9 checks cover weather state machine, animation clip coverage, joint limits, foot IK, archetypes, detail texture, skinned mesh and palette budgets, prototype/LOD/frame budgets, graphics tiers, traffic rules, pedestrian behaviours and setting saves.
+            Self-test: M1 to M10 now checks frame budget accounting, performance overlay formatting, adaptive quality hysteresis and cooldown, save v2 migration and corrupt-save recovery, a 36000-frame long-session soak, completion and stated payout for all four missions, strange mission starts, economy prices and busted loss, touch layout and HUD bounds on two 6.1 inch screens, loading-screen timing, control and graphics settings stores, and version/build numbers.
 
-            On-device checks still needed on a real iPhone: frame rate on iPhone 15 Pro and older devices at Low, real look of rain, reflections, neon and skinned motion, touch layout of the updated Graphics pages, audio mix, haptics and save persistence.
+            Not checked without a real iPhone: measured FPS and frame time on iPhone 15 Pro and A14/A16 class devices, real Low/Medium playability, touch comfort in the hand, visual look of the polish pass, audio route and phone-call behavior on a real call, memory use on a low-memory device and save persistence across reinstalls.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned and must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v0.9.0.ipa
+          files: Vice_v1.0.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
