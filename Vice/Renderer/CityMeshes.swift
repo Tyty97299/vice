@@ -123,6 +123,20 @@ extension ProceduralMesh {
         result.append(makeCityPrototype {
             $0.addM7MissionBeacon(color: SIMD3<Float>(0.18, 0.84, 1.0))
         })
+        // M9 street decals and facade/street details in CityProto order.
+        result.append(makeCityPrototype { $0.addM9DecalCrosswalk() })
+        result.append(makeCityPrototype { $0.addM9DecalManhole() })
+        result.append(makeCityPrototype { $0.addM9DecalDrain() })
+        result.append(makeCityPrototype { $0.addM9DecalPatch() })
+        result.append(makeCityPrototype { $0.addM9DecalStain() })
+        result.append(makeCityPrototype { $0.addM9PropACUnit() })
+        result.append(makeCityPrototype { $0.addM9PropBalcony() })
+        result.append(makeCityPrototype { $0.addM9PropLaundry() })
+        result.append(makeCityPrototype { $0.addM9PropUtilityPole() })
+        result.append(makeCityPrototype { $0.addM9PropTrash() })
+        result.append(makeCityPrototype { $0.addM9PropWiper() })
+        result.append(makeCityPrototype { $0.addM9PropSpray() })
+        result.append(makeCityPrototype { $0.addM9PropNeonTube() })
         return result
     }
 

@@ -139,6 +139,18 @@ struct WorldStats {
 ///   8. Tone map + composite (AO, wet reflections with Fresnel/roughness, bloom,
 ///      ACES, optional EDR) into the drawable.
 /// Every pass reports CPU encode time and, when supported, GPU pass timestamps.
+private struct SkinnedPrototypeMesh {
+    let vertexBuffer: MTLBuffer
+    let indexBuffer: MTLBuffer
+    let indexCount: Int
+}
+
+private struct SkinnedDrawGroup {
+    let style: Int
+    let count: Int
+    let buffer: MTLBuffer
+}
+
 final class Renderer {
     static let sdrPixelFormat: MTLPixelFormat = .bgra8Unorm_srgb
     static let edrPixelFormat: MTLPixelFormat = .rgba16Float
@@ -168,6 +180,20 @@ final class Renderer {
     private let cityShadowPipeline: MTLRenderPipelineState
     private let skyPipeline: MTLRenderPipelineState
     private let cityPipeline: MTLRenderPipelineState
+    private let skinnedPipeline: MTLRenderPipelineState
+    private let skinnedShadowPipeline: MTLRenderPipelineState
+    private let sprayPipeline: MTLRenderPipelineState
+    private let detailTexture: MTLTexture
+    private let skinnedMeshes: [SkinnedPrototypeMesh?]
+    private var skinnedPaletteBuffers: [MTLBuffer?]
+    private var skinnedPalettes: [[simd_float4x4]]
+    private var skinnedCounts: [Int]
+    private var skinnedBudgetCount = 0
+    private var sprayInstanceBuffer: MTLBuffer?
+    private var sprayMatrices: [simd_float4x4] = []
+    private var weatherSystem = WeatherSystem()
+    private var frameWeather = WeatherSnapshot()
+    private var frameBudget = M9FrameBudget()
     private var toneMapPipeline: MTLRenderPipelineState
     private let ssaoPipeline: MTLComputePipelineState
     private let ssaoBlurPipeline: MTLComputePipelineState
@@ -290,6 +316,11 @@ final class Renderer {
         }
         self.library = library
 
+        guard let detail = Renderer.makeDetailTexture(device: device) else {
+            throw RendererError.targetAllocationFailed("detail texture")
+        }
+        self.detailTexture = detail
+
         let shadowPipeline = try Renderer.makeDepthOnlyPipeline(
             device: device, library: library, label: "City Shadow Depth", vertexFunction: "cityShadowVertex"
         )
@@ -302,6 +333,21 @@ final class Renderer {
             device: device, library: library, label: "City Instanced PBR",
             vertexFunction: "cityVertex", fragmentFunction: "meshFragment",
             colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat
+        )
+        let skinnedMeshPipeline = try Renderer.makeRenderPipeline(
+            device: device, library: library, label: "Skinned Character PBR",
+            vertexFunction: "skinnedVertex", fragmentFunction: "meshFragment",
+            colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat
+        )
+        let skinnedShadow = try Renderer.makeDepthOnlyPipeline(
+            device: device, library: library, label: "Skinned Character Shadow",
+            vertexFunction: "skinnedShadowVertex"
+        )
+        let sprayPipeline = try Renderer.makeRenderPipeline(
+            device: device, library: library, label: "Tyre Spray",
+            vertexFunction: "cityVertex", fragmentFunction: "sprayFragment",
+            colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
+            blending: true
         )
         let rainPipeline = try Renderer.makeRenderPipeline(
             device: device, library: library, label: "Rain",
@@ -317,8 +363,43 @@ final class Renderer {
         self.cityShadowPipeline = shadowPipeline
         self.skyPipeline = skyPipeline
         self.cityPipeline = meshPipeline
+        self.skinnedPipeline = skinnedMeshPipeline
+        self.skinnedShadowPipeline = skinnedShadow
+        self.sprayPipeline = sprayPipeline
         self.rainPipeline = rainPipeline
         self.toneMapPipeline = toneMapPipeline
+        self.skinnedPalettes = [[simd_float4x4]](
+            repeating: [], count: M9ArchetypeCatalog.styleCount
+        )
+        self.skinnedCounts = [Int](repeating: 0, count: M9ArchetypeCatalog.styleCount)
+        self.skinnedPaletteBuffers = [MTLBuffer?](
+            repeating: nil, count: M9ArchetypeCatalog.styleCount
+        )
+        let skinData = M9SkinCatalog.buildAllMeshes()
+        var builtSkinned: [SkinnedPrototypeMesh?] = []
+        builtSkinned.reserveCapacity(skinData.count)
+        for (index, mesh) in skinData.enumerated() {
+            let valid = mesh.vertices.count >= 3 && mesh.indices.count >= 3
+                && mesh.indices.count % 3 == 0
+                && mesh.indices.allSatisfy { Int($0) < mesh.vertices.count }
+            guard valid,
+                  let vertexBuffer = Renderer.makeBuffer(
+                    device: device, values: mesh.vertices, label: "Skinned Style \(index) Vertices"
+                  ),
+                  let indexBuffer = Renderer.makeBuffer(
+                    device: device, values: mesh.indices, label: "Skinned Style \(index) Indices"
+                  ) else {
+                builtSkinned.append(nil)
+                continue
+            }
+            builtSkinned.append(SkinnedPrototypeMesh(
+                vertexBuffer: vertexBuffer,
+                indexBuffer: indexBuffer,
+                indexCount: mesh.indices.count
+            ))
+        }
+        self.skinnedMeshes = builtSkinned
+        self.sprayMatrices.reserveCapacity(M9PrototypeBudget.maxSprayInstances)
 
         self.ssaoPipeline = try Renderer.makeComputePipeline(
             device: device, library: library, function: "ssaoKernel", label: "SSAO"
@@ -512,6 +593,32 @@ final class Renderer {
             created.label = label
             return created
         }
+    }
+
+    private static func makeDetailTexture(device: MTLDevice) -> MTLTexture? {
+        let size = M9DetailTexture.defaultSize
+        let pixels = M9DetailTexture.generateRGBA(size: size)
+        guard pixels.count == size * size * 4 else { return nil }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm,
+            width: size,
+            height: size,
+            mipmapped: false
+        )
+        descriptor.usage = [.shaderRead]
+        descriptor.storageMode = .shared
+        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
+        texture.label = "M9 Detail Normal Rough Dirt"
+        pixels.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            texture.replace(
+                region: MTLRegionMake2D(0, 0, size, size),
+                mipmapLevel: 0,
+                withBytes: base,
+                bytesPerRow: size * 4
+            )
+        }
+        return texture
     }
 
     private static func makePrototypeMesh(device: MTLDevice, mesh: MeshData, label: String) -> PrototypeMesh? {
@@ -1243,48 +1350,50 @@ final class Renderer {
         return settings.sky.staticLightsOnFactor
     }
 
-    private func buildInstanceDraws(nightFactor: Float, focus: SIMD2<Float>) -> [InstanceDraw] {
+    private func buildInstanceDraws(nightFactor: Float, focus: SIMD2<Float>, weather: WeatherSnapshot) -> [InstanceDraw] {
+        frameBudget.resetFrame()
+        skinnedBudgetCount = 0
+        for style in 0..<M9ArchetypeCatalog.styleCount {
+            skinnedPalettes[style].removeAll(keepingCapacity: true)
+            skinnedCounts[style] = 0
+        }
+        sprayMatrices.removeAll(keepingCapacity: true)
         var grouped: [Int: [simd_float4x4]] = [:]
-        // Distance LOD: small street props drop out beyond the detail range.
-        let lodRange = CityProto.smallDetailRange
+        // M9 distance LOD and graphics tier gates: Low drops decals and fine
+        // facade props and shortens the small-detail range.
+        let quality = settings.quality
+        let lodRange = quality.propDetailRange
         let lodRangeSq = lodRange * lodRange
+        let decalStart = CityProto.decalCrosswalk
+        let decalEnd = CityProto.decalStain
+        let fineStart = CityProto.propACUnit
+        let fineEnd = CityProto.propNeonTube
+        var decalCount = 0
+        var finePropCount = 0
         for spec in cityStreamer.instances() {
             guard spec.prototype >= 0, spec.prototype < prototypeMeshes.count,
                   prototypeMeshes[spec.prototype] != nil else { continue }
+            let isDecal = spec.prototype >= decalStart && spec.prototype <= decalEnd
+            let isFineProp = spec.prototype >= fineStart && spec.prototype <= fineEnd
+            if isDecal && (!quality.supportsDecals || decalCount >= M9PrototypeBudget.maxDecalInstancesPerFrame) { continue }
+            if isFineProp && (!quality.supportsFineProps || finePropCount >= M9PrototypeBudget.maxFinePropInstancesPerFrame) { continue }
             if CityProto.isSmallDetail(spec.prototype) {
                 let origin = spec.transform.columns.3
                 let dx = origin.x - focus.x
                 let dz = origin.z - focus.y
                 if dx * dx + dz * dz > lodRangeSq { continue }
             }
+            if isDecal { decalCount += 1 }
+            if isFineProp { finePropCount += 1 }
             grouped[spec.prototype, default: []].append(spec.transform)
         }
-        // M5 articulated character: sixteen instanced parts driven by bone
-        // matrices from CharacterRig. Hidden once seated in a car.
-        if drivenCarIndex == nil {
-            let pose = CharacterRig.solve(
-                animation: characterAnimation,
-                basePosition: playerState.position,
-                yaw: playerState.yaw
-            )
-            let equippedStyle: Int? = economy.equippedOutfit.flatMap { OutfitCatalog.outfit(id: $0)?.style }
-            for (partIndex, part) in pose.parts.enumerated() {
-                let proto: Int
-                if let style = equippedStyle {
-                    let partType = Renderer.posePartType[min(partIndex, Renderer.posePartType.count - 1)]
-                    proto = CityProto.m7OutfitPart(style: style, part: partType)
-                } else {
-                    proto = part.prototype
-                }
-                guard proto >= 0, proto < prototypeMeshes.count,
-                      prototypeMeshes[proto] != nil else { continue }
-                grouped[proto, default: []].append(part.transform)
-            }
-        }
-        appendCarDraws(into: &grouped, nightFactor: nightFactor)
-        appendPedestrianDraws(into: &grouped, focus: focus)
+        frameBudget.addDecals(decalCount)
+        frameBudget.addFineProps(finePropCount)
+        appendSkinnedCharacters(into: &grouped, focus: focus)
+        appendCarDraws(into: &grouped, nightFactor: nightFactor, weather: weather)
         appendPoliceDraws(into: &grouped, nightFactor: nightFactor, focus: focus)
         appendM7Draws(into: &grouped, nightFactor: nightFactor, focus: focus)
+        appendSprayMatrices(weather: weather)
         var draws: [InstanceDraw] = []
         for proto in grouped.keys.sorted() {
             guard proto >= 0, proto < prototypeMeshes.count, proto < instanceBuffers.count,
@@ -1312,7 +1421,7 @@ final class Renderer {
 
     /// Adds every car body, four wheels, lamps, brake lights and night beams
     /// to the instance batch. Parked cars keep their lights off.
-    private func appendCarDraws(into grouped: inout [Int: [simd_float4x4]], nightFactor: Float) {
+    private func appendCarDraws(into grouped: inout [Int: [simd_float4x4]], nightFactor: Float, weather: WeatherSnapshot) {
         let lightsOn = nightFactor > 0.35
         for (index, car) in carWorld.cars.enumerated() {
             let def = car.definition
@@ -1373,6 +1482,248 @@ final class Renderer {
                 }
             }
         }
+        // M9 wipers on the driven car screen while it rains. The two blades
+        // sweep in opposite phase so the screen stays clear.
+        if let drivenIndex = drivenCarIndex, drivenIndex >= 0, drivenIndex < carWorld.count,
+           settings.quality.supportsRain, weather.rainIntensity > 0.08 {
+            let car = carWorld.cars[drivenIndex]
+            let def = car.definition
+            let state = car.state
+            let body = VehiclePhysics.bodyTransform(state: state, definition: def)
+            let hw = def.halfWidth * 0.86
+            let sweepSpeed = 5.0 + 5.0 * weather.rainIntensity
+            let wiperY = def.headlightY + (car.kind == .convertible ? 0.30 : 0.56)
+            for (wiperIndex, sx) in [Float(-1.0), Float(1.0)].enumerated() {
+                let phase = lastElapsed * sweepSpeed + Float(wiperIndex) * Float.pi * 0.85
+                let sweep = sinf(phase) * 0.62
+                let base = VehiclePhysics.localMatrix(
+                    x: sx * hw * 0.34,
+                    y: wiperY,
+                    z: def.halfLength * 0.16,
+                    scaleX: 0.92, scaleY: 0.92, scaleZ: 0.92
+                )
+                let tilt = Renderer.rotationX(-1.02)
+                let arm = Renderer.rotationZ(sx * (0.35 + sweep))
+                grouped[CityProto.propWiper, default: []].append(body * base * tilt * arm)
+            }
+        }
+    }
+
+    // MARK: - M9 skinned characters
+
+    /// Adds one skinned character to its style bucket. Returns false when the
+    /// hard per-frame skinned instance budget is full.
+    private func addSkinnedCharacter(style: Int, pose: CharacterPoseResult) {
+        guard skinnedBudgetCount < M9PrototypeBudget.maxSkinnedInstances else { return }
+        let count = M9ArchetypeCatalog.styleCount
+        let s = ((style % count) + count) % count
+        guard s < skinnedPalettes.count else { return }
+        let palette = M9SkinCatalog.skinPalette(for: pose)
+        skinnedPalettes[s].append(contentsOf: palette)
+        skinnedCounts[s] += 1
+        skinnedBudgetCount += 1
+        frameBudget.addSkinned(1)
+    }
+
+    /// Poses the player, nearest pooled pedestrians, active police officers
+    /// and the mission taxi actor as skinned meshes. Bags and phones are
+    /// attached from the solved hand transforms.
+    private func appendSkinnedCharacters(into grouped: inout [Int: [simd_float4x4]], focus: SIMD2<Float>) {
+        let quality = settings.quality
+        let rangeSq = quality.skinnedCharacterRange * quality.skinnedCharacterRange
+        let bagLocal = CityPlan.yawTransform(position: SIMD3<Float>(0.0, -0.075, 0.0), yaw: 0.0)
+        let phoneLocal = Renderer.rotationX(1.30)
+            * CityPlan.yawTransform(position: SIMD3<Float>(0.0, -0.055, 0.035), yaw: 0.0)
+
+        // Player character with simple foot IK offsets from the ground under
+        // each foot, so kerbs and slopes do not slide or clip.
+        if drivenCarIndex == nil {
+            let playerStyle: Int
+            if let style = economy.equippedOutfit.flatMap({ OutfitCatalog.outfit(id: $0)?.style }) {
+                playerStyle = M9ArchetypeCatalog.playerStyleBase + 1 + min(max(style, 0), 2)
+            } else {
+                playerStyle = M9ArchetypeCatalog.playerStyleBase
+            }
+            let right = SIMD2<Float>(-cosf(playerState.yaw), sinf(playerState.yaw))
+            let forward = SIMD2<Float>(sinf(playerState.yaw), cosf(playerState.yaw))
+            let baseGround = playerState.position.y
+            let leftGround = collisionWorld.groundHeight(
+                x: playerState.position.x + right.x * 0.16 + forward.x * 0.05,
+                z: playerState.position.z + right.y * 0.16 + forward.y * 0.05
+            )
+            let rightGround = collisionWorld.groundHeight(
+                x: playerState.position.x - right.x * 0.16 - forward.x * 0.05,
+                z: playerState.position.z - right.y * 0.16 - forward.y * 0.05
+            )
+            let leftOffset = min(max(leftGround - baseGround, -0.20), 0.20)
+            let rightOffset = min(max(rightGround - baseGround, -0.20), 0.20)
+            let pose = CharacterRig.solve(
+                animation: characterAnimation,
+                basePosition: playerState.position,
+                yaw: playerState.yaw,
+                scale: 1.0,
+                footGroundOffsets: SIMD2<Float>(leftOffset, rightOffset)
+            )
+            addSkinnedCharacter(style: playerStyle, pose: pose)
+        }
+
+        // Nearest pooled pedestrians, capped by the graphics tier.
+        let maxPeds = quality.maxRenderedPedestrians
+        var candidates: [(index: Int, distSq: Float)] = []
+        candidates.reserveCapacity(pedestrians.peds.count)
+        for (index, ped) in pedestrians.peds.enumerated() {
+            let dx = ped.position.x - focus.x
+            let dz = ped.position.z - focus.y
+            let distSq = dx * dx + dz * dz
+            if distSq <= rangeSq {
+                candidates.append((index, distSq))
+            }
+        }
+        candidates.sort { $0.distSq < $1.distSq }
+        let pedDrawCap = max(4, maxPeds - 4)
+        var drawnPeds = 0
+        for candidate in candidates {
+            if drawnPeds >= pedDrawCap { break }
+            let ped = pedestrians.peds[candidate.index]
+            let pose = CharacterRig.solve(
+                animation: ped.animation,
+                basePosition: ped.position,
+                yaw: ped.yaw,
+                scale: ped.heightScale
+            )
+            let before = skinnedBudgetCount
+            addSkinnedCharacter(style: ped.style, pose: pose)
+            if skinnedBudgetCount == before { break }
+            drawnPeds += 1
+            if ped.hasBag {
+                grouped[CityProto.bag, default: []].append(pose.leftHandTransform * bagLocal)
+            }
+            if ped.hasPhone {
+                grouped[CityProto.phone, default: []].append(pose.rightHandTransform * phoneLocal)
+            }
+        }
+
+        // Active police officers on foot.
+        for officer in policeWorld.officers where officer.active {
+            let dx = officer.position.x - focus.x
+            let dz = officer.position.z - focus.y
+            if dx * dx + dz * dz > rangeSq { continue }
+            let pose = CharacterRig.solve(
+                animation: officer.animation,
+                basePosition: officer.position,
+                yaw: officer.yaw,
+                scale: 1.0
+            )
+            addSkinnedCharacter(style: M9ArchetypeCatalog.policeIndex, pose: pose)
+        }
+
+        // Mission taxi pickup actor.
+        if missionWorld.isActive, missionWorld.activeKind == .taxi, missionWorld.stage == 0 {
+            let actor = MissionWorld.taxiPickupActor
+            let ground = collisionWorld.groundHeight(x: actor.x, z: actor.y)
+            var anim = CharacterAnimationState()
+            anim.idleTime = lastElapsed
+            let pose = CharacterRig.solve(
+                animation: anim,
+                basePosition: SIMD3<Float>(actor.x, ground, actor.y),
+                yaw: 0.0,
+                scale: 0.98
+            )
+            addSkinnedCharacter(style: 2, pose: pose)
+        }
+    }
+
+    /// Uploads each used style's palette matrices to a reused buffer.
+    private func prepareSkinnedDrawGroups() -> [SkinnedDrawGroup] {
+        var groups: [SkinnedDrawGroup] = []
+        groups.reserveCapacity(M9ArchetypeCatalog.styleCount)
+        for style in 0..<min(M9ArchetypeCatalog.styleCount, skinnedMeshes.count) {
+            let count = skinnedCounts[style]
+            guard count > 0, skinnedMeshes[style] != nil else { continue }
+            let matrixCount = min(skinnedPalettes[style].count, count * M9PrototypeBudget.skinnedJointsPerInstance)
+            let length = matrixCount * MemoryLayout<simd_float4x4>.stride
+            guard length > 0 else { continue }
+            var buffer = skinnedPaletteBuffers[style]
+            if buffer == nil || buffer!.length < length {
+                let created = device.makeBuffer(length: length, options: .storageModeShared)
+                created?.label = "Skinned Palettes \(style)"
+                skinnedPaletteBuffers[style] = created
+                buffer = created
+            }
+            guard let paletteBuffer = buffer else { continue }
+            skinnedPalettes[style].withUnsafeBufferPointer { pointer in
+                guard let base = pointer.baseAddress else { return }
+                paletteBuffer.contents().copyMemory(from: UnsafeRawPointer(base), byteCount: length)
+            }
+            groups.append(SkinnedDrawGroup(style: style, count: count, buffer: paletteBuffer))
+        }
+        return groups
+    }
+
+    /// Builds additive tyre-spray instances behind fast moving cars. The
+    /// array is capped at `M9PrototypeBudget.maxSprayInstances`.
+    private func appendSprayMatrices(weather: WeatherSnapshot) {
+        guard settings.quality.supportsRain else { return }
+        let wet = weather.wetness
+        guard weather.rainIntensity > 0.08 || wet > 0.18 else { return }
+        let cap = M9PrototypeBudget.maxSprayInstances
+        func addPuffs(state: VehicleState, definition: CarDefinition, seed: Float) {
+            guard sprayMatrices.count + 2 <= cap else { return }
+            let speed = abs(state.speed)
+            guard speed > 3.2 else { return }
+            let strength = min(max(speed / 16.0, 0.0), 1.0)
+            let body = VehiclePhysics.bodyTransform(state: state, definition: definition)
+            let hw = definition.halfWidth
+            for (sideIndex, sx) in [Float(-1.0), Float(1.0)].enumerated() {
+                let wobble = 0.12 * sinf(lastElapsed * 21.0 + seed * 3.1 + Float(sideIndex) * 1.7)
+                let scale = 0.75 + strength * 0.65
+                let local = VehiclePhysics.localMatrix(
+                    x: sx * hw * 0.72,
+                    y: 0.22,
+                    z: -definition.wheelbase * 0.5 - 0.55 - strength * 0.6,
+                    scaleX: scale,
+                    scaleY: 0.72 + strength * 0.35,
+                    scaleZ: scale * (1.05 + strength * 0.35)
+                )
+                let rotation = CityPlan.yawTransform(
+                    position: SIMD3<Float>(0.0, 0.0, 0.0),
+                    yaw: Float.pi + wobble
+                )
+                sprayMatrices.append(body * local * rotation)
+                frameBudget.addSpray(1)
+            }
+        }
+        for (index, car) in carWorld.cars.enumerated() {
+            if car.parked && drivenCarIndex != index { continue }
+            addPuffs(state: car.state, definition: car.definition, seed: Float(index) * 0.37)
+        }
+        for unit in policeWorld.units where unit.active {
+            addPuffs(
+                state: unit.state,
+                definition: PoliceWorld.definition(for: unit.role),
+                seed: Float(unit.id) * 0.41 + 5.0
+            )
+        }
+    }
+
+    /// Uploads the capped spray matrix array into a reused buffer.
+    private func prepareSprayDraw() -> (buffer: MTLBuffer, count: Int)? {
+        let count = min(sprayMatrices.count, M9PrototypeBudget.maxSprayInstances)
+        guard count >= 1 else { return nil }
+        let length = count * MemoryLayout<simd_float4x4>.stride
+        var buffer = sprayInstanceBuffer
+        if buffer == nil || buffer!.length < length {
+            let created = device.makeBuffer(length: length, options: .storageModeShared)
+            created?.label = "M9 Tyre Spray Instances"
+            sprayInstanceBuffer = created
+            buffer = created
+        }
+        guard let sprayBuffer = buffer else { return nil }
+        sprayMatrices.withUnsafeBufferPointer { pointer in
+            guard let base = pointer.baseAddress else { return }
+            sprayBuffer.contents().copyMemory(from: UnsafeRawPointer(base), byteCount: length)
+        }
+        return (sprayBuffer, count)
     }
 
     // MARK: - M6 crowd and police draws
@@ -1658,22 +2009,6 @@ final class Renderer {
             grouped[proto, default: []].append(matrix)
         }
         let kind = missionWorld.activeKind
-        // The taxi fare waits at the kerb until picked up.
-        if kind == .taxi && missionWorld.stage == 0 {
-            let actor = MissionWorld.taxiPickupActor
-            let ground = collisionWorld.groundHeight(x: actor.x, z: actor.y)
-            var anim = CharacterAnimationState()
-            anim.idleTime = lastElapsed
-            let pose = CharacterRig.solve(
-                animation: anim,
-                basePosition: SIMD3<Float>(actor.x, ground, actor.y),
-                yaw: 0.0, scale: 0.98
-            )
-            for (partIndex, part) in pose.parts.enumerated() {
-                let partType = Renderer.posePartType[min(partIndex, Renderer.posePartType.count - 1)]
-                grouped[CityProto.pedPart(style: 2, part: partType), default: []].append(part.transform)
-            }
-        }
         // Rival coupe during the night street race.
         let rival = missionWorld.rival
         if kind == .streetRace && missionWorld.stage >= 1 && rival.active && !rival.finished {
@@ -1963,6 +2298,10 @@ final class Renderer {
         }
         let elapsed = lastElapsed
         let deltaTime: Float = paused ? 0.0 : Float(min(max(rawDelta, 0.0), 0.1))
+        if deltaTime > 0.0 {
+            _ = weatherSystem.update(deltaTime: deltaTime)
+        }
+        frameWeather = weatherSystem.snapshot(for: settings.quality)
         lastSimulationDeltaTime = deltaTime
         frameCounter &+= 1
         let frameID = frameCounter
@@ -1990,7 +2329,7 @@ final class Renderer {
                 definition: def,
                 world: collisionWorld,
                 obstacles: carWorld.obstacles(excluding: index) + policeWorld.obstacles(),
-                raining: true
+                raining: frameWeather.isRaining || frameWeather.wetness > 0.2
             )
             carWorld.setDrivenState(index, state: updated)
             characterAnimation.enterCarBlend = 0.0
@@ -2062,7 +2401,7 @@ final class Renderer {
             drivenCarIndex: drivenCarIndex,
             deltaTime: deltaTime,
             world: collisionWorld,
-            raining: true,
+            raining: frameWeather.isRaining || frameWeather.wetness > 0.2,
             playerPosition: drivenCarIndex == nil ? playerPoint : nil,
             extraObstacles: policeWorld.obstacles()
         )
@@ -2175,7 +2514,7 @@ final class Renderer {
             player: policePlayer,
             carWorld: carWorld,
             world: collisionWorld,
-            raining: true
+            raining: frameWeather.isRaining || frameWeather.wetness > 0.2
         )
         spikeFlashTimer = max(0.0, spikeFlashTimer - deltaTime)
         if let index = drivenCarIndex, index >= 0, index < carWorld.count {
@@ -2192,6 +2531,45 @@ final class Renderer {
                 emitAudioCue(.spikeHit)
             }
         }
+        // M9 head look-at: on foot, the player's head tracks the nearest
+        // police threat or close vehicle.
+        if drivenCarIndex == nil && pendingEnterCarIndex == nil {
+            var bestYaw: Float = 0.0
+            var bestPitch: Float = 0.0
+            var bestDistSq: Float = 14.0 * 14.0
+            let playerPos = SIMD2<Float>(playerState.position.x, playerState.position.z)
+            func considerThreat(_ point: SIMD2<Float>, eyeHeight: Float) {
+                let dx = point.x - playerPos.x
+                let dz = point.y - playerPos.y
+                let distSq = dx * dx + dz * dz
+                guard distSq > 0.01, distSq < bestDistSq else { return }
+                bestDistSq = distSq
+                let worldYaw = atan2f(dx, dz)
+                bestYaw = PlayerController.wrapAngle(worldYaw - playerState.yaw)
+                let dy = eyeHeight - (playerState.position.y + 1.55)
+                bestPitch = atan2f(dy, max(sqrtf(distSq), 0.5))
+            }
+            for officer in policeWorld.officers where officer.active {
+                considerThreat(SIMD2<Float>(officer.position.x, officer.position.z), eyeHeight: officer.position.y + 1.5)
+            }
+            for unit in policeWorld.units where unit.active {
+                considerThreat(SIMD2<Float>(unit.state.position.x, unit.state.position.z), eyeHeight: unit.state.position.y + 0.9)
+            }
+            for (carIndex, car) in carWorld.cars.enumerated() where !car.parked || drivenCarIndex == carIndex {
+                considerThreat(SIMD2<Float>(car.state.position.x, car.state.position.z), eyeHeight: car.state.position.y + 0.8)
+            }
+            characterAnimation = CharacterRig.updatedLookAt(
+                characterAnimation,
+                targetYaw: bestYaw,
+                targetPitch: bestPitch,
+                deltaTime: deltaTime
+            )
+        } else {
+            characterAnimation = CharacterRig.updatedLookAt(
+                characterAnimation, targetYaw: 0.0, targetPitch: 0.0, deltaTime: deltaTime
+            )
+        }
+
         // M8 sirens and helicopter are driven from audioFrameSnapshot() and
         // GameAudioEngine (distance, unit count, radial velocity).
         // Chase camera stays behind the car when moving; drag can orbit it at
@@ -2214,7 +2592,9 @@ final class Renderer {
         cityStreamer.update(focus: focusPoint)
         updateM7Simulation(deltaTime: deltaTime, playerPoint: playerPoint, focusPoint: focusPoint)
         }
-        let instanceDraws = buildInstanceDraws(nightFactor: nightFactor, focus: focusPoint)
+        let instanceDraws = buildInstanceDraws(nightFactor: nightFactor, focus: focusPoint, weather: frameWeather)
+        let skinnedGroups = prepareSkinnedDrawGroups()
+        let sprayDraw = prepareSprayDraw()
 
         let timestampSlot = timestampRecorder.acquire()
         let stampBuffer = timestampSlot?.buffer
@@ -2256,6 +2636,20 @@ final class Renderer {
             resolutions: Array(settings.quality.shadowResolutions.prefix(settings.quality.shadowCascadeCount))
         )
 
+        // M9 weather lighting: overcast dims key/rim light, cools ambient and
+        // thickens fog; lightning lifts key and ambient for a frame.
+        let ws = frameWeather
+        let overcast = min(max(ws.cloudCover * 0.42 + ws.darkness * 0.55, 0.0), 1.0)
+        let dim = 1.0 - 0.42 * overcast
+        let flash = ws.lightningFlash
+        let keyLit = sky.keyColor * dim + SIMD3<Float>(0.55, 0.62, 0.86) * flash * 0.85
+        let rimLit = sky.rimColor * dim
+        let skyAmbLit = sky.skyAmbient * (1.0 - 0.26 * overcast) + SIMD3<Float>(0.08, 0.10, 0.16) * flash
+        let groundAmbLit = sky.groundAmbient * (1.0 - 0.20 * overcast)
+        let fogOvercast = SIMD3<Float>(0.30, 0.34, 0.43)
+        let fogLit = sky.fogColor + (fogOvercast - sky.fogColor) * (overcast * 0.65)
+        let fogDensity = sky.fogDensity * (1.0 + ws.fogBoost * 1.25)
+
         var frameUniforms = FrameUniforms()
         frameUniforms.viewProjection = viewProjection
         frameUniforms.view = viewMatrix
@@ -2272,12 +2666,12 @@ final class Renderer {
         frameUniforms.cameraForward = SIMD4<Float>(camera.forward.x, camera.forward.y, camera.forward.z, 0.0)
         frameUniforms.sunDirection = SIMD4<Float>(sunDirection.x, sunDirection.y, sunDirection.z, 0.0)
         frameUniforms.keyLightDirection = SIMD4<Float>(keyDirection.x, keyDirection.y, keyDirection.z, 0.0)
-        frameUniforms.keyLightColor = SIMD4<Float>(sky.keyColor, 1.0)
-        frameUniforms.rimLightColor = SIMD4<Float>(sky.rimColor, 1.0)
-        frameUniforms.skyAmbient = SIMD4<Float>(sky.skyAmbient, 1.0)
-        frameUniforms.groundAmbient = SIMD4<Float>(sky.groundAmbient, 1.0)
+        frameUniforms.keyLightColor = SIMD4<Float>(keyLit, 1.0)
+        frameUniforms.rimLightColor = SIMD4<Float>(rimLit, 1.0)
+        frameUniforms.skyAmbient = SIMD4<Float>(skyAmbLit, 1.0)
+        frameUniforms.groundAmbient = SIMD4<Float>(groundAmbLit, 1.0)
         frameUniforms.misc = SIMD4<Float>(elapsed, tanf(camera.fovY * 0.5), aspect, deltaTime)
-        frameUniforms.fogColor = SIMD4<Float>(sky.fogColor, sky.fogDensity)
+        frameUniforms.fogColor = SIMD4<Float>(fogLit, fogDensity)
         frameUniforms.fogParams = SIMD4<Float>(sky.fogHeightFalloff, 0.0, Float(settings.debugView.rawValue), 0.9)
         frameUniforms.skyHorizonColor = SIMD4<Float>(sky.horizonColor, 1.0)
         frameUniforms.skyMiddleColor = SIMD4<Float>(sky.middleColor, 1.0)
@@ -2303,6 +2697,25 @@ final class Renderer {
             timeOfDay,
             DayNightCycle.sunElevation(atTime: timeOfDay),
             1.0 - nightFactor
+        )
+        let postStrength = settings.quality.postStrength
+        let speedNorm: Float
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            speedNorm = min(max(abs(carWorld.cars[index].state.speed) / 26.0, 0.0), 1.0)
+        } else {
+            speedNorm = min(max(simd_length(playerState.horizontalVelocity) / 9.0, 0.0), 1.0) * 0.35
+        }
+        frameUniforms.weatherParams = SIMD4<Float>(
+            ws.rainIntensity,
+            ws.wetness,
+            ws.cloudCover,
+            ws.lightningFlash
+        )
+        frameUniforms.postParams = SIMD4<Float>(
+            settings.filmGrainEnabled ? postStrength.x : 0.0,
+            postStrength.y * speedNorm,
+            postStrength.z,
+            settings.quality.supportsWetReflections ? postStrength.w : 0.0
         )
 
         let uniformStride = MemoryLayout<FrameUniforms>.stride
@@ -2360,6 +2773,27 @@ final class Renderer {
                     instanceCount: draw.count
                 )
             }
+            // M9 skinned character shadows share the same cascades.
+            if !skinnedGroups.isEmpty {
+                encoder.setRenderPipelineState(skinnedShadowPipeline)
+                encoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 2)
+                encoder.setVertexBytes(&cascadeIndexValue, length: MemoryLayout<UInt32>.stride, index: 3)
+                for group in skinnedGroups {
+                    guard group.style >= 0, group.style < skinnedMeshes.count,
+                          let mesh = skinnedMeshes[group.style] else { continue }
+                    encoder.setVertexBuffer(mesh.vertexBuffer, offset: 0, index: 0)
+                    encoder.setVertexBuffer(group.buffer, offset: 0, index: 1)
+                    encoder.drawIndexedPrimitives(
+                        type: .triangle,
+                        indexCount: mesh.indexCount,
+                        indexType: .uint32,
+                        indexBuffer: mesh.indexBuffer,
+                        indexBufferOffset: 0,
+                        instanceCount: group.count
+                    )
+                }
+                encoder.setRenderPipelineState(cityShadowPipeline)
+            }
             encoder.endEncoding()
         }
         cpuTimes[.shadow] = (CACurrentMediaTime() - shadowCPUStart) * 1000.0
@@ -2407,6 +2841,7 @@ final class Renderer {
             let texture = index < cascadeCount ? shadowTextures[index] : fallbackShadow
             sceneEncoder.setFragmentTexture(texture, index: index)
         }
+        sceneEncoder.setFragmentTexture(detailTexture, index: 3)
         for draw in instanceDraws {
             guard draw.prototype >= 0, draw.prototype < prototypeMeshes.count,
                   let mesh = prototypeMeshes[draw.prototype] else { continue }
@@ -2421,20 +2856,71 @@ final class Renderer {
                 instanceCount: draw.count
             )
         }
+        // M9 skinned characters use the 96-byte skinned vertex stream and a
+        // 16-bone palette per instance. Fragment state (shadows + detail map)
+        // is shared with the city pipeline.
+        if !skinnedGroups.isEmpty {
+            sceneEncoder.setRenderPipelineState(skinnedPipeline)
+            sceneEncoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 2)
+            for group in skinnedGroups {
+                guard group.style >= 0, group.style < skinnedMeshes.count,
+                      let mesh = skinnedMeshes[group.style] else { continue }
+                sceneEncoder.setVertexBuffer(mesh.vertexBuffer, offset: 0, index: 0)
+                sceneEncoder.setVertexBuffer(group.buffer, offset: 0, index: 1)
+                sceneEncoder.drawIndexedPrimitives(
+                    type: .triangle,
+                    indexCount: mesh.indexCount,
+                    indexType: .uint32,
+                    indexBuffer: mesh.indexBuffer,
+                    indexBufferOffset: 0,
+                    instanceCount: group.count
+                )
+            }
+            sceneEncoder.setRenderPipelineState(cityPipeline)
+        }
+        // M9 tyre spray: additive puffs behind moving traffic in wet weather.
+        if let spray = sprayDraw,
+           let sprayMesh = prototypeMeshes[CityProto.propSpray] {
+            sceneEncoder.setDepthStencilState(rainDepthState)
+            sceneEncoder.setRenderPipelineState(sprayPipeline)
+            sceneEncoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 2)
+            sceneEncoder.setFragmentBytes(&frameUniforms, length: uniformStride, index: 0)
+            sceneEncoder.setVertexBuffer(sprayMesh.vertexBuffer, offset: 0, index: 0)
+            sceneEncoder.setVertexBuffer(spray.buffer, offset: 0, index: 1)
+            sceneEncoder.drawIndexedPrimitives(
+                type: .triangle,
+                indexCount: sprayMesh.indexCount,
+                indexType: .uint32,
+                indexBuffer: sprayMesh.indexBuffer,
+                indexBufferOffset: 0,
+                instanceCount: spray.count
+            )
+        }
         // Light rain streaks in the same HDR pass (additive, depth tested).
-        sceneEncoder.setDepthStencilState(rainDepthState)
-        sceneEncoder.setRenderPipelineState(rainPipeline)
-        sceneEncoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 0)
-        sceneEncoder.drawPrimitives(
-            type: .triangle,
-            vertexStart: 0,
-            vertexCount: Renderer.rainStreakCount * 6
-        )
+        // Low quality and dry weather skip the rain draw completely.
+        let rainStreaks = (settings.quality.supportsRain && frameWeather.rainIntensity > 0.02)
+            ? min(M9PrototypeBudget.maxRainStreaksHigh,
+                  Int(Float(settings.quality.maxRainStreaks) * max(frameWeather.rainIntensity, 0.25)))
+            : 0
+        if rainStreaks > 0 {
+            frameBudget.addRain(rainStreaks)
+            sceneEncoder.setDepthStencilState(rainDepthState)
+            sceneEncoder.setRenderPipelineState(rainPipeline)
+            sceneEncoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 0)
+            sceneEncoder.setFragmentBytes(&frameUniforms, length: uniformStride, index: 0)
+            sceneEncoder.drawPrimitives(
+                type: .triangle,
+                vertexStart: 0,
+                vertexCount: rainStreaks * 6
+            )
+        }
         sceneEncoder.endEncoding()
         cpuTimes[.scene] = (CACurrentMediaTime() - sceneCPUStart) * 1000.0
 
         // 3. Reflections at half resolution: trace (RT, SSR, or cubemap) then denoise.
+        // M9 Low quality skips the reflection trace/denoise passes completely.
         let reflectionCPUStart = CACurrentMediaTime()
+        if settings.quality.supportsWetReflections {
         let reflectionWidth = reflectionRawTexture.width
         let reflectionHeight = reflectionRawTexture.height
         var reflectionUniforms = ReflectionUniforms()
@@ -2512,6 +2998,9 @@ final class Renderer {
         )
         denoiseEncoder.endEncoding()
         cpuTimes[.reflections] = (CACurrentMediaTime() - reflectionCPUStart) * 1000.0
+        } else {
+            cpuTimes[.reflections] = 0.0
+        }
 
         // 4. SSAO at half resolution.
         let ssaoCPUStart = CACurrentMediaTime()

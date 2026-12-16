@@ -4,7 +4,7 @@ using namespace metal;
 using namespace raytracing;
 
 // Keep every struct below in lockstep with Vice/Core/RenderTypes.swift.
-// M1SelfTest checks the Swift strides: Frame 1024, SSAO 240, Blur 48,
+// M1SelfTest checks the Swift strides: Frame 1056, SSAO 240, Blur 48,
 // Bloom 32, Exposure 32, Reflection 384.
 
 struct FrameUniforms {
@@ -45,6 +45,8 @@ struct FrameUniforms {
     float4 bloomParams;     // x bloom intensity, y bloom threshold, z/w unused
     float4 exposureParams;  // x exposure bias, y EDR headroom, z EDR on, w exposure key
     float4 cycleParams;     // x night factor, y time of day, z sun elevation, w day factor
+    float4 weatherParams;   // M9 x rain, y wetness, z cloud cover, w lightning flash
+    float4 postParams;      // M9 x film grain, y motion blur, z vignette, w reflection strength
 };
 
 struct SSAOUniforms {
@@ -90,6 +92,16 @@ struct MeshVertex {
     float3 normal;
     float3 color;
     float4 params; // x metallic, y roughness, z emissive strength, w material flag (0 normal, 1 wet street, 2 water)
+};
+
+// M9 skinned character vertex, 96 bytes. Joints are four float indices.
+struct SkinnedVertex {
+    float3 position;
+    float3 normal;
+    float3 color;
+    float4 params;   // metallic, roughness, emissive, material flag (13..16)
+    float4 joints;
+    float4 weights;
 };
 
 struct FullScreenOut {
@@ -208,12 +220,20 @@ static float3 evaluateSky(float3 dir, float time, constant FrameUniforms &frame)
     float3 color = mix(frame.skyHorizonColor.rgb, frame.skyMiddleColor.rgb, smoothstep(0.0, 0.19, y));
     color = mix(color, frame.skyZenithColor.rgb, smoothstep(0.12, 0.64, y));
 
-    // Two-layer drifting cloud deck with sun-lit edges.
+    float rainAmt = saturate(frame.weatherParams.x);
+    float cloudCover = saturate(frame.weatherParams.z);
+    float lightning = saturate(frame.weatherParams.w);
+
+    // Two-layer drifting cloud deck with sun-lit edges. M9 weather raises the
+    // cover, speeds the drift and darkens the overcast sky.
     if (y > 0.015) {
-        float2 cloudUV = dir.xz / (y + 0.22) * 0.62 + float2(time * 0.0045, time * 0.0018);
+        float2 cloudUV = dir.xz / (y + 0.22) * 0.62
+            + float2(time * (0.0045 + cloudCover * 0.010), time * (0.0018 + cloudCover * 0.004));
         float base = fbmNoise(cloudUV * 1.35 + float2(4.1, 9.2));
         float detail = fbmNoise(cloudUV * 3.10 + float2(13.7, 2.4));
-        float density = smoothstep(0.50, 0.78, base * 0.72 + detail * 0.38);
+        float lo = mix(0.50, 0.34, cloudCover);
+        float hi = mix(0.78, 0.68, cloudCover);
+        float density = smoothstep(lo, hi, base * 0.72 + detail * 0.38);
         float horizonFade = smoothstep(0.015, 0.16, y) * (1.0 - smoothstep(0.78, 1.0, y) * 0.30);
         float day = frame.cycleParams.w;
         float sunPeek = pow(saturate(dot(dir, sunDir)), 4.0);
@@ -221,13 +241,21 @@ static float3 evaluateSky(float3 dir, float time, constant FrameUniforms &frame)
                         + frame.sunHighColor.rgb * sunPeek * 0.38;
         float3 darkCloud = frame.skyMiddleColor.rgb * 0.52;
         float3 cloudCol = mix(darkCloud, litCloud, 0.25 + 0.75 * day) * (0.86 + 0.26 * detail);
-        color = mix(color, cloudCol, density * horizonFade * 0.82);
+        cloudCol *= mix(1.0, 0.62, cloudCover);
+        color = mix(color, cloudCol, saturate(density * horizonFade * (0.82 + 0.18 * cloudCover)));
     }
 
-    // Warm halo around the sun or moon.
+    // Overcast darkens the whole dome; lightning flashes grey-blue at a
+    // distance, strongest near the horizon.
+    color *= mix(1.0, 0.62, cloudCover * 0.75);
+    color += float3(0.62, 0.70, 0.92) * lightning * (0.14 + 0.55 * pow(saturate(1.0 - y), 2.5));
+
+    // Warm halo around the sun or moon, softened by cloud and rain haze.
+    float sunVisibility = saturate(1.0 - cloudCover * 0.72);
     float sunDot = saturate(dot(dir, sunDir));
-    color += frame.hazeColor.rgb * pow(sunDot, 5.0) * 0.28 * sunIntensity;
-    color += frame.hazeColor.rgb * pow(sunDot, 42.0) * 0.60 * sunIntensity;
+    color += frame.hazeColor.rgb * pow(sunDot, 5.0) * 0.28 * sunIntensity * sunVisibility;
+    color += frame.hazeColor.rgb * pow(sunDot, 42.0) * 0.60 * sunIntensity * sunVisibility;
+    color += frame.hazeColor.rgb * pow(sunDot, 180.0) * 0.85 * sunIntensity * (0.35 + 0.65 * sunVisibility);
 
     // Striped retro disc. At night this is a small pale moon.
     float sunRadius = max(frame.skyParams.x, 0.01);
@@ -404,6 +432,65 @@ vertex ShadowOut cityShadowVertex(uint vertexID [[vertex_id]],
     return out;
 }
 
+// M9 skinned characters: one shared mesh per archetype and 16 bone matrices
+// per instance. The palette already includes the world transform.
+vertex MeshOut skinnedVertex(uint vertexID [[vertex_id]],
+                             uint instanceID [[instance_id]],
+                             device const SkinnedVertex *vertices [[buffer(0)]],
+                             device const float4x4 *palettes [[buffer(1)]],
+                             constant FrameUniforms &frame [[buffer(2)]]) {
+    SkinnedVertex v = vertices[vertexID];
+    uint base = instanceID * 16u;
+    uint j0 = base + uint(v.joints.x + 0.5);
+    uint j1 = base + uint(v.joints.y + 0.5);
+    uint j2 = base + uint(v.joints.z + 0.5);
+    uint j3 = base + uint(v.joints.w + 0.5);
+    float4x4 skin = palettes[j0] * v.weights.x
+                  + palettes[j1] * v.weights.y
+                  + palettes[j2] * v.weights.z
+                  + palettes[j3] * v.weights.w;
+    float4 worldPosition = skin * float4(v.position, 1.0);
+    float3 worldNormal = (skin * float4(v.normal, 0.0)).xyz;
+    float nLen = length(worldNormal);
+    worldNormal = nLen > 1.0e-5 ? worldNormal / nLen : float3(0.0, 1.0, 0.0);
+
+    MeshOut out;
+    out.position = frame.viewProjection * worldPosition;
+    out.worldPosition = worldPosition.xyz;
+    out.worldNormal = worldNormal;
+    out.color = v.color;
+    out.params = v.params;
+    return out;
+}
+
+vertex ShadowOut skinnedShadowVertex(uint vertexID [[vertex_id]],
+                                     uint instanceID [[instance_id]],
+                                     device const SkinnedVertex *vertices [[buffer(0)]],
+                                     device const float4x4 *palettes [[buffer(1)]],
+                                     constant FrameUniforms &frame [[buffer(2)]],
+                                     constant uint &cascadeIndex [[buffer(3)]]) {
+    SkinnedVertex v = vertices[vertexID];
+    uint base = instanceID * 16u;
+    uint j0 = base + uint(v.joints.x + 0.5);
+    uint j1 = base + uint(v.joints.y + 0.5);
+    uint j2 = base + uint(v.joints.z + 0.5);
+    uint j3 = base + uint(v.joints.w + 0.5);
+    float4x4 skin = palettes[j0] * v.weights.x
+                  + palettes[j1] * v.weights.y
+                  + palettes[j2] * v.weights.z
+                  + palettes[j3] * v.weights.w;
+    float4 worldPosition = skin * float4(v.position, 1.0);
+    float4x4 lightVP = frame.lightViewProjection2;
+    if (cascadeIndex == 0u) {
+        lightVP = frame.lightViewProjection0;
+    } else if (cascadeIndex == 1u) {
+        lightVP = frame.lightViewProjection1;
+    }
+    ShadowOut out;
+    out.position = lightVP * worldPosition;
+    return out;
+}
+
 // MARK: - Cascaded shadows
 
 static float4x4 lightMatrixForCascade(constant FrameUniforms &frame, uint cascade) {
@@ -543,7 +630,8 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
                              constant FrameUniforms &frame [[buffer(0)]],
                              depth2d<float, access::sample> shadow0 [[texture(0)]],
                              depth2d<float, access::sample> shadow1 [[texture(1)]],
-                             depth2d<float, access::sample> shadow2 [[texture(2)]]) {
+                             depth2d<float, access::sample> shadow2 [[texture(2)]],
+                             texture2d<float, access::sample> detailTexture [[texture(3)]]) {
     float3 normal = normalize(in.worldNormal);
     float3 toCamera = frame.cameraPosition.xyz - in.worldPosition;
     float3 viewDir = toCamera / max(length(toCamera), 1.0e-5);
@@ -556,6 +644,32 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
     float materialFlag = in.params.w;
     float emissiveStrength = (materialFlag > 8.5 && materialFlag < 9.5) ? 0.0 : max(in.params.z, 0.0);
     float wetness = 0.0;
+    float night = saturate(frame.cycleParams.x);
+    float rainAmt = saturate(frame.weatherParams.x);
+    float weatherWet = saturate(frame.weatherParams.y);
+    float postReflect = saturate(frame.postParams.w);
+
+    // M9 load-time detail map: RG normal XY, B roughness variation, A grime.
+    constexpr sampler detailSampler(coord::normalized, filter::linear, address::repeat);
+    float2 detailUV = in.worldPosition.xz * 0.37 + float2(in.worldPosition.y * 0.23, in.worldPosition.y * 0.19);
+    float4 detail = detailTexture.sample(detailSampler, detailUV);
+    float detailNx = detail.r * 2.0 - 1.0;
+    float detailNy = detail.g * 2.0 - 1.0;
+    float detailRough = detail.b;
+    float detailDirt = detail.a;
+    float glassAmount = 0.0;
+    float clearcoat = 0.0;
+    bool detailAllowed = !(materialFlag > 2.5 && materialFlag < 4.5)
+        && !(materialFlag > 7.5 && materialFlag < 8.5)
+        && !(materialFlag > 8.5 && materialFlag < 9.5)
+        && !(materialFlag > 16.5 && materialFlag < 18.5)
+        && materialFlag < 21.5;
+    if (detailAllowed) {
+        float detailScale = (materialFlag > 12.5 && materialFlag < 16.5) ? 0.07 : 0.15;
+        normal = normalize(normal + float3(detailNx, 0.0, detailNy) * detailScale);
+        roughness = clamp(roughness + (detailRough - 0.5) * 0.24, 0.045, 1.0);
+        baseColor *= 0.88 + 0.22 * detailDirt;
+    }
 
     // Wet street (flag 1) and ocean water (flag 2): procedural puddles,
     // roughness variation, darkening, and animated rain ripples.
@@ -563,21 +677,29 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
     if (materialFlag > 0.5 && materialFlag < 2.5) {
         float time = frame.misc.x;
         bool isWater = materialFlag > 1.5;
-        float puddle = isWater ? 1.0 : puddleMask(in.worldPosition.xz);
-        float rippleStrength = isWater ? 0.22 : 0.11;
+        float baseMask = isWater ? 1.0 : puddleMask(in.worldPosition.xz);
+        float puddle = isWater ? 1.0 : saturate(baseMask * smoothstep(0.08, 0.72, weatherWet) + weatherWet * 0.10);
+        float rippleStrength = (isWater ? 0.22 : 0.11) * saturate(rainAmt + weatherWet * 0.35);
         float2 ripple = rainRippleGradient(in.worldPosition.xz * (isWater ? 1.5 : 1.0), time) * rippleStrength;
-        normal = normalize(normal + float3(ripple.x, 0.0, ripple.y));
+        float asphaltNormal = isWater ? 0.04 : 0.20;
+        normal = normalize(normal + float3(detailNx, 0.0, detailNy) * asphaltNormal
+                           + float3(ripple.x, 0.0, ripple.y));
 
-        wetness = puddle;
+        wetness = isWater ? 1.0 : saturate(puddle + weatherWet * 0.16) * postReflect;
         metallic = 0.0;
-        roughness = isWater ? 0.035 : mix(0.58, 0.035, puddle);
+        roughness = isWater ? 0.035 : clamp(mix(0.68, 0.035, puddle) + (detailRough - 0.5) * 0.22 * (1.0 - puddle), 0.03, 1.0);
         if (isWater) {
             float shore = saturate((in.worldPosition.z + 652.0) / 100.0);
             baseColor = mix(float3(0.010, 0.040, 0.070), float3(0.020, 0.075, 0.105), shore);
         } else {
-            // Dry asphalt is lighter, puddles are dark and mirror-smooth.
-            baseColor *= mix(1.0, 0.42, puddle);
+            // Dry asphalt is lighter and matte; rain darkens it and puddles
+            // turn into dark mirrors. Wetness also carries a neon tint at
+            // night so the street glows under the signs.
+            baseColor *= mix(1.0, 0.50, weatherWet);
+            baseColor *= 0.86 + 0.24 * detailDirt + 0.10 * (detailRough - 0.5);
+            baseColor *= mix(1.0, 0.45, puddle);
             baseColor += float3(0.010, 0.012, 0.016) * (1.0 - puddle);
+            baseColor += float3(0.085, 0.040, 0.105) * night * puddle * (0.5 + 0.5 * weatherWet);
         }
         // Recompute view-dependent values with the rippled normal.
         NdotV = saturate(dot(normal, viewDir));
@@ -640,6 +762,53 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
         NdotVClamped = max(NdotV, 1.0e-4);
     }
 
+    // M9 realistic glass (8): tinted, grimy and strongly reflective through
+    // the wet reflection mask. Transparency is faked by the dark tint.
+    if (materialFlag > 7.5 && materialFlag < 8.5) {
+        float grime = detailDirt;
+        baseColor = mix(baseColor * 0.50, float3(0.050, 0.080, 0.100), 0.55);
+        baseColor *= 0.70 + 0.38 * grime;
+        metallic = 0.0;
+        roughness = mix(0.045, 0.30, grime);
+        normal = normalize(normal + float3(detailNx, 0.0, detailNy) * 0.05);
+        wetness = postReflect * mix(0.60, 0.95, weatherWet);
+        glassAmount = 1.0;
+        NdotV = saturate(dot(normal, viewDir));
+        NdotVClamped = max(NdotV, 1.0e-4);
+    }
+
+    // M9 neon tube (17): hot emissive core that lights up at night.
+    if (materialFlag > 16.5 && materialFlag < 17.5) {
+        emissiveStrength *= 0.70 + 0.55 * night + 0.25 * frame.weatherParams.w;
+        baseColor = mix(baseColor, float3(1.0, 0.72, 0.82), 0.22);
+    }
+
+    // M9 decals (18): road paint and grime that darken and sheen when wet.
+    if (materialFlag > 17.5 && materialFlag < 18.5) {
+        wetness = postReflect * saturate(weatherWet * 0.50 + 0.05);
+        roughness = clamp(mix(roughness, 0.26, saturate(weatherWet * 0.75)) + (detailRough - 0.5) * 0.25, 0.08, 1.0);
+        baseColor *= mix(1.0, 0.64, weatherWet);
+        baseColor *= 0.84 + 0.26 * detailDirt;
+    }
+
+    // M9 metal (19): AC units, railings, poles, bins and wiper arms.
+    if (materialFlag > 18.5 && materialFlag < 19.5) {
+        metallic = max(metallic, 0.55);
+        roughness = clamp(roughness + (detailRough - 0.5) * 0.28 + (1.0 - weatherWet) * 0.05, 0.08, 0.95);
+        wetness = max(wetness, postReflect * saturate(weatherWet * 0.48));
+    }
+
+    // Rain wets upward-facing painted surfaces (car roofs, hoods, awnings).
+    if (materialFlag < 0.5 && normal.y > 0.25) {
+        float topWet = saturate(weatherWet * normal.y);
+        roughness = mix(roughness, 0.075, topWet * 0.50);
+        baseColor *= mix(1.0, 0.84, topWet);
+        wetness = max(wetness, postReflect * topWet * 0.32);
+        clearcoat = saturate((metallic - 0.22) * 2.6) * saturate(1.0 - roughness * 2.2);
+    } else if (materialFlag < 0.5) {
+        clearcoat = saturate((metallic - 0.22) * 2.6) * saturate(1.0 - roughness * 2.2);
+    }
+
     float3 keyDir = normalize(frame.keyLightDirection.xyz);
     float3 sunDir = normalize(frame.sunDirection.xyz);
 
@@ -673,6 +842,17 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
         sunDir, frame.rimLightColor.rgb
     );
     float3 color = direct * shadow.visibility;
+    if (clearcoat > 0.001) {
+        float ccRough = 0.075;
+        float3 ccF0 = float3(0.04);
+        float3 ccDirect = evaluateDirectLight(
+            normal, viewDir, ccF0, float3(0.0), ccRough, NdotVClamped, keyDir, frame.keyLightColor.rgb
+        );
+        ccDirect += evaluateDirectLight(
+            normal, viewDir, ccF0, float3(0.0), ccRough, NdotVClamped, sunDir, frame.rimLightColor.rgb
+        );
+        color += ccDirect * shadow.visibility * clearcoat;
+    }
 
     // Hemisphere ambient.
     float hemisphere = normal.y * 0.5 + 0.5;
@@ -689,10 +869,22 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
     float3 envColor = mix(frame.groundAmbient.rgb, frame.skyAmbient.rgb, envBlend) * 1.35;
     envColor += frame.hazeColor.rgb * pow(1.0 - abs(reflectionDir.y), 5.0) * 0.40;
     color += envColor * fresnel * (1.0 - roughness * 0.75);
+    if (glassAmount > 0.001) {
+        float glassFresnel = 0.06 + 0.94 * pow(1.0 - NdotV, 5.0);
+        color += envColor * glassFresnel * glassAmount * 1.45 * (0.55 + 0.65 * wetness);
+    }
+    if (clearcoat > 0.001) {
+        float coatFresnel = 0.04 + 0.96 * pow(1.0 - NdotV, 5.0);
+        color += envColor * coatFresnel * clearcoat * 1.9;
+    }
 
     // Neon belts, lamp lanterns, lit windows, and other emissive surfaces.
     // City lights and neon switch on at night and off in daylight.
-    float emissiveGate = (materialFlag > 2.5 && materialFlag < 3.5) ? 1.0 : smoothstep(0.12, 0.55, frame.cycleParams.x);
+    float emissiveGate = (materialFlag > 2.5 && materialFlag < 3.5)
+        ? 1.0
+        : ((materialFlag > 16.5 && materialFlag < 17.5)
+            ? smoothstep(0.06, 0.36, frame.cycleParams.x)
+            : smoothstep(0.12, 0.55, frame.cycleParams.x));
     color += baseColor * emissiveStrength * emissiveGate;
 
     // Exponential height fog. Colours and density come from the sky preset.
@@ -748,12 +940,27 @@ vertex RainOut rainVertex(uint vertexID [[vertex_id]],
     return out;
 }
 
-fragment float4 rainFragment(RainOut in [[stage_in]]) {
+fragment float4 rainFragment(RainOut in [[stage_in]],
+                            constant FrameUniforms &frame [[buffer(0)]]) {
     float edge = smoothstep(0.0, 0.35, in.uv.y) * smoothstep(1.0, 0.55, in.uv.y);
-    float a = edge * 0.30;
+    float rainStrength = saturate(frame.weatherParams.x);
+    float a = edge * 0.30 * rainStrength;
     // Additive blend; alpha is blended with zero/one so the scene wetness
     // mask in the render target alpha is unchanged.
     return float4(float3(0.55, 0.68, 0.88) * a, 0.0);
+}
+
+// M9 tyre spray: additive soft puff drawn through the city instance shader.
+fragment float4 sprayFragment(MeshOut in [[stage_in]],
+                              constant FrameUniforms &frame [[buffer(0)]]) {
+    float3 n = normalize(in.worldNormal);
+    float3 toCam = frame.cameraPosition.xyz - in.worldPosition;
+    float3 v = toCam / max(length(toCam), 1.0e-5);
+    float facing = saturate(dot(n, v));
+    float wet = saturate(frame.weatherParams.y);
+    float rainAmt = saturate(frame.weatherParams.x);
+    float a = facing * facing * (0.06 + 0.12 * wet) * (0.25 + 0.75 * rainAmt);
+    return float4(in.color * a, 0.0);
 }
 
 // MARK: - SSAO
@@ -1422,6 +1629,21 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     float3 reflection = reflectionTexture.sample(linearSampler, uv).rgb;
     float debugView = frame.fogParams.z;
     float exposure = readExposure(frame, exposureTexture);
+    float postGrain = saturate(frame.postParams.x);
+    float postBlur = saturate(frame.postParams.y);
+    float postVignette = saturate(frame.postParams.z);
+    float postReflection = saturate(frame.postParams.w);
+
+    // M9 speed motion blur: a few radial taps on the scene when the camera
+    // or car is moving fast. Zero at rest, capped at a light smear.
+    if (postBlur > 0.002) {
+        float2 radial = (float2(0.5) - uv) * 0.030 * postBlur;
+        float3 acc = hdr * 1.20;
+        acc += sceneTexture.sample(linearSampler, clamp(uv + radial * 0.5, float2(0.001), float2(0.999))).rgb * 0.55;
+        acc += sceneTexture.sample(linearSampler, clamp(uv + radial, float2(0.001), float2(0.999))).rgb * 0.40;
+        acc += sceneTexture.sample(linearSampler, clamp(uv - radial * 0.45, float2(0.001), float2(0.999))).rgb * 0.45;
+        hdr = acc / 2.60;
+    }
 
     // Shadow debug view: the scene pass already wrote the cascade tint. Only
     // tone map it, with no AO, bloom, or exposure adaptation.
@@ -1469,18 +1691,42 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     float puddle = saturate(wetMask);
     float reflectionRoughness = mix(0.42, 0.035, puddle);
     float roughnessFactor = saturate(1.0 - reflectionRoughness * 0.65);
-    float reflectionWeight = saturate(puddle * 1.15) * fresnel * roughnessFactor * 1.35;
+    float reflectionWeight = saturate(puddle * 1.15) * fresnel * roughnessFactor * 1.35 * postReflection;
 
     // Multiply ambient occlusion into the lit scene, add wet reflections and
     // HDR bloom, then apply auto exposure. AO never touches the sky because
-    // sky pixels write 1.0.
+    // sky pixels write 1.0. Neon bloom grows at night and in rain so signs
+    // light the whole street.
     float aoStrength = saturate(frame.fogParams.w);
+    float night = saturate(frame.cycleParams.x);
+    float rainAmt = saturate(frame.weatherParams.x);
     hdr *= mix(1.0, saturate(ao), aoStrength);
     hdr += reflection * reflectionWeight;
-    hdr += bloom * max(frame.bloomParams.x, 0.0);
+    hdr += bloom * max(frame.bloomParams.x, 0.0) * (0.86 + 0.42 * night + 0.22 * rainAmt);
+    hdr += float3(0.52, 0.58, 0.78) * frame.weatherParams.w * 0.10;
     hdr *= exposure;
 
     float3 mapped = acesToneMap(hdr);
+
+    // M9 sunset colour grade: a gentle warm lift when the sun is low.
+    float sunset = saturate(1.0 - abs(frame.cycleParams.z) * 2.2) * (1.0 - night * 0.45);
+    mapped = mix(mapped, mapped * float3(1.08, 0.965, 0.88), 0.32 * sunset);
+
+    // M9 vignette: soft corner falloff, always subtle.
+    float2 centered = uv * 2.0 - 1.0;
+    float radialSq = dot(centered, centered);
+    float vignette = 1.0 - postVignette * 0.30 * pow(saturate(radialSq * 0.62), 1.35);
+    mapped *= clamp(vignette, 0.40, 1.0);
+
+    // M9 film grain: deterministic per pixel, temporal at 24 Hz. Set
+    // postParams.x to zero to turn it off from Graphics settings.
+    if (postGrain > 0.001) {
+        float2 grainCell = floor(uv * float2(960.0, 540.0));
+        float frameIndex = floor(frame.misc.x * 24.0);
+        float grain = hash21(grainCell + float2(frameIndex * 13.7, frameIndex * 7.3 + 4.1)) - 0.5;
+        float lumaWeight = 1.0 - 0.55 * dot(mapped, float3(0.2126, 0.7152, 0.0722));
+        mapped += grain * 0.042 * postGrain * (0.55 + 0.45 * lumaWeight);
+    }
 
     // EDR output: keep mid-tones at SDR white and let highlights rise smoothly
     // toward the display's current headroom. SDR output skips this step and

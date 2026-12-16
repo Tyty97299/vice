@@ -1,15 +1,18 @@
 import Foundation
 import simd
 
-// M6 crowd simulation. Pure Swift so the self-test can run it on any machine.
-// Forty pooled pedestrians share seven civilian outfits and the articulated
-// lead rig. Groups stroll the promenade and sidewalks, wait at bus stops,
-// cross at crosswalks, resolve against buildings and step clear of cars.
+// M6/M9 crowd simulation. Pure Swift so the self-test can run it on any machine.
+// Forty-eight pooled pedestrians use six skinned civilian archetypes and a
+// police archetype. Groups stroll the promenade and sidewalks, wait at bus
+// stops, cross at crosswalks, sit on benches, stop to check phones, and cops
+// patrol on foot near downtown.
 
 enum PedestrianRole {
     case stroller
     case crossing
     case busWaiter
+    case benchSitter
+    case footPatrol
 }
 
 /// Snapshot of one car used by the crowd avoidance check.
@@ -40,6 +43,11 @@ struct Pedestrian {
     var sidestep: SIMD2<Float>
     var sidestepTimer: Float
     var homeYaw: Float
+    /// M9 behaviour timers and state.
+    var pauseTimer: Float
+    var nextPauseTimer: Float
+    var waitTimer: Float
+    var isSeated: Bool
 }
 
 struct PedestrianGroup {
@@ -56,7 +64,7 @@ struct PedestrianGroup {
 }
 
 struct PedestrianWorld {
-    static let pedestrianCount = 40
+    static let pedestrianCount = 48
     static let maxVisibleDistance: Float = 120.0
     static let beachBusStopZ: Float = -461.7
     static let promenadeMinZ: Float = -484.4
@@ -155,8 +163,9 @@ struct PedestrianWorld {
         var built: [Pedestrian] = []
         built.reserveCapacity(PedestrianWorld.pedestrianCount)
         for i in 0..<PedestrianWorld.pedestrianCount {
-            let style = i % 7
-            let height = 0.88 + Float((i * 7 + 3) % 11) / 10.0 * 0.24
+            let style = M9ArchetypeCatalog.pedestrianArchetype(id: i)
+            let arch = M9ArchetypeCatalog.archetype(forSkinStyle: style)
+            let height = arch.heightScale * (0.94 + Float((i * 7 + 3) % 11) / 10.0 * 0.12)
             let walk = 1.05 + Float((i * 5 + 1) % 13) / 12.0 * 0.75
             let hasBag = (i % 5 == 0) || (i % 8 == 3)
             let hasPhone = (i % 4 == 1) || (i % 9 == 4)
@@ -183,7 +192,11 @@ struct PedestrianWorld {
                 hurtCooldown: 0.0,
                 sidestep: SIMD2<Float>(0.0, 0.0),
                 sidestepTimer: 0.0,
-                homeYaw: 0.0
+                homeYaw: 0.0,
+                pauseTimer: 0.0,
+                nextPauseTimer: 4.0 + Float((i * 3) % 7),
+                waitTimer: 0.0,
+                isSeated: false
             ))
         }
         self.peds = built
@@ -208,7 +221,7 @@ struct PedestrianWorld {
             var members: [Int] = []
             members.reserveCapacity(spec.memberCount)
             let startYaw: Float
-            if spec.isBusStop {
+            if spec.isBusStop || spec.role == .benchSitter {
                 startYaw = spec.homeYaw
             } else if spec.path.count >= 2 {
                 let dir = spec.path[spec.pathIndex] - spec.startAnchor
@@ -238,12 +251,30 @@ struct PedestrianWorld {
                 if spec.isBusStop {
                     side = (Float(slot) - Float(spec.memberCount - 1) * 0.5) * 1.10
                     back = 0.35 + Float(slot % 2) * 0.55
+                } else if spec.role == .benchSitter {
+                    side = 0.0
+                    back = 0.0
+                } else if spec.role == .footPatrol {
+                    side = (Float(slot) - Float(spec.memberCount - 1) * 0.5) * 0.52
+                    back = 0.0
+                } else if spec.memberCount == 2 {
+                    side = (Float(slot) - 0.5) * 0.62
+                    back = Float(slot % 2) * 0.22
                 } else {
                     side = (Float(slot) - Float(spec.memberCount - 1) * 0.5) * 0.68
                     back = Float(slot % 2) * 0.95 + abs(side) * 0.15
                 }
                 var ped = peds[pedIndex]
                 ped.role = spec.role
+                ped.isSeated = spec.role == .benchSitter
+                ped.style = spec.role == .footPatrol
+                    ? M9ArchetypeCatalog.policeIndex
+                    : M9ArchetypeCatalog.pedestrianArchetype(id: pedIndex)
+                let arch = M9ArchetypeCatalog.archetype(forSkinStyle: ped.style)
+                ped.heightScale = arch.heightScale * (0.94 + Float((pedIndex * 7 + 3) % 11) / 10.0 * 0.12)
+                ped.pauseTimer = 0.0
+                ped.nextPauseTimer = 4.0 + Float((pedIndex * 3) % 7)
+                ped.waitTimer = spec.role == .crossing ? 0.45 + Float(pedIndex % 3) * 0.4 : 0.0
                 ped.groupIndex = groupIndex
                 ped.formationSide = side
                 ped.formationBack = back
@@ -353,6 +384,64 @@ struct PedestrianWorld {
                 speed: 0.0,
                 crossingSegment: -1,
                 isBusStop: true,
+                homeYaw: 0.0
+            ))
+        }
+
+        // M9 pairs walk side by side along the promenade.
+        for pairIndex in 0..<2 {
+            let z: Float = -477.0 + Float(pairIndex) * 7.5
+            let x0 = max(focus.x - 20.0 - Float(pairIndex) * 4.0, -535.0)
+            let x1 = min(focus.x + 24.0 + Float(pairIndex) * 5.0, 535.0)
+            let p0 = SIMD2<Float>(min(x0, x1 - 12.0), z)
+            let p1 = SIMD2<Float>(max(x1, p0.x + 12.0), z)
+            let start = p0 + (p1 - p0) * (0.25 + nextRandom() * 0.2)
+            specs.append(GroupSpec(
+                memberCount: 2,
+                role: .stroller,
+                path: [p0, p1],
+                startAnchor: start,
+                pathIndex: 1,
+                closed: false,
+                speed: 1.20 + nextRandom() * 0.22,
+                crossingSegment: -1,
+                isBusStop: false,
+                homeYaw: 0.0
+            ))
+        }
+        // M9 bench sitters face the ocean on two promenade benches.
+        for (seatIndex, benchK) in [2, 4].enumerated() {
+            let bx = cx - 57.0 + Float(benchK) * 22.5
+            let anchor = SIMD2<Float>(bx, -482.35)
+            specs.append(GroupSpec(
+                memberCount: 1,
+                role: .benchSitter,
+                path: [anchor],
+                startAnchor: anchor + SIMD2<Float>(seatIndex == 0 ? -0.22 : 0.22, 0),
+                pathIndex: 0,
+                closed: false,
+                speed: 0.0,
+                crossingSegment: -1,
+                isBusStop: false,
+                homeYaw: Float.pi
+            ))
+        }
+        // M9 police foot patrol near the promenade.
+        for patrolIndex in 0..<2 {
+            let z: Float = patrolIndex == 0 ? -474.6 : -468.2
+            let p0 = SIMD2<Float>(max(cx - 34.0, -540.0), z)
+            let p1 = SIMD2<Float>(min(cx + 34.0, 540.0), z)
+            let start = p0 + (p1 - p0) * (0.22 + Float(patrolIndex) * 0.28)
+            specs.append(GroupSpec(
+                memberCount: 1,
+                role: .footPatrol,
+                path: [p0, p1],
+                startAnchor: start,
+                pathIndex: 1,
+                closed: false,
+                speed: 1.18 + Float(patrolIndex) * 0.08,
+                crossingSegment: -1,
+                isBusStop: false,
                 homeYaw: 0.0
             ))
         }
@@ -539,6 +628,80 @@ struct PedestrianWorld {
                 homeYaw: east ? Float.pi * 0.5 : -Float.pi * 0.5
             ))
         }
+
+        // M9 pairs walk side by side along the nearest sidewalk edge.
+        for pairIndex in 0..<2 {
+            let lateral = (pairIndex == 0 ? -1.55 : 1.55) + (pairIndex == 0 ? 0.0 : 0.35)
+            let half = 16.0 + nextRandom() * 4.0
+            let p0t = bestProjection - edge.tangent * half + edge.inward * lateral
+            let p1t = bestProjection + edge.tangent * half + edge.inward * lateral
+            var pa = clampEdgePoint(p0t)
+            var pb = clampEdgePoint(p1t)
+            if simd_length(pb - pa) < 8.0 {
+                pa = clampEdgePoint(bestProjection - edge.tangent * 12.0 + edge.inward * lateral)
+                pb = clampEdgePoint(bestProjection + edge.tangent * 12.0 + edge.inward * lateral)
+            }
+            let start = pa + (pb - pa) * (0.22 + nextRandom() * 0.2)
+            specs.append(GroupSpec(
+                memberCount: 2,
+                role: .stroller,
+                path: [pa, pb],
+                startAnchor: start,
+                pathIndex: 1,
+                closed: false,
+                speed: 1.22 + nextRandom() * 0.20,
+                crossingSegment: -1,
+                isBusStop: false,
+                homeYaw: 0.0
+            ))
+        }
+        // M9 bench sitters on the two nearest block benches.
+        let cityBenchSpots: [(Float, Float, Float)] = [
+            (-28.0, -66.0, 0.0), (30.0, 66.0, Float.pi),
+            (66.0, -18.0, -Float.pi * 0.5), (-66.0, 24.0, Float.pi * 0.5)
+        ]
+        let sortedBenches = cityBenchSpots.sorted {
+            let da = simd_length(SIMD2<Float>(cx + $0.0, cz + $0.1) - focus)
+            let db = simd_length(SIMD2<Float>(cx + $1.0, cz + $1.1) - focus)
+            return da < db
+        }
+        for (seatIndex, spot) in sortedBenches.prefix(2).enumerated() {
+            let yaw = spot.2
+            let right = SIMD2<Float>(-cosf(yaw), sinf(yaw))
+            let seat = SIMD2<Float>(cx + spot.0, cz + spot.1) + right * (seatIndex == 0 ? -0.22 : 0.22)
+            specs.append(GroupSpec(
+                memberCount: 1,
+                role: .benchSitter,
+                path: [seat],
+                startAnchor: seat,
+                pathIndex: 0,
+                closed: false,
+                speed: 0.0,
+                crossingSegment: -1,
+                isBusStop: false,
+                homeYaw: yaw
+            ))
+        }
+        // M9 cops on foot near downtown: two officers patrol the nearest edge.
+        for patrolIndex in 0..<2 {
+            let lateral: Float = patrolIndex == 0 ? 2.0 : -2.0
+            let half: Float = 15.0
+            let p0 = clampEdgePoint(bestProjection - edge.tangent * half + edge.inward * lateral)
+            let p1 = clampEdgePoint(bestProjection + edge.tangent * half + edge.inward * lateral)
+            let start = p0 + (p1 - p0) * (0.3 + Float(patrolIndex) * 0.35)
+            specs.append(GroupSpec(
+                memberCount: 1,
+                role: .footPatrol,
+                path: [p0, p1],
+                startAnchor: start,
+                pathIndex: 1,
+                closed: false,
+                speed: 1.24 + Float(patrolIndex) * 0.06,
+                crossingSegment: -1,
+                isBusStop: false,
+                homeYaw: 0.0
+            ))
+        }
         return specs
     }
 
@@ -553,7 +716,7 @@ struct PedestrianWorld {
             rebuildPopulation(around: safeFocus, world: world)
             return
         }
-        for group in groups where !group.isBusStop {
+        for group in groups where !group.isBusStop && group.speed > 0.0 {
             if simd_distance(group.anchor, safeFocus) > 88.0 {
                 rebuildPopulation(around: safeFocus, world: world)
                 return
@@ -619,6 +782,32 @@ struct PedestrianWorld {
             ped.hurtCooldown = max(0.0, ped.hurtCooldown - dt)
             if ped.groupIndex < 0 || ped.groupIndex >= groups.count { continue }
             let group = groups[ped.groupIndex]
+            let arch = M9ArchetypeCatalog.archetype(forSkinStyle: ped.style)
+            if ped.role == .benchSitter {
+                // M9 seated pedestrians hold the bench, face outward and
+                // breathe/check their phone while seated.
+                ped.isSeated = true
+                ped.pauseTimer = 0.0
+                ped.currentSpeed = 0.0
+                ped.yaw = PlayerController.moveTowardAngle(current: ped.yaw, target: ped.homeYaw, maxStep: 5.0 * dt)
+                let ground = world.groundHeight(x: ped.position.x, z: ped.position.z)
+                ped.position = SIMD3<Float>(ped.position.x, ground, ped.position.z)
+                let sitPhone: Float = ped.hasPhone ? 0.55 : 0.0
+                ped.animation = CharacterRig.updatedCrowdAnimation(
+                    ped.animation,
+                    speed: 0.0,
+                    deltaTime: dt,
+                    hurry: false,
+                    phoneTarget: sitPhone,
+                    carryTarget: ped.hasBag ? 1.0 : 0.0,
+                    turnRate: 0.0,
+                    sitTarget: 1.0,
+                    footstepScale: arch.cadenceScale
+                )
+                ped.isCrossing = false
+                peds[pedIndex] = ped
+                continue
+            }
             let groupForward = SIMD2<Float>(sinf(group.yaw), cosf(group.yaw))
             let groupRight = SIMD2<Float>(-cosf(group.yaw), sinf(group.yaw))
             let target = group.anchor + groupRight * ped.formationSide - groupForward * ped.formationBack
@@ -673,10 +862,33 @@ struct PedestrianWorld {
                 }
             }
 
+            // M9 phone stops and crosswalk waits. Hurrying cancels both.
+            if ped.hurryTimer > 0.0 {
+                ped.pauseTimer = 0.0
+                ped.waitTimer = 0.0
+            } else {
+                if ped.role == .crossing && ped.waitTimer > 0.0 {
+                    ped.waitTimer = max(0.0, ped.waitTimer - dt)
+                }
+                if ped.pauseTimer > 0.0 {
+                    ped.pauseTimer = max(0.0, ped.pauseTimer - dt)
+                    if ped.pauseTimer <= 0.0 {
+                        ped.nextPauseTimer = 6.0 + Float((ped.id * 5) % 9)
+                    }
+                } else if ped.hasPhone && !group.isBusStop && ped.role != .footPatrol && ped.role != .crossing {
+                    ped.nextPauseTimer -= dt
+                    if ped.nextPauseTimer <= 0.0 {
+                        ped.pauseTimer = 1.8 + Float((ped.id * 3) % 5) * 0.35
+                    }
+                }
+            }
+            let phonePause = ped.pauseTimer > 0.0
+            let crossWait = ped.role == .crossing && ped.waitTimer > 0.0
+            let holding = phonePause || crossWait
             var next = prev
             let toTarget = target - prev
             let targetDist = simd_length(toTarget)
-            if targetDist > 0.001 {
+            if targetDist > 0.001 && !holding {
                 let followRate: Float = group.isBusStop ? 2.6 : 5.5
                 let baseStep = targetDist * (1.0 - expf(-followRate * dt))
                 let extra = ped.hurryTimer > 0.0 ? 0.45 * dt : 0.0
@@ -710,12 +922,15 @@ struct PedestrianWorld {
             let moved = finalPoint - prev
             let instSpeed = simd_length(moved) / dt
             ped.currentSpeed = ped.currentSpeed * 0.68 + instSpeed * 0.32
+            let yawBefore = ped.yaw
             if simd_length(moved) > 0.001 {
                 let moveYaw = atan2f(moved.x, moved.y)
                 ped.yaw = PlayerController.moveTowardAngle(current: ped.yaw, target: moveYaw, maxStep: 7.5 * dt)
             } else if group.isBusStop {
                 ped.yaw = PlayerController.moveTowardAngle(current: ped.yaw, target: ped.homeYaw, maxStep: 4.0 * dt)
             }
+            let yawDelta = PlayerController.wrapAngle(ped.yaw - yawBefore)
+            let turnRate = min(max(yawDelta / max(dt, 0.001) * 0.24, -1.0), 1.0)
             ped.position = SIMD3<Float>(finalPoint.x, finalGround, finalPoint.y)
             if ped.role == .crossing && group.crossingSegment >= 0 {
                 let activeSegment = group.pathDirection > 0 ? group.pathIndex - 1 : group.pathIndex
@@ -724,16 +939,19 @@ struct PedestrianWorld {
                 ped.isCrossing = false
             }
             let hurried = ped.hurryTimer > 0.0
-            let phoneTarget: Float = (ped.hasPhone && !hurried) ? 1.0 : 0.0
+            let phoneTarget: Float = ((ped.hasPhone && !hurried) || (phonePause && ped.hasPhone)) ? 1.0 : 0.0
             let carryTarget: Float = ped.hasBag ? 1.0 : 0.0
-            let animSpeed = max(ped.currentSpeed, hurried ? 2.9 : 0.0)
+            let animSpeed = holding ? 0.0 : max(ped.currentSpeed, hurried ? 2.9 : 0.0)
             ped.animation = CharacterRig.updatedCrowdAnimation(
                 ped.animation,
                 speed: animSpeed,
                 deltaTime: dt,
                 hurry: hurried,
                 phoneTarget: phoneTarget,
-                carryTarget: carryTarget
+                carryTarget: carryTarget,
+                turnRate: turnRate,
+                sitTarget: 0.0,
+                footstepScale: arch.cadenceScale * (0.9 + 0.1 * arch.strideScale)
             )
             peds[pedIndex] = ped
         }
@@ -771,6 +989,29 @@ struct PedestrianWorld {
 
     var distinctStyles: Int {
         Set(peds.map { $0.style }).count
+    }
+
+    var seatedCount: Int {
+        peds.filter { $0.role == .benchSitter }.count
+    }
+
+    var footPatrolCount: Int {
+        peds.filter { $0.role == .footPatrol }.count
+    }
+
+    var pairWalkersCount: Int {
+        peds.filter { ped in
+            guard ped.groupIndex >= 0, ped.groupIndex < groups.count else { return false }
+            return groups[ped.groupIndex].members.count == 2 && ped.role == .stroller
+        }.count
+    }
+
+    var phonePausedCount: Int {
+        peds.filter { $0.pauseTimer > 0.0 && $0.role != .benchSitter }.count
+    }
+
+    var crosswalkWaitingCount: Int {
+        peds.filter { $0.role == .crossing && $0.waitTimer > 0.0 }.count
     }
 
     /// Marks pedestrians touched by the driven car and makes them jump clear.

@@ -5,7 +5,7 @@ import simd
 // buffer, so it must stay in lockstep with the matching struct in
 // Shaders.metal. The self-test checks every stride.
 
-/// Frame-wide uniforms for scene, shadow, and tone-map passes (1024 bytes).
+/// Frame-wide uniforms for scene, shadow, and tone-map passes (1056 bytes).
 struct FrameUniforms {
     var viewProjection: simd_float4x4 = matrix_identity_float4x4
     var view: simd_float4x4 = matrix_identity_float4x4
@@ -55,6 +55,10 @@ struct FrameUniforms {
     /// x = night factor (0 day, 1 night), y = time of day 0...1,
     /// z = sun elevation -1...1, w = day factor.
     var cycleParams: SIMD4<Float> = SIMD4<Float>(1.0, 0.8, -0.3, 0.0)
+    /// M9: x = rain strength, y = road wetness, z = cloud cover, w = lightning flash.
+    var weatherParams: SIMD4<Float> = SIMD4<Float>(0.0, 0.0, 0.2, 0.0)
+    /// M9: x = film grain, y = speed motion blur, z = vignette, w = reflection strength.
+    var postParams: SIMD4<Float> = SIMD4<Float>(1.0, 0.0, 0.22, 1.0)
 }
 
 /// Uniforms for the half-resolution SSAO kernel (240 bytes).

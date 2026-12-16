@@ -16,6 +16,7 @@ final class GraphicsSettingsOverlay: UIView {
     private let radiusSlider = UISlider()
     private let intensitySlider = UISlider()
     private let thresholdSlider = UISlider()
+    private let grainSwitch = UISwitch()
     private let radiusValue = UILabel()
     private let intensityValue = UILabel()
     private let thresholdValue = UILabel()
@@ -44,6 +45,7 @@ final class GraphicsSettingsOverlay: UIView {
         radiusSlider.value = safe.ssaoRadius
         intensitySlider.value = safe.ssaoIntensity
         thresholdSlider.value = safe.bloomThreshold
+        grainSwitch.isOn = safe.filmGrainEnabled
 
         refreshLabels()
         statusLabel.text = status
@@ -130,6 +132,9 @@ final class GraphicsSettingsOverlay: UIView {
         radiusSlider.addTarget(self, action: #selector(sliderChanged(_:)), for: .valueChanged)
         intensitySlider.addTarget(self, action: #selector(sliderChanged(_:)), for: .valueChanged)
         thresholdSlider.addTarget(self, action: #selector(sliderChanged(_:)), for: .valueChanged)
+        grainSwitch.addTarget(self, action: #selector(grainChanged(_:)), for: .valueChanged)
+        grainSwitch.onTintColor = sliderTint
+        grainSwitch.accessibilityLabel = "Film grain"
         radiusSlider.accessibilityLabel = "SSAO radius in metres"
         intensitySlider.accessibilityLabel = "SSAO intensity"
         thresholdSlider.accessibilityLabel = "Bloom threshold"
@@ -157,7 +162,7 @@ final class GraphicsSettingsOverlay: UIView {
         noteLabel.numberOfLines = 0
         noteLabel.font = UIFont.systemFont(ofSize: 10, weight: .regular)
         noteLabel.textColor = UIColor(white: 1.0, alpha: 0.58)
-        noteLabel.text = "Quality picks reflections: High and Ultra use hardware ray tracing when available, then SSR. Medium uses SSR. Low uses a cubemap. Day/Night runs the 6-minute sun cycle; Sunset, Dusk and Night freeze the sky. The city streams in chunks around the player. Auto exposure stays on. Choices save automatically."
+        noteLabel.text = "Quality picks the work: High and Ultra keep full rain, decals and ray-traced or SSR reflections. Medium keeps rain, decals and SSR. Low drops rain, decals and reflections for older iPhones. Film Grain adds a subtle post texture and can be turned off. Day/Night runs the 6-minute sun cycle; Sunset, Dusk and Night freeze the sky. Auto exposure stays on. Choices save automatically."
     }
 
     private func configureContent() {
@@ -215,6 +220,7 @@ final class GraphicsSettingsOverlay: UIView {
             intensitySlider,
             makeSliderHeader("BLOOM THRESHOLD", valueLabel: thresholdValue),
             thresholdSlider,
+            makeToggleRow("FILM GRAIN"),
             noteLabel
         ])
         rightColumn.axis = .vertical
@@ -255,6 +261,18 @@ final class GraphicsSettingsOverlay: UIView {
             ]
         )
         return label
+    }
+
+    private func makeToggleRow(_ title: String) -> UIStackView {
+        let label = makeSectionLabel(title)
+        let spacer = UIView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let row = UIStackView(arrangedSubviews: [label, spacer, grainSwitch])
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = 8
+        grainSwitch.transform = CGAffineTransform(scaleX: 0.82, y: 0.82)
+        return row
     }
 
     private func makeSliderHeader(_ title: String, valueLabel: UILabel) -> UIStackView {
@@ -302,6 +320,11 @@ final class GraphicsSettingsOverlay: UIView {
         settings.ssaoRadius = radiusSlider.value
         settings.ssaoIntensity = intensitySlider.value
         settings.bloomThreshold = thresholdSlider.value
+        pushSettings()
+    }
+
+    @objc private func grainChanged(_ sender: UISwitch) {
+        settings.filmGrainEnabled = sender.isOn
         pushSettings()
     }
 

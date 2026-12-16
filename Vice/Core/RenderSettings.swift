@@ -131,6 +131,8 @@ struct RenderSettings: Equatable {
     var ssaoRadius: Float = 0.55
     var ssaoIntensity: Float = 1.25
     var bloomThreshold: Float = 1.05
+    /// M9: subtle film grain post pass, switchable in Graphics settings.
+    var filmGrainEnabled: Bool = true
 
     static let ssaoRadiusRange: ClosedRange<Float> = 0.20...1.50
     static let ssaoIntensityRange: ClosedRange<Float> = 0.40...2.20
@@ -162,10 +164,11 @@ final class GraphicsSettingsStore {
         static let ssaoRadius = "vice.graphics.ssaoRadius"
         static let ssaoIntensity = "vice.graphics.ssaoIntensity"
         static let bloomThreshold = "vice.graphics.bloomThreshold"
+        static let filmGrain = "vice.graphics.filmGrain"
         static let version = "vice.graphics.settingsVersion"
     }
 
-    private static let currentVersion = "3"
+    private static let currentVersion = "4"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -194,6 +197,9 @@ final class GraphicsSettingsStore {
         settings.ssaoRadius = float(forKey: Key.ssaoRadius, fallback: settings.ssaoRadius)
         settings.ssaoIntensity = float(forKey: Key.ssaoIntensity, fallback: settings.ssaoIntensity)
         settings.bloomThreshold = float(forKey: Key.bloomThreshold, fallback: settings.bloomThreshold)
+        if let number = defaults.object(forKey: Key.filmGrain) as? NSNumber {
+            settings.filmGrainEnabled = number.boolValue
+        }
         return settings.clamped()
     }
 
@@ -205,6 +211,7 @@ final class GraphicsSettingsStore {
         defaults.set(safe.ssaoRadius, forKey: Key.ssaoRadius)
         defaults.set(safe.ssaoIntensity, forKey: Key.ssaoIntensity)
         defaults.set(safe.bloomThreshold, forKey: Key.bloomThreshold)
+        defaults.set(safe.filmGrainEnabled, forKey: Key.filmGrain)
         defaults.set(GraphicsSettingsStore.currentVersion, forKey: Key.version)
     }
 

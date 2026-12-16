@@ -52,6 +52,9 @@
 		C1C0DE00000000000000002C /* ShopOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000002C /* ShopOverlayView.swift */; };
 		C1C0DE00000000000000002D /* AudioCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000002D /* AudioCore.swift */; };
 		C1C0DE00000000000000002E /* PhoneAudioTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000002E /* PhoneAudioTabView.swift */; };
+		C1C0DE00000000000000002F /* M9Core.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000002F /* M9Core.swift */; };
+		C1C0DE000000000000000030 /* M9Skinning.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000030 /* M9Skinning.swift */; };
+		C1C0DE000000000000000031 /* CityMeshesM9.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000031 /* CityMeshesM9.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -102,6 +105,9 @@
 		B1C0DE00000000000000002C /* ShopOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShopOverlayView.swift; sourceTree = "<group>"; };
 		B1C0DE00000000000000002D /* AudioCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCore.swift; sourceTree = "<group>"; };
 		B1C0DE00000000000000002E /* PhoneAudioTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneAudioTabView.swift; sourceTree = "<group>"; };
+		B1C0DE00000000000000002F /* M9Core.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M9Core.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000030 /* M9Skinning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M9Skinning.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000031 /* CityMeshesM9.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CityMeshesM9.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -172,6 +178,7 @@
 				B1C0DE000000000000000020 /* CityMeshesM5.swift */,
 				B1C0DE000000000000000022 /* CityMeshesM6.swift */,
 				B1C0DE000000000000000029 /* CityMeshesM7.swift */,
+				B1C0DE000000000000000031 /* CityMeshesM9.swift */,
 			);
 			path = Renderer;
 			sourceTree = "<group>";
@@ -204,6 +211,8 @@
 				B1C0DE000000000000000027 /* MissionWorld.swift */,
 				B1C0DE000000000000000028 /* CashPickupWorld.swift */,
 				B1C0DE00000000000000002D /* AudioCore.swift */,
+				B1C0DE00000000000000002F /* M9Core.swift */,
+				B1C0DE000000000000000030 /* M9Skinning.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -329,6 +338,9 @@
 				C1C0DE00000000000000002C /* ShopOverlayView.swift in Sources */,
 				C1C0DE00000000000000002D /* AudioCore.swift in Sources */,
 				C1C0DE00000000000000002E /* PhoneAudioTabView.swift in Sources */,
+				C1C0DE00000000000000002F /* M9Core.swift in Sources */,
+				C1C0DE000000000000000030 /* M9Skinning.swift in Sources */,
+				C1C0DE000000000000000031 /* CityMeshesM9.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

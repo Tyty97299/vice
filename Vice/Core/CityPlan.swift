@@ -111,7 +111,25 @@ enum CityProto {
     static let cashBundle = storeGarage + 1
     static let missionBeaconGold = cashBundle + 1
     static let missionBeaconCyan = missionBeaconGold + 1
-    static let prototypeCount = missionBeaconCyan + 1
+
+    // M9 street decals and facade/street details appended after M7 so every
+    // existing prototype index stays stable.
+    static let decalCrosswalk = missionBeaconCyan + 1
+    static let decalManhole = decalCrosswalk + 1
+    static let decalDrain = decalManhole + 1
+    static let decalPatch = decalDrain + 1
+    static let decalStain = decalPatch + 1
+    static let decalCount = 5
+    static let propACUnit = decalStain + 1
+    static let propBalcony = propACUnit + 1
+    static let propLaundry = propBalcony + 1
+    static let propUtilityPole = propLaundry + 1
+    static let propTrash = propUtilityPole + 1
+    static let propWiper = propTrash + 1
+    static let propSpray = propWiper + 1
+    static let propNeonTube = propSpray + 1
+    static let m9PropCount = 8
+    static let prototypeCount = propNeonTube + 1
     /// Helicopter rotor hub offset in helicopter body local space.
     static let heliRotorLocalY: Float = 1.32
     static let heliRotorLocalZ: Float = 0.15
@@ -163,7 +181,9 @@ enum CityProto {
 
     static func isSmallDetail(_ prototype: Int) -> Bool {
         switch prototype {
-        case bench, bin, hydrant, roadSign, busStop, spikeStrip, roadblockBarrier, cashBundle:
+        case bench, bin, hydrant, roadSign, busStop, spikeStrip, roadblockBarrier, cashBundle,
+             decalCrosswalk, decalManhole, decalDrain, decalPatch, decalStain,
+             propACUnit, propBalcony, propLaundry, propUtilityPole, propTrash, propWiper, propSpray, propNeonTube:
             return true
         default:
             return false
@@ -533,6 +553,87 @@ enum CityPlan {
             ))
         }
 
+        // M9 beach decals: crosswalks and lane dashes on the coastal road,
+        // plus manholes, drains, stains and trash along the promenade.
+        for crossX in [Float(-44.0), Float(38.0)] {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.decalCrosswalk,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + crossX, 0.013, CityPlan.beachRoadCenterZ),
+                    yaw: Float.pi * 0.5,
+                    scale: SIMD3<Float>(2.0, 1.0, 1.15)
+                )
+            ))
+        }
+        for k in 0..<3 {
+            let lx = cx - 54.0 + Float(k) * 54.0
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.decalCrosswalk,
+                transform: yawTransform(
+                    position: SIMD3<Float>(lx, 0.012, CityPlan.beachRoadCenterZ),
+                    yaw: Float.pi * 0.5,
+                    scale: SIMD3<Float>(0.16, 1.0, 1.55)
+                )
+            ))
+        }
+        let beachManholes: [(Float, Float)] = [(-22.0, -468.5), (26.0, -472.5)]
+        for spot in beachManholes {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.decalManhole,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + spot.0, promenadeGroundY + 0.008, spot.1),
+                    yaw: spot.0 * 0.13
+                )
+            ))
+        }
+        for drainX in [Float(-31.0), Float(24.0), Float(58.0)] {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.decalDrain,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + drainX, 0.014, -460.35),
+                    yaw: 0.0,
+                    scale: SIMD3<Float>(repeating: 1.0)
+                )
+            ))
+        }
+        let beachStains: [(Float, Float, Float)] = [(-38.0, -481.8, 1.2), (18.0, -462.8, 0.9), (52.0, -478.0, 1.35)]
+        for spot in beachStains {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.decalStain,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + spot.0, promenadeGroundY + 0.006, spot.1),
+                    yaw: spot.0 * 0.21,
+                    scale: SIMD3<Float>(spot.2, 1.0, spot.2 * 0.8)
+                )
+            ))
+        }
+        for trashX in [Float(-58.5), Float(14.5), Float(60.5)] {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.propTrash,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + trashX, promenadeGroundY, -481.9),
+                    yaw: trashX * 0.17
+                )
+            ))
+        }
+        instances.append(CityInstanceSpec(
+            prototype: CityProto.propUtilityPole,
+            transform: yawTransform(
+                position: SIMD3<Float>(cx, promenadeGroundY, -485.2),
+                yaw: 0.0
+            )
+        ))
+        for tubeX in [Float(-43.0), Float(44.0)] {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.propNeonTube,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + tubeX, promenadeGroundY + 2.42, -461.55),
+                    yaw: 0.0,
+                    scale: SIMD3<Float>(1.1, 1.0, 1.0)
+                )
+            ))
+        }
+
         return CityChunkSpec(
             coord: coord,
             center: center,
@@ -676,6 +777,70 @@ enum CityPlan {
                         )
                     ))
                 }
+            }
+
+            // M9 facade details: AC units, balconies, laundry and neon tubes.
+            let faceYaw: Float = side == .positiveZ ? 0.0 : (side == .negativeZ ? Float.pi : (side == .positiveX ? Float.pi * 0.5 : -Float.pi * 0.5))
+            let tangentX: Float = normalZ
+            let tangentZ: Float = normalX
+            func facadePoint(along: Float, out: Float, y: Float) -> SIMD3<Float> {
+                SIMD3<Float>(
+                    bx + normalX * (facadeHalf + out) + tangentX * along,
+                    y,
+                    bz + normalZ * (facadeHalf + out) + tangentZ * along
+                )
+            }
+            let acCount = 1 + (random(col: col, row: row, salt: salt + 20) < 0.55 ? 1 : 0)
+            for acIndex in 0..<acCount {
+                let u = UInt64(salt + 21 + acIndex * 7)
+                let along = (random(col: col, row: row, salt: u) - 0.5) * facadeWidth * 0.62
+                let floor = 1 + Int(random(col: col, row: row, salt: u + 1) * Float(max(clampedFloors - 1, 1)))
+                let acY = blockGroundY + Float(floor) * 3.0 + 1.35
+                instances.append(CityInstanceSpec(
+                    prototype: CityProto.propACUnit,
+                    transform: yawTransform(
+                        position: facadePoint(along: along, out: 0.20, y: min(acY, blockGroundY + Float(clampedFloors) * floorHeight - 1.0)),
+                        yaw: faceYaw
+                    )
+                ))
+            }
+            if random(col: col, row: row, salt: salt + 40) < 0.68 {
+                let along = (random(col: col, row: row, salt: salt + 41) - 0.5) * facadeWidth * 0.52
+                let floor = 1 + Int(random(col: col, row: row, salt: salt + 42) * Float(max(clampedFloors - 2, 1)))
+                let balY = blockGroundY + Float(min(floor, max(clampedFloors - 1, 1))) * 3.0 + 0.15
+                instances.append(CityInstanceSpec(
+                    prototype: CityProto.propBalcony,
+                    transform: yawTransform(
+                        position: facadePoint(along: along, out: 0.52, y: balY),
+                        yaw: faceYaw
+                    )
+                ))
+            }
+            if random(col: col, row: row, salt: salt + 50) < 0.58 {
+                let along = (random(col: col, row: row, salt: salt + 51) - 0.5) * facadeWidth * 0.58
+                let floor = 1 + Int(random(col: col, row: row, salt: salt + 52) * Float(max(clampedFloors - 1, 1)))
+                let laundryY = blockGroundY + Float(min(floor, max(clampedFloors - 1, 1))) * 3.0 + 1.9
+                instances.append(CityInstanceSpec(
+                    prototype: CityProto.propLaundry,
+                    transform: yawTransform(
+                        position: facadePoint(along: along, out: 0.30, y: min(laundryY, blockGroundY + Float(clampedFloors) * floorHeight - 1.6)),
+                        yaw: faceYaw,
+                        scale: SIMD3<Float>(repeating: 0.9 + random(col: col, row: row, salt: salt + 53) * 0.35)
+                    )
+                ))
+            }
+            for tubeIndex in 0..<2 {
+                let u = UInt64(salt + 60 + tubeIndex * 3)
+                let along = (tubeIndex == 0 ? -1.0 : 1.0) * facadeWidth * (0.18 + random(col: col, row: row, salt: u) * 0.16)
+                let tubeY = blockGroundY + 2.55 + random(col: col, row: row, salt: u + 1) * 1.20
+                instances.append(CityInstanceSpec(
+                    prototype: CityProto.propNeonTube,
+                    transform: yawTransform(
+                        position: facadePoint(along: along, out: 0.16, y: tubeY),
+                        yaw: faceYaw,
+                        scale: SIMD3<Float>(0.8 + random(col: col, row: row, salt: u + 2) * 0.5, 1.0, 1.0)
+                    )
+                ))
             }
         }
 
@@ -858,6 +1023,108 @@ enum CityPlan {
                 )
             ))
         }
+
+        // M9 street decals and details on the road ring and sidewalks.
+        let roadY: Float = 0.013
+        let laneJitter = (random(col: col, row: row, salt: 500) - 0.5) * 8.0
+        for k in 0..<3 {
+            let along = -42.0 + Float(k) * 42.0 + laneJitter
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.decalCrosswalk,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + 72.0, roadY, cz + along),
+                    yaw: 0.0,
+                    scale: SIMD3<Float>(0.15, 1.0, 1.5)
+                )
+            ))
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.decalCrosswalk,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx - 42.0 + Float(k) * 42.0 - laneJitter, roadY, cz + 72.0),
+                    yaw: Float.pi * 0.5,
+                    scale: SIMD3<Float>(0.15, 1.0, 1.5)
+                )
+            ))
+        }
+        let crossOffset = (random(col: col, row: row, salt: 501) - 0.5) * 26.0
+        instances.append(CityInstanceSpec(
+            prototype: CityProto.decalCrosswalk,
+            transform: yawTransform(
+                position: SIMD3<Float>(cx + 71.5, roadY + 0.002, cz + 24.0 + crossOffset),
+                yaw: 0.0,
+                scale: SIMD3<Float>(0.95, 1.0, 1.0)
+            )
+        ))
+        instances.append(CityInstanceSpec(
+            prototype: CityProto.decalCrosswalk,
+            transform: yawTransform(
+                position: SIMD3<Float>(cx - 26.0 + crossOffset, roadY + 0.002, cz - 71.5),
+                yaw: Float.pi * 0.5,
+                scale: SIMD3<Float>(0.95, 1.0, 1.0)
+            )
+        ))
+        let MH = (random(col: col, row: row, salt: 502) - 0.5) * 36.0
+        instances.append(CityInstanceSpec(
+            prototype: CityProto.decalManhole,
+            transform: yawTransform(
+                position: SIMD3<Float>(cx - 71.2, roadY, cz + MH),
+                yaw: MH * 0.21
+            )
+        ))
+        instances.append(CityInstanceSpec(
+            prototype: CityProto.decalManhole,
+            transform: yawTransform(
+                position: SIMD3<Float>(cx + 20.0 + MH, roadY, cz + 71.2),
+                yaw: MH * 0.15
+            )
+        ))
+        for drainIndex in 0..<2 {
+            let dz: Float = drainIndex == 0 ? -40.0 : 40.0
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.decalDrain,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + (drainIndex == 0 ? -69.9 : 69.9), roadY + 0.002, cz + dz),
+                    yaw: drainIndex == 0 ? 0.0 : Float.pi
+                )
+            ))
+        }
+        instances.append(CityInstanceSpec(
+            prototype: CityProto.decalPatch,
+            transform: yawTransform(
+                position: SIMD3<Float>(cx + 71.4, roadY, cz - 16.0 - crossOffset * 0.5),
+                yaw: 0.35,
+                scale: SIMD3<Float>(0.85, 1.0, 1.6)
+            )
+        ))
+        let stainSpots: [(Float, Float, Float)] = [
+            (-31.0, -65.0, 1.25), (33.0, 65.0, 1.05), (65.0, 30.0, 0.95), (-64.5, -18.0, 0.9)
+        ]
+        for spot in stainSpots {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.decalStain,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + spot.0, blockGroundY + 0.007, cz + spot.1),
+                    yaw: spot.0 * 0.19,
+                    scale: SIMD3<Float>(spot.2, 1.0, spot.2 * 0.82)
+                )
+            ))
+        }
+        for (index, spot) in [SIMD2<Float>(-34.2, -65.0), SIMD2<Float>(35.8, 65.0), SIMD2<Float>(65.4, 32.4)].enumerated() {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.propTrash,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + spot.x, blockGroundY, cz + spot.y),
+                    yaw: Float(index) * 1.1 + 0.3
+                )
+            ))
+        }
+        instances.append(CityInstanceSpec(
+            prototype: CityProto.propUtilityPole,
+            transform: yawTransform(
+                position: SIMD3<Float>(cx + (random(col: col, row: row, salt: 503) - 0.5) * 30.0, blockGroundY, cz - 66.9),
+                yaw: 0.0
+            )
+        ))
 
         return CityChunkSpec(
             coord: coord,

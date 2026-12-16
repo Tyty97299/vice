@@ -659,7 +659,7 @@ private final class OutfitCardView: UIView {
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.axis = .vertical
         stack.alignment = .fill
-        stack.spacing = 5
+        stack.spacing = 3
         addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
@@ -767,6 +767,7 @@ final class PhoneGraphicsTabView: UIView {
     private let ssaoSlider = UISlider()
     private let intensitySlider = UISlider()
     private let bloomSlider = UISlider()
+    private let grainSwitch = UISwitch()
     private let ssaoValue = M7Style.label("", size: 10, weight: .heavy, color: M7Style.cyan, mono: true, alignment: .right)
     private let intensityValue = M7Style.label("", size: 10, weight: .heavy, color: M7Style.cyan, mono: true, alignment: .right)
     private let bloomValue = M7Style.label("", size: 10, weight: .heavy, color: M7Style.cyan, mono: true, alignment: .right)
@@ -798,6 +799,9 @@ final class PhoneGraphicsTabView: UIView {
         intensitySlider.maximumValue = RenderSettings.ssaoIntensityRange.upperBound
         bloomSlider.minimumValue = RenderSettings.bloomThresholdRange.lowerBound
         bloomSlider.maximumValue = RenderSettings.bloomThresholdRange.upperBound
+        grainSwitch.translatesAutoresizingMaskIntoConstraints = false
+        grainSwitch.onTintColor = M7Style.cyan
+        grainSwitch.accessibilityLabel = "Film grain"
 
         func caption(_ text: String) -> UILabel {
             let label = M7Style.label(text, size: 9.5, weight: .heavy, color: UIColor(white: 1.0, alpha: 0.80))
@@ -826,6 +830,7 @@ final class PhoneGraphicsTabView: UIView {
             row(caption("SSAO RADIUS"), ssaoSlider, valueLabel(ssaoValue)),
             row(caption("SSAO INTENSITY"), intensitySlider, valueLabel(intensityValue)),
             row(caption("BLOOM THRESHOLD"), bloomSlider, valueLabel(bloomValue)),
+            row(caption("FILM GRAIN"), grainSwitch),
             summaryLabel
         ])
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -845,6 +850,7 @@ final class PhoneGraphicsTabView: UIView {
         ssaoSlider.addAction(UIAction { [weak self] _ in self?.slidersChanged() }, for: .valueChanged)
         intensitySlider.addAction(UIAction { [weak self] _ in self?.slidersChanged() }, for: .valueChanged)
         bloomSlider.addAction(UIAction { [weak self] _ in self?.slidersChanged() }, for: .valueChanged)
+        grainSwitch.addAction(UIAction { [weak self] _ in self?.grainChanged() }, for: .valueChanged)
         update(settings: RenderSettings())
     }
 
@@ -876,6 +882,12 @@ final class PhoneGraphicsTabView: UIView {
         apply(next)
     }
 
+    private func grainChanged() {
+        var next = settings
+        next.filmGrainEnabled = grainSwitch.isOn
+        apply(next)
+    }
+
     private func apply(_ newSettings: RenderSettings) {
         let clamped = newSettings.clamped()
         settings = clamped
@@ -902,7 +914,14 @@ final class PhoneGraphicsTabView: UIView {
         ssaoValue.text = String(format: "%.2f m", value.ssaoRadius)
         intensityValue.text = String(format: "%.2f", value.ssaoIntensity)
         bloomValue.text = String(format: "%.2f", value.bloomThreshold)
-        summaryLabel.text = "LIVE · \(value.quality.summary) Changes apply behind the phone and save on this device."
+        grainSwitch.isOn = value.filmGrainEnabled
+        let tierNote: String
+        switch value.quality.tier {
+        case .low: tierNote = "Low tier drops rain, decals and reflections."
+        case .medium: tierNote = "Medium tier keeps rain, decals and SSR reflections."
+        case .high: tierNote = "High tier keeps full rain, decals, reflections and film grain."
+        }
+        summaryLabel.text = "LIVE · \(value.quality.summary) \(tierNote) Changes save on this device."
     }
 }
 
@@ -921,7 +940,7 @@ final class PhoneSettingsTabView: UIView {
         translatesAutoresizingMaskIntoConstraints = false
         backgroundColor = .clear
 
-        let titleLabel = M7Style.label("VICE 0.8.0 · M8 SOUND & RADIO", size: 13, weight: .heavy, color: .white)
+        let titleLabel = M7Style.label("VICE 0.9.0 · M9 REALISM", size: 13, weight: .heavy, color: .white)
         let infoLabel = M7Style.label(
             "All progress and audio settings save on this device. The game uses no network connection.",
             size: 10, weight: .medium, color: UIColor(white: 1.0, alpha: 0.82), lines: 2

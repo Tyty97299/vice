@@ -36,7 +36,7 @@ func checkEqual<T: Equatable>(_ value: T, _ expected: T, _ name: String) {
 
 // MARK: - Uniform layout
 
-checkEqual(MemoryLayout<FrameUniforms>.stride, 1024, "FrameUniforms stride is 1024")
+checkEqual(MemoryLayout<FrameUniforms>.stride, 1056, "FrameUniforms stride is 1056")
 checkEqual(MemoryLayout<SSAOUniforms>.stride, 240, "SSAOUniforms stride is 240")
 checkEqual(MemoryLayout<SSAOBlurUniforms>.stride, 48, "SSAOBlurUniforms stride is 48")
 checkEqual(MemoryLayout<BloomUniforms>.stride, 32, "BloomUniforms stride is 32")
@@ -630,7 +630,7 @@ checkEqual(CityProto.building(style: .modern, floors: 14), 29, "last building pr
 checkEqual(CityProto.signBase, 30, "sign prototype base index")
 checkEqual(CityProto.signCount, 10, "ten neon sign prototypes")
 checkEqual(CityProto.player, 42, "player prototype index")
-checkEqual(CityProto.prototypeCount, 204, "204 shared prototypes")
+checkEqual(CityProto.prototypeCount, 217, "217 shared prototypes")
 
 var deterministicCity = true
 var sameChunkInstances = 0
@@ -1988,7 +1988,7 @@ check(m6BarrierMesh.vertices.count > 500 && m6BarrierHalfX > 1.6 && m6BarrierMax
 
 // Pedestrian crowd.
 var m6Peds = PedestrianWorld(world: m6World)
-checkEqual(m6Peds.peds.count, 40, "forty pooled pedestrians")
+checkEqual(m6Peds.peds.count, 48, "forty-eight pooled pedestrians")
 check(m6Peds.visibleCount(near: m6Start, radius: 70.0) >= 20, "at least twenty pedestrians are visible near the start (\(m6Peds.visibleCount(near: m6Start, radius: 70.0)))")
 check(m6Peds.distinctStyles >= 7, "promenade crowd mixes seven civilian outfits")
 let m6PedHeights = m6Peds.peds.map { $0.heightScale }
@@ -2024,7 +2024,7 @@ for (index, ped) in m6Peds.peds.enumerated() {
     let point = SIMD2<Float>(ped.position.x, ped.position.z)
     if simd_distance(point, m6StartScreenshot[index]) > 1.5 { m6PedsMoved += 1 }
 }
-check(m6PedsMoved >= 24, "promenade groups cover ground and cross (\(m6PedsMoved) of 40 moved)")
+check(m6PedsMoved >= 26, "promenade groups cover ground and cross (\(m6PedsMoved) of 48 moved)")
 
 // City sidewalk crowd rebuild.
 var m6CityPeds = PedestrianWorld(world: m6World)
@@ -2362,7 +2362,7 @@ checkEqual(CityProto.storeGarage, 200, "garage storefront prototype index")
 checkEqual(CityProto.cashBundle, 201, "cash wad prototype index")
 checkEqual(CityProto.missionBeaconGold, 202, "gold mission beacon prototype index")
 checkEqual(CityProto.missionBeaconCyan, 203, "cyan mission beacon prototype index")
-checkEqual(CityProto.prototypeCount, 204, "204 shared prototypes including M7")
+checkEqual(CityProto.prototypeCount, 217, "217 shared prototypes including M7 and M9")
 checkEqual(CityProto.store(kind: .clothing), CityProto.storeClothing, "store prototype lookup for clothing")
 checkEqual(CityProto.store(kind: .garage), CityProto.storeGarage, "store prototype lookup for garage")
 
@@ -3357,10 +3357,576 @@ var m8Rev = VehicleDrivetrain()
 let m8Blip = m8Rev.update(deltaTime: 0.1, speedKmh: 0, throttle: 1.0, inCar: true)
 check(m8Blip.rpm > VehicleDrivetrain.idleRPM, "M8 throttle blips RPM while stationary")
 
+// MARK: - M9 realism pass
+
+// Graphics tiers: Low drops rain, decals and reflections; High and Ultra share
+// the full tier. Every tier stays bounded and ordered.
+checkEqual(GraphicsQuality.low.tier, .low, "M9 low quality maps to the low tier")
+checkEqual(GraphicsQuality.medium.tier, .medium, "M9 medium quality maps to the medium tier")
+checkEqual(GraphicsQuality.high.tier, .high, "M9 high quality maps to the high tier")
+checkEqual(GraphicsQuality.ultra.tier, .high, "M9 ultra quality shares the high tier")
+check(!GraphicsQuality.low.supportsRain && !GraphicsQuality.low.supportsDecals && !GraphicsQuality.low.supportsWetReflections && !GraphicsQuality.low.supportsFineProps, "M9 low tier drops rain, decals, reflections and fine props")
+for quality in [GraphicsQuality.medium, .high, .ultra] {
+    check(quality.supportsRain && quality.supportsDecals && quality.supportsWetReflections && quality.supportsFineProps, "M9 \(quality.rawValue) tier keeps rain, decals, reflections and fine props")
+}
+checkEqual(GraphicsQuality.low.maxRainStreaks, 0, "M9 low tier draws no rain streaks")
+checkEqual(GraphicsQuality.medium.maxRainStreaks, 360, "M9 medium tier rain streak cap")
+checkEqual(GraphicsQuality.high.maxRainStreaks, 720, "M9 high tier rain streak cap")
+check(GraphicsQuality.high.maxRainStreaks == M9PrototypeBudget.maxRainStreaksHigh, "M9 rain cap matches the prototype budget")
+check(GraphicsQuality.low.maxRenderedPedestrians < GraphicsQuality.medium.maxRenderedPedestrians && GraphicsQuality.medium.maxRenderedPedestrians < GraphicsQuality.high.maxRenderedPedestrians, "M9 pedestrian budget grows by tier")
+check(GraphicsQuality.low.maxRenderedCars < GraphicsQuality.medium.maxRenderedCars && GraphicsQuality.medium.maxRenderedCars < GraphicsQuality.high.maxRenderedCars, "M9 traffic budget grows by tier")
+check(GraphicsQuality.low.propDetailRange < GraphicsQuality.medium.propDetailRange && GraphicsQuality.medium.propDetailRange < GraphicsQuality.high.propDetailRange, "M9 prop detail range grows by tier")
+checkEqual(GraphicsQuality.low.skinnedCharacterRange, GraphicsQuality.low.propDetailRange, "M9 skinned range matches prop range at low")
+checkEqual(GraphicsQuality.low.postStrength.x, 0, "M9 low tier has no film grain")
+check(GraphicsQuality.medium.postStrength.x > 0 && GraphicsQuality.high.postStrength.x > GraphicsQuality.medium.postStrength.x, "M9 film grain grows from medium to high")
+check(GraphicsQuality.low.postStrength.w == 0 && GraphicsQuality.medium.postStrength.w == 1, "M9 reflection strength turns off at low")
+check(GraphicsQuality.high.postStrength.y > GraphicsQuality.medium.postStrength.y, "M9 motion blur scales up at high")
+for tier in GraphicsTier.allCases {
+    check(!tier.title.isEmpty && !tier.summary.isEmpty, "M9 \(tier.rawValue) tier has a title and summary")
+}
+
+// Weather state machine: cycles all four kinds, ramps rain and wetness,
+// fires lightning in storms and stays inside bounds.
+var m9Weather = WeatherSystem(seed: 0x1234)
+let m9WeatherStart = m9Weather.snapshot
+checkEqual(m9WeatherStart.kind, .rainShower, "M9 weather starts in a rain shower")
+checkEqual(m9WeatherStart.phaseTime, 0, "M9 weather starts at phase time zero")
+check(m9WeatherStart.rainIntensity > 0.0 && m9WeatherStart.rainIntensity <= 1.0, "M9 weather starts with rain already falling")
+var m9WeatherKinds = Set<WeatherKind>()
+var m9WeatherBoundsOK = true
+var m9WeatherFiniteOK = true
+var m9WeatherMaxRain: Float = 0
+var m9WeatherMinRain: Float = 1
+var m9WeatherMaxCloud: Float = 0
+var m9WeatherMaxWet: Float = 0
+var m9WeatherMinWet: Float = 1
+var m9LightningFlashes = 0
+var m9PreviousSerial = 0
+var m9PhaseChanges = 0
+var m9LastPhaseIndex = m9Weather.snapshot.phaseIndex
+var m9MaxFlash: Float = 0
+for step in 0..<24000 {
+    let snap = m9Weather.update(deltaTime: 1.0 / 60.0)
+    if step % 3 == 0 {
+        m9WeatherKinds.insert(snap.kind)
+    }
+    if snap.phaseIndex != m9LastPhaseIndex {
+        m9PhaseChanges += 1
+        m9LastPhaseIndex = snap.phaseIndex
+    }
+    for value in [snap.rainIntensity, snap.wetness, snap.cloudCover, snap.wind, snap.lightningFlash, snap.darkness, snap.fogBoost] {
+        if !value.isFinite { m9WeatherFiniteOK = false }
+        if value < 0.0 || value > 1.0 { m9WeatherBoundsOK = false }
+    }
+    for value in [snap.lightningAzimuth, snap.phaseTime, snap.phaseDuration] {
+        if !value.isFinite { m9WeatherFiniteOK = false }
+        if value < 0.0 || value > 20.0 { m9WeatherBoundsOK = false }
+    }
+    m9WeatherMaxRain = max(m9WeatherMaxRain, snap.rainIntensity)
+    m9WeatherMinRain = min(m9WeatherMinRain, snap.rainIntensity)
+    m9WeatherMaxCloud = max(m9WeatherMaxCloud, snap.cloudCover)
+    m9WeatherMaxWet = max(m9WeatherMaxWet, snap.wetness)
+    m9WeatherMinWet = min(m9WeatherMinWet, snap.wetness)
+    m9MaxFlash = max(m9MaxFlash, snap.lightningFlash)
+    if snap.lightningSerial > m9PreviousSerial {
+        m9LightningFlashes += snap.lightningSerial - m9PreviousSerial
+        m9PreviousSerial = snap.lightningSerial
+        check(snap.lightningFlash > 0.5, "M9 lightning strike starts with a bright flash")
+        check(snap.kind == .thunderstorm, "M9 lightning only strikes in a thunderstorm")
+    }
+}
+check(m9WeatherKinds.contains(.clear), "M9 weather reaches a clear phase")
+check(m9WeatherKinds.contains(.tradeWind), "M9 weather reaches a trade-wind phase")
+check(m9WeatherKinds.contains(.rainShower), "M9 weather reaches a rain-shower phase")
+check(m9WeatherKinds.contains(.thunderstorm), "M9 weather reaches a thunderstorm phase")
+checkEqual(m9WeatherKinds.count, 4, "M9 weather cycles all four kinds")
+check(m9PhaseChanges >= 8, "M9 weather changes phase over 400 seconds (\(m9PhaseChanges) changes)")
+check(m9WeatherMaxRain > 0.9 && m9WeatherMinRain < 0.05, "M9 rain intensity varies from storm to dry")
+check(m9WeatherMaxCloud > 0.9 && m9WeatherMaxCloud <= 1.0, "M9 cloud cover reaches storms and stays bounded")
+check(m9WeatherMaxWet > 0.7 && m9WeatherMinWet < 0.25, "M9 streets soak in rain and dry in clear weather")
+check(m9WeatherMaxWet <= 1.0 && m9WeatherMinWet >= 0.0, "M9 wetness stays in zero to one")
+check(m9LightningFlashes >= 3, "M9 thunderstorms fire repeated lightning flashes (\(m9LightningFlashes))")
+check(m9MaxFlash <= 1.0 && m9MaxFlash >= 0.7, "M9 lightning flash stays bounded")
+check(m9WeatherFiniteOK, "M9 weather outputs are always finite")
+check(m9WeatherBoundsOK, "M9 weather outputs are always bounded")
+let m9WeatherIdleZero = m9Weather.update(deltaTime: 0.0)
+check(m9WeatherIdleZero == m9Weather.snapshot, "M9 zero weather step returns the current snapshot")
+let m9BadWeatherStep = m9Weather.update(deltaTime: Float.nan)
+check(m9BadWeatherStep.rainIntensity.isFinite, "M9 non-finite weather step is ignored")
+var m9WeatherA = WeatherSystem(seed: 0xABCDEF)
+var m9WeatherB = WeatherSystem(seed: 0xABCDEF)
+var m9WeatherC = WeatherSystem(seed: 0x13579B)
+for _ in 0..<1800 {
+    _ = m9WeatherA.update(deltaTime: 1.0 / 60.0)
+    _ = m9WeatherB.update(deltaTime: 1.0 / 60.0)
+    _ = m9WeatherC.update(deltaTime: 1.0 / 60.0)
+}
+check(m9WeatherA.snapshot == m9WeatherB.snapshot, "M9 weather is deterministic for a seed")
+check(m9WeatherA.snapshot.phaseDuration != m9WeatherC.snapshot.phaseDuration || m9WeatherA.snapshot.lightningSerial != m9WeatherC.snapshot.lightningSerial || m9WeatherA.snapshot.rainIntensity != m9WeatherC.snapshot.rainIntensity, "M9 weather seed changes the cycle")
+
+// Tier gating drops rain work on Low.
+let m9WetStorm = m9Weather.snapshot
+check(m9WetStorm.cloudCover >= 0.0, "M9 sampled weather snapshot is valid")
+let m9LowSnap = m9Weather.snapshot(for: .low)
+checkEqual(m9LowSnap.rainIntensity, 0.0, "M9 low tier snapshot drops rain")
+checkEqual(m9LowSnap.lightningFlash, 0.0, "M9 low tier snapshot drops lightning")
+check(m9LowSnap.wetness <= 0.12, "M9 low tier caps street wetness")
+let m9HighSnap = m9Weather.snapshot(for: .high)
+checkEqual(m9HighSnap, m9Weather.snapshot, "M9 high tier snapshot keeps the full weather")
+let m9MediumSnap = m9Weather.snapshot(for: .medium)
+check(m9MediumSnap.rainIntensity <= 0.85 + 0.0001 && m9MediumSnap.lightningFlash <= m9Weather.snapshot.lightningFlash + 0.0001, "M9 medium tier caps rain and lightning")
+
+// Detail texture: load-time RGBA map with normal, roughness and grime data.
+let m9Detail = M9DetailTexture.generateRGBA()
+checkEqual(m9Detail.count, 128 * 128 * 4, "M9 detail texture is 128 by 128 RGBA")
+let m9DetailAgain = M9DetailTexture.generateRGBA()
+check(m9Detail == m9DetailAgain, "M9 detail texture is deterministic")
+var m9DetailMin: UInt8 = 255
+var m9DetailMax: UInt8 = 0
+var m9DetailRoughMin: UInt8 = 255
+var m9DetailRoughMax: UInt8 = 0
+var m9DetailDirtMin: UInt8 = 255
+var m9DetailDirtMax: UInt8 = 0
+for i in stride(from: 0, to: m9Detail.count, by: 4) {
+    m9DetailMin = min(m9DetailMin, m9Detail[i], m9Detail[i + 1])
+    m9DetailMax = max(m9DetailMax, m9Detail[i], m9Detail[i + 1])
+    m9DetailRoughMin = min(m9DetailRoughMin, m9Detail[i + 2])
+    m9DetailRoughMax = max(m9DetailRoughMax, m9Detail[i + 2])
+    m9DetailDirtMin = min(m9DetailDirtMin, m9Detail[i + 3])
+    m9DetailDirtMax = max(m9DetailDirtMax, m9Detail[i + 3])
+}
+check(m9DetailMax > m9DetailMin + 100, "M9 detail normal map uses the full byte range")
+check(m9DetailRoughMax > m9DetailRoughMin + 60, "M9 detail roughness map has variation")
+check(m9DetailDirtMax > m9DetailDirtMin + 80, "M9 detail dirt map has variation")
+let m9SmallDetail = M9DetailTexture.generateRGBA(size: 32)
+checkEqual(m9SmallDetail.count, 32 * 32 * 4, "M9 detail texture honours a custom size")
+let m9TinyDetail = M9DetailTexture.generateRGBA(size: 2)
+checkEqual(m9TinyDetail.count, 8 * 8 * 4, "M9 detail texture clamps tiny sizes")
+
+// Animation clip coverage: every required action exists with joints and time.
+let m9RequiredClips: [M9AnimationClip] = [.idle, .walk, .jog, .sprint, .turn, .jump, .land, .fall, .getUp, .enterCar, .exitCar, .phoneStop, .sit, .lookAt]
+for clip in m9RequiredClips {
+    guard let info = M9AnimationCoverage.info(for: clip) else {
+        check(false, "M9 clip \(clip.rawValue) exists")
+        continue
+    }
+    check(info.duration > 0.1 && info.duration < 10.0, "M9 clip \(clip.rawValue) has a sane duration")
+    check(!info.joints.isEmpty, "M9 clip \(clip.rawValue) drives at least one joint")
+    check(info.joints.allSatisfy { M9Joint.allCases.contains($0) }, "M9 clip \(clip.rawValue) uses known joints")
+}
+checkEqual(M9AnimationCoverage.clips.count, M9AnimationClip.allCases.count, "M9 coverage lists every animation clip")
+for clip in [M9AnimationClip.walk, .jog, .sprint, .idle, .phoneStop, .sit, .lookAt] {
+    check(M9AnimationCoverage.info(for: clip)?.loops == true, "M9 clip \(clip.rawValue) loops")
+}
+for clip in [M9AnimationClip.fall, .getUp, .enterCar, .exitCar, .jump, .land] {
+    check(M9AnimationCoverage.info(for: clip)?.loops == false, "M9 clip \(clip.rawValue) plays once")
+}
+check((M9AnimationCoverage.info(for: .walk)?.joints.contains(.footL) ?? false) && (M9AnimationCoverage.info(for: .walk)?.joints.contains(.footR) ?? false), "M9 walk clip drives both feet")
+check((M9AnimationCoverage.info(for: .sprint)?.joints.contains(.head) ?? false), "M9 sprint clip drives the head")
+check((M9AnimationCoverage.info(for: .phoneStop)?.joints.contains(.handR) ?? false) && (M9AnimationCoverage.info(for: .phoneStop)?.joints.contains(.head) ?? false), "M9 phone-stop clip drives head and hand")
+
+// Joint limits: every joint has a valid range and clamps extreme poses.
+checkEqual(M9Joint.allCases.count, 16, "M9 rig has sixteen joints")
+checkEqual(M9Joint.allCases.count, CharacterRig.partCount, "M9 joints match the character rig part count")
+for joint in M9Joint.allCases {
+    let limit = M9JointLimits.limit(for: joint)
+    check(limit.pitchMin < limit.pitchMax && limit.rollMin < limit.rollMax && limit.yawMin < limit.yawMax, "M9 joint \(joint) has valid limits")
+    check(limit.pitchMin.isFinite && limit.pitchMax.isFinite && limit.rollMin.isFinite && limit.rollMax.isFinite && limit.yawMin.isFinite && limit.yawMax.isFinite, "M9 joint \(joint) limits are finite")
+    checkEqual(M9JointLimits.clampPitch(99.0, joint: joint), limit.pitchMax, "M9 joint \(joint) clamps high pitch")
+    checkEqual(M9JointLimits.clampRoll(-99.0, joint: joint), limit.rollMin, "M9 joint \(joint) clamps low roll")
+    checkEqual(M9JointLimits.clampYaw(99.0, joint: joint), limit.yawMax, "M9 joint \(joint) clamps high yaw")
+    checkEqual(M9JointLimits.clampPitch(Float.nan, joint: joint), 0.0, "M9 joint \(joint) clamps non-finite pitch")
+}
+let m9KneeLimit = M9JointLimits.limit(for: .lowerLegL)
+check(m9KneeLimit.pitchMin >= 0.0, "M9 knee cannot bend backwards")
+
+// Foot placement and IK: cadence follows speed, stride matches speed, and the
+// two-bone leg solver reaches flat ground, steps and slopes without popping.
+let m9CadenceIdle = M9FootPlacement.cadence(speedMps: 0.0)
+let m9CadenceWalk = M9FootPlacement.cadence(speedMps: 1.5)
+let m9CadenceRun = M9FootPlacement.cadence(speedMps: 6.0)
+check(m9CadenceIdle >= 0.8 && m9CadenceIdle <= 5.4, "M9 cadence idle is bounded")
+check(m9CadenceWalk > m9CadenceIdle && m9CadenceRun > m9CadenceWalk, "M9 cadence rises with speed")
+checkEqual(M9FootPlacement.cadence(speedMps: 100.0), 5.4, "M9 cadence is capped")
+checkEqual(M9FootPlacement.cadence(speedMps: -4.0), M9FootPlacement.cadence(speedMps: 0.0), "M9 negative speed clamps cadence")
+checkEqual(M9FootPlacement.cadence(speedMps: Float.nan, gaitScale: 1.0), M9FootPlacement.cadence(speedMps: 0.0), "M9 non-finite speed clamps cadence")
+checkNear(M9FootPlacement.strideLength(speedMps: 1.8, cadenceHz: 1.5), 1.2, tolerance: 0.001, "M9 stride length is speed over cadence")
+check(M9FootPlacement.strideLength(speedMps: 5.0, cadenceHz: 2.0) > M9FootPlacement.strideLength(speedMps: 1.0, cadenceHz: 2.0), "M9 stride length grows with speed")
+let m9FlatLeg = M9FootPlacement.solveLeg(hipHeight: 0.88, footForward: 0.0, footHeight: 0.0)
+check(m9FlatLeg.kneeAngle.isFinite && m9FlatLeg.thighAngle.isFinite && m9FlatLeg.ankleHeight.isFinite, "M9 leg IK returns finite angles")
+checkNear(m9FlatLeg.ankleHeight, 0.0, tolerance: 0.02, "M9 leg IK reaches flat ground")
+check(m9FlatLeg.kneeAngle >= 0.0 && m9FlatLeg.kneeAngle <= 2.25, "M9 leg IK knee stays inside the joint limit")
+check(m9FlatLeg.thighAngle >= -0.6 && m9FlatLeg.thighAngle <= 2.05, "M9 leg IK thigh stays inside the joint limit")
+let m9StepLeg = M9FootPlacement.solveLeg(hipHeight: 0.96, footForward: 0.12, footHeight: 0.24)
+checkNear(m9StepLeg.ankleHeight, 0.24, tolerance: 0.02, "M9 leg IK reaches a 24 cm step")
+let m9SlopeLeg = M9FootPlacement.solveLeg(hipHeight: 0.80, footForward: -0.10, footHeight: -0.08)
+checkNear(m9SlopeLeg.ankleHeight, -0.08, tolerance: 0.02, "M9 leg IK reaches down a slope")
+let m9StretchLeg = M9FootPlacement.solveLeg(hipHeight: 8.0, footForward: 5.0, footHeight: -9.0)
+check(m9StretchLeg.kneeAngle.isFinite && m9StretchLeg.kneeAngle <= 2.25 && m9StretchLeg.thighAngle.isFinite && m9StretchLeg.thighAngle <= 2.05, "M9 leg IK clamps overstretched targets")
+let m9BadLeg = M9FootPlacement.solveLeg(hipHeight: Float.nan, footForward: Float.infinity, footHeight: Float.nan)
+check(m9BadLeg.kneeAngle.isFinite && m9BadLeg.thighAngle.isFinite && m9BadLeg.ankleHeight.isFinite, "M9 leg IK handles non-finite targets")
+
+// Rig animation extras: turn lean, fall/get-up, sit, enter car, look-at.
+var m9TurnAnim = CharacterAnimationState()
+var m9TurnState = m5PlayerState(speed: 4.0, sprinting: false, grounded: true, stride: 0.8)
+m9TurnState.yaw = 0.35
+for _ in 0..<6 {
+    m9TurnAnim = CharacterRig.updatedAnimation(m9TurnAnim, state: m9TurnState, deltaTime: 1.0 / 60.0, landed: false)
+}
+check(m9TurnAnim.turnLean < -0.05, "M9 rig leans the torso into a turn")
+var m9FallAnim = CharacterAnimationState()
+let m9HardFall = m5PlayerState(speed: 1.0, sprinting: false, grounded: false, stride: 0.4, vertical: -9.0)
+for _ in 0..<20 {
+    m9FallAnim = CharacterRig.updatedAnimation(m9FallAnim, state: m9HardFall, deltaTime: 1.0 / 60.0, landed: false)
+}
+check(m9FallAnim.fallBlend > 0.8, "M9 hard fall blends into the fall pose")
+let m9FallPose = CharacterRig.solve(animation: m9FallAnim, basePosition: m5Origin, yaw: 0.0)
+check(m9FallPose.headHeight < m5IdlePose.headHeight - 0.25, "M9 fall pose drops the body toward the ground")
+check(m9FallPose.parts.count == 16, "M9 fall pose still emits all sixteen parts")
+let m9LandHard = m5PlayerState(speed: 0.0, sprinting: false, grounded: true, stride: 0.4)
+m9FallAnim = CharacterRig.updatedAnimation(m9FallAnim, state: m9LandHard, deltaTime: 1.0 / 60.0, landed: true)
+checkNear(m9FallAnim.getUpTimer, 0.72, tolerance: 0.001, "M9 landing from a hard fall starts get-up")
+var m9GetUpDecay = m9FallAnim
+for _ in 0..<30 {
+    m9GetUpDecay = CharacterRig.updatedAnimation(m9GetUpDecay, state: m9LandHard, deltaTime: 1.0 / 60.0, landed: false)
+}
+check(m9GetUpDecay.getUpTimer < m9FallAnim.getUpTimer, "M9 get-up timer runs down")
+var m9SitAnim = CharacterAnimationState()
+m9SitAnim.sitBlend = 1.0
+let m9SitPose = CharacterRig.solve(animation: m9SitAnim, basePosition: m5Origin, yaw: 0.0)
+check(m9SitPose.hipsHeight < m5IdlePose.hipsHeight - 0.12, "M9 sit pose lowers the hips onto a bench")
+check(abs(min(m9SitPose.leftFootSoleY, m9SitPose.rightFootSoleY)) < 0.05, "M9 sit pose keeps the feet grounded")
+var m9EnterAnim = CharacterAnimationState()
+m9EnterAnim.enterCarBlend = 1.0
+let m9EnterPose = CharacterRig.solve(animation: m9EnterAnim, basePosition: m5Origin, yaw: 0.0)
+check(m9EnterPose.hipsHeight < m5IdlePose.hipsHeight - 0.10, "M9 enter-car blend lowers the body into the seat")
+var m9LookAnim = CharacterAnimationState()
+for _ in 0..<40 {
+    m9LookAnim = CharacterRig.updatedLookAt(m9LookAnim, targetYaw: 1.4, targetPitch: 0.9, deltaTime: 1.0 / 60.0)
+}
+let m9HeadLimit = M9JointLimits.limit(for: .head)
+check(m9LookAnim.lookYaw > 0.3 && m9LookAnim.lookYaw <= m9HeadLimit.yawMax * 0.92 + 0.001, "M9 look-at turns the head and clamps yaw")
+check(m9LookAnim.lookPitch > 0.1 && m9LookAnim.lookPitch <= m9HeadLimit.pitchMax * 0.75 + 0.001, "M9 look-at tilts the head and clamps pitch")
+var m9LookPoseAnim = CharacterAnimationState()
+m9LookPoseAnim.lookYaw = 0.5
+let m9LookPose = CharacterRig.solve(animation: m9LookPoseAnim, basePosition: m5Origin, yaw: 0.0)
+check(m9LookPose.headHeight.isFinite && abs(m9LookPose.headHeight - m5IdlePose.headHeight) < 0.2, "M9 look-at pose stays attached to the body")
+let m9BadLook = CharacterRig.updatedLookAt(CharacterAnimationState(), targetYaw: Float.nan, targetPitch: Float.infinity, deltaTime: Float.nan)
+check(m9BadLook.lookYaw.isFinite && m9BadLook.lookPitch.isFinite, "M9 look-at handles non-finite input")
+let m9IkPose = CharacterRig.solve(animation: CharacterAnimationState(), basePosition: m5Origin, yaw: 0.0, footGroundOffsets: SIMD2<Float>(0.18, 0.0))
+check(m9IkPose.parts.count == 16 && m9IkPose.leftFootSoleY.isFinite && m9IkPose.rightFootSoleY.isFinite, "M9 foot ground offsets keep a valid pose")
+var m9CrowdTurn = CharacterAnimationState()
+for _ in 0..<20 {
+    m9CrowdTurn = CharacterRig.updatedCrowdAnimation(m9CrowdTurn, speed: 2.0, deltaTime: 1.0 / 60.0, hurry: false, phoneTarget: 0.0, carryTarget: 0.0, turnRate: 0.3, sitTarget: 0.0, footstepScale: 1.1)
+}
+check(m9CrowdTurn.turnLean > 0.1, "M9 crowd animation adds torso lean from turn rate")
+var m9CrowdSit = CharacterAnimationState()
+for _ in 0..<40 {
+    m9CrowdSit = CharacterRig.updatedCrowdAnimation(m9CrowdSit, speed: 0.0, deltaTime: 1.0 / 60.0, hurry: false, phoneTarget: 0.0, carryTarget: 0.0, turnRate: 0.0, sitTarget: 1.0, footstepScale: 1.0)
+}
+check(m9CrowdSit.sitBlend > 0.95, "M9 crowd animation blends into a seated pose")
+
+// Archetypes: at least six civilian types with different builds, heights,
+// clothes, hair and gaits, plus police and player outfit skins.
+check(M9ArchetypeCatalog.civilianCount >= 6, "M9 has at least six civilian archetypes")
+checkEqual(M9ArchetypeCatalog.civilians.count, 6, "M9 civilian catalog lists six archetypes")
+checkEqual(M9ArchetypeCatalog.styleCount, 11, "M9 skinned style count is eleven")
+checkEqual(M9ArchetypeCatalog.playerStyles.count, 4, "M9 player outfits have four skinned styles")
+checkEqual(M9ArchetypeCatalog.policeIndex, 6, "M9 police uses style index six")
+checkEqual(Set(M9ArchetypeCatalog.civilians.map { $0.name }).count, 6, "M9 archetype names are distinct")
+checkEqual(Set(M9ArchetypeCatalog.civilians.map { $0.hairStyle }).count, 6, "M9 archetypes use distinct hair styles")
+checkEqual(Set(M9ArchetypeCatalog.civilians.map { $0.heightScale }).count, 6, "M9 archetypes have distinct heights")
+checkEqual(Set(M9ArchetypeCatalog.civilians.map { $0.cadenceScale }).count, 6, "M9 archetypes have distinct gaits")
+checkEqual(Set(M9ArchetypeCatalog.civilians.map { $0.top }).count, 6, "M9 archetypes wear distinct top colours")
+checkEqual(Set(M9ArchetypeCatalog.civilians.map { $0.bottom }).count, 6, "M9 archetypes wear distinct bottom colours")
+let m9CivHeights = M9ArchetypeCatalog.civilians.map { $0.heightScale }
+check((m9CivHeights.max() ?? 0) - (m9CivHeights.min() ?? 0) > 0.12, "M9 archetype heights span a realistic range")
+let m9CivShoulders = M9ArchetypeCatalog.civilians.map { $0.shoulderWidth }
+check((m9CivShoulders.max() ?? 0) - (m9CivShoulders.min() ?? 0) > 0.04, "M9 archetype builds span slim to broad")
+check(M9ArchetypeCatalog.civilians.contains { $0.hasSkirt }, "M9 catalog includes a skirted outfit")
+check(M9ArchetypeCatalog.civilians.allSatisfy { $0.skin.x >= 0 && $0.skin.x <= 1 && $0.top.z >= 0 && $0.top.z <= 1 && $0.hairStyle >= 0 && $0.hairStyle <= 6 }, "M9 archetype colours and hair stay in range")
+checkEqual(M9ArchetypeCatalog.pedestrianArchetype(id: 0), 0, "M9 pedestrian archetype zero")
+checkEqual(M9ArchetypeCatalog.pedestrianArchetype(id: 7), 1, "M9 pedestrian archetype wraps modulo six")
+checkEqual(M9ArchetypeCatalog.pedestrianArchetype(id: -1), 5, "M9 negative pedestrian archetype wraps safely")
+checkEqual(M9ArchetypeCatalog.archetype(forSkinStyle: 6).id, 6, "M9 police skin style resolves to the police archetype")
+checkEqual(M9ArchetypeCatalog.archetype(forSkinStyle: 7).name, "Lead", "M9 default player style resolves to the lead outfit")
+checkEqual(M9ArchetypeCatalog.archetype(forSkinStyle: 10).name, "Marisol Suit", "M9 last player style resolves to the suit outfit")
+checkEqual(M9ArchetypeCatalog.archetype(forSkinStyle: 11).id, 0, "M9 skin style wraps around the catalog")
+
+// Skinned meshes: every style is a continuous body within vertex and index
+// budgets, with valid joints, normalized weights and a 16-matrix palette.
+checkEqual(MemoryLayout<M9SkinnedVertex>.stride, 96, "M9 skinned vertex stride is 96 bytes")
+checkEqual(M9SkinCatalog.jointsPerInstance, 16, "M9 skin palette holds sixteen joints")
+checkEqual(M9SkinCatalog.styleCount, M9ArchetypeCatalog.styleCount, "M9 skin catalog matches the archetype style count")
+checkEqual(M9SkinCatalog.bindPose.count, 16, "M9 bind pose has sixteen bones")
+checkEqual(M9SkinCatalog.bindInverse.count, 16, "M9 bind inverse has sixteen bones")
+let m9SkinnedMeshes = M9SkinCatalog.buildAllMeshes()
+checkEqual(m9SkinnedMeshes.count, 11, "M9 builds one skinned mesh per style")
+var m9SkinnedBudgetOK = true
+var m9SkinnedWeightsOK = true
+var m9SkinnedJointsOK = true
+var m9SkinnedIndicesOK = true
+var m9SkinnedFiniteOK = true
+var m9SkinnedFlagsOK = true
+var m9TotalSkinnedVerts = 0
+var m9TotalSkinnedTris = 0
+for mesh in m9SkinnedMeshes {
+    if mesh.vertices.isEmpty || mesh.indices.isEmpty { m9SkinnedBudgetOK = false }
+    if mesh.vertices.count > M9PrototypeBudget.maxSkinnedVerticesPerStyle { m9SkinnedBudgetOK = false }
+    if mesh.indices.count > M9PrototypeBudget.maxSkinnedIndicesPerStyle { m9SkinnedBudgetOK = false }
+    if mesh.indices.count % 3 != 0 { m9SkinnedIndicesOK = false }
+    m9TotalSkinnedVerts += mesh.vertices.count
+    m9TotalSkinnedTris += mesh.indices.count / 3
+    for index in mesh.indices {
+        if Int(index) >= mesh.vertices.count { m9SkinnedIndicesOK = false }
+    }
+    for vertex in mesh.vertices {
+        let sum = vertex.weights.x + vertex.weights.y + vertex.weights.z + vertex.weights.w
+        if abs(sum - 1.0) > 0.002 { m9SkinnedWeightsOK = false }
+        if vertex.weights.x < -0.0001 || vertex.weights.y < -0.0001 || vertex.weights.z < -0.0001 || vertex.weights.w < -0.0001 { m9SkinnedWeightsOK = false }
+        let jointValues = [vertex.joints.x, vertex.joints.y, vertex.joints.z, vertex.joints.w]
+        for j in jointValues {
+            let r = j.rounded()
+            if j < -0.001 || j > 15.001 || abs(j - r) > 0.01 { m9SkinnedJointsOK = false }
+        }
+        if !vertex.position.x.isFinite || !vertex.position.y.isFinite || !vertex.position.z.isFinite || !vertex.normal.x.isFinite || !vertex.normal.y.isFinite || !vertex.normal.z.isFinite { m9SkinnedFiniteOK = false }
+        if !vertex.params.x.isFinite || !vertex.params.y.isFinite || !vertex.params.z.isFinite || !vertex.params.w.isFinite { m9SkinnedFiniteOK = false }
+        if vertex.params.w < 13.0 - 0.01 || vertex.params.w > 16.0 + 0.01 { m9SkinnedFlagsOK = false }
+        if vertex.params.y < 0.0 || vertex.params.y > 1.0 { m9SkinnedFlagsOK = false }
+    }
+}
+check(m9SkinnedBudgetOK, "M9 skinned meshes stay within vertex and index budgets")
+check(m9SkinnedIndicesOK, "M9 skinned mesh indices are in range and triangles are complete")
+check(m9SkinnedWeightsOK, "M9 skinned weights are non-negative and sum to one")
+check(m9SkinnedJointsOK, "M9 skinned joint indices are integers in zero to fifteen")
+check(m9SkinnedFiniteOK, "M9 skinned vertices have finite positions, normals and material values")
+check(m9SkinnedFlagsOK, "M9 skinned material flags are skin, cloth, hair or shoe")
+check(m9TotalSkinnedVerts > 3000 && m9TotalSkinnedTris > 3000, "M9 skinned bodies carry real geometry (\(m9TotalSkinnedVerts) vertices, \(m9TotalSkinnedTris) triangles across all styles)")
+check(m9SkinnedMeshes[0].vertices != m9SkinnedMeshes[1].vertices, "M9 archetype meshes differ in shape and colour")
+check(m9SkinnedMeshes[7].vertices != m9SkinnedMeshes[8].vertices, "M9 player outfit meshes differ in colour")
+
+// Palette and CPU skinning: default pose maps bind vertices back to place;
+// an animated pose moves them.
+let m9BindPoseResult = CharacterRig.solve(animation: CharacterAnimationState(), basePosition: m5Origin, yaw: 0.0)
+let m9BindPalette = M9SkinCatalog.skinPalette(for: m9BindPoseResult)
+checkEqual(m9BindPalette.count, 16, "M9 skin palette has sixteen matrices")
+var m9BindPaletteOK = true
+for matrix in m9BindPalette {
+    for col in 0..<4 {
+        let c = matrix[col]
+        if !c.x.isFinite || !c.y.isFinite || !c.z.isFinite || !c.w.isFinite { m9BindPaletteOK = false }
+    }
+}
+check(m9BindPaletteOK, "M9 palette matrices are finite")
+let m9SampleVertex = m9SkinnedMeshes[0].vertices[0]
+let m9BindSkinned = M9SkinCatalog.skinPosition(vertex: m9SampleVertex, palette: m9BindPalette)
+checkNear(m9BindSkinned.x, m9SampleVertex.position.x, tolerance: 0.01, "M9 bind skinning keeps vertex x in place")
+checkNear(m9BindSkinned.y, m9SampleVertex.position.y, tolerance: 0.01, "M9 bind skinning keeps vertex y in place")
+checkNear(m9BindSkinned.z, m9SampleVertex.position.z, tolerance: 0.01, "M9 bind skinning keeps vertex z in place")
+var m9WalkAnim = CharacterAnimationState()
+m9WalkAnim.moveBlend = 1.0
+m9WalkAnim.phase = 1.3
+m9WalkAnim.jogBlend = 0.3
+let m9WalkPose = CharacterRig.solve(animation: m9WalkAnim, basePosition: m5Origin, yaw: 0.0, scale: 1.0)
+let m9WalkPalette = M9SkinCatalog.skinPalette(for: m9WalkPose)
+var m9WalkMoved = 0
+for vertex in m9SkinnedMeshes[0].vertices {
+    let a = M9SkinCatalog.skinPosition(vertex: vertex, palette: m9BindPalette)
+    let b = M9SkinCatalog.skinPosition(vertex: vertex, palette: m9WalkPalette)
+    if simd_distance(a, b) > 0.02 { m9WalkMoved += 1 }
+}
+check(m9WalkMoved > 20, "M9 skinned walk pose moves the body mesh (\(m9WalkMoved) vertices moved)")
+let m9ScaledPoseResult = CharacterRig.solve(animation: m9WalkAnim, basePosition: m5Origin, yaw: 0.4, scale: 1.08)
+let m9ScaledPalette = M9SkinCatalog.skinPalette(for: m9ScaledPoseResult)
+checkEqual(m9ScaledPalette.count, 16, "M9 scaled pose still builds a full palette")
+
+// Prototype, LOD and frame budgets: layout is fixed, tiers are ordered, and
+// per-frame counters never grow past their caps over many frames.
+checkEqual(CityProto.prototypeCount, 217, "M9 city catalog ends at prototype 217")
+checkEqual(M9PrototypeBudget.cityTotalCount, 217, "M9 prototype budget matches the city catalog")
+checkEqual(M9PrototypeBudget.cityBaseCount, 204, "M9 starts after the 204 M1 to M8 prototypes")
+checkEqual(M9PrototypeBudget.decalCount, 5, "M9 adds five street decal prototypes")
+checkEqual(M9PrototypeBudget.propCount, 8, "M9 adds eight street prop prototypes")
+checkEqual(CityProto.decalCount, 5, "M9 city catalog exposes five decals")
+checkEqual(CityProto.m9PropCount, 8, "M9 city catalog exposes eight props")
+checkEqual(M9PrototypeBudget.skinnedStyleCount, 11, "M9 budget counts eleven skinned styles")
+checkEqual(M9PrototypeBudget.maxSkinnedInstances, 160, "M9 skinned instance cap")
+checkEqual(M9PrototypeBudget.maxSprayInstances, 96, "M9 spray instance cap")
+checkEqual(M9PrototypeBudget.maxDecalInstancesPerFrame, 128, "M9 decal per-frame cap")
+checkEqual(M9PrototypeBudget.maxFinePropInstancesPerFrame, 160, "M9 fine prop per-frame cap")
+check(M9PrototypeBudget.maxSkinnedVerticesPerStyle <= 4096 && M9PrototypeBudget.maxSkinnedIndicesPerStyle <= 8192, "M9 per-style skinned geometry caps stay small")
+let m9LodLow = M9PrototypeBudget.lodBudget(for: .low)
+let m9LodMedium = M9PrototypeBudget.lodBudget(for: .medium)
+let m9LodHigh = M9PrototypeBudget.lodBudget(for: .high)
+let m9LodUltra = M9PrototypeBudget.lodBudget(for: .ultra)
+check(!m9LodLow.rain && !m9LodLow.decals && !m9LodLow.reflections && !m9LodLow.fineProps, "M9 low LOD budget drops rain, decals, reflections and fine props")
+check(m9LodMedium.rain && m9LodMedium.decals && m9LodMedium.reflections && m9LodMedium.fineProps, "M9 medium LOD budget keeps all features")
+check(m9LodHigh.rain && m9LodHigh.decals && m9LodHigh.reflections && m9LodHigh.fineProps, "M9 high LOD budget keeps all features")
+checkEqual(m9LodUltra, m9LodHigh, "M9 ultra LOD budget matches high")
+check(m9LodLow.maxPeds < m9LodMedium.maxPeds && m9LodMedium.maxPeds < m9LodHigh.maxPeds, "M9 LOD pedestrian caps grow by tier")
+check(m9LodLow.maxCars < m9LodMedium.maxCars && m9LodMedium.maxCars < m9LodHigh.maxCars, "M9 LOD car caps grow by tier")
+check(m9LodLow.maxRainStreaks == 0 && m9LodMedium.maxRainStreaks > 0 && m9LodHigh.maxRainStreaks > m9LodMedium.maxRainStreaks, "M9 LOD rain caps grow by tier")
+check(m9LodLow.detailRange < m9LodMedium.detailRange && m9LodMedium.detailRange < m9LodHigh.detailRange, "M9 LOD detail range grows by tier")
+check(m9LodLow.skinnedRange < m9LodMedium.skinnedRange && m9LodMedium.skinnedRange < m9LodHigh.skinnedRange, "M9 LOD skinned character range grows by tier")
+checkEqual(m9LodLow.tier, .low, "M9 low LOD budget carries its tier")
+var m9FrameBudget = M9FrameBudget()
+var m9FrameBudgetOK = true
+var m9FrameBudgetExactReset = true
+for frame in 0..<300 {
+    m9FrameBudget.resetFrame()
+    if m9FrameBudget.rainStreaksDrawn != 0 || m9FrameBudget.decalsDrawn != 0 || m9FrameBudget.finePropsDrawn != 0 || m9FrameBudget.skinnedCharactersDrawn != 0 || m9FrameBudget.sprayDrawn != 0 {
+        m9FrameBudgetExactReset = false
+    }
+    m9FrameBudget.addRain(50 + frame, cap: 720)
+    m9FrameBudget.addRain(10000, cap: 720)
+    m9FrameBudget.addDecals(1000)
+    m9FrameBudget.addFineProps(1000)
+    m9FrameBudget.addSkinned(1000)
+    m9FrameBudget.addSpray(1000)
+    if m9FrameBudget.rainStreaksDrawn > 720 || m9FrameBudget.rainStreaksDrawn < 0 { m9FrameBudgetOK = false }
+    if m9FrameBudget.decalsDrawn > M9PrototypeBudget.maxDecalInstancesPerFrame || m9FrameBudget.decalsDrawn < 0 { m9FrameBudgetOK = false }
+    if m9FrameBudget.finePropsDrawn > M9PrototypeBudget.maxFinePropInstancesPerFrame || m9FrameBudget.finePropsDrawn < 0 { m9FrameBudgetOK = false }
+    if m9FrameBudget.skinnedCharactersDrawn > M9PrototypeBudget.maxSkinnedInstances || m9FrameBudget.skinnedCharactersDrawn < 0 { m9FrameBudgetOK = false }
+    if m9FrameBudget.sprayDrawn > M9PrototypeBudget.maxSprayInstances || m9FrameBudget.sprayDrawn < 0 { m9FrameBudgetOK = false }
+}
+check(m9FrameBudgetExactReset, "M9 frame budget resets every counter each frame")
+check(m9FrameBudgetOK, "M9 frame budget never grows past its caps in 300 heavy frames")
+checkEqual(m9FrameBudget.frames, 300, "M9 frame budget counts frames")
+checkEqual(m9FrameBudget.rainStreaksDrawn, 720, "M9 rain budget stops at its cap")
+checkEqual(m9FrameBudget.decalsDrawn, M9PrototypeBudget.maxDecalInstancesPerFrame, "M9 decal budget stops at its cap")
+checkEqual(m9FrameBudget.finePropsDrawn, M9PrototypeBudget.maxFinePropInstancesPerFrame, "M9 fine prop budget stops at its cap")
+checkEqual(m9FrameBudget.skinnedCharactersDrawn, M9PrototypeBudget.maxSkinnedInstances, "M9 skinned budget stops at its cap")
+checkEqual(m9FrameBudget.sprayDrawn, M9PrototypeBudget.maxSprayInstances, "M9 spray budget stops at its cap")
+var m9NegativeBudget = M9FrameBudget()
+m9NegativeBudget.addRain(-20, cap: 720)
+m9NegativeBudget.addDecals(-5)
+m9NegativeBudget.addSkinned(-2)
+checkEqual(m9NegativeBudget.rainStreaksDrawn, 0, "M9 negative rain adds are ignored")
+checkEqual(m9NegativeBudget.decalsDrawn, 0, "M9 negative decal adds are ignored")
+checkEqual(m9NegativeBudget.skinnedCharactersDrawn, 0, "M9 negative skinned adds are ignored")
+
+// Traffic rules: turn signals, following distance, corner speed and queues.
+checkEqual(M9TrafficRules.turnSignal(yawError: 0.5, steering: 0.0, speed: 5.0), .right, "M9 positive yaw error lights the right signal")
+checkEqual(M9TrafficRules.turnSignal(yawError: -0.5, steering: 0.0, speed: 5.0), .left, "M9 negative yaw error lights the left signal")
+checkEqual(M9TrafficRules.turnSignal(yawError: 0.0, steering: 0.4, speed: 5.0), .right, "M9 positive steering lights the right signal")
+checkEqual(M9TrafficRules.turnSignal(yawError: 0.05, steering: 0.0, speed: 5.0), .none, "M9 straight driving keeps signals off")
+checkEqual(M9TrafficRules.turnSignal(yawError: 0.5, steering: 0.0, speed: 0.1), .none, "M9 stopped cars keep signals off")
+checkEqual(M9TrafficRules.turnSignal(yawError: Float.nan, steering: Float.nan, speed: Float.nan), .none, "M9 non-finite turn input keeps signals off")
+checkEqual(M9TrafficRules.followSpeed(gap: 1.5, currentSpeed: 8.0), 0.0, "M9 traffic stops when the gap closes")
+checkEqual(M9TrafficRules.followSpeed(gap: -3.0, currentSpeed: 8.0), 0.0, "M9 overlapping cars stop")
+check(M9TrafficRules.followSpeed(gap: 8.0, currentSpeed: 2.0) > 0.0, "M9 open road resumes speed")
+check(M9TrafficRules.followSpeed(gap: 60.0, currentSpeed: 2.0) <= CarWorld.trafficSpeed, "M9 follow speed is capped at traffic speed")
+check(M9TrafficRules.followSpeed(gap: 60.0, currentSpeed: 0.5) <= 2.0 + 0.001, "M9 follow speed accelerates smoothly from rest")
+check(M9TrafficRules.followSpeed(gap: 12.0, currentSpeed: 6.0) < M9TrafficRules.followSpeed(gap: 40.0, currentSpeed: 6.0), "M9 following speed grows with the gap")
+check(M9TrafficRules.followSpeed(gap: Float.nan, currentSpeed: 4.0) == 0.0, "M9 non-finite gap stops the car")
+let m9CornerStraight = M9TrafficRules.cornerSpeed(distanceToCorner: 40.0, turnAmount: 0.0)
+let m9CornerTurn = M9TrafficRules.cornerSpeed(distanceToCorner: 40.0, turnAmount: 1.0)
+let m9CornerNear = M9TrafficRules.cornerSpeed(distanceToCorner: 2.0, turnAmount: 1.0)
+checkNear(m9CornerStraight, CarWorld.trafficSpeed, tolerance: 0.001, "M9 straight corner speed is traffic speed")
+check(m9CornerTurn < m9CornerStraight, "M9 sharp turns slow the car")
+check(m9CornerTurn < m9CornerNear && m9CornerNear <= m9CornerStraight, "M9 corner speed blends back up near the junction")
+check(M9TrafficRules.cornerSpeed(distanceToCorner: -4.0, turnAmount: 2.0) < m9CornerStraight, "M9 corner input clamps safely")
+check(M9TrafficRules.cornerSpeed(distanceToCorner: Float.nan, turnAmount: Float.nan) <= CarWorld.trafficSpeed, "M9 non-finite corner input is safe")
+check(M9TrafficRules.shouldQueue(red: true, stopGap: 3.0, speed: 5.0), "M9 red light queues traffic")
+check(!M9TrafficRules.shouldQueue(red: false, stopGap: 3.0, speed: 5.0), "M9 green light does not queue traffic")
+check(!M9TrafficRules.shouldQueue(red: true, stopGap: -2.0, speed: 5.0), "M9 passed stop line does not queue traffic")
+check(!M9TrafficRules.shouldQueue(red: true, stopGap: Float.nan, speed: 5.0), "M9 non-finite stop gap does not queue traffic")
+
+// Car world: extra beachfront parking spots and turn signals in live traffic.
+var m9CarWorld = CarWorld(world: m6World)
+checkEqual(m9CarWorld.parkedCount, CarWorld.parkedSpots.count, "M9 parked car count matches spots")
+checkEqual(m9CarWorld.parkedCount, 33, "M9 has thirty-three parked cars")
+checkEqual(CarWorld.parkedKinds.count, CarWorld.parkedSpots.count, "M9 parked kinds list matches spots")
+check(m9CarWorld.beachfrontParkedCount >= 12, "M9 cars park along the beachfront (\(m9CarWorld.beachfrontParkedCount) spots)")
+check(m9CarWorld.cars.allSatisfy { $0.turnSignal == .none }, "M9 parked cars start with signals off")
+var m9CarSignalSeen = 0
+for _ in 0..<1500 {
+    m9CarWorld.updateTraffic(drivenCarIndex: nil, deltaTime: 1.0 / 60.0, world: m6World, raining: false, playerPosition: nil)
+    m9CarSignalSeen = max(m9CarSignalSeen, m9CarWorld.turningSignalCount)
+}
+check(m9CarSignalSeen > 0, "M9 traffic uses turn signals while driving (\(m9CarSignalSeen) at once)")
+let m9CarFinite = m9CarWorld.cars.allSatisfy { car in car.state.position.x.isFinite && car.state.position.z.isFinite && car.state.speed.isFinite && car.turnSignal.rawValue >= 0 && car.turnSignal.rawValue <= 2 }
+check(m9CarFinite, "M9 traffic stays finite with valid turn signals over 25 seconds")
+
+// People and life: pairs, bench sitters, phone pauses, crosswalk waits and
+// foot-patrol cops, with varied archetypes.
+var m9Peds = PedestrianWorld(world: m6World)
+checkEqual(m9Peds.peds.count, 48, "M9 crowd pool has forty-eight pedestrians")
+checkEqual(m9Peds.seatedCount, 2, "M9 two pedestrians sit on benches")
+checkEqual(m9Peds.footPatrolCount, 2, "M9 two police officers walk a foot patrol")
+check(m9Peds.pairWalkersCount >= 4, "M9 pedestrians walk in pairs (\(m9Peds.pairWalkersCount) pair walkers)")
+check(m9Peds.crosswalkWaitingCount >= 1, "M9 some pedestrians wait at crosswalks")
+check(m9Peds.distinctStyles >= 7, "M9 crowd mixes civilian and police styles (\(m9Peds.distinctStyles) styles)")
+let m9FootCops = m9Peds.peds.filter { $0.role == .footPatrol }
+check(!m9FootCops.isEmpty && m9FootCops.allSatisfy { $0.style == M9ArchetypeCatalog.policeIndex }, "M9 foot patrol uses the police style")
+let m9CrowdStyles = Set(m9Peds.peds.map { $0.style })
+check(m9CrowdStyles.count >= 6, "M9 crowd uses at least six skinned styles")
+let m9CrowdArches = Set(m9Peds.peds.map { M9ArchetypeCatalog.archetype(forSkinStyle: $0.style).id })
+check(m9CrowdArches.count >= 6, "M9 crowd spans at least six archetypes")
+let m9BenchPeds = m9Peds.peds.filter { $0.role == .benchSitter }
+check(m9BenchPeds.allSatisfy { $0.isSeated }, "M9 bench sitters are flagged seated")
+var m9PhonePausedSeen = 0
+var m9WaitSeen = 0
+var m9PedsFinite = true
+var m9PedsSeatedStable = true
+var m9SeatedMoved = 0
+let m9SeatedStart = m9BenchPeds.map { SIMD2<Float>($0.position.x, $0.position.z) }
+for frame in 0..<1200 {
+    m9Peds.update(deltaTime: 1.0 / 60.0, focus: m6Start, playerInCar: false, vehicles: [], world: m6World)
+    m9PhonePausedSeen = max(m9PhonePausedSeen, m9Peds.phonePausedCount)
+    m9WaitSeen = max(m9WaitSeen, m9Peds.crosswalkWaitingCount)
+    if m9Peds.seatedCount != 2 { m9PedsSeatedStable = false }
+    if frame % 60 == 0 {
+        for ped in m9Peds.peds {
+            if !ped.position.x.isFinite || !ped.position.y.isFinite || !ped.position.z.isFinite { m9PedsFinite = false }
+        }
+    }
+}
+for (i, ped) in m9Peds.peds.filter({ $0.role == .benchSitter }).enumerated() where i < m9SeatedStart.count {
+    if simd_distance(SIMD2<Float>(ped.position.x, ped.position.z), m9SeatedStart[i]) > 0.05 { m9SeatedMoved += 1 }
+}
+check(m9PhonePausedSeen > 0, "M9 some pedestrians stop to check their phone (\(m9PhonePausedSeen) at once)")
+check(m9WaitSeen > 0, "M9 pedestrians wait at crosswalks over 20 seconds")
+check(m9PedsFinite, "M9 crowd positions stay finite for 20 seconds")
+check(m9PedsSeatedStable, "M9 bench sitters stay seated for 20 seconds")
+checkEqual(m9SeatedMoved, 0, "M9 bench sitters do not slide on their benches")
+
+// Graphics setting: film grain toggle and versioned save/load.
+let m9SuiteName = "vice.m9.selftest." + UUID().uuidString
+let m9Defaults = UserDefaults(suiteName: m9SuiteName) ?? UserDefaults.standard
+m9Defaults.removePersistentDomain(forName: m9SuiteName)
+let m9Store = GraphicsSettingsStore(defaults: m9Defaults)
+var m9GrainSettings = RenderSettings()
+check(m9GrainSettings.filmGrainEnabled, "M9 film grain defaults on")
+m9GrainSettings.filmGrainEnabled = false
+m9GrainSettings.quality = .low
+m9Store.save(m9GrainSettings)
+let m9ReloadedGrain = GraphicsSettingsStore(defaults: m9Defaults).load()
+check(!m9ReloadedGrain.filmGrainEnabled, "M9 film grain off survives save and reload")
+checkEqual(m9ReloadedGrain.quality, .low, "M9 quality survives save and reload with film grain")
+checkEqual(m9Defaults.string(forKey: "vice.graphics.settingsVersion"), "4", "M9 graphics settings save at version 4")
+m9GrainSettings.filmGrainEnabled = true
+m9GrainSettings.quality = .high
+m9Store.save(m9GrainSettings)
+check(GraphicsSettingsStore(defaults: m9Defaults).load().filmGrainEnabled, "M9 film grain on survives save and reload")
+m9Defaults.removePersistentDomain(forName: m9SuiteName)
+
+// Prototype library includes the new decals and props in order after M7.
+if prototypes.count == 217 {
+    check(prototypes[204].vertices.count > 0 && prototypes[208].vertices.count > 0, "M9 street decal prototypes are non-empty")
+    check(prototypes[209].vertices.count > 0 && prototypes[216].vertices.count > 0, "M9 street prop prototypes are non-empty")
+    let m9NeonMesh = prototypes[CityProto.propNeonTube]
+    check(m9NeonMesh.vertices.contains { $0.params.w > 16.5 && $0.params.w < 17.5 && $0.params.z > 1.0 }, "M9 neon tube prototype glows with emissive material")
+    let m9DecalMesh = prototypes[CityProto.decalCrosswalk]
+    check(!m9DecalMesh.vertices.isEmpty && m9DecalMesh.vertices.allSatisfy { $0.params.w > 17.5 && $0.params.w < 18.5 }, "M9 decal prototype uses the decal material flag")
+    let m9SprayMesh = prototypes[CityProto.propSpray]
+    check(!m9SprayMesh.vertices.isEmpty && m9SprayMesh.vertices.allSatisfy { $0.params.w > 21.5 && $0.params.w < 22.5 }, "M9 spray prototype uses the spray material flag")
+}
+
 if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8 self-test passed: \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9 self-test passed: \(totalChecks) checks")
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }

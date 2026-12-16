@@ -22,6 +22,8 @@ struct WorldCar {
     var waypointIndex: Int
     /// M7 garage wear: 0 is factory fresh, 1 is badly damaged.
     var damage: Float = 0.0
+    /// M9: active indicator while turning or cornering.
+    var turnSignal: M9TurnSignal = .none
 
     var definition: CarDefinition {
         CarCatalog.definition(for: kind)
@@ -142,6 +144,15 @@ struct CarWorld {
         (-60.0, -455.6, Float.pi),
         (25.0, -455.6, Float.pi),
         (90.0, -444.4, 0.0),
+        // M9 extra beachfront parking along the coastal road.
+        (-330.0, -455.6, Float.pi),
+        (-280.0, -444.4, 0.0),
+        (-210.0, -455.6, Float.pi),
+        (-165.0, -444.4, 0.0),
+        (150.0, -444.4, 0.0),
+        (200.0, -455.6, Float.pi),
+        (255.0, -444.4, 0.0),
+        (310.0, -455.6, Float.pi),
         // City streets.
         (-262.0, -155.6, Float.pi),
         (-214.0, -144.4, 0.0),
@@ -165,6 +176,8 @@ struct CarWorld {
     static let parkedKinds: [CarKind] = [
         .coupe, .sedan, .pickup, .convertible,
         .pickup, .sedan, .convertible, .coupe,
+        .convertible, .pickup, .sedan, .coupe,
+        .sedan, .convertible, .pickup, .coupe,
         .coupe, .sedan, .pickup, .convertible,
         .sedan, .pickup, .coupe, .convertible,
         .pickup, .coupe, .sedan, .convertible,
@@ -294,6 +307,7 @@ struct CarWorld {
     mutating func enterCar(_ index: Int) -> VehicleState? {
         guard index >= 0, index < cars.count else { return nil }
         cars[index].parked = true
+        cars[index].turnSignal = .none
         cars[index].routeIndex = -1
         cars[index].state.velocity = SIMD2<Float>(0.0, 0.0)
         cars[index].state.speed = 0.0
@@ -570,9 +584,9 @@ struct CarWorld {
             let stopPoint = intersection - incomingDir * (CityPlan.roadStripWidth + def.halfLength)
                 + incomingRight * laneOffset
             let stopGap = simd_dot(stopPoint - center, incomingDir)
-            let signal = CarWorld.signalState(axis: CarWorld.axis(forDirection: incomingDir), time: signalTime)
-            var mustStop = signal == .red
-            if signal == .yellow && stopGap > 5.0 { mustStop = true }
+            let lightState = CarWorld.signalState(axis: CarWorld.axis(forDirection: incomingDir), time: signalTime)
+            var mustStop = M9TrafficRules.shouldQueue(red: lightState == .red, stopGap: stopGap, speed: car.state.speed)
+            if lightState == .yellow && stopGap > 5.0 { mustStop = true }
             // If already across the line, clear the junction instead of stopping in it.
             if stopGap < -1.0 { mustStop = false }
 
@@ -590,10 +604,10 @@ struct CarWorld {
             let radius = max(def.collisionRadius, 0.3)
             let frontProbe = center + forward * def.halfLength
 
-            var desired = CarWorld.trafficSpeed
-            if !mustStop && distance < 16.0 {
-                desired = min(desired, 3.4)
-            }
+            var desired = M9TrafficRules.cornerSpeed(
+                distanceToCorner: distance,
+                turnAmount: min(abs(yawError) / 0.75, 1.0)
+            )
             if mustStop {
                 if stopGap <= 0.4 {
                     desired = 0.0
@@ -625,11 +639,7 @@ struct CarWorld {
                 let lateral = abs(simd_dot(toOther, right))
                 guard lateral < radius + obstacle.radius + 0.22 else { continue }
                 let gap = ahead - (radius + obstacle.radius)
-                if gap <= 2.0 {
-                    desired = 0.0
-                } else {
-                    desired = min(desired, (gap - 2.0) * 0.85)
-                }
+                desired = min(desired, M9TrafficRules.followSpeed(gap: gap, currentSpeed: max(car.state.speed, 0.0)))
             }
 
             var dynamicObstacles: [VehicleObstacle] = []
@@ -668,8 +678,27 @@ struct CarWorld {
             )
             car.state = updated
             car.waypointIndex = wpIndex
+            car.turnSignal = M9TrafficRules.turnSignal(
+                yawError: yawError,
+                steering: steerInput,
+                speed: abs(updated.speed)
+            )
             cars[index] = car
         }
+    }
+
+    /// M9: number of moving traffic cars showing an indicator this frame.
+    var turningSignalCount: Int {
+        cars.filter { !$0.parked && $0.turnSignal != .none }.count
+    }
+
+    /// M9: parked cars placed along the beachfront coastal road.
+    var beachfrontParkedCount: Int {
+        var count = 0
+        for (index, spot) in CarWorld.parkedSpots.enumerated() where spot.z < -430.0 {
+            if index < cars.count && cars[index].parked { count += 1 }
+        }
+        return count
     }
 
     /// Minimap markers for all cars. The driven car is flagged.

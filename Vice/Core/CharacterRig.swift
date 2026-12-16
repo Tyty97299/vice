@@ -21,6 +21,19 @@ struct CharacterAnimationState: Equatable {
     var carryBlend: Float = 0.0
     /// M7 cash pickup: bend the knees and reach down with the right hand.
     var pickupBlend: Float = 0.0
+    /// M9: torso lean into turns, -1 (left) ... +1 (right).
+    var turnLean: Float = 0.0
+    /// M9: head look-at offsets in radians. Yaw is right positive.
+    var lookYaw: Float = 0.0
+    var lookPitch: Float = 0.0
+    /// M9: fall and get-up blends/timers.
+    var fallBlend: Float = 0.0
+    var getUpTimer: Float = 0.0
+    /// M9: exit-car and seated blends.
+    var exitCarBlend: Float = 0.0
+    var sitBlend: Float = 0.0
+    /// M9: previous yaw for turn-rate lean estimation.
+    var lastYaw: Float = 0.0
 }
 
 struct CharacterPartInstance {
@@ -72,11 +85,49 @@ enum CharacterRig {
         next.sprintBlend = approach(current.sprintBlend, sprintTarget, dt: dt, rate: 6.0)
         next.airBlend = approach(current.airBlend, airTarget, dt: dt, rate: airTarget > current.airBlend ? 14.0 : 9.0)
 
+        // M9 turn lean: yaw rate fills a small torso lean into the turn.
+        let yawDelta = PlayerController.wrapAngle(state.yaw - current.lastYaw)
+        next.lastYaw = state.yaw
+        let yawRate = dt > 0.0001 ? yawDelta / dt : 0.0
+        let movingWeight = min(max(speed / 3.0, 0.0), 1.0)
+        let leanTarget = clamp(-yawRate * 0.30) * movingWeight
+        next.turnLean = approach(current.turnLean, leanTarget, dt: dt, rate: 6.0)
+
+        // M9 fall/get-up: only a hard fall (faster than a normal jump) uses
+        // the fall pose. Landing from it starts a short get-up.
+        let hardFall = !state.grounded && state.verticalVelocity < -6.0
+        next.fallBlend = approach(current.fallBlend, hardFall ? 1.0 : 0.0, dt: dt, rate: hardFall ? 10.0 : 6.0)
+        if landed && current.fallBlend > 0.30 && state.grounded {
+            next.getUpTimer = 0.72
+        } else {
+            next.getUpTimer = max(0.0, current.getUpTimer - dt)
+        }
+        next.exitCarBlend = approach(current.exitCarBlend, 0.0, dt: dt, rate: 3.2)
         if landed && state.grounded {
             next.landingTimer = landingDuration
         } else {
             next.landingTimer = max(0.0, current.landingTimer - dt)
         }
+        return next
+    }
+
+    /// M9 head look-at helper: smoothly turns the head toward a threat.
+    static func updatedLookAt(
+        _ current: CharacterAnimationState,
+        targetYaw: Float,
+        targetPitch: Float,
+        deltaTime: Float
+    ) -> CharacterAnimationState {
+        let dt = min(max(deltaTime.isFinite ? deltaTime : 0.0, 0.0), 0.1)
+        var next = current
+        let yawLimit = M9JointLimits.limit(for: .head).yawMax * 0.92
+        let pitchLimit = M9JointLimits.limit(for: .head).pitchMax * 0.75
+        let yawTarget = clamp(targetYaw.isFinite ? targetYaw : 0.0)
+        let pitchTarget = clamp(targetPitch.isFinite ? targetPitch : 0.0)
+        next.lookYaw = approach(current.lookYaw, yawTarget, dt: dt, rate: 5.0)
+        next.lookPitch = approach(current.lookPitch, pitchTarget, dt: dt, rate: 4.0)
+        next.lookYaw = M9JointLimits.clamp(next.lookYaw, -yawLimit, yawLimit)
+        next.lookPitch = M9JointLimits.clamp(next.lookPitch, -pitchLimit, pitchLimit)
         return next
     }
 
@@ -95,7 +146,10 @@ enum CharacterRig {
         deltaTime: Float,
         hurry: Bool,
         phoneTarget: Float,
-        carryTarget: Float
+        carryTarget: Float,
+        turnRate: Float = 0.0,
+        sitTarget: Float = 0.0,
+        footstepScale: Float = 1.0
     ) -> CharacterAnimationState {
         let dt = min(max(deltaTime.isFinite ? deltaTime : 0.0, 0.0), 0.1)
         var next = current
@@ -107,8 +161,10 @@ enum CharacterRig {
         next.jogBlend = approach(current.jogBlend, jogTarget, dt: dt, rate: 6.0)
         next.sprintBlend = approach(current.sprintBlend, 0.0, dt: dt, rate: 6.0)
         next.airBlend = approach(current.airBlend, 0.0, dt: dt, rate: 10.0)
+        next.sitBlend = approach(current.sitBlend, clamp01(sitTarget), dt: dt, rate: 4.5)
+        let scale = clamp(footstepScale.isFinite ? footstepScale : 1.0)
         let strideRate = min(max(3.0 + s * 1.75, 2.2), 11.0) * (next.jogBlend > 0.5 ? 1.12 : 1.0)
-        next.phase += dt * strideRate
+        next.phase += dt * strideRate * scale * (next.sitBlend > 0.5 ? 0.0 : 1.0)
         if !next.phase.isFinite { next.phase = 0.0 }
         let twoPi = 2.0 * Float.pi
         if next.phase > twoPi {
@@ -118,7 +174,11 @@ enum CharacterRig {
         next.carryBlend = approach(current.carryBlend, clamp01(carryTarget), dt: dt, rate: 4.0)
         next.pickupBlend = 0.0
         next.enterCarBlend = 0.0
+        next.exitCarBlend = 0.0
         next.landingTimer = max(0.0, current.landingTimer - dt)
+        next.fallBlend = approach(current.fallBlend, 0.0, dt: dt, rate: 6.0)
+        next.getUpTimer = max(0.0, current.getUpTimer - dt)
+        next.turnLean = approach(current.turnLean, clamp(turnRate), dt: dt, rate: 5.0)
         return next
     }
 
@@ -199,7 +259,8 @@ enum CharacterRig {
         animation: CharacterAnimationState,
         basePosition: SIMD3<Float>,
         yaw: Float,
-        scale: Float = 1.0
+        scale: Float = 1.0,
+        footGroundOffsets: SIMD2<Float> = SIMD2<Float>(0.0, 0.0)
     ) -> CharacterPoseResult {
         let safePos = SIMD3<Float>(
             basePosition.x.isFinite ? basePosition.x : 0.0,
@@ -211,8 +272,11 @@ enum CharacterRig {
         let idleTime = animation.idleTime.isFinite ? animation.idleTime : 0.0
         let phase = animation.phase.isFinite ? animation.phase : 0.0
 
-        let enter = smooth(animation.enterCarBlend)
-        let air = clamp01(animation.airBlend)
+        let enter = smooth(max(animation.enterCarBlend, animation.exitCarBlend))
+        let sit = clamp01(animation.sitBlend) * (1.0 - enter)
+        let fall = clamp01(animation.fallBlend)
+        let getUp = clamp01(animation.getUpTimer / 0.72) * (1.0 - enter) * (1.0 - sit)
+        let air = clamp01(animation.airBlend) * (1.0 - 0.65 * fall)
         let move = clamp01(animation.moveBlend) * (1.0 - enter)
         let jog = clamp01(animation.jogBlend)
         let sprint = clamp01(animation.sprintBlend) * jog
@@ -246,7 +310,15 @@ enum CharacterRig {
         var torsoLift = 0.008 * breath * breathWeight + 0.004 * move * sinf(phase * 2.0)
         var headPitch = -0.03 - 0.012 * breath * breathWeight - 0.55 * leanMove
         var headYaw = 0.075 * sinf(idleTime * 0.33) * idleW - 0.04 * move * sinf(phase)
-        let headRoll = 0.010 * shift * breathWeight
+        var headRoll = 0.010 * shift * breathWeight
+
+        // M9 torso lean into turns and head look-at offsets.
+        let lean = clamp(animation.turnLean)
+        torsoRoll += 0.22 * lean * (0.35 + 0.65 * move)
+        hipsRoll += 0.075 * lean * (0.35 + 0.65 * move)
+        headYaw += clamp(animation.lookYaw)
+        headPitch += clamp(animation.lookPitch)
+        headRoll -= 0.04 * lean
 
         // Legs.
         var thighForwardL = 0.035 + hipSwing * cosf(phase)
@@ -327,8 +399,59 @@ enum CharacterRig {
             elbowBendL = mix(elbowBendL, 0.34, p)
         }
 
-        // Enter-car pose: duck, tuck knees and reach for the door.
         var legOutExtra = 0.022 * breathWeight
+
+        // M9 seated pose: hips lower to bench height, thighs level, feet down.
+        if sit > 0.0001 {
+            let st = sit
+            hipsOffsetY = mix(hipsOffsetY, -0.50, st)
+            torsoPitch = mix(torsoPitch, 0.10, st)
+            thighForwardL = mix(thighForwardL, 1.42, st)
+            thighForwardR = mix(thighForwardR, 1.42, st)
+            kneeBendL = mix(kneeBendL, 1.30, st)
+            kneeBendR = mix(kneeBendR, 1.30, st)
+            armForwardL = mix(armForwardL, 0.22, st)
+            armForwardR = mix(armForwardR, 0.22, st)
+            elbowBendL = mix(elbowBendL, 0.52, st)
+            elbowBendR = mix(elbowBendR, 0.52, st)
+            legOutExtra = mix(legOutExtra, 0.08, st)
+        }
+
+        // M9 fall pose: torso rocks back, arms spread, knees bend.
+        if fall > 0.0001 {
+            let f = fall
+            hipsOffsetY -= 0.16 * f
+            hipsPitch = mix(hipsPitch, -0.22, f)
+            torsoPitch = mix(torsoPitch, -0.42, f)
+            torsoRoll = mix(torsoRoll, 0.12 * (idleTime > 0.0 ? 1.0 : -1.0), f * 0.35)
+            headPitch = mix(headPitch, 0.22, f)
+            thighForwardL = mix(thighForwardL, 0.78, f)
+            thighForwardR = mix(thighForwardR, 0.56, f)
+            kneeBendL = mix(kneeBendL, 1.10, f)
+            kneeBendR = mix(kneeBendR, 0.92, f)
+            armForwardL = mix(armForwardL, -0.34, f)
+            armForwardR = mix(armForwardR, -0.28, f)
+            elbowBendL = mix(elbowBendL, 1.05, f)
+            elbowBendR = mix(elbowBendR, 0.98, f)
+            armOut = mix(armOut, 0.42, f)
+        }
+
+        // M9 get-up pose: push up from one knee, then stand.
+        if getUp > 0.0001 {
+            let g = getUp
+            hipsOffsetY -= 0.34 * g
+            torsoPitch += 0.34 * g
+            thighForwardL = mix(thighForwardL, 1.05, g)
+            thighForwardR = mix(thighForwardR, 0.62, g)
+            kneeBendL = mix(kneeBendL, 1.52, g)
+            kneeBendR = mix(kneeBendR, 1.05, g)
+            armForwardL = mix(armForwardL, 0.54, g)
+            armForwardR = mix(armForwardR, 0.38, g)
+            elbowBendL = mix(elbowBendL, 0.42, g)
+            elbowBendR = mix(elbowBendR, 0.50, g)
+        }
+
+        // Enter/exit-car pose: duck, tuck knees and reach for the door.
         if enter > 0.0001 {
             let e = enter
             hipShiftX = mix(hipShiftX, 0.0, e)
@@ -353,6 +476,26 @@ enum CharacterRig {
             legOutExtra = mix(legOutExtra, 0.10, e)
         }
 
+        // M9 joint limits: every joint stays inside its authored range so
+        // blended poses never hyper-extend or pop.
+        hipsPitch = M9JointLimits.clampPitch(hipsPitch, joint: .hips)
+        hipsRoll = M9JointLimits.clampRoll(hipsRoll, joint: .hips)
+        hipsYaw = M9JointLimits.clampYaw(hipsYaw, joint: .hips)
+        torsoPitch = M9JointLimits.clampPitch(torsoPitch, joint: .torso)
+        torsoRoll = M9JointLimits.clampRoll(torsoRoll, joint: .torso)
+        torsoYaw = M9JointLimits.clampYaw(torsoYaw, joint: .torso)
+        headPitch = M9JointLimits.clampPitch(headPitch, joint: .head)
+        headYaw = M9JointLimits.clampYaw(headYaw, joint: .head)
+        headRoll = M9JointLimits.clampRoll(headRoll, joint: .head)
+        armForwardL = M9JointLimits.clampPitch(armForwardL, joint: .upperArmL)
+        armForwardR = M9JointLimits.clampPitch(armForwardR, joint: .upperArmR)
+        elbowBendL = M9JointLimits.clampPitch(elbowBendL, joint: .lowerArmL)
+        elbowBendR = M9JointLimits.clampPitch(elbowBendR, joint: .lowerArmR)
+        thighForwardL = M9JointLimits.clampPitch(thighForwardL, joint: .upperLegL)
+        thighForwardR = M9JointLimits.clampPitch(thighForwardR, joint: .upperLegR)
+        kneeBendL = M9JointLimits.clampPitch(kneeBendL, joint: .lowerLegL)
+        kneeBendR = M9JointLimits.clampPitch(kneeBendR, joint: .lowerLegR)
+
         // Root-relative skeleton.
         let hips = translation(hipShiftX, hipHeight + hipsOffsetY, 0.0)
             * rotY(hipsYaw) * rotX(hipsPitch) * rotZ(hipsRoll)
@@ -372,12 +515,30 @@ enum CharacterRig {
             let hand = lower * translation(0.0, -0.255, 0.0) * rotX(-0.10)
             return (upper, lower, hand)
         }
-        func legParts(side: Float, thigh: Float, knee: Float, toe: Float) -> (upper: simd_float4x4, lower: simd_float4x4, foot: simd_float4x4, soleY: Float) {
+        func legParts(side: Float, thigh: Float, knee: Float, toe: Float, groundLift: Float = 0.0) -> (upper: simd_float4x4, lower: simd_float4x4, foot: simd_float4x4, soleY: Float) {
+            // M9 foot IK approximation: lift a swinging/planted foot toward a
+            // kerb or slope target by bending the knee and thigh together.
+            let lift = groundLift.isFinite ? min(max(groundLift, -0.25), 0.25) : 0.0
+            let thighAdj: Float
+            let kneeAdj: Float
+            if lift > 0.0005 {
+                let ik = M9FootPlacement.solveLeg(
+                    hipHeight: 0.90 + lift, footForward: 0.0, footHeight: lift
+                )
+                thighAdj = thigh + min(lift * 1.35 + ik.kneeAngle * 0.05, 0.55)
+                kneeAdj = knee + min(lift * 2.20 + ik.kneeAngle * 0.12, 0.95)
+            } else if lift < -0.0005 {
+                thighAdj = thigh + max(lift * 0.80, -0.20)
+                kneeAdj = knee + max(lift * 0.60, -0.12)
+            } else {
+                thighAdj = thigh
+                kneeAdj = knee
+            }
             let hipJoint = hips * translation(side * 0.095, -0.02, 0.0)
             let legOut = side * legOutExtra + (-hipShiftX / 0.9)
-            let upper = hipJoint * rotZ(legOut) * rotX(-thigh)
-            let lower = upper * translation(0.0, -0.45, 0.0) * rotX(knee)
-            let footRotation = toe - (hipsPitch - thigh + knee)
+            let upper = hipJoint * rotZ(legOut) * rotX(-thighAdj)
+            let lower = upper * translation(0.0, -0.45, 0.0) * rotX(kneeAdj)
+            let footRotation = toe - (hipsPitch - thighAdj + kneeAdj)
             let foot = lower * translation(0.0, -0.45, 0.0) * rotX(footRotation)
             let solePoints: [SIMD3<Float>] = [
                 SIMD3<Float>(0.0, -ankleHeight, -0.07),
@@ -395,8 +556,10 @@ enum CharacterRig {
 
         let armL = armParts(side: 1.0, forward: armForwardL, elbow: elbowBendL)
         let armR = armParts(side: -1.0, forward: armForwardR, elbow: elbowBendR)
-        let legL = legParts(side: 1.0, thigh: thighForwardL, knee: kneeBendL, toe: toeL)
-        let legR = legParts(side: -1.0, thigh: thighForwardR, knee: kneeBendR, toe: toeR)
+        let leftLift = footGroundOffsets.x.isFinite ? footGroundOffsets.x : 0.0
+        let rightLift = footGroundOffsets.y.isFinite ? footGroundOffsets.y : 0.0
+        let legL = legParts(side: 1.0, thigh: thighForwardL, knee: kneeBendL, toe: toeL, groundLift: leftLift)
+        let legR = legParts(side: -1.0, thigh: thighForwardR, knee: kneeBendR, toe: toeR, groundLift: rightLift)
 
         // Plant the lowest sole on the ground when grounded.
         let lowestSole = min(legL.soleY, legR.soleY)
