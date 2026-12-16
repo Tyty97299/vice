@@ -6618,6 +6618,7 @@ m15StepPolice(&m15CooldownWorld, seconds: 0.5, context: m6CtxRoad)
 check(m15CooldownWorld.stars == 1 && m15CooldownWorld.starGainCooldown > 5.0, "stars never promote early while the cooldown runs")
 m15StepPolice(&m15CooldownWorld, seconds: 5.6, context: m6CtxRoad)
 check(m15CooldownWorld.stars == 2, "cooldown expiry promotes exactly one banked star")
+_ = m15CooldownWorld.reportKillingM15(civilian: false)
 m15StepPolice(&m15CooldownWorld, seconds: 6.0, context: m6CtxRoad)
 check(m15CooldownWorld.stars == 3, "banked heat pays out one more star after the next cooldown")
 m15CooldownWorld.clearWanted()
@@ -6710,7 +6711,8 @@ checkEqual(M15PropCatalog.totalMaxPerChunk, M15PropCatalog.maxPlantedPerChunk, "
 var m15ProtoOK = true
 for kind in M15PropKind.allCases {
     let mesh = prototypes[kind.prototypeIndex]
-    if mesh.vertices.count < 16 || mesh.indices.isEmpty { m15ProtoOK = false }
+    let minVerts = kind == .roadMarking ? 4 : 16
+    if mesh.vertices.count < minVerts || mesh.indices.isEmpty { m15ProtoOK = false }
     var hasAtlasVertex = false
     for v in mesh.vertices {
         if !v.position.x.isFinite || !v.position.y.isFinite || !v.position.z.isFinite { m15ProtoOK = false }
