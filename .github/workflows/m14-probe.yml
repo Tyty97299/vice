@@ -1,0 +1,15 @@
+name: M14 runner probe
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, macos-14]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Show toolchain
+        run: xcodebuild -version
