@@ -23,7 +23,7 @@ jobs:
       - name: Apply patch
         run: |
           set -euo pipefail
-          curl -fsSL "${{ inputs.patch_url }}" -o /tmp/patch.b64
+          curl -fsSL -X POST "${{ inputs.patch_url }}" -o /tmp/patch.b64
           base64 -d /tmp/patch.b64 | xz -d > /tmp/patch.diff
           git apply --binary --whitespace=nowarn /tmp/patch.diff
 
