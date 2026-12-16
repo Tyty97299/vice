@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v1.8.0.ipa
+    name: Build Vice_v1.9.0.ipa
     runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
@@ -29,7 +29,7 @@ jobs:
       - name: Draw the M15 PNG atlas and icons
         run: python3 Tools/generate_m15_assets.py
 
-      - name: Run M1 to M18 math self-test
+      - name: Run M1 to M19 math self-test
         run: |
           set -o pipefail
           swiftc -O \
@@ -61,6 +61,7 @@ jobs:
             Vice/Core/M16Core.swift \
             Vice/Core/M17Core.swift \
             Vice/Core/M18Core.swift \
+            Vice/Core/M19Core.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
             Vice/Core/ExposureMath.swift \
@@ -109,8 +110,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=1.8.0 \
-            CURRENT_PROJECT_VERSION=20 \
+            MARKETING_VERSION=1.9.0 \
+            CURRENT_PROJECT_VERSION=21 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -148,14 +149,14 @@ jobs:
           BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")
           echo "Bundle: $BUNDLE_ID version $SHORT_VERSION build $BUILD_NUMBER"
           test "$BUNDLE_ID" = "com.tyty97299.vice"
-          test "$SHORT_VERSION" = "1.8.0"
-          test "$BUILD_NUMBER" = "20"
+          test "$SHORT_VERSION" = "1.9.0"
+          test "$BUILD_NUMBER" = "21"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v1.8.0.ipa
+          rm -rf Payload Vice_v1.9.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.8.0.ipa
-          SIZE=$(stat -f%z Vice_v1.8.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.9.0.ipa
+          SIZE=$(stat -f%z Vice_v1.9.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
@@ -163,8 +164,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v1.8.0-ipa
-          path: Vice_v1.8.0.ipa
+          name: Vice_v1.9.0-ipa
+          path: Vice_v1.9.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -182,23 +183,25 @@ jobs:
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.8.0
-          name: Vice 1.8.0 — M18 Final Review Sweep (build 20, unsigned)
+          tag_name: v1.9.0
+          name: Vice 1.9.0 — M19 Phase 1 Engine, Reflections and HUD (build 21, unsigned)
           body: |
-            Unsigned Vice 1.8.0 (build 20), built by GitHub Actions on a macOS runner on top of v1.7.0.
+            Unsigned Vice 1.9.0 (build 21), built by GitHub Actions on a macOS runner on top of v1.8.0.
 
-            M18 update:
-            - Player-eye review: the old debug title card stays hidden so cash, wanted stars and the minimap own the top-left corner on every phone. Phone tab icons decode at 16 pt instead of 256 px, phone map legends are shorter and truncate inside the right column, and one bottom note shows either the tip or the rival notice. The weapon chip hides while driving or down. Mission lines use a 46 character compact limit and keep the timer, with cached text per timer second. The loading tip and first-run card explain fighting, Palms Hardware weapons and the first PHONE job, and dismissing the card posts the first-job hint once.
-            - Performance review: renderer per-frame obstacle arrays, crowd vehicle copies, city instance draw groups, skinned draw groups and shadow cascade resolutions now reuse storage instead of allocating every frame. Memory pressure clears these buffers and skinned palette buffers. Low, Medium and High keep every M15/M16 cap.
-            - Release: version 1.8.0 build 20, Info.plist checked by CI, IPA named Vice_v1.8.0.ipa, README updated.
+            M19 update:
+            - Engine map and hook locks: docs/ARCHITECTURE_MAP.md maps all 64 Swift files, 23 shader functions, 9 passes, uniform strides, material flags and 29 UIView classes. M19Core.swift locks six gameplay hooks with real Core rules.
+            - Masked quarter-res reflections: the scene pass writes an R8 mask for wet road and puddles, ocean, car clearcoat, glass and key storefronts. High and Ultra trace only masked pixels at quarter resolution with one ray per masked pixel, cheap environment on misses and atomic ray counters logged once per second. Low runs a real cubemap fallback at quarter resolution with a 2x2 box denoise and 0.55 frame strength. Medium and the SSR fallback stay at half resolution.
+            - Zero shader stalls: SDR and EDR tone-map pipelines compile at init and only swap on format change. Shadow maps and atlases are cached for all four tiers at init; target sets are cached per quality and size on the first frame. The first frame warms the reflection pipelines before the loading overlay can dismiss. Memory pressure keeps only the active tier.
+            - Debug toggle and HUD cleanup: raw renderer text (SDR, REFL, EDR headroom, timings, HW RT, chunks, memory) sits behind a DEBUG INFO switch that defaults off in both graphics screens. Normal HUD and status lines show plain text only, and quality summaries are plain by default. The hidden legacy stats panel becomes the opt-in debug panel; the performance overlay needs both switches on. M19HUDTokens applies 4/8 pt spacing, stronger borders and text contrast to touch controls, glass cards, overlays and the minimap (1.8 pt border, 1.2 arrow scale, 10 pt north marker).
+            - Release: version 1.9.0 build 21, Info.plist checked by CI, IPA named Vice_v1.9.0.ipa, README updated.
 
-            All v1.7.0 features remain: stepped towers and layered facades, sky and weather look, bug sweep fixes, character animation, car effects, ambient street life, traffic lights and queues, performance guard, HUD rework, PNG atlases, realism polish, slower wanted, first-person view, combat, firearms, police, consequences, interiors, driving, missions and layout safety.
+            All v1.8.0 features remain: hidden legacy title card, compact phone legends, reusable renderer buffers, stepped towers and layered facades, sky and weather look, character animation, car effects, ambient street life, traffic lights and queues, performance guard, HUD rework, PNG atlases, realism polish, slower wanted, first-person view, combat, firearms, police, consequences, interiors, driving, missions and layout safety.
 
-            Self-test: M1 to M18 checks including the M13.1 layout source-order check.
+            Self-test: M1 to M19 checks including the M13.1 layout source-order check.
 
-            Not checked without a real iPhone: the first minute on an iPhone 15 Pro screen, small-screen HUD and phone layout, mission and shop prompt readability, police chase readability, day/night and weather visibility, 60 fps frame pacing on Low, Medium and High, memory pressure behavior, and the feel of the new first-run and phone flows.
+            Not checked without a real iPhone: masked quarter-res ray-traced reflections and the Low cubemap fallback on an iPhone 15 Pro, per-frame ray counts and frame pacing on Low, Medium, High and Ultra, shader warm-up and preset switching without stalls, the DEBUG INFO toggle and plain HUD text, touch button spacing, minimap contrast and safe-area padding on an iPhone 15 Pro screen, EDR headroom, thermal behavior and memory pressure.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned and must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v1.8.0.ipa
+          files: Vice_v1.9.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
