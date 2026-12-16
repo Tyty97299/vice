@@ -792,7 +792,7 @@ struct M9FrameBudget: Equatable {
         frames &+= 1
     }
 
-    mutating func addRain(_ count: Int, cap: Int) { rainStreaksDrawn = min(max(rainStreaksDrawn, 0) + max(count, 0), max(cap, 0)) }
+    mutating func addRain(_ count: Int, cap: Int = M9PrototypeBudget.maxRainStreaksHigh) { rainStreaksDrawn = min(max(rainStreaksDrawn, 0) + max(count, 0), max(cap, 0)) }
     mutating func addDecals(_ count: Int, cap: Int = M9PrototypeBudget.maxDecalInstancesPerFrame) { decalsDrawn = min(max(decalsDrawn, 0) + max(count, 0), cap) }
     mutating func addFineProps(_ count: Int, cap: Int = M9PrototypeBudget.maxFinePropInstancesPerFrame) { finePropsDrawn = min(max(finePropsDrawn, 0) + max(count, 0), cap) }
     mutating func addSkinned(_ count: Int, cap: Int = M9PrototypeBudget.maxSkinnedInstances) { skinnedCharactersDrawn = min(max(skinnedCharactersDrawn, 0) + max(count, 0), cap) }
