@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v1.3.0.ipa
+    name: Build Vice_v1.3.1.ipa
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -26,9 +26,9 @@ jobs:
       - name: Draw the app icon
         run: python3 Tools/make_icon.py
 
-      - name: Run M1 to M13 math self-test
+      - name: Run M1 to M13.1 math self-test
         run: |
-          set +e
+          set -o pipefail
           swiftc -O \
             Vice/Renderer/Math.swift \
             Vice/Renderer/PassTimestampRecorder.swift \
@@ -72,20 +72,15 @@ jobs:
             Vice/Core/PedestrianWorld.swift \
             Vice/Core/PoliceWorld.swift \
             Tools/M1SelfTest/main.swift \
-            -o /tmp/vice-m11-selftest > /tmp/selftest-compile.log 2>&1
-          COMPILE=$?
-          if [ "$COMPILE" -ne 0 ]; then
-            grep -E "error:" /tmp/selftest-compile.log | head -20 | sed 's/%/%25/g' | while IFS= read -r line; do
-              echo "::error title=Compile::$line"
-            done
-            tail -n 20 /tmp/selftest-compile.log
-            exit $COMPILE
-          fi
+            -o /tmp/vice-m11-selftest
+          set +e
           /tmp/vice-m11-selftest > /tmp/m11-selftest.log 2>&1
           STATUS=$?
           tail -n 12 /tmp/m11-selftest.log
           if [ "$STATUS" -ne 0 ]; then
-            grep -E "FAIL:|self-test FAILED|Fatal|error" /tmp/m11-selftest.log | head -20 | sed 's/%/%25/g' | while IFS= read -r line; do
+            LINES=$(grep -E "FAIL:|self-test FAILED|Fatal|error" /tmp/m11-selftest.log | head -12 | sed 's/%/%25/g')
+            if [ -z "$LINES" ]; then LINES=$(tail -n 6 /tmp/m11-selftest.log | sed 's/%/%25/g'); fi
+            printf '%s\n' "$LINES" | while IFS= read -r line; do
               echo "::error title=SelfTest::$line"
             done
           fi
@@ -104,8 +99,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=1.3.0 \
-            CURRENT_PROJECT_VERSION=14 \
+            MARKETING_VERSION=1.3.1 \
+            CURRENT_PROJECT_VERSION=15 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -142,11 +137,11 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v1.3.0.ipa
+          rm -rf Payload Vice_v1.3.1.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.3.0.ipa
-          SIZE=$(stat -f%z Vice_v1.3.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.3.1.ipa
+          SIZE=$(stat -f%z Vice_v1.3.1.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
@@ -154,8 +149,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v1.3.0-ipa
-          path: Vice_v1.3.0.ipa
+          name: Vice_v1.3.1-ipa
+          path: Vice_v1.3.1.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -167,33 +162,30 @@ jobs:
           path: |
             /tmp/xcodebuild.log
             /tmp/m11-selftest.log
-            /tmp/selftest-compile.log
           if-no-files-found: ignore
 
       - name: Attach the IPA to a release
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0
-          name: Vice 1.3.0 — Combat, Firearms & Consequences (M13, unsigned)
+          tag_name: v1.3.1
+          name: Vice 1.3.1 — Launch Crash Hotfix (build 15, unsigned)
           body: |
-            Unsigned Vice 1.3.0 (M13 combat, firearms and consequences), built by GitHub Actions on a macOS runner on top of v1.2.0. Version 1.3.0, build 14.
+            Unsigned Vice 1.3.1 (build 15), built by GitHub Actions on a macOS runner on top of v1.3.0.
 
-            M13 adds:
-            - Melee combat: punch, heavy punch and dodge with brief invulnerability, a three-hit combo window, stamina costs, cooldown and regen. Targets flinch, stagger, get knocked down and get back up on timed contact frames with punch and body-hit sounds. Hitting a civilian raises one star; hitting a cop raises two.
-            - Firearms at Palms Hardware: Harbor 9 mm pistol ($600) and Palms Pump 12 shotgun ($1,400), ammo sold by the box ($60/24 rounds, $120/12 shells), price and ammo count shown. Soft aim assist with crosshair, hip fire and shoulder aim, recoil that climbs and settles, muzzle flash, pooled tracers, shell casings, impact sparks, glass, dust and blood. Bullets hit car glass, panels, lamps, engines and tyres (a punctured tyre pulls the steering and cuts top speed), and pedestrians or cops with head, torso and limb zones.
-            - Police force: officers open fire at 4+ stars, take cover behind police cars, call for backup and stop when the player is down. They hold fire through walls, through their own cars and inside interiors.
-            - Consequences: killing adds two stars and holds wanted heat longer; police escalate one star stronger during heat. Laying low in an owned safehouse (1.7x) or changing outfit at LUNA or the safehouse wardrobe (1.5x for 30s) speeds star decay. Health bar, Tide Mart drinks and slow regen only out of danger. Wasted screen and hospital respawn with a 10% cash fee (capped $500, free with a safehouse). Drawn guns make civilians flee, raise hands or call the police. The phone has a new WEAPONS page with both guns, ammo counts, reload and equip.
-            - Audio and haptics: pistol and shotgun gunshots with distance tails, police shot, metal and glass impacts, punch and body hits, police radio and 3-star dispatch phone call cues, plus haptics on fire and hits.
-            - Performance: fixed-cap pooled tracers (24), muzzle flashes (8), impacts (48) and casings (32) with distance culling and in-place compaction, no per-frame heap growth; six new effect prototypes.
+            Launch crash fix:
+            - Fixed "Unable to activate constraint with anchors UIButton.trailing and UIViewSafeAreaLayoutGuide.trailing because they have no common ancestor" in GameViewController.configureM13Controls(). All subviews are now added to the view hierarchy before any configure step activates constraints.
+            - Added a layout safety helper that checks both constraint items share a common ancestor before activation; a bad constraint is logged to the Layout diagnostics category and skipped so the game still starts.
+            - Audited every constraint activation in the app and routed it through the safe helper.
+            - Added a self-test source-order check that parses GameViewController.swift and fails if a view is constrained before its addSubview appears.
 
-            All v1.2.0 features remain: walking, driving, 9 cars plus the bike, damage, traffic and theft, pedestrians, police and 6 stars, interiors, property and upkeep, missions and street events, day/night, weather, minimap, money, phone menu, audio, radio, haptics, save, controls and graphics tiers.
+            All v1.3.0 features remain: combat, firearms, police, consequences, plus all earlier gameplay, rendering, audio and UI features.
 
-            Self-test: M1 to M13 checks weapon purchase and ammo boxes, recoil and fire-rate limits, hit zones and damage, car part damage and tyre pull, police fire rules, cover, backup and downed-player hold-fire, wanted escalation and decay per crime and lay-low, health regen, wasted and hospital fee/respawn, phone weapons snapshot, effect pool caps and culling, plus a long mixed soak run.
+            Self-test: M1 to M13.1 checks plus the new source-order layout check.
 
-            Not checked without a real iPhone: measured FPS and frame time on device, how combat, muzzle flashes, tracers, casings and knocked-down characters look in motion, touch feel and reach of the new PUNCH/HEAVY/AIM/DODGE/RELOAD buttons and crosshair, audio mix for the new gunshot tails and police calls, haptic feel, and memory use on a low-memory device.
+            Not checked without a real iPhone: launch on device, measured FPS and frame time, and how combat looks in motion.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned and must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v1.3.0.ipa
+          files: Vice_v1.3.1.ipa
           make_latest: true
           fail_on_unmatched_files: true
