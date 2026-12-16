@@ -7236,8 +7236,8 @@ check(M16AmbientCatalog.count(of: .streetPerformer, in: m16VisibleHigh) <= M16Am
       && M16AmbientCatalog.visiblePlacements(near: SIMD2<Float>(0.0, -490.0), range: 5.0, quality: .high).isEmpty
       && M16AmbientCatalog.visiblePlacements(near: SIMD2<Float>(Float.nan, 0.0), range: Float.nan, quality: .low).isEmpty,
       "M16 ambient visibility filters by range and handles bad focus or range")
-var m16BadAmbient = m16Ambient
-m16BadAmbient[0].x = Float.nan
+let m16BadAmbient = [M16SetPiece(kind: .benchSeated, x: Float.nan, z: -482.35, yaw: 0.0, style: 0)]
+    + Array(m16Ambient.dropFirst())
 check(!M16AmbientCatalog.isValid(m16BadAmbient), "M16 ambient validity rejects non-finite placements")
 
 // Performance guard and switchable effects.
