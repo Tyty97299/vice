@@ -176,9 +176,11 @@ enum PlayerController {
         }
         let isMoving = magnitude > 0.0
 
-        // Sprint needs stamina and movement; run is a held speed tier.
-        let wantsSprint = input.sprint && isMoving && next.stamina > 0.01 && dt > 0.0
-        let sprintActive = wantsSprint
+        // Sprint needs stamina and movement; run is a held speed tier. While
+        // SPRINT stays held at zero stamina, hold stamina at zero instead of
+        // regenerating until the button is released.
+        let wantsSprint = input.sprint && isMoving && dt > 0.0
+        let sprintActive = wantsSprint && next.stamina > 0.01
         let desiredSpeed: Float
         if sprintActive {
             desiredSpeed = PlayerPhysicsConstants.sprintSpeed
@@ -196,7 +198,7 @@ enum PlayerController {
 
         if sprintActive {
             next.stamina = max(0.0, next.stamina - PlayerPhysicsConstants.sprintDrainPerSecond * dt)
-        } else {
+        } else if !wantsSprint {
             next.stamina = min(
                 PlayerPhysicsConstants.maxStamina,
                 max(0.0, next.stamina) + PlayerPhysicsConstants.staminaRegenPerSecond * dt
