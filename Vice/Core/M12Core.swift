@@ -277,7 +277,7 @@ enum InteriorCatalog {
         lightStrength: 2.2,
         soundProfile: .palmsHardware,
         props: [
-            InteriorProp(.toolWall, x: -3.4, z: -4.05, width: 4.4, depth: 0.28, height: 2.25),
+            InteriorProp(.toolWall, x: -2.6, z: -4.05, width: 4.2, depth: 0.28, height: 2.25),
             InteriorProp(.shelf, x: -3.9, z: 0.6, width: 1.1, depth: 3.2, height: 1.95),
             InteriorProp(.shelf, x: 3.9, z: 0.6, width: 1.1, depth: 3.2, height: 1.95),
             InteriorProp(.workbench, x: 0.4, z: -2.1, width: 2.8, depth: 0.9, height: 0.95),
