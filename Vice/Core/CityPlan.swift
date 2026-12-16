@@ -792,7 +792,7 @@ enum CityPlan {
             }
             let acCount = 1 + (random(col: col, row: row, salt: salt + 20) < 0.55 ? 1 : 0)
             for acIndex in 0..<acCount {
-                let u = UInt64(salt + 21 + acIndex * 7)
+                let u = salt + 21 + UInt64(acIndex * 7)
                 let along = (random(col: col, row: row, salt: u) - 0.5) * facadeWidth * 0.62
                 let floor = 1 + Int(random(col: col, row: row, salt: u + 1) * Float(max(clampedFloors - 1, 1)))
                 let acY = blockGroundY + Float(floor) * 3.0 + 1.35
@@ -830,7 +830,7 @@ enum CityPlan {
                 ))
             }
             for tubeIndex in 0..<2 {
-                let u = UInt64(salt + 60 + tubeIndex * 3)
+                let u = salt + 60 + UInt64(tubeIndex * 3)
                 let along = (tubeIndex == 0 ? -1.0 : 1.0) * facadeWidth * (0.18 + random(col: col, row: row, salt: u) * 0.16)
                 let tubeY = blockGroundY + 2.55 + random(col: col, row: row, salt: u + 1) * 1.20
                 instances.append(CityInstanceSpec(
