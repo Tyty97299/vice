@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v1.1.0.ipa
+    name: Build Vice_v1.2.0.ipa
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -26,7 +26,7 @@ jobs:
       - name: Draw the app icon
         run: python3 Tools/make_icon.py
 
-      - name: Run M1 to M11 math self-test
+      - name: Run M1 to M12 math self-test
         run: |
           set -o pipefail
           swiftc -O \
@@ -35,10 +35,11 @@ jobs:
             Vice/Renderer/ProceduralMesh.swift \
             Vice/Renderer/CityMeshes.swift \
             Vice/Renderer/CityMeshesM5.swift \
-            Vice/Renderer/CityMeshesM11.swift \
             Vice/Renderer/CityMeshesM6.swift \
             Vice/Renderer/CityMeshesM7.swift \
             Vice/Renderer/CityMeshesM9.swift \
+            Vice/Renderer/CityMeshesM11.swift \
+            Vice/Renderer/CityMeshesM12.swift \
             Vice/Core/EconomyWorld.swift \
             Vice/Core/MissionWorld.swift \
             Vice/Core/CashPickupWorld.swift \
@@ -48,6 +49,7 @@ jobs:
             Vice/Core/M9Skinning.swift \
             Vice/Core/M10Core.swift \
             Vice/Core/M11Core.swift \
+            Vice/Core/M12Core.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
             Vice/Core/ExposureMath.swift \
@@ -96,8 +98,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=1.1.0 \
-            CURRENT_PROJECT_VERSION=12 \
+            MARKETING_VERSION=1.2.0 \
+            CURRENT_PROJECT_VERSION=13 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -134,11 +136,11 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v1.1.0.ipa
+          rm -rf Payload Vice_v1.2.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.1.0.ipa
-          SIZE=$(stat -f%z Vice_v1.1.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.2.0.ipa
+          SIZE=$(stat -f%z Vice_v1.2.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
@@ -146,8 +148,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v1.1.0-ipa
-          path: Vice_v1.1.0.ipa
+          name: Vice_v1.2.0-ipa
+          path: Vice_v1.2.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -165,26 +167,25 @@ jobs:
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.0
-          name: Vice 1.1.0 — Vehicle Depth, Handling & Traffic AI (M11, unsigned)
+          tag_name: v1.2.0
+          name: Vice 1.2.0 — World Depth, Interiors, Property & Wanted Pass (M12, unsigned)
           body: |
-            Unsigned Vice 1.1.0 (M11 vehicle depth, handling and traffic pass), built by GitHub Actions on a macOS runner on top of v1.0.0. Version 1.1.0, build 12.
+            Unsigned Vice 1.2.0 (M12 world depth, interiors, property and wanted pass), built by GitHub Actions on a macOS runner on top of v1.1.0. Version 1.2.0, build 13.
 
-            M11 adds:
-            - Vehicle damage and deformation: dents and crumples on panels, cracked and shattered glass, broken headlights, hanging bumper, engine smoke, fire and a wreck state at fatal damage. Damage causes alignment drift, lower top speed, worse steering, misfire or stall and wheel wobble. Wipers, lights and horn break if the front is crushed. Marisol Garage ($150) fully restores the car with a small repair animation.
-            - More vehicles with distinct feel: pickup, sedan, sports coupe, muscle car, taxi, van, police cruiser, beach buggy and a motorbike with rider lean and its own handling model. Per-car mass, top speed, acceleration, gears, brake force, grip, suspension travel, body roll, steering lock and drift tendency. New V8 and motorcycle engine loops, plus four-cylinder cars, on the existing audio graph.
-            - Handling detail: suspension travel on bumps, curbs and hills, body pitch under braking and acceleration, tyre smoke and pooled skid marks on hard braking and drifting, puddle splashes, headlights, brake lights, reverse lights, hazard flash when wrecked and turn signals. Handbrake drift holds and recovers the slide. Proper reverse gear with the chase camera staying behind the car.
-            - Traffic and theft: stop beside traffic, the driver panics, honks and sometimes speeds off. Pull out and drive off to raise wanted stars. Traffic brakes, swerves and honks, and reports you at high wanted levels. Parked cars around downtown and the beach with colour and wear variety.
-            - Traffic AI quality: no teleport, overlap or corner stacking. A blocked lane waits, then makes a slow overtake when clear. Traffic stays on the road network at streamed-area edges.
-            - Performance and safety: damage uses pooled meshes, a per-car damage budget and skips fine damage on distant cars. Existing draw, memory, crowd, traffic and effect caps stay. No per-frame allocation.
+            M12 adds:
+            - Walk-in interiors, loaded on demand behind a fade and unloaded when you leave: Tide Mart (shelves, counter, clerk, cold drinks that restore health), LUNA Boutique (racks, mirror, changing room, cashier desk for outfits), Marisol Garage (service bay, lift, car on the lift, tool walls), Palms Hardware (tool wall, pry bar hook, clerk) and a small safehouse (bed, wardrobe, TV, storage drawer, street door). Each room has its own lighting, sound mix and collision.
+            - Property and ownership: buy the safehouse for $12,000 (new spawn point, outfit changes, save and a $2,000 stash that is safe from busted) and a garage slot for $6,000 (stored car list, cars never lost, pick and park outside Marisol). Weekly upkeep of $120 safehouse + $80 garage slot is shown in the phone MONEY page with what was taken, when and any missed payment.
+            - More work: courier chain with three parcels, rising pay ($120/$180/$260) and shrinking timers; bounty target on foot who runs on sight, calls the police and pays $350 when caught; random street events (mugging to stop, broken-down car to help or rob, beach race flag at night, coastal police checkpoint, cash van to rob at 3+ stars).
+            - Wanted depth: roadblocks at 3 stars, spikes and boxing at 4, helicopter at 5, hard pursuit with two cars and a chopper at 6. Cooldown cools faster off-road and inside buildings, breaks on line of sight, and clears on safehouse respawn. Clear BUSTED and WASTED screens; busted takes cash on hand only, both respawn at your safehouse or the hospital.
+            - Menus and map: Map lists the walk-in doors, safehouse, garage slot, street events and current room; MONEY lists property, stored cars, stash and weekly upkeep; fades, mission markers and map markers use the same points.
 
-            All v1.0.0 features remain: walking, driving, traffic, pedestrians, police and 6 stars, day/night, weather, minimap, money, shops, missions, phone menu, audio, radio, haptics, save, controls and graphics tiers.
+            All v1.1.0 features remain: walking, driving, 9 cars plus the bike, damage, traffic and theft, pedestrians, police and 6 stars, day/night, weather, minimap, money, shops, missions, phone menu, audio, radio, haptics, save, controls and graphics tiers.
 
-            Self-test: M1 to M11 now checks vehicle damage thresholds and states, repair restore, per-car stats bounds and gear logic, motorcycle handling, traffic anti-overlap and blocked-lane logic, stolen car wanted gain, skid mark and smoke pooling, and draw and memory caps over a heavy frame run.
+            Self-test: M1 to M12 checks interior enter/exit and fade, prop collision, police follow and interior arrest, streaming unload and caps, property purchase, garage storage, stash, upkeep math, courier and bounty pay, every street event choice and expiry, wanted composition and cooldown multipliers, busted/wasted rules, map markers, save compatibility and a mixed soak run.
 
-            Not checked without a real iPhone: measured FPS and frame time on device, how the new cars, damage, smoke, fire and skid marks look in motion, how the handling and handbrake drift feel with real touches, audio output for the new engine loops, and memory use on a low-memory device.
+            Not checked without a real iPhone: measured FPS and frame time on device, how the interiors, lighting, props, fade and event markers look in motion, touch feel with the new prompts and event picker, audio output for the interior ambience mixes, and memory use on a low-memory device.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned and must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v1.1.0.ipa
+          files: Vice_v1.2.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
