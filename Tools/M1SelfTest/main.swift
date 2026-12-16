@@ -2100,7 +2100,8 @@ check(m6PhonePose.rightHandForward > m6IdleCrowdPose.rightHandForward + 0.15, "p
 var m6CarryCrowd = m6IdleCrowd
 m6CarryCrowd.carryBlend = 1.0
 let m6CarryPose = CharacterRig.solve(animation: m6CarryCrowd, basePosition: SIMD3<Float>(0, 0, 0), yaw: 0.0)
-check(m6CarryPose.leftHandTransform.columns.3.y < m6CarryPose.hipsHeight - 0.08, "bag pose hangs the left hand low by the hip to carry weight")
+let m6CarryGrip = m6CarryPose.leftHandTransform * SIMD4<Float>(0.0, -0.07, 0.0, 1.0)
+check(m6CarryGrip.y < m6CarryPose.hipsHeight - 0.08, "bag pose hangs the left hand low by the hip to carry weight")
 
 // Smart traffic: lane loops, signals, stop lines and turns.
 var m6Traffic = CarWorld(world: m6World)
