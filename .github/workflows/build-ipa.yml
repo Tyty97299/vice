@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v1.4.0.ipa
+    name: Build Vice_v1.5.0.ipa
     runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
@@ -26,7 +26,10 @@ jobs:
       - name: Draw the app icon
         run: python3 Tools/make_icon.py
 
-      - name: Run M1 to M14 math self-test
+      - name: Draw the M15 PNG atlas and icons
+        run: python3 Tools/generate_m15_assets.py
+
+      - name: Run M1 to M15 math self-test
         run: |
           set -o pipefail
           swiftc -O \
@@ -41,6 +44,7 @@ jobs:
             Vice/Renderer/CityMeshesM11.swift \
             Vice/Renderer/CityMeshesM12.swift \
             Vice/Renderer/CityMeshesM14.swift \
+            Vice/Renderer/CityMeshesM15.swift \
             Vice/Core/EconomyWorld.swift \
             Vice/Core/MissionWorld.swift \
             Vice/Core/CashPickupWorld.swift \
@@ -53,6 +57,7 @@ jobs:
             Vice/Core/M12Core.swift \
             Vice/Core/M13Core.swift \
             Vice/Core/M14Core.swift \
+            Vice/Core/M15Core.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
             Vice/Core/ExposureMath.swift \
@@ -101,8 +106,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=1.4.0 \
-            CURRENT_PROJECT_VERSION=16 \
+            MARKETING_VERSION=1.5.0 \
+            CURRENT_PROJECT_VERSION=17 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -135,15 +140,19 @@ jobs:
               exit 1
             fi
           done
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist"
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")
+          SHORT_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")
+          BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")
+          echo "Bundle: $BUNDLE_ID version $SHORT_VERSION build $BUILD_NUMBER"
+          test "$BUNDLE_ID" = "com.tyty97299.vice"
+          test "$SHORT_VERSION" = "1.5.0"
+          test "$BUILD_NUMBER" = "17"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v1.4.0.ipa
+          rm -rf Payload Vice_v1.5.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.4.0.ipa
-          SIZE=$(stat -f%z Vice_v1.4.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.5.0.ipa
+          SIZE=$(stat -f%z Vice_v1.5.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
@@ -151,8 +160,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v1.4.0-ipa
-          path: Vice_v1.4.0.ipa
+          name: Vice_v1.5.0-ipa
+          path: Vice_v1.5.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -170,26 +179,24 @@ jobs:
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.0
-          name: Vice 1.4.0 — M14 Look Pass (build 16, unsigned)
+          tag_name: v1.5.0
+          name: Vice 1.5.0 — M15 HUD, Art Polish and Slower Wanted (build 17, unsigned)
           body: |
-            Unsigned Vice 1.4.0 (build 16), built by GitHub Actions on a macOS runner on top of v1.3.1.
+            Unsigned Vice 1.5.0 (build 17), built by GitHub Actions on a macOS runner on top of v1.4.0.
 
-            M14 look pass:
-            - First-person gloved hands and sleeves with a pistol or shotgun: sway, bob, recoil kick, reload motion and sprint lowering.
-            - Improved over-the-shoulder camera: wider offset, shoulder swap, collision, eye and distance smoothing, and speed-driven FOV widening.
-            - Character quality: gun-hold and crouch pose blends, worker, tourist and athlete hats, cloth seams, and richer skin, cloth, hair and shoe shading.
-            - Street density: parking meters, trash bags, newspaper boxes, planters, traffic cones, road work signs, umbrellas, beach chairs, satellite dishes and rooftop units, plus full shop signs (LUNA BOUTIQUE, PALMS HARDWARE, TIDE MART, MARISOL GARAGE).
-            - Light and colour: warmer graded sky, time-of-day grade, filmic tone curve, stronger High-tier wet and ocean reflections, contact shadows under cars and people, lamp and shop light pools and horizon haze.
-            - Performance guards cap every new prop kind, per-frame new props, contact shadows and chunk placements; Low and Medium stay supported.
+            M15 update:
+            - HUD rework: money and bank in one block, slim health and armour bars that brighten on change, compact weapon and ammo chip near the fire buttons, crisp vector wanted stars with a gain/loss pulse, a bigger minimap with road edges, blips, a clear player arrow and a north marker, one fading mission line, safe-area scaling, touch-control clearance on small phones, plus HUD opacity and minimal HUD settings in the phone menu.
+            - PNG assets: a 2048x2048 world atlas of 24 detailed cells (signs, billboards, posters, street signs, road markings, plates, vending and ATM fronts) with High, Medium and Low sizes, mipmaps on, 15 new HUD and phone icons, strict per-tier texture memory caps, and eight new atlas-textured prop kinds.
+            - More realism: stronger skin, cloth, car paint, glass and tyre shading, two-layer contact shadows, natural sky and sun colour by time of day, night lamp bloom, bounded camera shake and motion blur at speed, calmer walking and viewmodel bobbing.
+            - Slower wanted level: higher heat thresholds per star, a 6 second star cooldown, much lower heat for minor crimes, and heat decay that starts after 1.8 seconds out of sight and runs faster, while six stars and the high-star helicopter, roadblocks and shooters stay.
 
-            All v1.3.1 features remain: combat, firearms, police, consequences, interiors, driving, missions and layout safety.
+            All v1.4.0 features remain: look pass, first-person view, combat, firearms, police, consequences, interiors, driving, missions and layout safety.
 
-            Self-test: M1 to M14 checks including the M13.1 layout source-order check.
+            Self-test: M1 to M15 checks including the M13.1 layout source-order check.
 
-            Not checked without a real iPhone: launch on device, measured FPS and memory use, the look of the hands and camera, and the feel of aiming.
+            Not checked without a real iPhone: HUD readability on a small screen, wanted speed in a real chase, FPS, and how the new textures look.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned and must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v1.4.0.ipa
+          files: Vice_v1.5.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
