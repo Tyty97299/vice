@@ -218,12 +218,12 @@ enum CityPlan {
     static func chunkCoord(for position: SIMD2<Float>) -> CityChunkCoord {
         let fx = position.x.isFinite ? position.x : playerStart.x
         let fz = position.y.isFinite ? position.y : playerStart.y
-        let rawCol = Int(floorf((fx + halfExtent) / cellSize))
-        let rawRow = Int(floorf((fz + halfExtent) / cellSize))
-        return CityChunkCoord(
-            col: min(max(rawCol, 0), chunkCount - 1),
-            row: min(max(rawRow, 0), chunkCount - 1)
-        )
+        // Clamp in Float space before converting so very large finite
+        // coordinates cannot trap the Int conversion.
+        let maxIndex = Float(chunkCount - 1)
+        let colF = min(max(floorf((fx + halfExtent) / cellSize), 0.0), maxIndex)
+        let rowF = min(max(floorf((fz + halfExtent) / cellSize), 0.0), maxIndex)
+        return CityChunkCoord(col: Int(colF), row: Int(rowF))
     }
 
     static func chunkBounds(col: Int, row: Int) -> (minX: Float, maxX: Float, minZ: Float, maxZ: Float) {

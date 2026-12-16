@@ -225,7 +225,7 @@ enum PlayerController {
         targetXZ.y = min(max(targetXZ.y, CityPlan.shoreMinZ), CityPlan.worldLimit)
         let feetY = next.position.y.isFinite ? next.position.y : world.groundHeight(x: originXZ.x, z: originXZ.y)
         let nearby = world.colliders(near: targetXZ)
-        let resolved = resolveHorizontal(
+        var resolved = resolveHorizontal(
             origin: originXZ,
             target: targetXZ,
             feetY: feetY,
@@ -233,13 +233,22 @@ enum PlayerController {
             height: PlayerPhysicsConstants.height,
             boxes: nearby
         )
+        // Kerb / step limit: reject a horizontal move that would require
+        // climbing more than stepHeight in one frame. Downward steps and
+        // smaller kerbs are accepted and snapped below.
+        if next.grounded {
+            let groundAtResolved = world.groundHeight(x: resolved.x, z: resolved.y)
+            let groundAtOrigin = world.groundHeight(x: originXZ.x, z: originXZ.y)
+            if groundAtResolved - max(groundAtOrigin, feetY) > PlayerPhysicsConstants.stepHeight + 0.001 {
+                resolved = originXZ
+            }
+        }
         next.position.x = resolved.x
         next.position.z = resolved.y
 
         // Vertical movement: gravity, jump, ground snapping. Ground height is
         // always valid and finite so the player can never fall through it.
         let ground = world.groundHeight(x: next.position.x, z: next.position.z)
-        let horizontalSpeed = simd_length(next.horizontalVelocity)
         let wasGrounded = next.grounded
         if wasGrounded {
             next.position.y = ground
@@ -272,9 +281,16 @@ enum PlayerController {
         if next.position.x.isFinite == false { next.position.x = originXZ.x }
         if next.position.z.isFinite == false { next.position.z = originXZ.y }
 
-        next.speed = horizontalSpeed.isFinite ? horizontalSpeed : 0.0
+        // Report the speed the player actually achieved after collision and
+        // step checks, so walking into a wall does not animate or read as motion.
+        let movedDistance = simd_length(SIMD2<Float>(next.position.x, next.position.z) - originXZ)
+        var achievedSpeed: Float = 0.0
+        if dt > 0.0, movedDistance.isFinite {
+            achievedSpeed = min(movedDistance / dt, PlayerPhysicsConstants.sprintSpeed * 1.5)
+        }
+        next.speed = achievedSpeed
         if next.grounded && next.speed > 0.15 {
-            let cadence = next.isSprinting ? 9.5 : (next.speed > 3.2 ? 7.5 : 5.5)
+            let cadence: Float = next.isSprinting ? 9.5 : (next.speed > 3.2 ? 7.5 : 5.5)
             next.stridePhase += dt * cadence
             if next.stridePhase.isFinite == false || next.stridePhase > 1000.0 {
                 next.stridePhase = 0.0

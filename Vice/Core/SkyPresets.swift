@@ -26,6 +26,17 @@ enum SkyPreset: String, CaseIterable {
         case .cycle: return SkyState.night
         }
     }
+
+    /// Emissive gate for static presets: neon and lamps off at sunset, mostly on
+    /// at dusk, fully on at night. The cycle preset uses the clock instead.
+    var staticLightsOnFactor: Float {
+        switch self {
+        case .sunset: return 0.0
+        case .dusk: return 0.65
+        case .night: return 1.0
+        case .cycle: return 1.0
+        }
+    }
 }
 
 /// Everything that changes with the time of day. Colours are scene-linear HDR

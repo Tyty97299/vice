@@ -687,9 +687,18 @@ final class Renderer {
             speed: playerState.speed,
             isSprinting: playerState.isSprinting,
             timeOfDay: time,
-            nightFactor: DayNightCycle.nightFactor(atTime: time),
+            nightFactor: effectiveNightFactor(at: time),
             clockText: DayNightCycle.clockText(at: lastElapsed)
         )
+    }
+
+    /// Cycle mode follows the clock; static M1/M2 presets use fixed emissive
+    /// factors so Night turns city lights on and Sunset keeps them off.
+    private func effectiveNightFactor(at time: Float) -> Float {
+        if settings.sky == .cycle {
+            return DayNightCycle.nightFactor(atTime: time)
+        }
+        return settings.sky.staticLightsOnFactor
     }
 
     private func buildInstanceDraws() -> [InstanceDraw] {
@@ -801,7 +810,7 @@ final class Renderer {
         }
 
         let timeOfDay = DayNightCycle.timeOfDay(at: elapsed)
-        let nightFactor = DayNightCycle.nightFactor(atTime: timeOfDay)
+        let nightFactor = effectiveNightFactor(at: timeOfDay)
         let sky = settings.sky == .cycle ? DayNightCycle.state(atTime: timeOfDay) : settings.sky.state
         let aspect = Float(outputWidth) / Float(max(outputHeight, 1))
         let camera = makeCamera()

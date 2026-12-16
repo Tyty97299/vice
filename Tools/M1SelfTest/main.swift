@@ -160,7 +160,10 @@ check(CascadeMath.snapToTexel(.nan, texelWorld: 0.05).isNaN, "snapToTexel passes
 // MARK: - Sky presets
 
 let skyStates: [(SkyPreset, SkyState)] = SkyPreset.allCases.map { ($0, $0.state) }
-checkEqual(skyStates.count, 3, "three sky presets")
+checkEqual(skyStates.count, 4, "three static sky presets plus the day/night cycle")
+checkNear(SkyPreset.sunset.staticLightsOnFactor, 0.0, tolerance: 0.0001, "sunset keeps city lights off")
+check(SkyPreset.dusk.staticLightsOnFactor > 0.0 && SkyPreset.dusk.staticLightsOnFactor < 1.0, "dusk has partial city lights")
+checkNear(SkyPreset.night.staticLightsOnFactor, 1.0, tolerance: 0.0001, "night turns city lights on")
 
 for (preset, state) in skyStates {
     checkNear(simd_length(state.sunDirection), 1.0, tolerance: 0.001, "\(preset.rawValue) sun direction is unit length")
