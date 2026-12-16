@@ -1,0 +1,29 @@
+name: Temp fix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply fix
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          p='Vice/Renderer/Renderer.swift'
+          s=open(p).read()
+          old='''            collisionWorld.groundHeight(x: x, z: z)'''
+          new='''            self.collisionWorld.groundHeight(x: x, z: z)'''
+          assert old in s
+          open(p,'w').write(s.replace(old,new,1))
+          PY
+          git config user.name "Vice Patch"
+          git config user.email "patch@example.com"
+          git add -A
+          git commit -m "M13: fix explicit self in effect ground closure [skip ci]"
+          git push
