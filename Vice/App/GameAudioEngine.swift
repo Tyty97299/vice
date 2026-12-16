@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import AudioToolbox
 import UIKit
 import QuartzCore
 
@@ -11,7 +12,15 @@ final class GameAudioEngine {
     private let sfxMixer = AVAudioMixerNode()
     private let musicMixer = AVAudioMixerNode()
     private let sumMixer = AVAudioMixerNode()
-    private let limiter = AVAudioUnitDynamicsProcessor()
+    private let limiter: AVAudioUnitEffect = {
+        var description = AudioComponentDescription()
+        description.componentType = kAudioUnitType_Effect
+        description.componentSubType = kAudioUnitSubType_DynamicsProcessor
+        description.componentManufacturer = kAudioUnitManufacturer_Apple
+        description.componentFlags = 0
+        description.componentFlagsMask = 0
+        return AVAudioUnitEffect(audioComponentDescription: description)
+    }()
     private var monoFormat: AVAudioFormat?
     private var graphReady = false
 
@@ -78,11 +87,18 @@ final class GameAudioEngine {
 
         // Soft limiter before the main mixer. Conservative internal gains keep normal
         // playback well below the knee; peaks never pass 0 dBFS.
-        limiter.threshold = -3.0
-        limiter.headroom = 2.0
-        limiter.attackTime = 0.003
-        limiter.releaseTime = 0.12
-        limiter.masterGain = 0.0
+        if let tree = limiter.auAudioUnit.parameterTree {
+            let settings: [(AudioUnitParameterID, Float)] = [
+                (kDynamicsProcessorParam_Threshold, -3.0),
+                (kDynamicsProcessorParam_HeadRoom, 2.0),
+                (kDynamicsProcessorParam_AttackTime, 0.003),
+                (kDynamicsProcessorParam_ReleaseTime, 0.12),
+                (kDynamicsProcessorParam_OverallGain, 0.0)
+            ]
+            for (address, value) in settings {
+                tree.parameter(withAddress: AUParameterAddress(address))?.value = value
+            }
+        }
 
         engine.connect(sfxMixer, to: sumMixer, format: format)
         engine.connect(musicMixer, to: sumMixer, format: format)
