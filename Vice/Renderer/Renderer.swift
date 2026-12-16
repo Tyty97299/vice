@@ -3381,7 +3381,7 @@ final class Renderer {
             }
         }
         combatEffects.update(deltaTime: dt, focus: focusPoint, groundAt: { x, z in
-            collisionWorld.groundHeight(x: x, z: z)
+            self.collisionWorld.groundHeight(x: x, z: z)
         })
         guard !playerDown.active else {
             pendingAttack = false
