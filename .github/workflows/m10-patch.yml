@@ -1,0 +1,50 @@
+name: M10 Patch
+on:
+  workflow_dispatch:
+    inputs:
+      payload_url:
+        required: true
+      payload_sha256:
+        required: true
+      message:
+        required: true
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply payload
+        env:
+          PAYLOAD_URL: ${{ inputs.payload_url }}
+          PAYLOAD_SHA256: ${{ inputs.payload_sha256 }}
+          COMMIT_MESSAGE: ${{ inputs.message }}
+        run: |
+          set -euo pipefail
+          PAGE=$(curl -fsSL -A "Mozilla/5.0" "$PAYLOAD_URL")
+          DL=$(printf '%s' "$PAGE" | grep -oE 'https://tmpfiles\.org/dl/[^"<> ]+' | head -n 1)
+          test -n "$DL"
+          curl -fsSL -A "Mozilla/5.0" "$DL" -o /tmp/payload.b64
+          echo "$PAYLOAD_SHA256  /tmp/payload.b64" | sha256sum -c -
+          python3 - <<'PY'
+import base64, json, lzma, os
+raw = open('/tmp/payload.b64','rb').read()
+data = json.loads(lzma.decompress(base64.b64decode(raw)).decode('utf-8'))
+for path, content in data.items():
+    if path.startswith('/') or '..' in path.split('/') or path.startswith('.git/') or path.startswith('.github/workflows/'):
+        raise SystemExit('refused path ' + path)
+    if content is None:
+        if os.path.exists(path):
+            os.remove(path)
+    else:
+        os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(content)
+        print('wrote', path)
+PY
+          git config user.name "Vice Builder"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "$COMMIT_MESSAGE [skip ci]"
+          git push
