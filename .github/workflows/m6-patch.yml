@@ -1,0 +1,27 @@
+name: M6 patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+      - name: Apply M6 source files
+        run: |
+          set -euo pipefail
+          PAGE=$(curl -fsSL -m 60 "https://tmpfiles.org/w3A42llHzDGa/m6.tar.gz")
+          LINK=$(printf '%s' "$PAGE" | grep -oE 'https://tmpfiles.org/dl/[^"]+m6\.tar\.gz' | head -1)
+          test -n "$LINK"
+          curl -fsSL -m 120 -o /tmp/m6.tar.gz "$LINK"
+          tar -xzf /tmp/m6.tar.gz -C .
+          git config user.name "Vice Bot"
+          git config user.email "actions@github.com"
+          git add Vice/Core/CharacterRig.swift Vice/Core/CityPlan.swift Vice/Core/CarWorld.swift Vice/Core/PedestrianWorld.swift Vice/Core/PoliceWorld.swift Vice/Renderer/CityMeshesM5.swift Vice/Renderer/CityMeshesM6.swift Vice/Renderer/CityMeshes.swift Vice/Renderer/Renderer.swift Vice/App/GameViewController.swift Vice/App/SirenAudio.swift Vice.xcodeproj/project.pbxproj Tools/M1SelfTest/main.swift
+          if git diff --cached --quiet; then echo "No changes"; else git commit -m "M6 crowds, smart traffic and wanted system [skip ci]"; git push; fi
