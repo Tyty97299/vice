@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v1.2.0.ipa
+    name: Build Vice_v1.3.0.ipa
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -26,9 +26,9 @@ jobs:
       - name: Draw the app icon
         run: python3 Tools/make_icon.py
 
-      - name: Run M1 to M12 math self-test
+      - name: Run M1 to M13 math self-test
         run: |
-          set -o pipefail
+          set +e
           swiftc -O \
             Vice/Renderer/Math.swift \
             Vice/Renderer/PassTimestampRecorder.swift \
@@ -50,6 +50,7 @@ jobs:
             Vice/Core/M10Core.swift \
             Vice/Core/M11Core.swift \
             Vice/Core/M12Core.swift \
+            Vice/Core/M13Core.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
             Vice/Core/ExposureMath.swift \
@@ -71,15 +72,20 @@ jobs:
             Vice/Core/PedestrianWorld.swift \
             Vice/Core/PoliceWorld.swift \
             Tools/M1SelfTest/main.swift \
-            -o /tmp/vice-m11-selftest
-          set +e
+            -o /tmp/vice-m11-selftest > /tmp/selftest-compile.log 2>&1
+          COMPILE=$?
+          if [ "$COMPILE" -ne 0 ]; then
+            grep -E "error:" /tmp/selftest-compile.log | head -20 | sed 's/%/%25/g' | while IFS= read -r line; do
+              echo "::error title=Compile::$line"
+            done
+            tail -n 20 /tmp/selftest-compile.log
+            exit $COMPILE
+          fi
           /tmp/vice-m11-selftest > /tmp/m11-selftest.log 2>&1
           STATUS=$?
           tail -n 12 /tmp/m11-selftest.log
           if [ "$STATUS" -ne 0 ]; then
-            LINES=$(grep -E "FAIL:|self-test FAILED|Fatal|error" /tmp/m11-selftest.log | head -12 | sed 's/%/%25/g')
-            if [ -z "$LINES" ]; then LINES=$(tail -n 6 /tmp/m11-selftest.log | sed 's/%/%25/g'); fi
-            printf '%s\n' "$LINES" | while IFS= read -r line; do
+            grep -E "FAIL:|self-test FAILED|Fatal|error" /tmp/m11-selftest.log | head -20 | sed 's/%/%25/g' | while IFS= read -r line; do
               echo "::error title=SelfTest::$line"
             done
           fi
@@ -98,8 +104,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=1.2.0 \
-            CURRENT_PROJECT_VERSION=13 \
+            MARKETING_VERSION=1.3.0 \
+            CURRENT_PROJECT_VERSION=14 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -136,11 +142,11 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v1.2.0.ipa
+          rm -rf Payload Vice_v1.3.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.2.0.ipa
-          SIZE=$(stat -f%z Vice_v1.2.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.3.0.ipa
+          SIZE=$(stat -f%z Vice_v1.3.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
@@ -148,8 +154,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v1.2.0-ipa
-          path: Vice_v1.2.0.ipa
+          name: Vice_v1.3.0-ipa
+          path: Vice_v1.3.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -161,31 +167,33 @@ jobs:
           path: |
             /tmp/xcodebuild.log
             /tmp/m11-selftest.log
+            /tmp/selftest-compile.log
           if-no-files-found: ignore
 
       - name: Attach the IPA to a release
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.0
-          name: Vice 1.2.0 — World Depth, Interiors, Property & Wanted Pass (M12, unsigned)
+          tag_name: v1.3.0
+          name: Vice 1.3.0 — Combat, Firearms & Consequences (M13, unsigned)
           body: |
-            Unsigned Vice 1.2.0 (M12 world depth, interiors, property and wanted pass), built by GitHub Actions on a macOS runner on top of v1.1.0. Version 1.2.0, build 13.
+            Unsigned Vice 1.3.0 (M13 combat, firearms and consequences), built by GitHub Actions on a macOS runner on top of v1.2.0. Version 1.3.0, build 14.
 
-            M12 adds:
-            - Walk-in interiors, loaded on demand behind a fade and unloaded when you leave: Tide Mart (shelves, counter, clerk, cold drinks that restore health), LUNA Boutique (racks, mirror, changing room, cashier desk for outfits), Marisol Garage (service bay, lift, car on the lift, tool walls), Palms Hardware (tool wall, pry bar hook, clerk) and a small safehouse (bed, wardrobe, TV, storage drawer, street door). Each room has its own lighting, sound mix and collision.
-            - Property and ownership: buy the safehouse for $12,000 (new spawn point, outfit changes, save and a $2,000 stash that is safe from busted) and a garage slot for $6,000 (stored car list, cars never lost, pick and park outside Marisol). Weekly upkeep of $120 safehouse + $80 garage slot is shown in the phone MONEY page with what was taken, when and any missed payment.
-            - More work: courier chain with three parcels, rising pay ($120/$180/$260) and shrinking timers; bounty target on foot who runs on sight, calls the police and pays $350 when caught; random street events (mugging to stop, broken-down car to help or rob, beach race flag at night, coastal police checkpoint, cash van to rob at 3+ stars).
-            - Wanted depth: roadblocks at 3 stars, spikes and boxing at 4, helicopter at 5, hard pursuit with two cars and a chopper at 6. Cooldown cools faster off-road and inside buildings, breaks on line of sight, and clears on safehouse respawn. Clear BUSTED and WASTED screens; busted takes cash on hand only, both respawn at your safehouse or the hospital.
-            - Menus and map: Map lists the walk-in doors, safehouse, garage slot, street events and current room; MONEY lists property, stored cars, stash and weekly upkeep; fades, mission markers and map markers use the same points.
+            M13 adds:
+            - Melee combat: punch, heavy punch and dodge with brief invulnerability, a three-hit combo window, stamina costs, cooldown and regen. Targets flinch, stagger, get knocked down and get back up on timed contact frames with punch and body-hit sounds. Hitting a civilian raises one star; hitting a cop raises two.
+            - Firearms at Palms Hardware: Harbor 9 mm pistol ($600) and Palms Pump 12 shotgun ($1,400), ammo sold by the box ($60/24 rounds, $120/12 shells), price and ammo count shown. Soft aim assist with crosshair, hip fire and shoulder aim, recoil that climbs and settles, muzzle flash, pooled tracers, shell casings, impact sparks, glass, dust and blood. Bullets hit car glass, panels, lamps, engines and tyres (a punctured tyre pulls the steering and cuts top speed), and pedestrians or cops with head, torso and limb zones.
+            - Police force: officers open fire at 4+ stars, take cover behind police cars, call for backup and stop when the player is down. They hold fire through walls, through their own cars and inside interiors.
+            - Consequences: killing adds two stars and holds wanted heat longer; police escalate one star stronger during heat. Laying low in an owned safehouse (1.7x) or changing outfit at LUNA or the safehouse wardrobe (1.5x for 30s) speeds star decay. Health bar, Tide Mart drinks and slow regen only out of danger. Wasted screen and hospital respawn with a 10% cash fee (capped $500, free with a safehouse). Drawn guns make civilians flee, raise hands or call the police. The phone has a new WEAPONS page with both guns, ammo counts, reload and equip.
+            - Audio and haptics: pistol and shotgun gunshots with distance tails, police shot, metal and glass impacts, punch and body hits, police radio and 3-star dispatch phone call cues, plus haptics on fire and hits.
+            - Performance: fixed-cap pooled tracers (24), muzzle flashes (8), impacts (48) and casings (32) with distance culling and in-place compaction, no per-frame heap growth; six new effect prototypes.
 
-            All v1.1.0 features remain: walking, driving, 9 cars plus the bike, damage, traffic and theft, pedestrians, police and 6 stars, day/night, weather, minimap, money, shops, missions, phone menu, audio, radio, haptics, save, controls and graphics tiers.
+            All v1.2.0 features remain: walking, driving, 9 cars plus the bike, damage, traffic and theft, pedestrians, police and 6 stars, interiors, property and upkeep, missions and street events, day/night, weather, minimap, money, phone menu, audio, radio, haptics, save, controls and graphics tiers.
 
-            Self-test: M1 to M12 checks interior enter/exit and fade, prop collision, police follow and interior arrest, streaming unload and caps, property purchase, garage storage, stash, upkeep math, courier and bounty pay, every street event choice and expiry, wanted composition and cooldown multipliers, busted/wasted rules, map markers, save compatibility and a mixed soak run.
+            Self-test: M1 to M13 checks weapon purchase and ammo boxes, recoil and fire-rate limits, hit zones and damage, car part damage and tyre pull, police fire rules, cover, backup and downed-player hold-fire, wanted escalation and decay per crime and lay-low, health regen, wasted and hospital fee/respawn, phone weapons snapshot, effect pool caps and culling, plus a long mixed soak run.
 
-            Not checked without a real iPhone: measured FPS and frame time on device, how the interiors, lighting, props, fade and event markers look in motion, touch feel with the new prompts and event picker, audio output for the interior ambience mixes, and memory use on a low-memory device.
+            Not checked without a real iPhone: measured FPS and frame time on device, how combat, muzzle flashes, tracers, casings and knocked-down characters look in motion, touch feel and reach of the new PUNCH/HEAVY/AIM/DODGE/RELOAD buttons and crosshair, audio mix for the new gunshot tails and police calls, haptic feel, and memory use on a low-memory device.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned and must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v1.2.0.ipa
+          files: Vice_v1.3.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
