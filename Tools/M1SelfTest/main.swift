@@ -630,7 +630,7 @@ checkEqual(CityProto.building(style: .modern, floors: 14), 29, "last building pr
 checkEqual(CityProto.signBase, 30, "sign prototype base index")
 checkEqual(CityProto.signCount, 10, "ten neon sign prototypes")
 checkEqual(CityProto.player, 42, "player prototype index")
-checkEqual(CityProto.prototypeCount, 167, "167 shared prototypes")
+checkEqual(CityProto.prototypeCount, 204, "204 shared prototypes")
 
 var deterministicCity = true
 var sameChunkInstances = 0
@@ -2429,8 +2429,8 @@ for i in 0..<(m7SortedShops.count - 1) {
 check(m7ShopsSeparated, "promenade storefronts do not overlap each other")
 var m7ShopsOnPromenade = true
 for shop in ShopCatalog.all {
-    if shop.center.z <= CityPlan.promenadeNorthZ || shop.center.z >= CityPlan.promenadeSouthZ { m7ShopsOnPromenade = false }
-    if shop.doorPoint.y <= CityPlan.promenadeNorthZ || shop.doorPoint.y >= CityPlan.promenadeSouthZ { m7ShopsOnPromenade = false }
+    if shop.center.z <= CityPlan.promenadeSouthZ || shop.center.z >= CityPlan.promenadeNorthZ { m7ShopsOnPromenade = false }
+    if shop.doorPoint.y <= CityPlan.promenadeSouthZ || shop.doorPoint.y >= CityPlan.promenadeNorthZ { m7ShopsOnPromenade = false }
     if simd_distance(shop.doorPoint, CityPlan.playerStart) > 140.0 { m7ShopsOnPromenade = false }
     if !PlayerController.isPositionClear(x: shop.doorPoint.x, z: shop.doorPoint.y, world: m6World) { m7ShopsOnPromenade = false }
 }
@@ -2527,10 +2527,10 @@ checkEqual(m7RepairEcon.payRepair(), PurchaseOutcome.notEnoughFunds, "repair fai
 
 var m7ToolEcon = EconomyWorld()
 checkEqual(m7ToolEcon.robberyTake, 120, "robbery take without pry bar is $120")
+checkEqual(m7ToolEcon.buyPryBar(), PurchaseOutcome.notEnoughFunds, "pry bar needs $35")
+checkEqual(m7ToolEcon.cash, 0, "failed pry bar buy keeps cash at zero")
 checkEqual(m7ToolEcon.recordRobbery(), 120, "robbery pays base cash")
 checkEqual(m7ToolEcon.robberies, 1, "robbery counter increments")
-checkEqual(m7ToolEcon.buyPryBar(), PurchaseOutcome.notEnoughFunds, "pry bar needs $35")
-checkEqual(m7ToolEcon.cash, 120, "failed pry bar buy keeps cash")
 checkEqual(m7ToolEcon.buyPryBar(), PurchaseOutcome.purchased(cost: 35), "can buy pry bar for $35")
 check(m7ToolEcon.hasPryBar && m7ToolEcon.cash == 85, "pry bar is owned after purchase")
 checkEqual(m7ToolEcon.buyPryBar(), PurchaseOutcome.alreadyOwned, "pry bar is a one-time buy")
@@ -2550,12 +2550,12 @@ if let m7Defaults = UserDefaults(suiteName: "vice.m7.selftest") {
     var m7SaveEcon = EconomyWorld()
     m7SaveEcon.addCash(777)
     m7SaveEcon.deposit(300)
-    m7SaveEcon.buyOutfit("harbor")
+    _ = m7SaveEcon.buyOutfit("harbor")
     m7SaveEcon.addCash(4000)
-    m7SaveEcon.buyCar(.sedan)
+    _ = m7SaveEcon.buyCar(.sedan)
     m7SaveEcon.addCash(35)
-    m7SaveEcon.buyPryBar()
-    m7SaveEcon.recordRobbery()
+    _ = m7SaveEcon.buyPryBar()
+    _ = m7SaveEcon.recordRobbery()
     m7Store.save(m7SaveEcon.progress)
     let m7Loaded = m7Store.load()
     checkEqual(m7Loaded.cash, m7SaveEcon.cash, "save round trip keeps cash balance")
