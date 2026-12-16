@@ -18,8 +18,15 @@ jobs:
       - name: Apply M18 patch
         run: |
           set -euo pipefail
-          curl -fsSL https://paste.c-net.org/MountieMoran -o /tmp/m18.b64
-          echo "0f0d0689cfc4bf25213198ffe7c139ed70a5098d962aa1eb7d0c25bdb849e4d5  /tmp/m18.b64" | sha256sum -c -
+          ok=0
+          for url in https://dpaste.com/835RV3AJS.txt https://dpaste.org/v10vR/raw; do
+            echo "Trying $url"
+            if curl -fsSL --max-time 20 "$url" -o /tmp/m18.b64 && echo "0f0d0689cfc4bf25213198ffe7c139ed70a5098d962aa1eb7d0c25bdb849e4d5  /tmp/m18.b64" | sha256sum -c -; then
+              ok=1
+              break
+            fi
+          done
+          test "$ok" = "1"
           base64 -d /tmp/m18.b64 | xz -d > /tmp/m18.patch
           git apply --check /tmp/m18.patch
           git apply /tmp/m18.patch
