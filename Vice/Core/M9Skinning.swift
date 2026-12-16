@@ -186,7 +186,7 @@ private struct SkinMeshBuilder {
             let t = Float(ring) / Float(safeRings)
             let radius = radiusTop + (radiusBottom - radiusTop) * t
             let y = yOffset - t * length
-            let blend = smooth(t)
+            let blend = SkinMeshBuilder.smooth(t)
             let otherW = otherWeightTop + (otherWeightBottom - otherWeightTop) * blend
             let other = otherJoint ?? bone
             for side in 0..<safeSides {
