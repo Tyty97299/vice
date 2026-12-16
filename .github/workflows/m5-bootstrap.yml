@@ -25,6 +25,7 @@ jobs:
           curl -fsSL --retry 4 --retry-delay 3 -o /tmp/m5-src.tar.gz "$link"
           tar -tzf /tmp/m5-src.tar.gz | head -20
           tar -xzf /tmp/m5-src.tar.gz -C .
+          git checkout -- .github/workflows/build-ipa.yml
           ls -l Vice/Core/CharacterRig.swift Vice/Renderer/CityMeshesM5.swift
 
       - name: Commit M5 source to main
@@ -32,7 +33,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Vice/Core/CharacterRig.swift Vice/Core/CityPlan.swift Vice/Renderer/ProceduralMesh.swift Vice/Renderer/CityMeshes.swift Vice/Renderer/CityMeshesM5.swift Vice/Renderer/Renderer.swift Vice/Renderer/Shaders.metal Vice/App/GameViewController.swift Vice.xcodeproj/project.pbxproj Tools/M1SelfTest/main.swift .github/workflows/build-ipa.yml
+          git add Vice/Core/CharacterRig.swift Vice/Core/CityPlan.swift Vice/Renderer/ProceduralMesh.swift Vice/Renderer/CityMeshes.swift Vice/Renderer/CityMeshesM5.swift Vice/Renderer/Renderer.swift Vice/Renderer/Shaders.metal Vice/App/GameViewController.swift Vice.xcodeproj/project.pbxproj Tools/M1SelfTest/main.swift
           if git diff --cached --quiet; then
             echo "No source changes to commit"
           else
