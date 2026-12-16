@@ -51,6 +51,6 @@ jobs:
           if not status.strip():
               print('no changes to commit')
           else:
-              subprocess.run(['git', 'commit', '-m', MESSAGE + ' [skip ci]'], check=True)
+              subprocess.run(['git', 'commit', '-m', os.environ['MESSAGE'] + ' [skip ci]'], check=True)
               subprocess.run(['git', 'push'], check=True)
           PY
