@@ -92,6 +92,24 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private var edrActive = false
     private var edrHeadroom: Float = 1.0
     private var lastMinimapRefresh: CFTimeInterval = 0.0
+    // M15 adaptive HUD constraints driven by M15HUDLayout metrics.
+    private var wantedWidthConstraint: NSLayoutConstraint!
+    private var wantedHeightConstraint: NSLayoutConstraint!
+    private var wantedTopConstraint: NSLayoutConstraint!
+    private var minimapWidthConstraint: NSLayoutConstraint!
+    private var minimapHeightConstraint: NSLayoutConstraint!
+    private var minimapTrailingConstraint: NSLayoutConstraint!
+    private var minimapTopConstraint: NSLayoutConstraint!
+    private var cashWidthConstraint: NSLayoutConstraint!
+    private var cashHeightConstraint: NSLayoutConstraint!
+    private var cashTrailingConstraint: NSLayoutConstraint!
+    private var cashTopConstraint: NSLayoutConstraint!
+    private var m12TopConstraint: NSLayoutConstraint!
+    private var m12WidthConstraint: NSLayoutConstraint!
+    private var weaponWidthConstraint: NSLayoutConstraint!
+    private var weaponHeightConstraint: NSLayoutConstraint!
+    private var weaponTrailingConstraint: NSLayoutConstraint!
+    private var weaponBottomConstraint: NSLayoutConstraint!
     private var lastPhoneRefresh: CFTimeInterval = 0.0
     private var lastAdaptiveTimestamp: CFTimeInterval = 0.0
     private var loadingStartTime: CFTimeInterval = 0.0
@@ -280,6 +298,19 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         }
 
         let safe = view.safeAreaLayoutGuide
+        wantedWidthConstraint = wantedHUD.widthAnchor.constraint(equalToConstant: 204)
+        wantedHeightConstraint = wantedHUD.heightAnchor.constraint(equalToConstant: 46)
+        wantedTopConstraint = wantedHUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: 6)
+        minimapWidthConstraint = minimapView.widthAnchor.constraint(equalToConstant: 132)
+        minimapHeightConstraint = minimapView.heightAnchor.constraint(equalToConstant: 132)
+        minimapTrailingConstraint = minimapView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -16)
+        minimapTopConstraint = minimapView.topAnchor.constraint(equalTo: safe.topAnchor, constant: 66)
+        cashWidthConstraint = cashHUD.widthAnchor.constraint(equalToConstant: 170)
+        cashHeightConstraint = cashHUD.heightAnchor.constraint(equalToConstant: 42)
+        cashTrailingConstraint = cashHUD.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -12)
+        cashTopConstraint = cashHUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: 8)
+        m12TopConstraint = m12HUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: 138)
+        m12WidthConstraint = m12HUD.widthAnchor.constraint(lessThanOrEqualToConstant: 370)
         viceActivateConstraints([
             metalView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             metalView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -297,26 +328,27 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             hud.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             wantedHUD.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            wantedHUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: 6),
-            wantedHUD.widthAnchor.constraint(equalToConstant: 196),
-            wantedHUD.heightAnchor.constraint(equalToConstant: 56),
+            wantedTopConstraint,
+            wantedWidthConstraint,
+            wantedHeightConstraint,
 
             overlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             overlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             overlay.topAnchor.constraint(equalTo: view.topAnchor),
             overlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            // Minimap: top-right below the stats panel and cash pill.
-            minimapView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -18),
-            minimapView.topAnchor.constraint(equalTo: safe.topAnchor, constant: 164),
-            minimapView.widthAnchor.constraint(equalToConstant: 108),
-            minimapView.heightAnchor.constraint(equalToConstant: 108),
+            // M15 minimap: larger, top-right (shifted clear of touch buttons
+            // on short phones by applyHUDLayout).
+            minimapTrailingConstraint,
+            minimapTopConstraint,
+            minimapWidthConstraint,
+            minimapHeightConstraint,
 
-            // Cash pill above the minimap, top-right.
-            cashHUD.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -18),
-            cashHUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: 122),
-            cashHUD.widthAnchor.constraint(equalToConstant: 156),
-            cashHUD.heightAnchor.constraint(equalToConstant: 34),
+            // M15 cash + bank block above the minimap.
+            cashTrailingConstraint,
+            cashTopConstraint,
+            cashWidthConstraint,
+            cashHeightConstraint,
 
             // Bottom centre: PHONE on the left, GRAPHICS on the right.
             phoneButton.trailingAnchor.constraint(equalTo: safe.centerXAnchor, constant: -4),
@@ -368,8 +400,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             interiorFadeView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             m12HUD.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            m12HUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: 66),
-            m12HUD.widthAnchor.constraint(lessThanOrEqualToConstant: 370),
+            m12TopConstraint,
+            m12WidthConstraint,
 
             downOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             downOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -498,13 +530,75 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         leftHandedLayoutActive = leftHanded
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        applyHUDLayout()
+    }
+
     private func applyHUDScale() {
         let scale = CGFloat(controlSettings.hudScale)
         let transform = CGAffineTransform(scaleX: scale, y: scale)
         minimapView.transform = transform
         cashHUD.transform = transform
         wantedHUD.transform = transform
+        m12HUD.transform = transform
+        weaponHUDView.transform = transform
         vehiclePanel.transform = transform
+    }
+
+    /// M15: sizes and insets every HUD block from the real screen and safe
+    /// area, applies the HUD opacity slider and the minimal HUD toggle.
+    private func applyHUDLayout() {
+        guard wantedWidthConstraint != nil, minimapWidthConstraint != nil,
+              cashWidthConstraint != nil, m12TopConstraint != nil,
+              m12WidthConstraint != nil, weaponWidthConstraint != nil else { return }
+        let bounds = view.bounds
+        guard bounds.width > 1, bounds.height > 1 else { return }
+        let safe = view.safeAreaInsets
+        let metrics = M15HUDLayout.metrics(
+            screenWidth: Float(bounds.width),
+            screenHeight: Float(bounds.height),
+            safeLeft: Float(safe.left),
+            safeRight: Float(safe.right),
+            safeTop: Float(safe.top),
+            safeBottom: Float(safe.bottom),
+            leftHanded: controlSettings.leftHanded,
+            minimal: controlSettings.minimalHUD
+        )
+        let top = Float(safe.top)
+        wantedWidthConstraint.constant = CGFloat(metrics.wantedWidth)
+        wantedHeightConstraint.constant = CGFloat(metrics.wantedHeight)
+        wantedTopConstraint.constant = CGFloat(max(metrics.wantedTopInset - top, 4))
+        minimapWidthConstraint.constant = CGFloat(metrics.minimapSize)
+        minimapHeightConstraint.constant = CGFloat(metrics.minimapSize)
+        minimapTrailingConstraint.constant = -CGFloat(metrics.minimapTrailingInset)
+        minimapTopConstraint.constant = CGFloat(max(metrics.minimapTopInset - top, 4))
+        cashWidthConstraint.constant = CGFloat(metrics.cashWidth)
+        cashHeightConstraint.constant = CGFloat(metrics.cashHeight)
+        cashTrailingConstraint.constant = -CGFloat(metrics.cashTrailingInset)
+        cashTopConstraint.constant = CGFloat(max(metrics.cashTopInset - top, 2))
+        m12TopConstraint.constant = CGFloat(max(metrics.statusTopInset - top, 4))
+        m12WidthConstraint.constant = CGFloat(metrics.compact ? 290 : 370)
+        weaponWidthConstraint.constant = CGFloat(metrics.weaponWidth)
+        weaponHeightConstraint.constant = CGFloat(metrics.weaponHeight)
+        weaponTrailingConstraint.constant = -CGFloat(metrics.weaponTrailingInset)
+        missionHUD.applyLayout(
+            topOffset: metrics.missionTopInset - Float(top),
+            maxWidth: metrics.compact ? 310 : 400
+        )
+
+        let root = CGFloat(M15HUDPolicy.rootAlpha(
+            opacity: controlSettings.hudOpacity,
+            minimal: controlSettings.minimalHUD,
+            isOverlay: false
+        ))
+        minimapView.alpha = root
+        wantedHUD.alpha = root
+        cashHUD.alpha = root
+        m12HUD.alpha = root
+        weaponHUDView.alpha = root
+        vehiclePanel.alpha = root
+        m12HUD.isMinimal = controlSettings.minimalHUD
     }
 
     private func applyPerformanceOverlayVisibility() {
@@ -693,6 +787,10 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         let gap: CGFloat = 10
         let punchSize = action * 1.02
         let medium = action * 0.88
+        weaponWidthConstraint = weaponHUDView.widthAnchor.constraint(equalToConstant: 144)
+        weaponHeightConstraint = weaponHUDView.heightAnchor.constraint(equalToConstant: 34)
+        weaponTrailingConstraint = weaponHUDView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -182)
+        weaponBottomConstraint = weaponHUDView.bottomAnchor.constraint(equalTo: punchButton.bottomAnchor)
         viceActivateConstraints([
             punchButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -edge),
             punchButton.bottomAnchor.constraint(equalTo: carButton.topAnchor, constant: -12),
@@ -734,8 +832,10 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             crosshairView.widthAnchor.constraint(equalToConstant: 96),
             crosshairView.heightAnchor.constraint(equalToConstant: 96),
 
-            weaponHUDView.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
-            weaponHUDView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10)
+            weaponTrailingConstraint,
+            weaponBottomConstraint,
+            weaponWidthConstraint,
+            weaponHeightConstraint
         ])
     }
 
@@ -983,6 +1083,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         renderer?.applyControlSettings(safe)
         applyTouchLayout(leftHanded: safe.leftHanded)
         applyHUDScale()
+        applyHUDLayout()
         firstRunCard.configure(leftHanded: safe.leftHanded)
         phoneMenu.update(controlSettings: safe)
     }
@@ -1512,6 +1613,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         )
         cashHUD.update(
             cash: stats.cash,
+            bank: stats.bank,
             popupSerial: stats.cashPopupSerial,
             popupAmount: stats.cashPopupAmount
         )
@@ -1530,12 +1632,17 @@ final class GameViewController: UIViewController, MTKViewDelegate {
 
         if timestamp - lastMinimapRefresh >= 0.05 {
             lastMinimapRefresh = timestamp
+            let missionBlips = stats.m12MapMarkers.filter {
+                $0.kind == .mission || $0.kind == .streetEvent
+            }.map { $0.position }
             minimapView.update(
                 x: stats.playerX,
                 z: stats.playerZ,
                 yaw: stats.playerYaw,
                 markers: stats.carMarkers,
-                inCar: stats.inCar
+                inCar: stats.inCar,
+                policePositions: stats.policePositions,
+                missionPositions: missionBlips
             )
             refreshVehicleUI(stats)
         }
@@ -2135,6 +2242,10 @@ final class WantedHUDView: UIView {
     private var policeUnits = 0
     private var arrestFlash: Float = 0.0
     private var spikeFlash: Float = 0.0
+    private var pulseStart: CFTimeInterval = -100.0
+    private var pulseGained = true
+    private var pulseIndex = 0
+    private var pulseLink: CADisplayLink?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -2150,13 +2261,42 @@ final class WantedHUDView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    deinit {
+        pulseLink?.invalidate()
+    }
+
+    private func startPulse() {
+        pulseStart = CACurrentMediaTime()
+        if pulseLink == nil {
+            let link = CADisplayLink(target: self, selector: #selector(pulseTick))
+            link.add(to: .main, forMode: .common)
+            pulseLink = link
+        }
+    }
+
+    @objc private func pulseTick() {
+        let elapsed = CACurrentMediaTime() - pulseStart
+        if elapsed > Double(M15HUDPolicy.wantedPulseSeconds) {
+            pulseLink?.invalidate()
+            pulseLink = nil
+        }
+        setNeedsDisplay()
+    }
+
     func update(stars: Int, units: Int, arrestFlash: Float, spikeFlash: Float) {
         let clamped = min(max(stars, 0), 6)
         let safeArrest = arrestFlash.isFinite ? max(arrestFlash, 0.0) : 0.0
         let safeSpike = spikeFlash.isFinite ? max(spikeFlash, 0.0) : 0.0
         let show = clamped > 0 || safeArrest > 0 || safeSpike > 0
         isHidden = !show
-        if self.stars == clamped && policeUnits == units
+        if self.stars != clamped {
+            let previous = self.stars
+            self.stars = clamped
+            pulseGained = clamped > previous
+            pulseIndex = pulseGained ? max(clamped - 1, 0) : min(max(previous - 1, 0), 5)
+            startPulse()
+        }
+        if policeUnits == units
             && abs(self.arrestFlash - safeArrest) < 0.05
             && abs(self.spikeFlash - safeSpike) < 0.05 {
             return
@@ -2182,7 +2322,59 @@ final class WantedHUDView: UIView {
         let w = bounds.width
         let h = bounds.height
         guard w > 20, h > 20 else { return }
-        _ = ctx
+        let panel = UIBezierPath(roundedRect: CGRect(x: 6, y: 2, width: w - 12, height: 27), cornerRadius: 13.5)
+        UIColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 0.68).setFill()
+        panel.fill()
+        UIColor(white: 1.0, alpha: 0.22).setStroke()
+        panel.lineWidth = 1.0
+        panel.stroke()
+
+        let starSize: CGFloat = 19
+        let spacing: CGFloat = 4
+        let total = starSize * 6 + spacing * 5
+        let startX = (w - total) * 0.5
+        let elapsed = CACurrentMediaTime() - pulseStart
+        let pulse = CGFloat(M15HUDPolicy.wantedPulseScale(secondsSinceChange: Float(elapsed)))
+        let pulsing = elapsed >= 0.0 && elapsed <= Double(M15HUDPolicy.wantedPulseSeconds)
+        for index in 0..<6 {
+            let cx = startX + CGFloat(index) * (starSize + spacing) + starSize * 0.5
+            let cy: CGFloat = 15.5
+            let isPeak = pulsing && index == pulseIndex
+            let scale: CGFloat = isPeak ? pulse : 1.0
+            let outer = starSize * 0.5 * scale
+            let inner = starSize * 0.225 * scale
+            if isPeak {
+                let glow = UIBezierPath(ovalIn: CGRect(x: cx - outer * 1.12, y: cy - outer * 1.12, width: outer * 2.24, height: outer * 2.24))
+                (pulseGained ? UIColor(red: 1.0, green: 0.82, blue: 0.28, alpha: 0.34)
+                             : UIColor(white: 1.0, alpha: 0.22)).setFill()
+                glow.fill()
+            }
+            let path = WantedHUDView.starPath(center: CGPoint(x: cx, y: cy), outer: outer, inner: inner)
+            if index < stars {
+                let fill = arrestFlash > 0
+                    ? UIColor(red: 1.0, green: 0.26, blue: 0.20, alpha: 0.98)
+                    : UIColor(red: 1.0, green: 0.79, blue: 0.20, alpha: 0.98)
+                UIColor(red: 0.16, green: 0.10, blue: 0.02, alpha: 0.85).setFill()
+                let shadowPath = WantedHUDView.starPath(center: CGPoint(x: cx, y: cy + 1.0), outer: outer, inner: inner)
+                shadowPath.fill()
+                fill.setFill()
+                path.fill()
+                // Inner highlight gives the vector star a crisp faceted body.
+                let innerPath = WantedHUDView.starPath(center: CGPoint(x: cx, y: cy), outer: outer * 0.62, inner: inner * 0.62)
+                UIColor(white: 1.0, alpha: 0.24).setFill()
+                innerPath.fill()
+                UIColor(white: 1.0, alpha: 0.58).setStroke()
+                path.lineWidth = 0.9
+                path.stroke()
+            } else {
+                UIColor(red: 0.10, green: 0.12, blue: 0.16, alpha: 0.55).setFill()
+                path.fill()
+                UIColor(white: 0.62, alpha: 0.58).setStroke()
+                path.lineWidth = 1.1
+                path.stroke()
+            }
+        }
+
         let alert: String
         if arrestFlash > 0 {
             alert = "BUSTED"
@@ -2191,57 +2383,22 @@ final class WantedHUDView: UIView {
         } else {
             alert = "WANTED  \(stars)/6"
         }
-        let panel = UIBezierPath(roundedRect: CGRect(x: 6, y: 4, width: w - 12, height: 24), cornerRadius: 12)
-        UIColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 0.66).setFill()
-        panel.fill()
-        UIColor(white: 1.0, alpha: 0.20).setStroke()
-        panel.lineWidth = 1.0
-        panel.stroke()
-
-        let starSize: CGFloat = 20
-        let spacing: CGFloat = 5
-        let total = starSize * 6 + spacing * 5
-        let startX = (w - total) * 0.5
-        let pulse = CGFloat(0.70 + 0.30 * (0.5 + 0.5 * sin(CFAbsoluteTimeGetCurrent() * 12.0)))
-        for index in 0..<6 {
-            let cx = startX + CGFloat(index) * (starSize + spacing) + starSize * 0.5
-            let cy: CGFloat = 16
-            let path = WantedHUDView.starPath(
-                center: CGPoint(x: cx, y: cy), outer: starSize * 0.5, inner: starSize * 0.22
-            )
-            if index < stars {
-                if arrestFlash > 0 {
-                    UIColor(red: 1.0, green: 0.22, blue: 0.18, alpha: pulse).setFill()
-                } else {
-                    UIColor(red: 1.0, green: 0.78, blue: 0.18, alpha: 0.96).setFill()
-                }
-                path.fill()
-                UIColor(white: 1.0, alpha: 0.38).setStroke()
-                path.lineWidth = 0.8
-                path.stroke()
-            } else {
-                UIColor(white: 0.42, alpha: 0.55).setStroke()
-                path.lineWidth = 1.1
-                path.stroke()
-            }
-        }
-
         let alertColor: UIColor
         if arrestFlash > 0 {
-            alertColor = UIColor(red: 1.0, green: 0.32, blue: 0.28, alpha: 1.0)
+            alertColor = UIColor(red: 1.0, green: 0.36, blue: 0.30, alpha: 1.0)
         } else if spikeFlash > 0 {
-            alertColor = UIColor(red: 1.0, green: 0.72, blue: 0.22, alpha: 1.0)
+            alertColor = UIColor(red: 1.0, green: 0.74, blue: 0.24, alpha: 1.0)
         } else {
             alertColor = UIColor(white: 1.0, alpha: 0.90)
         }
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 10, weight: .heavy),
+            .font: UIFont.systemFont(ofSize: 8.5, weight: .heavy),
             .foregroundColor: alertColor,
-            .kern: 1.2
+            .kern: 1.1
         ]
         let text = alert as NSString
         let size = text.size(withAttributes: attributes)
-        text.draw(at: CGPoint(x: (w - size.width) * 0.5, y: 33), withAttributes: attributes)
+        text.draw(at: CGPoint(x: (w - size.width) * 0.5, y: 31), withAttributes: attributes)
     }
 
     private static func starPath(center: CGPoint, outer: CGFloat, inner: CGFloat) -> UIBezierPath {
@@ -2249,28 +2406,21 @@ final class WantedHUDView: UIView {
         for index in 0..<10 {
             let radius = index % 2 == 0 ? outer : inner
             let angle = -CGFloat.pi * 0.5 + CGFloat(index) * CGFloat.pi / 5.0
-            let point = CGPoint(
-                x: center.x + cos(angle) * radius,
-                y: center.y + sin(angle) * radius
-            )
-            if index == 0 {
-                path.move(to: point)
-            } else {
-                path.addLine(to: point)
-            }
+            let point = CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
+            if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
         }
         path.close()
         return path
     }
 }
 
-/// Corner minimap: ocean/beach strip, the 8 x 8 city blocks, the road grid,
-/// parked and moving cars, and your arrow or car arrow. North is up.
 final class MinimapView: UIView {
     private var playerX: Float = CityPlan.playerStart.x
     private var playerZ: Float = CityPlan.playerStart.y
     private var playerYaw: Float = 0.0
     private var carMarkers: [CarMarker] = []
+    private var policePositions: [SIMD2<Float>] = []
+    private var missionPositions: [SIMD2<Float>] = []
     private var inCar = false
 
     override init(frame: CGRect) {
@@ -2281,27 +2431,37 @@ final class MinimapView: UIView {
         accessibilityLabel = "Minimap"
         contentMode = .redraw
         backgroundColor = .clear
-        layer.cornerRadius = 16
+        layer.cornerRadius = 18
         layer.cornerCurve = .continuous
         clipsToBounds = true
-        layer.borderWidth = 1.0
-        layer.borderColor = UIColor.white.withAlphaComponent(0.30).cgColor
+        layer.borderWidth = 1.2
+        layer.borderColor = UIColor.white.withAlphaComponent(0.34).cgColor
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func update(x: Float, z: Float, yaw: Float, markers: [CarMarker] = [], inCar: Bool = false) {
+    func update(
+        x: Float,
+        z: Float,
+        yaw: Float,
+        markers: [CarMarker] = [],
+        inCar: Bool = false,
+        policePositions: [SIMD2<Float>] = [],
+        missionPositions: [SIMD2<Float>] = []
+    ) {
         guard x.isFinite, z.isFinite, yaw.isFinite else { return }
         playerX = x
         playerZ = z
         playerYaw = yaw
         carMarkers = markers
+        self.policePositions = policePositions
+        self.missionPositions = missionPositions
         self.inCar = inCar
         accessibilityLabel = inCar
-            ? "Minimap with your car and the road grid"
-            : "Minimap with cars and the road grid"
+            ? "Minimap with your car, road edges, blips and north marker"
+            : "Minimap with road edges, blips and north marker"
         setNeedsDisplay()
     }
 
@@ -2311,15 +2471,16 @@ final class MinimapView: UIView {
         let h = bounds.height
         guard w > 4, h > 4 else { return }
 
-        ctx.setFillColor(UIColor(red: 0.03, green: 0.05, blue: 0.09, alpha: 0.88).cgColor)
+        ctx.setFillColor(UIColor(red: 0.025, green: 0.045, blue: 0.085, alpha: 0.92).cgColor)
         ctx.fill(bounds)
 
-        let inset: CGFloat = 7
+        let inset: CGFloat = 8
         let mapX = inset
         let mapY = inset
         let mapW = w - inset * 2
         let mapH = h - inset * 2
         guard mapW > 2, mapH > 2 else { return }
+        let mapRect = CGRect(x: mapX, y: mapY, width: mapW, height: mapH)
 
         func point(_ x: Float, _ z: Float) -> CGPoint {
             let p = MinimapMath.point(
@@ -2330,29 +2491,38 @@ final class MinimapView: UIView {
             return CGPoint(x: CGFloat(p.x), y: CGFloat(p.y))
         }
 
-        // Land base (wet roads) north of the promenade.
+        ctx.saveGState()
+        ctx.clip(to: mapRect)
+
+        // Land base north of the promenade.
         let landTopY = point(0, -457.0).y
-        ctx.setFillColor(UIColor(red: 0.075, green: 0.09, blue: 0.125, alpha: 0.95).cgColor)
+        ctx.setFillColor(UIColor(red: 0.075, green: 0.09, blue: 0.125, alpha: 0.96).cgColor)
         ctx.fill(CGRect(x: mapX, y: landTopY, width: mapW, height: max(mapY + mapH - landTopY, 0)))
 
         // Sand strip from shore to promenade.
         let sandTop = point(0, CityPlan.promenadeSouthZ).y
         let sandBottom = point(0, CityPlan.shoreZ).y
-        ctx.setFillColor(UIColor(red: 0.52, green: 0.43, blue: 0.29, alpha: 0.95).cgColor)
+        ctx.setFillColor(UIColor(red: 0.53, green: 0.44, blue: 0.30, alpha: 0.96).cgColor)
         ctx.fill(CGRect(x: mapX, y: sandTop, width: mapW, height: max(sandBottom - sandTop, 1)))
 
         // Promenade strip.
         let promenadeTop = point(0, CityPlan.promenadeNorthZ).y
-        ctx.setFillColor(UIColor(red: 0.34, green: 0.31, blue: 0.33, alpha: 0.95).cgColor)
+        ctx.setFillColor(UIColor(red: 0.34, green: 0.31, blue: 0.35, alpha: 0.96).cgColor)
         ctx.fill(CGRect(x: mapX, y: promenadeTop, width: mapW, height: max(sandTop - promenadeTop, 1)))
+        // Coastal road strip beside the promenade.
+        let coastTop = point(0, CityPlan.beachRoadCenterZ + 3.5).y
+        let coastBottom = point(0, CityPlan.beachRoadCenterZ - 3.5).y
+        ctx.setFillColor(UIColor(red: 0.20, green: 0.23, blue: 0.29, alpha: 0.98).cgColor)
+        ctx.fill(CGRect(x: mapX, y: coastTop, width: mapW, height: max(coastBottom - coastTop, 1.2)))
 
-        // Ocean beyond the shoreline.
+        // Ocean beyond the shoreline with a soft horizon band.
         let waterTopY = point(0, CityPlan.shoreZ).y
-        ctx.setFillColor(UIColor(red: 0.04, green: 0.16, blue: 0.28, alpha: 0.95).cgColor)
+        ctx.setFillColor(UIColor(red: 0.035, green: 0.15, blue: 0.27, alpha: 0.97).cgColor)
         ctx.fill(CGRect(x: mapX, y: waterTopY, width: mapW, height: max(mapY + mapH - waterTopY, 1)))
+        ctx.setFillColor(UIColor(red: 0.22, green: 0.55, blue: 0.72, alpha: 0.35).cgColor)
+        ctx.fill(CGRect(x: mapX, y: waterTopY, width: mapW, height: 1.4))
 
         // City blocks of rows 1...7, inset from the roads.
-        ctx.setFillColor(UIColor(red: 0.25, green: 0.31, blue: 0.40, alpha: 0.96).cgColor)
         for row in 1..<CityPlan.chunkCount {
             for col in 0..<CityPlan.chunkCount {
                 let b = CityPlan.chunkBounds(col: col, row: row)
@@ -2364,100 +2534,177 @@ final class MinimapView: UIView {
                     width: max(bottomRight.x - topLeft.x, 1),
                     height: max(bottomRight.y - topLeft.y, 1)
                 )
+                ctx.setFillColor(UIColor(red: 0.22, green: 0.28, blue: 0.37, alpha: 0.98).cgColor)
                 ctx.fill(blockRect)
+                ctx.setStrokeColor(UIColor(red: 0.48, green: 0.56, blue: 0.68, alpha: 0.40).cgColor)
+                ctx.setLineWidth(0.8)
+                ctx.stroke(blockRect)
             }
         }
 
-        // Explicit road grid: coast road and city streets at 150 m spacing.
+        // Road grid with dark outer road edges, lighter asphalt and a dashed
+        // centre line so the road network reads at a glance.
         let gridTop = point(0, CityPlan.halfExtent).y
         let gridBottom = point(0, CityPlan.promenadeNorthZ).y
-        let roadWidth: CGFloat = 1.6
-        ctx.setFillColor(UIColor(red: 0.36, green: 0.41, blue: 0.50, alpha: 0.95).cgColor)
+        var roadCenters: [(verticalX: CGFloat?, horizontalY: CGFloat?)] = []
         var roadLine: Float = -450.0
         while roadLine <= 450.01 {
-            let lineX = point(roadLine, 0).x
-            ctx.fill(CGRect(
-                x: lineX - roadWidth * 0.5,
-                y: gridTop,
-                width: roadWidth,
-                height: max(gridBottom - gridTop, 1)
-            ))
-            let lineY = point(0, roadLine).y
-            ctx.fill(CGRect(
-                x: mapX,
-                y: lineY - roadWidth * 0.5,
-                width: mapW,
-                height: roadWidth
-            ))
+            roadCenters.append((point(roadLine, 0).x, point(0, roadLine).y))
             roadLine += 150.0
         }
+        for (vx, hy) in roadCenters {
+            if let vx = vx {
+                ctx.setFillColor(UIColor(red: 0.09, green: 0.11, blue: 0.15, alpha: 0.98).cgColor)
+                ctx.fill(CGRect(x: vx - 3.0, y: gridTop, width: 6.0, height: max(gridBottom - gridTop, 1)))
+                ctx.setFillColor(UIColor(red: 0.40, green: 0.45, blue: 0.54, alpha: 0.98).cgColor)
+                ctx.fill(CGRect(x: vx - 1.9, y: gridTop, width: 3.8, height: max(gridBottom - gridTop, 1)))
+            }
+            if let hy = hy {
+                ctx.setFillColor(UIColor(red: 0.09, green: 0.11, blue: 0.15, alpha: 0.98).cgColor)
+                ctx.fill(CGRect(x: mapX, y: hy - 3.0, width: mapW, height: 6.0))
+                ctx.setFillColor(UIColor(red: 0.40, green: 0.45, blue: 0.54, alpha: 0.98).cgColor)
+                ctx.fill(CGRect(x: mapX, y: hy - 1.9, width: mapW, height: 3.8))
+            }
+        }
+        ctx.setStrokeColor(UIColor(red: 0.88, green: 0.82, blue: 0.58, alpha: 0.50).cgColor)
+        ctx.setLineWidth(0.8)
+        ctx.setLineDash(phase: 0, lengths: [3.0, 3.0])
+        for (vx, hy) in roadCenters {
+            if let vx = vx {
+                ctx.move(to: CGPoint(x: vx, y: gridTop))
+                ctx.addLine(to: CGPoint(x: vx, y: gridBottom))
+            }
+            if let hy = hy {
+                ctx.move(to: CGPoint(x: mapX, y: hy))
+                ctx.addLine(to: CGPoint(x: mapX + mapW, y: hy))
+            }
+        }
+        ctx.strokePath()
+        ctx.setLineDash(phase: 0, lengths: [])
 
-        // Car markers: parked cars pale, moving traffic orange, driven car
-        // uses the large arrow below.
+        // Car blips: parked cars pale, moving traffic orange with a soft halo.
         for marker in carMarkers where !marker.isDriven {
             let mp = point(marker.position.x, marker.position.y)
-            let radius: CGSize = marker.isTraffic
-                ? CGSize(width: 4.2, height: 4.2)
-                : CGSize(width: 4.6, height: 4.6)
+            let radius: CGFloat = marker.isTraffic ? 3.4 : 2.8
+            if marker.isTraffic {
+                ctx.setFillColor(UIColor(red: 1.0, green: 0.52, blue: 0.20, alpha: 0.26).cgColor)
+                ctx.fillEllipse(in: CGRect(x: mp.x - radius * 2.0, y: mp.y - radius * 2.0, width: radius * 4.0, height: radius * 4.0))
+            }
             let color = marker.isTraffic
-                ? UIColor(red: 1.0, green: 0.54, blue: 0.22, alpha: 1.0)
-                : UIColor(red: 0.88, green: 0.92, blue: 0.97, alpha: 0.95)
+                ? UIColor(red: 1.0, green: 0.56, blue: 0.22, alpha: 1.0)
+                : UIColor(red: 0.90, green: 0.94, blue: 0.99, alpha: 0.96)
             ctx.setFillColor(color.cgColor)
-            ctx.fillEllipse(in: CGRect(
-                x: mp.x - radius.width * 0.5,
-                y: mp.y - radius.height * 0.5,
-                width: radius.width,
-                height: radius.height
-            ))
+            ctx.fillEllipse(in: CGRect(x: mp.x - radius, y: mp.y - radius, width: radius * 2, height: radius * 2))
+            ctx.setStrokeColor(UIColor(white: 0.0, alpha: 0.55).cgColor)
+            ctx.setLineWidth(0.8)
+            ctx.strokeEllipse(in: CGRect(x: mp.x - radius, y: mp.y - radius, width: radius * 2, height: radius * 2))
         }
 
+        // Police blips: blue core with a red ring.
+        for p in policePositions {
+            let mp = point(p.x, p.y)
+            ctx.setFillColor(UIColor(red: 0.20, green: 0.48, blue: 1.0, alpha: 0.98).cgColor)
+            ctx.fillEllipse(in: CGRect(x: mp.x - 3.8, y: mp.y - 3.8, width: 7.6, height: 7.6))
+            ctx.setStrokeColor(UIColor(red: 1.0, green: 0.26, blue: 0.26, alpha: 0.95).cgColor)
+            ctx.setLineWidth(1.6)
+            ctx.strokeEllipse(in: CGRect(x: mp.x - 3.8, y: mp.y - 3.8, width: 7.6, height: 7.6))
+        }
+
+        // Mission blips: gold diamond with a dark edge.
+        for m in missionPositions {
+            let mp = point(m.x, m.y)
+            let r: CGFloat = 4.6
+            let diamond = UIBezierPath()
+            diamond.move(to: CGPoint(x: mp.x, y: mp.y - r))
+            diamond.addLine(to: CGPoint(x: mp.x + r, y: mp.y))
+            diamond.addLine(to: CGPoint(x: mp.x, y: mp.y + r))
+            diamond.addLine(to: CGPoint(x: mp.x - r, y: mp.y))
+            diamond.close()
+            UIColor(red: 1.0, green: 0.82, blue: 0.26, alpha: 1.0).setFill()
+            diamond.fill()
+            UIColor(red: 0.10, green: 0.08, blue: 0.02, alpha: 0.90).setStroke()
+            diamond.lineWidth = 1.0
+            diamond.stroke()
+        }
+
+        ctx.restoreGState()
+
         // Thin inner frame.
-        let mapRect = CGRect(x: mapX, y: mapY, width: mapW, height: mapH)
-        ctx.setStrokeColor(UIColor.white.withAlphaComponent(0.16).cgColor)
+        ctx.setStrokeColor(UIColor.white.withAlphaComponent(0.18).cgColor)
         ctx.setLineWidth(1.0)
         ctx.stroke(mapRect)
 
-        // Your arrow: yellow and larger in a car, cyan on foot.
+        // Player arrow: heading cone, soft shadow, bright fill and crisp edge.
         let p = point(playerX, playerZ)
         let dir = MinimapMath.arrowDirection(yaw: playerYaw)
         let dx = CGFloat(dir.x)
         let dy = CGFloat(dir.y)
         let px = -dy
         let py = dx
-        let arrowScale: CGFloat = inCar ? 1.25 : 1.0
-        let tip = CGPoint(x: p.x + dx * 7.0 * arrowScale, y: p.y + dy * 7.0 * arrowScale)
-        let left = CGPoint(
-            x: p.x - dx * 3.5 * arrowScale + px * 4.0 * arrowScale,
-            y: p.y - dy * 3.5 * arrowScale + py * 4.0 * arrowScale
-        )
-        let right = CGPoint(
-            x: p.x - dx * 3.5 * arrowScale - px * 4.0 * arrowScale,
-            y: p.y - dy * 3.5 * arrowScale - py * 4.0 * arrowScale
-        )
+        let arrowScale: CGFloat = inCar ? 1.18 : 1.0
         let arrowColor = inCar
             ? UIColor(red: 1.0, green: 0.82, blue: 0.22, alpha: 1.0)
             : UIColor(red: 0.35, green: 0.95, blue: 1.0, alpha: 1.0)
+        // Heading cone behind the arrow.
+        let cone = UIBezierPath()
+        cone.move(to: p)
+        cone.addLine(to: CGPoint(x: p.x + dx * 26.0 + px * 13.0, y: p.y + dy * 26.0 + py * 13.0))
+        cone.addLine(to: CGPoint(x: p.x + dx * 26.0 - px * 13.0, y: p.y + dy * 26.0 - py * 13.0))
+        cone.close()
+        arrowColor.withAlphaComponent(0.16).setFill()
+        cone.fill()
+
+        let tip = CGPoint(x: p.x + dx * 8.4 * arrowScale, y: p.y + dy * 8.4 * arrowScale)
+        let left = CGPoint(
+            x: p.x - dx * 4.4 * arrowScale + px * 5.2 * arrowScale,
+            y: p.y - dy * 4.4 * arrowScale + py * 5.2 * arrowScale
+        )
+        let right = CGPoint(
+            x: p.x - dx * 4.4 * arrowScale - px * 5.2 * arrowScale,
+            y: p.y - dy * 4.4 * arrowScale - py * 5.2 * arrowScale
+        )
+        let notch = CGPoint(x: p.x - dx * 1.2 * arrowScale, y: p.y - dy * 1.2 * arrowScale)
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: 1.5), blur: 3.0, color: UIColor.black.withAlphaComponent(0.75).cgColor)
         ctx.setFillColor(arrowColor.cgColor)
         ctx.beginPath()
         ctx.move(to: tip)
         ctx.addLine(to: left)
+        ctx.addLine(to: notch)
         ctx.addLine(to: right)
         ctx.closePath()
         ctx.fillPath()
-        ctx.setStrokeColor(UIColor(white: 0.0, alpha: 0.65).cgColor)
-        ctx.setLineWidth(1.0)
+        ctx.restoreGState()
+        ctx.setStrokeColor(UIColor(white: 1.0, alpha: 0.92).cgColor)
+        ctx.setLineWidth(1.5)
         ctx.beginPath()
         ctx.move(to: tip)
         ctx.addLine(to: left)
+        ctx.addLine(to: notch)
         ctx.addLine(to: right)
         ctx.closePath()
         ctx.strokePath()
 
-        // Small north marker.
+        // North marker: dark disc, white N and a small up arrow.
+        let northCenter = CGPoint(x: mapRect.maxX - 12, y: mapRect.minY + 12)
+        ctx.setFillColor(UIColor(red: 0.03, green: 0.05, blue: 0.09, alpha: 0.86).cgColor)
+        ctx.fillEllipse(in: CGRect(x: northCenter.x - 9, y: northCenter.y - 9, width: 18, height: 18))
+        ctx.setStrokeColor(UIColor(white: 1.0, alpha: 0.42).cgColor)
+        ctx.setLineWidth(0.8)
+        ctx.strokeEllipse(in: CGRect(x: northCenter.x - 9, y: northCenter.y - 9, width: 18, height: 18))
+        ctx.setFillColor(UIColor(white: 1.0, alpha: 0.92).cgColor)
+        ctx.beginPath()
+        ctx.move(to: CGPoint(x: northCenter.x, y: northCenter.y - 7.2))
+        ctx.addLine(to: CGPoint(x: northCenter.x + 3.0, y: northCenter.y - 3.4))
+        ctx.addLine(to: CGPoint(x: northCenter.x - 3.0, y: northCenter.y - 3.4))
+        ctx.closePath()
+        ctx.fillPath()
         let northAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 7, weight: .heavy),
-            .foregroundColor: UIColor(white: 1.0, alpha: 0.75)
+            .font: UIFont.systemFont(ofSize: 7.5, weight: .black),
+            .foregroundColor: UIColor(white: 1.0, alpha: 0.92)
         ]
-        ("N" as NSString).draw(at: CGPoint(x: mapRect.maxX - 10, y: mapRect.minY + 2), withAttributes: northAttrs)
+        let nText = "N" as NSString
+        let nSize = nText.size(withAttributes: northAttrs)
+        nText.draw(at: CGPoint(x: northCenter.x - nSize.width * 0.5, y: northCenter.y + 0.2), withAttributes: northAttrs)
     }
 }

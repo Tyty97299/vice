@@ -179,8 +179,9 @@ struct M14ViewModelAnimator {
 
         let bobFreq: Float = sprintBlend > 0.5 ? 10.5 : 6.8
         let phase = time * bobFreq
-        let bobX = sinf(phase) * 0.55 * bobAmount * (1.0 - aimBlend * 0.55)
-        let bobY = abs(cosf(phase)) * 0.42 * bobAmount * (1.0 - aimBlend * 0.45)
+        // M15 calmer viewmodel sway: scaled down so walking reads smoother.
+        let bobX = sinf(phase) * 0.55 * bobAmount * (1.0 - aimBlend * 0.55) * M15LookRules.viewmodelBobScale
+        let bobY = abs(cosf(phase)) * 0.42 * bobAmount * (1.0 - aimBlend * 0.45) * M15LookRules.viewmodelBobScale
         let recoilScale: Float = weapon == .shotgun ? 1.0 : 0.78
 
         state = M14ViewModelState(
@@ -278,7 +279,8 @@ enum M14PropCatalog {
     }
 
     static func isValid(prototypeCount: Int) -> Bool {
-        prototypeCount == M14PropCatalog.prototypeCount
+        prototypeCount >= M14PropCatalog.prototypeCount
+            && prototypeCount <= CityProto.prototypeCount
             && count == M14PropKind.allCases.count
             && specs.count == count
             && base >= CityProto.m13EffectBase + CityProto.m13EffectCount

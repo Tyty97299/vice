@@ -638,7 +638,7 @@ checkEqual(CityProto.building(style: .modern, floors: 14), 29, "last building pr
 checkEqual(CityProto.signBase, 30, "sign prototype base index")
 checkEqual(CityProto.signCount, 10, "ten neon sign prototypes")
 checkEqual(CityProto.player, 42, "player prototype index")
-checkEqual(CityProto.prototypeCount, 280, "280 shared prototypes including M12, M13 and M14")
+checkEqual(CityProto.prototypeCount, 288, "288 shared prototypes including M12, M13, M14 and M15")
 
 var deterministicCity = true
 var sameChunkInstances = 0
@@ -2373,7 +2373,7 @@ checkEqual(CityProto.storeGarage, 200, "garage storefront prototype index")
 checkEqual(CityProto.cashBundle, 201, "cash wad prototype index")
 checkEqual(CityProto.missionBeaconGold, 202, "gold mission beacon prototype index")
 checkEqual(CityProto.missionBeaconCyan, 203, "cyan mission beacon prototype index")
-checkEqual(CityProto.prototypeCount, 280, "280 shared prototypes including M7, M9, M11, M12, M13 and M14")
+checkEqual(CityProto.prototypeCount, 288, "288 shared prototypes including M7, M9, M11, M12, M13, M14 and M15")
 checkEqual(CityProto.store(kind: .clothing), CityProto.storeClothing, "store prototype lookup for clothing")
 checkEqual(CityProto.store(kind: .garage), CityProto.storeGarage, "store prototype lookup for garage")
 
@@ -3754,7 +3754,7 @@ checkEqual(m9ScaledPalette.count, 16, "M9 scaled pose still builds a full palett
 
 // Prototype, LOD and frame budgets: layout is fixed, tiers are ordered, and
 // per-frame counters never grow past their caps over many frames.
-checkEqual(CityProto.prototypeCount, 280, "M9 city catalog ends at prototype 217 before M11, M12, M13 and M14 append to 280")
+checkEqual(CityProto.prototypeCount, 288, "M9 city catalog ends at prototype 217 before M11, M12, M13, M14 and M15 append to 288")
 checkEqual(M9PrototypeBudget.cityTotalCount, 217, "M9 prototype budget matches the city catalog")
 checkEqual(M9PrototypeBudget.cityBaseCount, 204, "M9 starts after the 204 M1 to M8 prototypes")
 checkEqual(M9PrototypeBudget.decalCount, 5, "M9 adds five street decal prototypes")
@@ -5158,7 +5158,7 @@ check(EngineClass.v8.audioRateScale < EngineClass.fourCylinder.audioRateScale &&
 // Prototype additions and mesh sanity.
 checkEqual(CityProto.m11CarBase, 217, "M11 prototypes append after the M9 catalog")
 checkEqual(CityProto.m12InteriorBase, 236, "M12 interior prototypes append after the M11 catalog")
-checkEqual(CityProto.prototypeCount, 280, "M12 interior, M13 effect and M14 prop prototypes end at 280")
+checkEqual(CityProto.prototypeCount, 288, "M12 interior, M13 effect, M14 prop and M15 atlas prototypes end at 288")
 checkEqual(CityProto.car(kindIndex: 0), CityProto.carBase, "M11 legacy coupe prototype index is unchanged")
 checkEqual(CityProto.car(kindIndex: 3), CityProto.carBase + 3, "M11 legacy convertible prototype index is unchanged")
 checkEqual(CityProto.car(kindIndex: CarKind.muscle.rawValue), CityProto.m11CarBase, "M11 muscle prototype follows the M9 catalog")
@@ -5724,7 +5724,7 @@ check(GameSaveStore.sanitized(m12NoSlot).storedCars.isEmpty, "stored cars requir
 checkEqual(CityProto.m12InteriorBase, 236, "M12 prototype base is 236")
 checkEqual(CityProto.m12LampBase, 258, "M12 lamp prototypes start after 22 room props")
 checkEqual(CityProto.m13EffectBase, 263, "M13 effect prototypes start after M12 lamps")
-checkEqual(CityProto.prototypeCount, 280, "M12 adds 27 interior prototypes, M13 adds 6 effects and M14 adds 11 props")
+checkEqual(CityProto.prototypeCount, 288, "M12 adds 27 interior prototypes, M13 adds 6 effects, M14 adds 11 props and M15 adds 8 atlas props")
 var m12ProtoOK = true
 for proto in CityProto.m12InteriorBase..<CityProto.m13EffectBase {
     let mesh = prototypes[proto]
@@ -5757,14 +5757,14 @@ check(m12Soak.frames == 3600 && m12Soak.interiorArrests >= 0 && m12Soak.eventsEx
 
 // MARK: - M13 combat, firearms, consequences and pooling self-test
 
-checkEqual(M13Version.marketing, "1.4.0", "M14 marketing version is 1.4.0")
-checkEqual(M13Version.build, "16", "M14 build number is 16")
-checkEqual(M13Version.buildNumber, 16, "M14 numeric build number is 16")
-checkEqual(M13Version.releaseTag, "v1.4.0", "M14 release tag is v1.4.0")
-checkEqual(M13Version.ipaName, "Vice_v1.4.0.ipa", "M14 IPA name matches the release")
-check(M13Version.label.contains("1.4.0") && M13Version.settingsLabel.contains("BUILD 16"), "M14 UI labels show 1.4.0 and build 16")
-checkEqual(M14Version.marketing, M13Version.marketing, "M14 and M13 version aliases agree")
-checkEqual(M14Version.build, M13Version.buildNumber, "M14 build aliases agree")
+checkEqual(M13Version.marketing, "1.5.0", "M15 marketing version is 1.5.0")
+checkEqual(M13Version.build, "17", "M15 build number is 17")
+checkEqual(M13Version.buildNumber, 17, "M15 numeric build number is 17")
+checkEqual(M13Version.releaseTag, "v1.5.0", "M15 release tag is v1.5.0")
+checkEqual(M13Version.ipaName, "Vice_v1.5.0.ipa", "M15 IPA name matches the release")
+check(M13Version.label.contains("1.5.0") && M13Version.settingsLabel.contains("BUILD 17"), "M15 UI labels show 1.5.0 and build 17")
+checkEqual(M14Version.marketing, "1.4.0", "M14 version constants remain intact for old checks")
+checkEqual(M14Version.build, 16, "M14 build constant remains intact for old checks")
 checkEqual(M12Version.marketing, "1.2.0", "M12 version constants remain intact for old checks")
 
 // Weapon catalog, purchasing, ammo boxes, loadout and save.
@@ -6205,7 +6205,7 @@ check(m13SoakPolice.stars == 4 && m13SoakPolice.killHeatTimer > 0.0, "M13 soak k
 
 checkEqual(CityProto.m14PropBase, 269, "M14 props start right after the six M13 effects at 269")
 checkEqual(CityProto.m14PropCount, M14PropKind.allCases.count, "M14 prop count matches the prop kind enum")
-checkEqual(CityProto.prototypeCount, M14PropCatalog.prototypeCount, "M14 prototype count matches the prop catalog")
+checkEqual(CityProto.m15PropBase, M14PropCatalog.prototypeCount, "M15 atlas props start right after the M14 prop catalog")
 check(M14PropCatalog.isValid(prototypeCount: CityProto.prototypeCount), "M14 prop catalog is valid and stayed append-only")
 checkEqual(M14PropKind.contactShadow.prototypeIndex, CityProto.m14PropBase + 10, "M14 contact shadow prototype is the last appended prototype")
 
@@ -6228,7 +6228,7 @@ for row in 0..<CityPlan.chunkCount {
         guard let spec = CityPlan.chunk(col: col, row: row) else { continue }
         var streetCount = 0
         var roofCount = 0
-        for instance in spec.instances where instance.prototype >= CityProto.m14PropBase && instance.prototype < CityProto.prototypeCount {
+        for instance in spec.instances where instance.prototype >= CityProto.m14PropBase && instance.prototype < CityProto.m15PropBase {
             let kindIndex = instance.prototype - CityProto.m14PropBase
             m14StaticSeen.insert(kindIndex)
             if kindIndex == M14PropKind.rooftopUnit.rawValue || kindIndex == M14PropKind.satelliteDish.rawValue {
@@ -6382,6 +6382,428 @@ let m14GradeNight = M14LookGrade.grade(timeOfDay: 23.0, nightFactor: 1.0, sunset
 check(m14GradeDusk.warmth > m14GradeMidday.warmth && m14GradeNight.contrast >= m14GradeMidday.contrast
       && m14GradeDusk.reflectionBoost > 0.0 && m14GradeDusk.haze > 0.0 && m14GradeDusk.filmic > 0.0,
       "M14 grade warms at dusk, lifts contrast at night and boosts High reflections")
+
+// MARK: - M15 HUD, art polish, realism and slower wanted self-test
+
+checkEqual(M15Version.marketing, "1.5.0", "M15 marketing version is 1.5.0")
+checkEqual(M15Version.build, 17, "M15 build number is 17")
+checkEqual(M15Version.tag, "v1.5.0", "M15 release tag is v1.5.0")
+checkEqual(M15Version.ipaName, "Vice_v1.5.0.ipa", "M15 IPA asset name is Vice_v1.5.0.ipa")
+check(M15Version.label.contains("1.5.0") && M15Version.settingsLabel.contains("BUILD 17") && M15Version.label.contains("M15"),
+      "M15 version labels show 1.5.0, M15 and build 17")
+
+// HUD policy: opacity slider, minimal toggle, slim bars, wanted pulse, one-line mission.
+check(abs(M15HUDPolicy.clampedOpacity(0.05) - M15HUDPolicy.opacityRange.lowerBound) < 0.0001,
+      "HUD opacity clamps low values at the slider minimum")
+check(abs(M15HUDPolicy.clampedOpacity(4.0) - 1.0) < 0.0001 && abs(M15HUDPolicy.clampedOpacity(.nan) - 1.0) < 0.0001,
+      "HUD opacity clamps high and non-finite values to full")
+check(M15HUDPolicy.rootAlpha(opacity: 0.8, minimal: false, isOverlay: false) == 0.8
+      && M15HUDPolicy.rootAlpha(opacity: 0.8, minimal: true, isOverlay: false) >= 0.8
+      && M15HUDPolicy.secondaryAlpha(opacity: 0.8, minimal: true) < M15HUDPolicy.secondaryAlpha(opacity: 0.8, minimal: false),
+      "minimal HUD keeps core read-outs bright and dims secondary layers")
+check(M15HUDPolicy.rootAlpha(opacity: 0.5, minimal: true, isOverlay: true) == 1.0,
+      "overlay HUD stays at full opacity regardless of the slider")
+check(M15HUDPolicy.barAlpha(secondsSinceChange: 0.0) == M15HUDPolicy.barActiveAlpha
+      && M15HUDPolicy.barAlpha(secondsSinceChange: 1.0) == M15HUDPolicy.barActiveAlpha
+      && abs(M15HUDPolicy.barAlpha(secondsSinceChange: 2.0) - M15HUDPolicy.barIdleAlpha) < 0.0001,
+      "health and armour bars brighten on change then fade to their slim idle state")
+check(M15HUDPolicy.barPulseScale(secondsSinceChange: 0.15) > 1.03 && M15HUDPolicy.barPulseScale(secondsSinceChange: 0.6) == 1.0,
+      "health and armour bars pulse briefly when their value changes")
+check(M15HUDPolicy.wantedPulseScale(secondsSinceChange: 0.17) > 1.2
+      && M15HUDPolicy.wantedPulseScale(secondsSinceChange: 0.5) == 1.0
+      && M15HUDPolicy.wantedPulseScale(secondsSinceChange: .nan) == 1.0,
+      "wanted stars pulse briefly on gain or loss and settle back to crisp scale 1")
+check(M15HUDPolicy.missionLineAlpha(visible: true, elapsed: 0.0) == 0.0
+      && abs(M15HUDPolicy.missionLineAlpha(visible: true, elapsed: 0.15) - 0.5) < 0.001
+      && M15HUDPolicy.missionLineAlpha(visible: true, elapsed: 0.4) == 1.0
+      && M15HUDPolicy.missionLineAlpha(visible: false, elapsed: 0.0) == 1.0
+      && abs(M15HUDPolicy.missionLineAlpha(visible: false, elapsed: 0.15) - 0.5) < 0.001
+      && M15HUDPolicy.missionLineAlpha(visible: false, elapsed: 0.4) == 0.0,
+      "mission line fades in and out over the short fade window")
+let m15LongLine = M15HUDPolicy.missionLineText(
+    title: "night run",
+    objective: "deliver the parcel to the marina before midnight and keep the car clean",
+    timer: "01:32"
+)
+check(m15LongLine.count <= 64 && !m15LongLine.contains("\n") && m15LongLine.contains("NIGHT RUN") && m15LongLine.contains("01:32"),
+      "mission text is one short single line with title, objective and timer")
+check(M15HUDPolicy.weaponChipText(weaponName: "pistol", magazine: 12, reserve: 48, fists: false, combo: 0, maxCombo: 3) == "PISTOL  12/48"
+      && M15HUDPolicy.weaponChipText(weaponName: "fists", magazine: 0, reserve: 0, fists: true, combo: 1, maxCombo: 3) == "FISTS  1/3",
+      "compact weapon chip shows weapon name and ammo or fist combo")
+
+// HUD layout: safe areas, scaling and no overlap with touch controls on a small phone.
+let m15SmallRight = M15HUDLayout.metrics(screenWidth: 667, screenHeight: 375, safeLeft: 0, safeRight: 0, safeTop: 0, safeBottom: 0, leftHanded: false, minimal: false)
+let m15RegularRight = M15HUDLayout.metrics(screenWidth: 932, screenHeight: 430, safeLeft: 59, safeRight: 59, safeTop: 0, safeBottom: 21, leftHanded: false, minimal: false)
+check(m15SmallRight.compact && !m15RegularRight.compact, "short phones use the compact HUD metrics and wide phones use regular metrics")
+check(m15SmallRight.minimapSize == 104 && m15RegularRight.minimapSize == 132 && m15RegularRight.minimapSize > m15SmallRight.minimapSize,
+      "minimap is larger on full phones and still sizeable on a small phone")
+check(m15SmallRight.minimise == false && M15HUDLayout.metrics(screenWidth: 667, screenHeight: 375, safeLeft: 0, safeRight: 0, safeTop: 0, safeBottom: 0, leftHanded: false, minimal: true).minimise,
+      "HUD metrics carry the minimal HUD toggle")
+check(M15HUDLayout.combatClusterWidth == 174 && M15HUDLayout.combatClusterReach > 300,
+      "HUD layout reserves the full combat button footprint on the fire side")
+
+func m15WeaponChipClear(_ m: M15HUDMetrics, w: Float, h: Float, sr: Float, sb: Float, lh: Bool) -> Bool {
+    let chip = M15Rect(
+        x: w - sr - m.weaponTrailingInset - m.weaponWidth,
+        y: h - sb - 90.0 - m.weaponHeight,
+        width: m.weaponWidth, height: m.weaponHeight
+    )
+    let cluster = M15HUDLayout.combatClusterRect(screenWidth: w, screenHeight: h, safeLeft: 0, safeRight: sr, safeBottom: sb, leftHanded: lh)
+    let map = M15HUDLayout.minimapRect(m, screenWidth: w, safeRight: sr)
+    let cash = M15HUDLayout.cashRect(m, screenWidth: w, safeRight: sr)
+    let wanted = M15HUDLayout.wantedRect(m, screenWidth: w)
+    return !chip.intersects(cluster) && !chip.intersects(map) && !chip.intersects(cash) && !chip.intersects(wanted)
+}
+
+let m15LayoutCases: [(name: String, w: Float, h: Float, sl: Float, sr: Float, st: Float, sb: Float, lh: Bool, compact: Bool)] = [
+    ("small right", 667, 375, 0, 0, 0, 0, false, true),
+    ("small left", 667, 375, 0, 0, 0, 0, true, true),
+    ("notch right", 852, 393, 59, 59, 0, 21, false, true),
+    ("notch left", 852, 393, 59, 59, 0, 21, true, true),
+    ("regular right", 932, 430, 59, 59, 0, 21, false, false),
+    ("regular left", 932, 430, 59, 59, 0, 21, true, false)
+]
+var m15LayoutOK = true
+var m15SafeAreaOK = true
+var m15OverlapDetail = ""
+for c in m15LayoutCases {
+    let m = M15HUDLayout.metrics(screenWidth: c.w, screenHeight: c.h, safeLeft: c.sl, safeRight: c.sr, safeTop: c.st, safeBottom: c.sb, leftHanded: c.lh, minimal: false)
+    if m.compact != c.compact { m15LayoutOK = false; m15OverlapDetail += c.name + ":compact " }
+    let cluster = M15HUDLayout.combatClusterRect(screenWidth: c.w, screenHeight: c.h, safeLeft: c.sl, safeRight: c.sr, safeBottom: c.sb, leftHanded: c.lh)
+    let wanted = M15HUDLayout.wantedRect(m, screenWidth: c.w)
+    let cash = M15HUDLayout.cashRect(m, screenWidth: c.w, safeRight: c.sr)
+    let map = M15HUDLayout.minimapRect(m, screenWidth: c.w, safeRight: c.sr)
+    let statusWidth: Float = m.compact ? 290 : 370
+    let status = M15Rect(x: (c.w - statusWidth) * 0.5, y: m.statusTopInset, width: statusWidth, height: 72)
+    let missionWidth: Float = m.compact ? 310 : 400
+    let mission = M15Rect(x: (c.w - missionWidth) * 0.5, y: m.missionTopInset, width: missionWidth, height: 28)
+    if !M15HUDLayout.cornerBlocksClear(m, screenWidth: c.w, screenHeight: c.h, safeLeft: c.sl, safeRight: c.sr, safeBottom: c.sb, leftHanded: c.lh) {
+        m15LayoutOK = false; m15OverlapDetail += c.name + ":corner "
+    }
+    if !M15HUDLayout.minimapAvoidsCombatCluster(m, screenWidth: c.w, screenHeight: c.h, safeLeft: c.sl, safeRight: c.sr, safeBottom: c.sb, leftHanded: c.lh)
+        || !M15HUDLayout.cashAvoidsCombatCluster(m, screenWidth: c.w, screenHeight: c.h, safeLeft: c.sl, safeRight: c.sr, safeBottom: c.sb, leftHanded: c.lh)
+        || !m15WeaponChipClear(m, w: c.w, h: c.h, sr: c.sr, sb: c.sb, lh: c.lh)
+        || status.intersects(cluster) || status.intersects(map) || status.intersects(cash) || status.intersects(wanted)
+        || mission.intersects(cluster) || mission.intersects(map) || mission.intersects(cash) || mission.intersects(wanted) || mission.intersects(status) {
+        m15LayoutOK = false; m15OverlapDetail += c.name + ":controls "
+    }
+    let minSafeX = c.sl - 0.01
+    let maxSafeX = c.w - c.sr + 0.01
+    let chipBottom = c.h - c.sb - 90.0
+    if map.x < minSafeX || map.maxX > maxSafeX || cash.x < minSafeX || cash.maxX > maxSafeX
+        || wanted.x < minSafeX || wanted.maxX > maxSafeX
+        || map.maxY > c.h - c.sb + 0.01 || cash.y < c.st || map.y < c.st || wanted.y < c.st
+        || m.missionTopInset < c.st + 88 - 0.01 || m.statusTopInset < c.st + 126 - 0.01
+        || chipBottom > c.h - c.sb + 0.01 {
+        m15SafeAreaOK = false
+    }
+    if c.name == "small right" {
+        if !(m.minimapTrailingInset > 400 && m.cashTrailingInset > 400 && m.weaponTrailingInset == 182) {
+            m15LayoutOK = false; m15OverlapDetail += "smallRightAnchors "
+        }
+    }
+}
+check(m15LayoutOK, "M15 HUD blocks and touch controls never overlap on small, notch and regular phones in both hands (\(m15OverlapDetail))")
+check(m15SafeAreaOK, "M15 HUD blocks stay inside every safe-area edge on all tested screens")
+
+// Wanted rules: higher thresholds, star cooldown, small minor-crime heat and fast decay.
+checkEqual(M15WantedRules.maxStars, 6, "M15 keeps six wanted levels")
+check(M15WantedRules.thresholds.count == 7 && M15WantedRules.thresholds[0] == 0, "M15 heat thresholds cover 0 to 6 stars")
+var m15ThresholdsRise = true
+for i in 1..<M15WantedRules.thresholds.count {
+    if M15WantedRules.thresholds[i] <= M15WantedRules.thresholds[i - 1] { m15ThresholdsRise = false }
+}
+check(m15ThresholdsRise && M15WantedRules.thresholds[1] >= 120 && M15WantedRules.thresholds[6] >= 1800,
+      "heat needed per star rises strictly and is much higher than the old pace")
+check(M15WantedRules.stars(forHeat: 0) == 0 && M15WantedRules.stars(forHeat: 139.9) == 0 && M15WantedRules.stars(forHeat: 140) == 1
+      && M15WantedRules.stars(forHeat: 339.9) == 1 && M15WantedRules.stars(forHeat: 340) == 2
+      && M15WantedRules.stars(forHeat: 600) == 3 && M15WantedRules.stars(forHeat: 940) == 4
+      && M15WantedRules.stars(forHeat: 1360) == 5 && M15WantedRules.stars(forHeat: 1900) == 6
+      && M15WantedRules.stars(forHeat: 5000) == 6,
+      "each star maps to its exact heat threshold and never exceeds six")
+check(M15WantedRules.starGainCooldown >= 6.0 && M15WantedRules.starGainCooldown > PoliceWorld.cooldownPerStar,
+      "a star cannot be gained again until the new cooldown ends")
+let m15PromoteReady = M15WantedRules.promote(currentStars: 0, heat: 140, cooldown: 0.0)
+let m15PromoteWait = M15WantedRules.promote(currentStars: 0, heat: 140, cooldown: 0.5)
+let m15PromoteLow = M15WantedRules.promote(currentStars: 0, heat: 139.9, cooldown: 0.0)
+let m15PromoteBurst = M15WantedRules.promote(currentStars: 0, heat: 5000, cooldown: 0.0)
+let m15PromoteMax = M15WantedRules.promote(currentStars: 6, heat: 5000, cooldown: 0.0)
+check(m15PromoteReady.stars == 1 && m15PromoteReady.changed && m15PromoteReady.cooldown == M15WantedRules.starGainCooldown,
+      "promotion gains one star and starts the cooldown when heat crosses the threshold")
+check(!m15PromoteWait.changed && m15PromoteWait.stars == 0 && !m15PromoteLow.changed && m15PromoteLow.stars == 0,
+      "promotion waits for the cooldown and for enough heat")
+check(m15PromoteBurst.stars == 1 && m15PromoteBurst.changed && !m15PromoteMax.changed && m15PromoteMax.stars == 6,
+      "a huge heat spike pays out only one star per cooldown window and stops at six")
+check(M15WantedRules.heat(for: .hitCar) <= 30 && M15WantedRules.heat(for: .hitPedestrian) <= 30
+      && M15WantedRules.heat(for: .civilianPunch) <= 30 && M15WantedRules.heat(for: .damageProperty) <= 20,
+      "minor crimes give much less heat than a full star")
+check(M15WantedRules.expectedMinorBumpsToFirstStar(.hitCar) >= 5
+      && M15WantedRules.expectedMinorBumpsToFirstStar(.hitPedestrian) >= 5
+      && M15WantedRules.expectedMinorBumpsToFirstStar(.civilianPunch) >= 5
+      && M15WantedRules.expectedMinorBumpsToFirstStar(.copPunch) >= 2,
+      "one punch, one pedestrian bump or one car bump never earns a star alone")
+check(M15WantedRules.heat(for: .civilianKill) > M15WantedRules.heat(for: .copPunch)
+      && M15WantedRules.heat(for: .copKill) > M15WantedRules.heat(for: .civilianKill)
+      && M15WantedRules.heat(for: .robbery) > M15WantedRules.heat(for: .hitCar)
+      && M15WantedRules.heat(for: .stealCar) >= M15WantedRules.thresholds[1],
+      "serious crimes stay much hotter than minor crimes")
+check(M15WantedRules.decayDelay <= 1.8 && M15WantedRules.decayDelay < PoliceWorld.cooldownPerStar && M15WantedRules.decayHeatPerSecond >= 45,
+      "heat decay starts sooner and runs faster than the old four-second pace")
+let m15DecayWait = M15WantedRules.decayHeat(current: 150, deltaTime: 0.05, unseenTime: 1.79, offRoad: false, insideBuilding: false, layLowMultiplier: 1.0, killHeat: false)
+let m15DecayBase = M15WantedRules.decayHeat(current: 150, deltaTime: 0.05, unseenTime: 2.0, offRoad: false, insideBuilding: false, layLowMultiplier: 1.0, killHeat: false)
+let m15DecayKill = M15WantedRules.decayHeat(current: 150, deltaTime: 0.05, unseenTime: 2.0, offRoad: false, insideBuilding: false, layLowMultiplier: 1.0, killHeat: true)
+let m15DecayOffRoad = M15WantedRules.decayHeat(current: 150, deltaTime: 0.05, unseenTime: 2.0, offRoad: true, insideBuilding: false, layLowMultiplier: 1.0, killHeat: false)
+let m15DecayBuilding = M15WantedRules.decayHeat(current: 150, deltaTime: 0.05, unseenTime: 2.0, offRoad: false, insideBuilding: true, layLowMultiplier: 1.0, killHeat: false)
+let m15DecayLayLow = M15WantedRules.decayHeat(current: 150, deltaTime: 0.05, unseenTime: 2.0, offRoad: false, insideBuilding: false, layLowMultiplier: 1.25, killHeat: false)
+check(m15DecayWait == 150, "no heat decays during the short unseen grace period")
+check(abs(m15DecayBase - 147.5) < 0.001, "base decay removes 50 heat per second once the delay passes")
+check(m15DecayKill > m15DecayBase && m15DecayOffRoad < m15DecayBase && m15DecayBuilding < m15DecayOffRoad && m15DecayLayLow < m15DecayBase,
+      "kill heat decays slower while breaking sight, going off-road, hiding inside or laying low speeds decay")
+var m15OneSecondDecay: Float = 150
+for _ in 0..<60 {
+    m15OneSecondDecay = M15WantedRules.decayHeat(current: m15OneSecondDecay, deltaTime: 1.0 / 60.0, unseenTime: 2.0, offRoad: false, insideBuilding: false, layLowMultiplier: 1.0, killHeat: false)
+}
+check(abs(m15OneSecondDecay - 100.0) < 0.05, "a full unseen second removes 50 heat")
+check(M15WantedRules.decayedStars(currentStars: 3, heat: 700) == 3 && M15WantedRules.decayedStars(currentStars: 3, heat: 200) == 1
+      && M15WantedRules.decayedStars(currentStars: 1, heat: 139) == 0,
+      "stars drop as heat falls back below their thresholds")
+
+// High-star response: roadblocks, shooters and helicopter stay at four or more stars.
+check(PoliceEngagementRules.minShootingStars == 4
+      && !PoliceEngagementRules.shouldShoot(stars: 3, officerActive: true, officerDown: false, playerDown: false, insideInterior: false, distance: 10, hasLineOfSight: true, blockedByOwnCar: false, cooldownReady: true)
+      && PoliceEngagementRules.shouldShoot(stars: 4, officerActive: true, officerDown: false, playerDown: false, insideInterior: false, distance: 10, hasLineOfSight: true, blockedByOwnCar: false, cooldownReady: true),
+      "police shooters only open fire at four stars or more")
+check(!m6Comp4.helicopter && m6Comp4.roadblocks >= 1 && m6Comp4.spikes == 1 && m6Comp4.boxing
+      && m6Comp5.helicopter && m6Comp5.roadblocks >= 1 && m6Comp6.helicopter && m6Comp6.roadblocks == 2,
+      "M15 keeps roadblocks, spikes, boxing and helicopter response at high stars")
+
+// PoliceWorld integration: banked heat, cooldown pacing, faster unseen decay and clearWanted.
+func m15StepPolice(_ world: inout PoliceWorld, seconds: Float, context: PolicePlayerContext) {
+    let steps = max(1, Int((seconds * 60.0).rounded()))
+    let dt = seconds / Float(steps)
+    for _ in 0..<steps {
+        world.update(deltaTime: dt, player: context, carWorld: m6PoliceCars, world: m6World, raining: true)
+    }
+}
+
+var m15BumpWorld = PoliceWorld()
+var m15EarlyStars = 0
+for _ in 0..<5 {
+    if m15BumpWorld.reportCrimeM15(.hitCar) { m15EarlyStars += 1 }
+    m15StepPolice(&m15BumpWorld, seconds: 1.3, context: m6CtxRoad)
+}
+check(m15EarlyStars == 0 && m15BumpWorld.stars == 0 && abs(m15BumpWorld.heatScore - 120.0) < 0.5,
+      "five car bumps bank heat without earning a star")
+check(m15BumpWorld.reportCrimeM15(.hitCar) && m15BumpWorld.stars == 1 && m15BumpWorld.starGainCooldown > 5.9,
+      "the sixth car bump earns the first star and starts the star cooldown")
+check(!m15BumpWorld.reportCrimeM15(.hitCar) && abs(m15BumpWorld.heatScore - 144.0) < 0.5,
+      "a repeated car bump inside the minor cooldown adds no extra heat")
+
+var m15PunchWorld = PoliceWorld()
+_ = m15PunchWorld.reportAssaultM15(civilian: true)
+check(m15PunchWorld.stars == 0 && abs(m15PunchWorld.heatScore - 20.0) < 0.5, "one civilian punch gives only a little heat and no star")
+_ = m15PunchWorld.reportAssaultM15(civilian: true)
+check(abs(m15PunchWorld.heatScore - 20.0) < 0.5, "the minor-crime cooldown blocks instant punch spam")
+
+var m15CooldownWorld = PoliceWorld()
+check(m15CooldownWorld.reportKillingM15(civilian: true) && m15CooldownWorld.stars == 1,
+      "a civilian kill earns one star and starts the cooldown")
+check(abs(m15CooldownWorld.starGainCooldown - M15WantedRules.starGainCooldown) < 0.001 && abs(m15CooldownWorld.heatScore - 360.0) < 0.5,
+      "kill heat and star cooldown are stored on the police world")
+_ = m15CooldownWorld.reportKillingM15(civilian: false)
+check(m15CooldownWorld.stars == 1 && abs(m15CooldownWorld.heatScore - 860.0) < 0.5,
+      "a second kill banks heat but the cooldown holds the next star")
+m15StepPolice(&m15CooldownWorld, seconds: 1.0 / 60.0, context: m6CtxRoad)
+m15StepPolice(&m15CooldownWorld, seconds: 0.5, context: m6CtxRoad)
+check(m15CooldownWorld.stars == 1 && m15CooldownWorld.starGainCooldown > 5.0, "stars never promote early while the cooldown runs")
+m15StepPolice(&m15CooldownWorld, seconds: 5.6, context: m6CtxRoad)
+check(m15CooldownWorld.stars == 2, "cooldown expiry promotes exactly one banked star")
+m15StepPolice(&m15CooldownWorld, seconds: 6.0, context: m6CtxRoad)
+check(m15CooldownWorld.stars == 3, "banked heat pays out one more star after the next cooldown")
+m15CooldownWorld.clearWanted()
+check(m15CooldownWorld.stars == 0 && m15CooldownWorld.heatScore == 0 && m15CooldownWorld.starGainCooldown == 0
+      && !m15CooldownWorld.m15RulesActive && m15CooldownWorld.units.isEmpty,
+      "clearWanted resets heat, cooldown, rules and police units")
+
+var m15DecayWorld = PoliceWorld()
+check(m15DecayWorld.reportCrimeM15(.stealCar) && m15DecayWorld.stars == 1 && abs(m15DecayWorld.heatScore - 150.0) < 0.5,
+      "stealing a car still earns one star right away")
+m15StepPolice(&m15DecayWorld, seconds: 1.0 / 60.0, context: m6CtxRoad)
+let m15FarCtx = PolicePlayerContext(
+    position: SIMD2<Float>(20000.0, 20000.0), forward: SIMD2<Float>(1.0, 0.0), right: SIMD2<Float>(0.0, 1.0),
+    velocity: SIMD2<Float>(0.0, 0.0), inCar: false, carSpeed: 0.0
+)
+let m15HeatBefore = m15DecayWorld.heatScore
+m15StepPolice(&m15DecayWorld, seconds: 1.0, context: m15FarCtx)
+check(m15DecayWorld.stars == 1 && abs(m15DecayWorld.heatScore - m15HeatBefore) < 0.01,
+      "heat waits 1.8 seconds out of sight before decaying in a real chase")
+m15StepPolice(&m15DecayWorld, seconds: 1.3, context: m15FarCtx)
+check(m15DecayWorld.stars == 0 && m15DecayWorld.heatScore < 140.0 && m15DecayWorld.heatScore > 0.5,
+      "faster unseen decay drops the first star shortly after police lose sight")
+m15StepPolice(&m15DecayWorld, seconds: 3.0, context: m15FarCtx)
+check(m15DecayWorld.heatScore <= 0.001 && !m15DecayWorld.m15RulesActive,
+      "continued decay clears residual heat and ends the M15 wanted state")
+
+// Atlas catalog, budgets and generated assets.
+checkEqual(M15AssetCatalog.atlasColumns, 4, "M15 atlas uses four columns")
+checkEqual(M15AssetCatalog.atlasRows, 8, "M15 atlas uses eight rows")
+checkEqual(M15AssetCatalog.cellCount, 32, "M15 atlas has 32 cells")
+checkEqual(M15AssetCatalog.cellNames.count, 24, "M15 atlas defines 24 named texture cells")
+checkEqual(Set(M15AssetCatalog.cellNames).count, M15AssetCatalog.cellNames.count, "M15 atlas cell names are unique")
+checkEqual(M15AssetCatalog.cellWidth, 512, "M15 atlas cells are drawn at 512 pixels wide")
+checkEqual(M15AssetCatalog.cellHeight, 256, "M15 atlas cells are drawn at 256 pixels tall")
+check(M15AssetCatalog.atlasDimension(for: .low) == 512 && M15AssetCatalog.atlasDimension(for: .medium) == 1024
+      && M15AssetCatalog.atlasDimension(for: .high) == 2048 && M15AssetCatalog.atlasDimension(for: .ultra) == 2048,
+      "Low keeps a 512 atlas, Medium 1024 and High/Ultra the full 2048 atlas")
+check(M15AssetCatalog.atlasName(forDimension: 512) == M15AssetCatalog.atlasLowName
+      && M15AssetCatalog.atlasName(forDimension: 1024) == M15AssetCatalog.atlasMediumName
+      && M15AssetCatalog.atlasName(forDimension: 2048) == M15AssetCatalog.atlasHighName,
+      "atlas tier names follow their texture dimensions")
+var m15CellUVOK = true
+for i in 0..<M15AssetCatalog.cellCount {
+    let uv = M15AssetCatalog.cellUV(i)
+    let du = uv.u1 - uv.u0
+    let dv = uv.v1 - uv.v0
+    if uv.u0 < -0.0001 || uv.v0 < -0.0001 || uv.u1 > 1.0001 || uv.v1 > 1.0001 { m15CellUVOK = false }
+    if abs(du - 0.25) > 0.0001 || abs(dv - 0.125) > 0.0001 { m15CellUVOK = false }
+    let pixelAspect = (du * Float(M15AssetCatalog.atlasPixels)) / (dv * Float(M15AssetCatalog.atlasPixels))
+    if abs(pixelAspect - 2.0) > 0.001 { m15CellUVOK = false }
+}
+check(m15CellUVOK, "every atlas cell UV stays in range and maps to a 2:1 cell with no stretch")
+check(M15AssetCatalog.mipmappedTextureBytes(width: 2048, height: 2048) == 22369621
+      && M15AssetCatalog.mipmappedTextureBytes(width: 1024, height: 1024) == 5592405
+      && M15AssetCatalog.mipmappedTextureBytes(width: 512, height: 512) == 1398101,
+      "mipmapped RGBA8 texture memory counts the full mip chain")
+check(M15AssetCatalog.fitsBudget(.low) && M15AssetCatalog.fitsBudget(.medium) && M15AssetCatalog.fitsBudget(.high) && M15AssetCatalog.fitsBudget(.ultra),
+      "atlas and icon texture memory fits every quality tier budget")
+check(M15AssetCatalog.estimatedTextureBytes(for: .low) < M15AssetCatalog.estimatedTextureBytes(for: .medium)
+      && M15AssetCatalog.estimatedTextureBytes(for: .medium) < M15AssetCatalog.estimatedTextureBytes(for: .high)
+      && M15AssetCatalog.textureBudgetBytes(for: .low) < M15AssetCatalog.textureBudgetBytes(for: .medium)
+      && M15AssetCatalog.textureBudgetBytes(for: .medium) < M15AssetCatalog.textureBudgetBytes(for: .high)
+      && M15AssetCatalog.textureBudgetBytes(for: .high) < M15AssetCatalog.textureBudgetBytes(for: .ultra),
+      "Low keeps smaller textures and every tier has a strict memory cap")
+check(M15AssetCatalog.appSizeUnderLimit(maxBytes: 1_000_000_000, appBytes: 64 * 1024 * 1024)
+      && M15AssetCatalog.estimatedTextureBytes(for: .ultra) < 1_000_000_000,
+      "M15 texture estimate keeps the app size far below 1 GB")
+checkEqual(M15AssetCatalog.iconNames.count, 15, "M15 ships 15 PNG HUD and phone icons")
+checkEqual(Set(M15AssetCatalog.iconNames).count, M15AssetCatalog.iconNames.count, "M15 icon names are unique")
+checkEqual(M15AssetCatalog.iconPixels, 256, "M15 HUD icons are drawn at 256 pixels")
+var m15AssetFilesOK = true
+let m15AssetRoot = FileManager.default.currentDirectoryPath + "/Vice/Assets.xcassets/"
+let m15AssetNames = [M15AssetCatalog.atlasHighName, M15AssetCatalog.atlasMediumName, M15AssetCatalog.atlasLowName] + M15AssetCatalog.iconNames
+for name in m15AssetNames {
+    let dir = m15AssetRoot + name + ".imageset"
+    let contents = dir + "/Contents.json"
+    if !FileManager.default.fileExists(atPath: contents) { m15AssetFilesOK = false; continue }
+    let files = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
+    if !files.contains(where: { $0.hasSuffix(".png") }) { m15AssetFilesOK = false }
+}
+check(m15AssetFilesOK, "every M15 atlas and icon imageset has Contents.json and a generated PNG")
+
+// Atlas props, placement budgets and material flag.
+checkEqual(CityProto.m15PropBase, 280, "M15 atlas props start at prototype 280 after M14")
+checkEqual(M15PropCatalog.count, 8, "M15 adds eight atlas-textured prop kinds")
+checkEqual(CityProto.m15PropCount, M15PropKind.allCases.count, "M15 prop count matches the kind enum")
+checkEqual(M15PropCatalog.prototypeCount, 288, "M15 prototype catalog ends at 288")
+check(M15PropCatalog.isValid(prototypeCount: CityProto.prototypeCount), "M15 prop catalog is valid and append-only")
+checkEqual(M15PropCatalog.totalMaxPerChunk, M15PropCatalog.maxPlantedPerChunk, "M15 per-kind limits sum to the per-chunk planting cap")
+var m15ProtoOK = true
+for kind in M15PropKind.allCases {
+    let mesh = prototypes[kind.prototypeIndex]
+    if mesh.vertices.count < 16 || mesh.indices.isEmpty { m15ProtoOK = false }
+    var hasAtlasVertex = false
+    for v in mesh.vertices {
+        if !v.position.x.isFinite || !v.position.y.isFinite || !v.position.z.isFinite { m15ProtoOK = false }
+        if abs(v.position.x) > 2.6 || abs(v.position.z) > 0.6 || v.position.y < -0.5 || v.position.y > 4.5 { m15ProtoOK = false }
+        if v.uv.x < -0.0001 || v.uv.y < -0.0001 || v.uv.x > 1.0001 || v.uv.y > 1.0001 { m15ProtoOK = false }
+        if abs(v.params.w - M15PropCatalog.materialFlag) < 0.001 && (v.uv.x > 0.001 || v.uv.y > 0.001) { hasAtlasVertex = true }
+    }
+    if !hasAtlasVertex || kind.cell < 0 || kind.cell >= M15AssetCatalog.cellCount || kind.cullDistance <= 0 || kind.maxPerChunk <= 0 {
+        m15ProtoOK = false
+    }
+}
+check(m15ProtoOK, "every M15 atlas prop has finite 2:1 geometry, UVs inside the atlas and material flag 20")
+var m15PlacementsOK = true
+var m15KindsSeen = Set<Int>()
+for row in 0..<CityPlan.chunkCount {
+    for col in 0..<CityPlan.chunkCount {
+        guard let spec = CityPlan.chunk(col: col, row: row) else { continue }
+        var planted = 0
+        for instance in spec.instances where instance.prototype >= CityProto.m15PropBase && instance.prototype < CityProto.prototypeCount {
+            planted += 1
+            m15KindsSeen.insert(instance.prototype - CityProto.m15PropBase)
+            if !instance.position.x.isFinite || !instance.position.y.isFinite || !instance.position.z.isFinite { m15PlacementsOK = false }
+        }
+        if planted > M15PropCatalog.maxPlantedPerChunk || planted == 0 { m15PlacementsOK = false }
+    }
+}
+check(m15PlacementsOK, "every city chunk plants at least one and at most 13 M15 atlas props")
+checkEqual(m15KindsSeen.count, M15PropKind.allCases.count, "every M15 prop kind appears in the generated city")
+
+// Realism rules: sky/sun colour by time of day, lamp bloom, contact shadows, shake and motion blur.
+let m15Noon = M15LookRules.tint(timeOfDay: 13.0, nightFactor: 0.0, sunset: 0.0, housing: .high)
+let m15Dusk = M15LookRules.tint(timeOfDay: 19.5, nightFactor: 0.15, sunset: 1.0, housing: .high)
+let m15Night = M15LookRules.tint(timeOfDay: 1.0, nightFactor: 1.0, sunset: 0.0, housing: .high)
+let m15LowNight = M15LookRules.tint(timeOfDay: 1.0, nightFactor: 1.0, sunset: 0.0, housing: .low)
+check(m15Noon.horizonTint.z > m15Noon.horizonTint.x && m15Noon.skyCoolness > 0.9,
+      "midday sky tilts cool and clean")
+check(m15Dusk.horizonTint.x > m15Dusk.horizonTint.z && m15Dusk.sunTint.x > m15Dusk.sunTint.z,
+      "dawn and dusk skies and sun tilt warm gold")
+check(m15Night.sunIntensityScale < m15Noon.sunIntensityScale * 0.7 && m15Night.bloomBoost > m15Noon.bloomBoost + 0.25,
+      "night dims the sun and boosts lamp bloom")
+check(m15Night.bloomBoost > m15LowNight.bloomBoost && m15LowNight.bloomBoost > m15Noon.bloomBoost,
+      "lamp bloom scales up with the quality tier while staying above day")
+check(m15Noon.contactShadowStrength > 1.0 && m15Dusk.contactShadowStrength >= m15Night.contactShadowStrength,
+      "contact shadows strengthen in daylight and stay bounded at night")
+let m15ShakeRest = M15LookRules.shakeOffset(time: 2.5, speedNorm: 0.0, aiming: false)
+let m15ShakeFast = M15LookRules.shakeOffset(time: 1.234, speedNorm: 1.0, aiming: false)
+let m15ShakeAim = M15LookRules.shakeOffset(time: 1.234, speedNorm: 1.0, aiming: true)
+let m15ShakeFastLen = simd_length(m15ShakeFast)
+let m15ShakeAimLen = simd_length(m15ShakeAim)
+check(m15ShakeRest == SIMD2<Float>(0.0, 0.0) && m15ShakeFastLen > 0.001 && m15ShakeFastLen <= 0.017 && m15ShakeAimLen < m15ShakeFastLen,
+      "camera shake is zero at rest, small and bounded at speed and calmer while aiming")
+let m15BlurRest = M15LookRules.motionBlurStrength(base: 0.040, speedNorm: 0.0)
+let m15BlurFast = M15LookRules.motionBlurStrength(base: 0.040, speedNorm: 1.0)
+let m15BlurCap = M15LookRules.motionBlurStrength(base: 5.0, speedNorm: 1.0)
+check(m15BlurFast > m15BlurRest && m15BlurFast <= 0.10 && m15BlurCap <= 0.85,
+      "motion blur grows with speed and stays capped")
+check(M15LookRules.walkBobScale < 1.0 && M15LookRules.viewmodelBobScale < 1.0
+      && M15LookRules.contactShadowOpacityBoost > 1.0 && M15LookRules.lampBloomNight > 1.0
+      && M15LookRules.skinSubsurfaceBoost > 1.0 && M15LookRules.clothSheenBoost > 1.0
+      && M15LookRules.carPaintClearcoatBoost > 1.0 && M15LookRules.glassFresnelBoost > 1.0
+      && M15LookRules.tyreTreadStrength > 1.0,
+      "M15 realism constants calm walk bobbing and boost skin, cloth, paint, glass, tyres, contact shadows and night lamps")
+
+// Phone settings: HUD opacity and minimal HUD persist through the settings store.
+var m15Controls = ControlSettings()
+check(abs(m15Controls.hudOpacity - 1.0) < 0.001 && !m15Controls.minimalHUD, "HUD opacity defaults to full and minimal HUD defaults off")
+check(ControlSettings.hudOpacityRange.lowerBound == M15HUDPolicy.opacityRange.lowerBound
+      && ControlSettings.hudOpacityRange.upperBound == M15HUDPolicy.opacityRange.upperBound, "control settings expose the full HUD opacity slider range")
+m15Controls.hudOpacity = 0.02
+check(abs(m15Controls.clamped().hudOpacity - M15HUDPolicy.opacityRange.lowerBound) < 0.0001, "control settings clamp HUD opacity from below")
+m15Controls.hudOpacity = 3.0
+check(abs(m15Controls.clamped().hudOpacity - 1.0) < 0.0001, "control settings clamp HUD opacity from above")
+m15Controls.hudOpacity = .nan
+check(abs(m15Controls.clamped().hudOpacity - 1.0) < 0.0001, "control settings fall back to full opacity for non-finite values")
+let m15SuiteName = "vice.selftest.m15.controls"
+if let m15Defaults = UserDefaults(suiteName: m15SuiteName) {
+    m15Defaults.removePersistentDomain(forName: m15SuiteName)
+    let m15Store = ControlSettingsStore(defaults: m15Defaults)
+    var m15Saved = ControlSettings()
+    m15Saved.hudOpacity = 0.62
+    m15Saved.minimalHUD = true
+    m15Saved.leftHanded = true
+    m15Store.save(m15Saved)
+    let m15Loaded = m15Store.load()
+    check(abs(m15Loaded.hudOpacity - 0.62) < 0.001 && m15Loaded.minimalHUD && m15Loaded.leftHanded,
+          "HUD opacity, minimal HUD and left-handed settings round-trip through the store")
+    m15Controls.hudOpacity = 0.5
+    m15Controls.minimalHUD = true
+    check(m15Controls.clamped() == m15Controls, "clamped M15 control settings are stable")
+    m15Defaults.removePersistentDomain(forName: m15SuiteName)
+} else {
+    check(false, "HUD settings store test suite could not be created")
+}
 
 // MARK: - M13.1 layout source-order self-test
 

@@ -187,6 +187,16 @@ extension ProceduralMesh {
         result.append(makeCityPrototype { $0.addM14SatelliteDish() })
         result.append(makeCityPrototype { $0.addM14RooftopUnit() })
         result.append(makeCityPrototype { $0.addM14ContactShadow() })
+        // M15 atlas PNG props: billboards, posters, street signs, road
+        // markings, plates, vending/ATM fronts and shop banners.
+        result.append(makeCityPrototype { $0.addM15Billboard() })
+        result.append(makeCityPrototype { $0.addM15Poster() })
+        result.append(makeCityPrototype { $0.addM15StreetSign() })
+        result.append(makeCityPrototype { $0.addM15RoadMarking() })
+        result.append(makeCityPrototype { $0.addM15LicensePlate() })
+        result.append(makeCityPrototype { $0.addM15VendingFront() })
+        result.append(makeCityPrototype { $0.addM15ATMFront() })
+        result.append(makeCityPrototype { $0.addM15ShopBanner() })
         return result
     }
 

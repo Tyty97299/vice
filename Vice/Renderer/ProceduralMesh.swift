@@ -1,14 +1,31 @@
 import Foundation
 import simd
 
-/// Matches the `MeshVertex` layout in Shaders.metal (64 bytes, 16-byte aligned).
+/// Matches the `MeshVertex` layout in Shaders.metal (80 bytes, 16-byte aligned).
+/// M15 adds atlas UVs; the 16-byte tail padding of the old 64-byte layout is
+/// reused for SIMD2<Float> uv, so every existing call site stays source-safe.
 struct MeshVertex {
     var position: SIMD3<Float>
     var normal: SIMD3<Float>
     var color: SIMD3<Float>
     /// x = metallic, y = roughness, z = emissive strength,
-    /// w = material flag (0 normal, 1 wet street, 2 water).
+    /// w = material flag (0 normal, 1 wet street, 2 water, 20 atlas).
     var params: SIMD4<Float>
+    var uv: SIMD2<Float>
+
+    init(
+        position: SIMD3<Float>,
+        normal: SIMD3<Float>,
+        color: SIMD3<Float>,
+        params: SIMD4<Float>,
+        uv: SIMD2<Float> = SIMD2<Float>(repeating: 0)
+    ) {
+        self.position = position
+        self.normal = normal
+        self.color = color
+        self.params = params
+        self.uv = uv
+    }
 }
 
 struct MeshData {
@@ -59,6 +76,34 @@ struct MeshBuilder {
         vertices.append(MeshVertex(position: p1, normal: normal, color: color, params: params))
         vertices.append(MeshVertex(position: p2, normal: normal, color: color, params: params))
         vertices.append(MeshVertex(position: p3, normal: normal, color: color, params: params))
+        indices.append(base)
+        indices.append(base + 1)
+        indices.append(base + 2)
+        indices.append(base)
+        indices.append(base + 2)
+        indices.append(base + 3)
+    }
+
+    /// M15 atlas-textured quad. Vertices map p0..p3 to uv0..uv3 in order;
+    /// callers pass the atlas cell rect for a 2:1 PNG with no stretching.
+    mutating func addAtlasQuad(
+        _ p0: SIMD3<Float>,
+        _ p1: SIMD3<Float>,
+        _ p2: SIMD3<Float>,
+        _ p3: SIMD3<Float>,
+        normal: SIMD3<Float>,
+        color: SIMD3<Float>,
+        params: SIMD4<Float>,
+        uv0: SIMD2<Float>,
+        uv1: SIMD2<Float>,
+        uv2: SIMD2<Float>,
+        uv3: SIMD2<Float>
+    ) {
+        let base = UInt32(vertices.count)
+        vertices.append(MeshVertex(position: p0, normal: normal, color: color, params: params, uv: uv0))
+        vertices.append(MeshVertex(position: p1, normal: normal, color: color, params: params, uv: uv1))
+        vertices.append(MeshVertex(position: p2, normal: normal, color: color, params: params, uv: uv2))
+        vertices.append(MeshVertex(position: p3, normal: normal, color: color, params: params, uv: uv3))
         indices.append(base)
         indices.append(base + 1)
         indices.append(base + 2)

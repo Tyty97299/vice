@@ -86,12 +86,13 @@ struct ReflectionUniforms {
     float4 params2; // denoise sigma, debug view, reflection strength, unused
 };
 
-// Keep in lockstep with MeshVertex in ProceduralMesh.swift (64 bytes).
+// Keep in lockstep with MeshVertex in ProceduralMesh.swift (80 bytes).
 struct MeshVertex {
     float3 position;
     float3 normal;
     float3 color;
-    float4 params; // x metallic, y roughness, z emissive strength, w material flag (0 normal, 1 wet street, 2 water)
+    float4 params; // x metallic, y roughness, z emissive strength, w material flag (0 normal, 1 wet street, 2 water, 20 atlas)
+    float2 uv;     // M15 atlas UV within the cell rect (flag 20)
 };
 
 // M9 skinned character vertex, 96 bytes. Joints are four float indices.
@@ -115,6 +116,7 @@ struct MeshOut {
     float3 worldNormal;
     float3 color;
     float4 params;
+    float2 uv;
 };
 
 struct ShadowOut {
@@ -361,6 +363,7 @@ vertex MeshOut meshVertex(uint vertexID [[vertex_id]],
     out.worldNormal = worldNormal.xyz;
     out.color = v.color;
     out.params = v.params;
+    out.uv = v.uv;
     return out;
 }
 
@@ -409,6 +412,7 @@ vertex MeshOut cityVertex(uint vertexID [[vertex_id]],
     out.worldNormal = worldNormal.xyz;
     out.color = v.color;
     out.params = v.params;
+    out.uv = v.uv;
     return out;
 }
 
@@ -467,6 +471,7 @@ vertex MeshOut skinnedVertex(uint vertexID [[vertex_id]],
     out.worldNormal = worldNormal;
     out.color = v.color;
     out.params = v.params;
+    out.uv = float2(0.0);
     return out;
 }
 
@@ -638,7 +643,8 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
                              depth2d<float, access::sample> shadow0 [[texture(0)]],
                              depth2d<float, access::sample> shadow1 [[texture(1)]],
                              depth2d<float, access::sample> shadow2 [[texture(2)]],
-                             texture2d<float, access::sample> detailTexture [[texture(3)]]) {
+                             texture2d<float, access::sample> detailTexture [[texture(3)]],
+                             texture2d<float, access::sample> worldAtlas [[texture(4)]]) {
     float3 normal = normalize(in.worldNormal);
     float3 toCamera = frame.cameraPosition.xyz - in.worldPosition;
     float3 viewDir = toCamera / max(length(toCamera), 1.0e-5);
@@ -719,16 +725,19 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
         float fres = pow(1.0 - NdotV, 2.4);
         if (materialFlag < 13.5) {
             // Skin: soft top-light wrap and a warm rim instead of flat plastic.
-            baseColor *= 0.93 + 0.11 * saturate(normal.y * 0.5 + 0.5);
-            roughness = clamp(roughness * 0.86 + 0.04, 0.28, 0.72);
-            baseColor += float3(0.11, 0.060, 0.045) * fres * 0.24;
+            float pores = fbmNoise(wp.xz * 26.0 + float2(wp.y * 21.0, 3.4));
+            baseColor *= 0.92 + 0.10 * saturate(normal.y * 0.5 + 0.5) + 0.035 * (pores - 0.5);
+            roughness = clamp(roughness * 0.84 + 0.035 + (pores - 0.5) * 0.05, 0.26, 0.72);
+            baseColor += float3(0.125, 0.068, 0.050) * fres * 0.30;
         } else if (materialFlag < 14.5) {
             // Cloth: woven micro-pattern and darker stitched seams.
             float weave = 0.5 + 0.5 * sin(wp.x * 190.0 + wp.y * 60.0) * sin(wp.z * 190.0 + wp.y * 60.0);
             float seamLine = smoothstep(0.060, 0.0, abs(fract(wp.y * 5.2 + wp.x * 0.15) - 0.5) - 0.012);
-            baseColor *= 0.90 + 0.13 * weave;
-            baseColor *= 1.0 - 0.16 * seamLine;
-            roughness = clamp(roughness + (weave - 0.5) * 0.10, 0.55, 1.0);
+            float fineWeave = 0.5 + 0.5 * sin(wp.x * 310.0 + wp.z * 40.0) * sin(wp.z * 310.0 + wp.y * 90.0);
+            baseColor *= 0.88 + 0.12 * weave + 0.05 * fineWeave;
+            baseColor *= 1.0 - 0.18 * seamLine;
+            baseColor += float3(0.060, 0.062, 0.070) * fres * 0.24;
+            roughness = clamp(roughness + (weave - 0.5) * 0.10 + (fineWeave - 0.5) * 0.04, 0.55, 1.0);
         } else if (materialFlag < 15.5) {
             // Hair: strand striations and a soft specular sheen.
             float strand = 0.5 + 0.5 * sin((wp.x + wp.z) * 130.0 + wp.y * 40.0);
@@ -740,6 +749,28 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
             baseColor *= 0.94 + 0.08 * saturate(normal.y);
             roughness = clamp(roughness * 0.88, 0.28, 0.80);
             baseColor += float3(0.06, 0.06, 0.07) * fres * 0.12;
+        }
+        NdotV = saturate(dot(normal, viewDir));
+        NdotVClamped = max(NdotV, 1.0e-4);
+    }
+
+    // M15 atlas PNG surfaces (flag 20): shop signs, billboards, posters,
+    // street signs, road markings, plates, vending and ATM fronts. UVs are
+    // already inside the cell rect; wear and dirt break up repetition.
+    if (materialFlag > 19.5 && materialFlag < 20.5) {
+        constexpr sampler atlasSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
+        float4 sprite = worldAtlas.sample(atlasSampler, in.uv);
+        float wear = fbmNoise(in.worldPosition.xz * 1.35 + float2(in.worldPosition.y * 0.7, 3.1));
+        float grime = smoothstep(0.50, 0.92, fbmNoise(in.worldPosition.xz * 3.7 + in.worldPosition.y * 1.9));
+        baseColor = sprite.rgb * in.color;
+        baseColor *= 0.84 + 0.26 * wear;
+        baseColor *= 1.0 - 0.16 * grime;
+        metallic = 0.04;
+        roughness = clamp(roughness * 0.90 + 0.12 * grime + (wear - 0.5) * 0.14, 0.18, 0.95);
+        float signEmissive = max(in.params.z, 0.0);
+        if (signEmissive > 0.02) {
+            float gate = smoothstep(0.08, 0.42, night);
+            baseColor += sprite.rgb * signEmissive * (0.14 + 0.86 * gate);
         }
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
@@ -805,12 +836,12 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
     // the wet reflection mask. Transparency is faked by the dark tint.
     if (materialFlag > 7.5 && materialFlag < 8.5) {
         float grime = detailDirt;
-        baseColor = mix(baseColor * 0.50, float3(0.050, 0.080, 0.100), 0.55);
-        baseColor *= 0.70 + 0.38 * grime;
+        baseColor = mix(baseColor * 0.44, float3(0.045, 0.078, 0.098), 0.62);
+        baseColor *= 0.68 + 0.36 * grime + 0.06 * fbmNoise(in.worldPosition.xz * 23.0 + in.worldPosition.y * 17.0);
         metallic = 0.0;
-        roughness = mix(0.045, 0.30, grime);
-        normal = normalize(normal + float3(detailNx, 0.0, detailNy) * 0.05);
-        wetness = postReflect * mix(0.60, 0.95, weatherWet);
+        roughness = mix(0.028, 0.24, grime);
+        normal = normalize(normal + float3(detailNx, 0.0, detailNy) * 0.035);
+        wetness = postReflect * mix(0.66, 1.0, weatherWet);
         glassAmount = 1.0;
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
@@ -828,6 +859,10 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
         roughness = clamp(mix(roughness, 0.26, saturate(weatherWet * 0.75)) + (detailRough - 0.5) * 0.25, 0.08, 1.0);
         baseColor *= mix(1.0, 0.64, weatherWet);
         baseColor *= 0.84 + 0.26 * detailDirt;
+        // M15 stronger contact shadows: dark ground patches deepen with distance
+        // from their centre using a soft procedural falloff.
+        float contact = smoothstep(0.0, 1.0, saturate(1.0 - detailDirt * 0.35));
+        baseColor *= 0.72 * mix(0.86, 1.0, contact);
     }
 
     // M9 metal (19): AC units, railings, poles, bins and wiper arms.
@@ -846,6 +881,22 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
         clearcoat = saturate((metallic - 0.22) * 2.6) * saturate(1.0 - roughness * 2.2);
     } else if (materialFlag < 0.5) {
         clearcoat = saturate((metallic - 0.22) * 2.6) * saturate(1.0 - roughness * 2.2);
+    }
+
+    // M15 car paint: deeper clearcoat and tighter roughness on metallic panels.
+    if (materialFlag < 0.5 && metallic > 0.25) {
+        clearcoat = min(clearcoat * 1.28 + 0.10, 1.0);
+        roughness = clamp(roughness * 0.90, 0.045, 1.0);
+        baseColor *= 1.035;
+    }
+    // M15 tyres and dark rubber: visible tread grain and road dust, never flat.
+    if (materialFlag < 0.5 && metallic < 0.12 && roughness > 0.55) {
+        float tread = 0.5 + 0.5 * sin((in.worldPosition.y + in.worldPosition.z * 0.8) * 170.0
+                                       + in.worldPosition.x * 85.0);
+        float dust = fbmNoise(in.worldPosition.xz * 2.4 + float2(in.worldPosition.y * 1.7, 5.2));
+        baseColor *= 0.86 + 0.15 * tread;
+        baseColor = mix(baseColor, float3(0.15, 0.125, 0.095), dust * 0.16);
+        roughness = clamp(roughness - 0.05 + 0.09 * (1.0 - tread), 0.35, 1.0);
     }
 
     float3 keyDir = normalize(frame.keyLightDirection.xyz);
@@ -1676,7 +1727,7 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     // M9 speed motion blur: a few radial taps on the scene when the camera
     // or car is moving fast. Zero at rest, capped at a light smear.
     if (postBlur > 0.002) {
-        float2 radial = (float2(0.5) - uv) * 0.030 * postBlur;
+        float2 radial = (float2(0.5) - uv) * 0.040 * postBlur;
         float3 acc = hdr * 1.20;
         acc += sceneTexture.sample(linearSampler, clamp(uv + radial * 0.5, float2(0.001), float2(0.999))).rgb * 0.55;
         acc += sceneTexture.sample(linearSampler, clamp(uv + radial, float2(0.001), float2(0.999))).rgb * 0.40;
@@ -1743,7 +1794,7 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     float rainAmt = saturate(frame.weatherParams.x);
     hdr *= mix(1.0, saturate(ao), aoStrength);
     hdr += reflection * reflectionWeight;
-    hdr += bloom * max(frame.bloomParams.x, 0.0) * (0.86 + 0.42 * night + 0.22 * rainAmt);
+    hdr += bloom * max(frame.bloomParams.x, 0.0) * (0.86 + 0.62 * night + 0.14 * night * night + 0.22 * rainAmt);
     hdr += float3(0.52, 0.58, 0.78) * frame.weatherParams.w * 0.10;
     hdr *= exposure;
 

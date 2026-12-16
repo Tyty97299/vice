@@ -186,10 +186,13 @@ final class M7GlassCardView: UIView {
 /// Top-right cash balance with a floating "+$X" popup on every gain.
 final class CashHUDView: UIView {
     private let card = M7GlassCardView(frame: .zero, style: .systemUltraThinMaterialDark)
-    private let captionLabel = M7Style.label("CASH", size: 8, weight: .heavy, color: M7Style.secondaryText)
-    private let amountLabel = M7Style.label("$0", size: 18, weight: .heavy, color: M7Style.mint, mono: true, alignment: .right)
-    private let popupLabel = M7Style.label("", size: 15, weight: .heavy, color: M7Style.mint, mono: true, alignment: .right)
+    private let cashIcon = UIImageView(image: UIImage(named: "M15IconCash"))
+    private let bankIcon = UIImageView(image: UIImage(named: "M15IconBank"))
+    private let amountLabel = M7Style.label("$0", size: 17, weight: .heavy, color: M7Style.mint, mono: true, alignment: .right)
+    private let bankLabel = M7Style.label("BANK $0", size: 9.5, weight: .heavy, color: M7Style.cyan, mono: true, alignment: .right)
+    private let popupLabel = M7Style.label("", size: 14, weight: .heavy, color: M7Style.mint, mono: true, alignment: .right)
     private var lastCash: Int? = nil
+    private var lastBank: Int? = nil
     private var lastPopupSerial = 0
 
     override init(frame: CGRect) {
@@ -197,11 +200,34 @@ final class CashHUDView: UIView {
         translatesAutoresizingMaskIntoConstraints = false
         isUserInteractionEnabled = false
         addSubview(card)
-        card.cornerRadius = 17
+        card.cornerRadius = 15
         card.isUserInteractionEnabled = false
-        card.addSubview(captionLabel)
-        card.addSubview(amountLabel)
+
+        for icon in [cashIcon, bankIcon] {
+            icon.translatesAutoresizingMaskIntoConstraints = false
+            icon.contentMode = .scaleAspectFit
+            card.addSubview(icon)
+        }
+        let bankRow = UIStackView(arrangedSubviews: [bankIcon, bankLabel])
+        bankRow.translatesAutoresizingMaskIntoConstraints = false
+        bankRow.axis = .horizontal
+        bankRow.alignment = .center
+        bankRow.spacing = 4
+        bankRow.isUserInteractionEnabled = false
+        cashIcon.removeFromSuperview()
+        bankIcon.removeFromSuperview()
+        card.addSubview(cashIcon)
+        card.addSubview(bankRow)
         addSubview(popupLabel)
+
+        let stack = UIStackView(arrangedSubviews: [amountLabel, bankRow])
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.axis = .vertical
+        stack.alignment = .trailing
+        stack.spacing = 1
+        stack.isUserInteractionEnabled = false
+        bankRow.removeFromSuperview()
+        card.addSubview(stack)
 
         viceActivateConstraints([
             card.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -209,11 +235,17 @@ final class CashHUDView: UIView {
             card.topAnchor.constraint(equalTo: topAnchor),
             card.bottomAnchor.constraint(equalTo: bottomAnchor),
 
-            captionLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
-            captionLabel.centerYAnchor.constraint(equalTo: card.centerYAnchor),
-            amountLabel.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -12),
-            amountLabel.centerYAnchor.constraint(equalTo: card.centerYAnchor),
-            amountLabel.leadingAnchor.constraint(greaterThanOrEqualTo: captionLabel.trailingAnchor, constant: 6),
+            cashIcon.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 10),
+            cashIcon.centerYAnchor.constraint(equalTo: card.centerYAnchor),
+            cashIcon.widthAnchor.constraint(equalToConstant: 19),
+            cashIcon.heightAnchor.constraint(equalToConstant: 19),
+
+            bankIcon.widthAnchor.constraint(equalToConstant: 11),
+            bankIcon.heightAnchor.constraint(equalToConstant: 11),
+
+            stack.leadingAnchor.constraint(equalTo: cashIcon.trailingAnchor, constant: 7),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -10),
+            stack.centerYAnchor.constraint(equalTo: card.centerYAnchor),
 
             popupLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
             popupLabel.topAnchor.constraint(equalTo: bottomAnchor, constant: 2)
@@ -221,20 +253,22 @@ final class CashHUDView: UIView {
         popupLabel.alpha = 0.0
         popupLabel.layer.zPosition = 5
         isAccessibilityElement = true
-        accessibilityLabel = "Cash $0"
+        accessibilityLabel = "Cash $0, bank $0"
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func update(cash: Int, popupSerial: Int, popupAmount: Int) {
-        if lastCash != cash {
+    func update(cash: Int, bank: Int, popupSerial: Int, popupAmount: Int) {
+        if lastCash != cash || lastBank != bank {
             let firstUpdate = lastCash == nil
             lastCash = cash
+            lastBank = bank
             amountLabel.text = HUDMoney.text(cash)
             amountLabel.textColor = cash > 0 ? M7Style.mint : .white
-            accessibilityLabel = "Cash \(HUDMoney.text(cash))"
+            bankLabel.text = "BANK " + HUDMoney.text(bank)
+            accessibilityLabel = "Cash \(HUDMoney.text(cash)), bank \(HUDMoney.text(bank))"
             if !firstUpdate {
                 amountLabel.transform = CGAffineTransform(scaleX: 1.12, y: 1.12)
                 UIView.animate(
@@ -300,22 +334,20 @@ private final class M7ProgressBar: UIView {
 /// Mission panel on the left with title, brief, objective and timer bar, plus
 /// a centre result banner shown when a job succeeds or fails.
 final class MissionHUDView: UIView {
+    // M15: mission text is one short centered line that fades in and out.
     private let panel = M7GlassCardView(frame: .zero, style: .systemUltraThinMaterialDark)
-    private let titleLabel = M7Style.label("", size: 13, weight: .heavy, color: .white)
-    private let timerLabel = M7Style.label("", size: 13, weight: .heavy, color: .white, mono: true, alignment: .right)
-    private let briefLabel = M7Style.label("", size: 9, weight: .medium, color: UIColor(white: 1.0, alpha: 0.80), lines: 2)
-    private let objectiveLabel = M7Style.label("", size: 11, weight: .bold, color: M7Style.gold, lines: 2)
-    private let progressBar = M7ProgressBar(frame: .zero)
-
+    private let lineLabel = M7Style.label("", size: 11, weight: .heavy, color: .white, lines: 1, alignment: .center)
     private let banner = M7GlassCardView(frame: .zero, style: .systemUltraThinMaterialDark)
     private let bannerTitle = M7Style.label("", size: 17, weight: .heavy, color: M7Style.mint, alignment: .center)
     private let bannerDetail = M7Style.label("", size: 11, weight: .medium, color: UIColor(white: 1.0, alpha: 0.86), lines: 2, alignment: .center)
 
     private var lastBannerSerial = 0
     private var bannerToken = 0
-    private var lastTimerText = ""
-    private var lastObjectiveText = ""
-    private var lastBriefText = ""
+    private var lastLineText = ""
+    private var lastFadeKey = ""
+    private var fadeToken = 0
+    private var panelTopConstraint: NSLayoutConstraint!
+    private var panelMaxWidthConstraint: NSLayoutConstraint!
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -323,37 +355,28 @@ final class MissionHUDView: UIView {
         isUserInteractionEnabled = false
         backgroundColor = .clear
 
-        panel.cornerRadius = 18
+        panel.cornerRadius = 13
         panel.isUserInteractionEnabled = false
-        addSubview(panel)
-
-        let headerRow = UIStackView(arrangedSubviews: [titleLabel, timerLabel])
-        headerRow.axis = .horizontal
-        headerRow.alignment = .firstBaseline
-        headerRow.spacing = 8
-        timerLabel.setContentHuggingPriority(.required, for: .horizontal)
-        timerLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-
-        progressBar.heightAnchor.constraint(equalToConstant: 4).isActive = true
-
-        let stack = UIStackView(arrangedSubviews: [headerRow, briefLabel, objectiveLabel, progressBar])
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        stack.axis = .vertical
-        stack.alignment = .fill
-        stack.spacing = 4
-        panel.addSubview(stack)
-
-        viceActivateConstraints([
-            panel.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 20),
-            panel.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 104),
-            panel.widthAnchor.constraint(equalToConstant: 286),
-
-            stack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 12),
-            stack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -12),
-            stack.topAnchor.constraint(equalTo: panel.topAnchor, constant: 9),
-            stack.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -10)
-        ])
+        panel.alpha = 0.0
         panel.isHidden = true
+        addSubview(panel)
+        lineLabel.adjustsFontSizeToFitWidth = true
+        lineLabel.minimumScaleFactor = 0.72
+        panel.addSubview(lineLabel)
+
+        panelTopConstraint = panel.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 88)
+        panelMaxWidthConstraint = panel.widthAnchor.constraint(lessThanOrEqualToConstant: 310)
+        viceActivateConstraints([
+            panel.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
+            panelTopConstraint,
+            panel.leadingAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            panel.trailingAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            panelMaxWidthConstraint,
+            panel.heightAnchor.constraint(equalToConstant: 28),
+            lineLabel.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 12),
+            lineLabel.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -12),
+            lineLabel.centerYAnchor.constraint(equalTo: panel.centerYAnchor)
+        ])
 
         banner.cornerRadius = 22
         banner.isUserInteractionEnabled = false
@@ -384,35 +407,60 @@ final class MissionHUDView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// M15: places the single mission line between the wanted stars and the
+    /// health / armour bars and keeps it clear of the touch controls.
+    func applyLayout(topOffset: Float, maxWidth: Float) {
+        guard panelTopConstraint != nil, panelMaxWidthConstraint != nil else { return }
+        panelTopConstraint.constant = CGFloat(max(topOffset, 8))
+        panelMaxWidthConstraint.constant = CGFloat(max(maxWidth, 180))
+    }
+
     func update(stats: WorldStats) {
         if let kind = stats.missionActiveKind {
-            panel.isHidden = false
             let accent = M7Style.color(for: kind.accent)
-            titleLabel.text = kind.title
-            if lastBriefText != stats.missionBrief {
-                lastBriefText = stats.missionBrief
-                briefLabel.text = stats.missionBrief
+            let key = kind.title + "|" + stats.missionObjective
+            let timerText = M7Style.timeText(stats.missionTimeRemaining)
+            let line = M15HUDPolicy.missionLineText(
+                title: kind.title,
+                objective: stats.missionObjective,
+                timer: timerText
+            )
+            if line != lastLineText {
+                lastLineText = line
+                lineLabel.text = line
             }
-            if lastObjectiveText != stats.missionObjective {
-                lastObjectiveText = stats.missionObjective
-                objectiveLabel.text = stats.missionObjective
+            lineLabel.textColor = accent
+            if key != lastFadeKey {
+                lastFadeKey = key
+                fadeToken += 1
+                let token = fadeToken
+                panel.layer.removeAllAnimations()
+                lineLabel.layer.removeAllAnimations()
+                panel.isHidden = false
+                panel.alpha = 0.0
+                lineLabel.alpha = 0.0
+                UIView.animate(withDuration: Double(M15HUDPolicy.missionFadeSeconds), delay: 0.0,
+                               options: [.curveEaseOut, .allowUserInteraction]) {
+                    self.panel.alpha = 1.0
+                    self.lineLabel.alpha = 1.0
+                }
+                _ = token
             }
-            objectiveLabel.textColor = accent
-            progressBar.fillView.backgroundColor = accent
-            let remainingText = M7Style.timeText(stats.missionTimeRemaining)
-            if remainingText != lastTimerText {
-                lastTimerText = remainingText
-                timerLabel.text = remainingText
+        } else if !lastFadeKey.isEmpty {
+            lastFadeKey = ""
+            lastLineText = ""
+            let token = fadeToken + 1
+            fadeToken = token
+            UIView.animate(withDuration: Double(M15HUDPolicy.missionFadeSeconds), delay: 0.0,
+                           options: [.curveEaseIn, .allowUserInteraction]) {
+                self.panel.alpha = 0.0
+                self.lineLabel.alpha = 0.0
+            } completion: { _ in
+                if self.fadeToken == token && self.lastFadeKey.isEmpty {
+                    self.panel.isHidden = true
+                    self.lineLabel.text = ""
+                }
             }
-            timerLabel.textColor = stats.missionTimeRemaining <= 10.0 ? M7Style.coral : .white
-            progressBar.progress = stats.missionTimeLimit > 0.0
-                ? stats.missionTimeRemaining / stats.missionTimeLimit
-                : 0.0
-        } else {
-            panel.isHidden = true
-            lastTimerText = ""
-            lastObjectiveText = ""
-            lastBriefText = ""
         }
         if stats.missionBannerSerial != lastBannerSerial {
             lastBannerSerial = stats.missionBannerSerial

@@ -47,45 +47,89 @@ final class InteriorFadeView: UIView {
 }
 
 final class M12StatusHUDView: UIView {
+    // M15 slim health and armour bars: quiet at rest, brighten and pulse on
+    // change, and fade back down. Interior and toast text hide in minimal HUD.
     private let card = M7GlassCardView(frame: .zero, style: .systemUltraThinMaterialDark)
     private let interiorLabel = M7Style.label("", size: 8.5, weight: .heavy, color: M7Style.cyan, alignment: .center)
     private let messageLabel = M7Style.label("", size: 10.5, weight: .bold, color: .white, lines: 2, alignment: .center)
-    private let healthLabel = M7Style.label("HP 100", size: 8.5, weight: .heavy, color: M7Style.mint, mono: true)
+    private let healthIcon = UIImageView(image: UIImage(named: "M15IconHealth"))
+    private let armorIcon = UIImageView(image: UIImage(named: "M15IconArmor"))
     private let healthBar = UIProgressView(progressViewStyle: .bar)
+    private let armorBar = UIProgressView(progressViewStyle: .bar)
+    private var healthRow = UIStackView()
+    private var armorRow = UIStackView()
+    private let barsStack = UIStackView()
+    private var lastHealth: Float? = nil
+    private var lastArmor: Float? = nil
     private var lastMessage = ""
+    private var hideHealthWork: DispatchWorkItem?
+    private var hideArmorWork: DispatchWorkItem?
+    var isMinimal = false {
+        didSet { applyMinimalVisibility() }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
         isUserInteractionEnabled = false
-        card.cornerRadius = 15
+        card.cornerRadius = 13
         addSubview(card)
-        healthBar.translatesAutoresizingMaskIntoConstraints = false
-        healthBar.trackTintColor = UIColor.white.withAlphaComponent(0.14)
-        healthBar.progressTintColor = M7Style.mint
-        healthBar.layer.cornerRadius = 3
-        healthBar.clipsToBounds = true
-        healthBar.heightAnchor.constraint(equalToConstant: 6).isActive = true
-        healthBar.widthAnchor.constraint(equalToConstant: 92).isActive = true
-        let healthRow = UIStackView(arrangedSubviews: [healthLabel, healthBar])
+
+        for icon in [healthIcon, armorIcon] {
+            icon.translatesAutoresizingMaskIntoConstraints = false
+            icon.contentMode = .scaleAspectFit
+        }
+        for (bar, tint) in [(healthBar, M7Style.mint), (armorBar, M7Style.cyan)] {
+            bar.translatesAutoresizingMaskIntoConstraints = false
+            bar.trackTintColor = UIColor.white.withAlphaComponent(0.16)
+            bar.progressTintColor = tint
+            bar.layer.cornerRadius = 2.0
+            bar.clipsToBounds = true
+        }
+        healthRow = UIStackView(arrangedSubviews: [healthIcon, healthBar])
         healthRow.axis = .horizontal
         healthRow.alignment = .center
-        healthRow.spacing = 6
-        let stack = UIStackView(arrangedSubviews: [interiorLabel, healthRow, messageLabel])
+        healthRow.spacing = 5
+        healthRow.alpha = CGFloat(M15HUDPolicy.barIdleAlpha)
+        armorRow = UIStackView(arrangedSubviews: [armorIcon, armorBar])
+        armorRow.axis = .horizontal
+        armorRow.alignment = .center
+        armorRow.spacing = 5
+        armorRow.alpha = CGFloat(M15HUDPolicy.barIdleAlpha)
+        armorRow.isHidden = true
+
+        barsStack.translatesAutoresizingMaskIntoConstraints = false
+        barsStack.axis = .vertical
+        barsStack.alignment = .center
+        barsStack.spacing = 4
+        barsStack.addArrangedSubview(healthRow)
+        barsStack.addArrangedSubview(armorRow)
+
+        let stack = UIStackView(arrangedSubviews: [barsStack, interiorLabel, messageLabel])
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.axis = .vertical
         stack.alignment = .center
         stack.spacing = 4
         card.addSubview(stack)
+        interiorLabel.isHidden = true
+        messageLabel.isHidden = true
         viceActivateConstraints([
+            healthIcon.widthAnchor.constraint(equalToConstant: 12),
+            healthIcon.heightAnchor.constraint(equalToConstant: 12),
+            armorIcon.widthAnchor.constraint(equalToConstant: 12),
+            armorIcon.heightAnchor.constraint(equalToConstant: 12),
+            healthBar.widthAnchor.constraint(equalToConstant: 104),
+            healthBar.heightAnchor.constraint(equalToConstant: 4),
+            armorBar.widthAnchor.constraint(equalToConstant: 104),
+            armorBar.heightAnchor.constraint(equalToConstant: 4),
             card.centerXAnchor.constraint(equalTo: centerXAnchor),
             card.topAnchor.constraint(equalTo: topAnchor),
-            card.widthAnchor.constraint(greaterThanOrEqualToConstant: 170),
-            card.widthAnchor.constraint(lessThanOrEqualToConstant: 360),
-            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
-            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
-            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 8),
-            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -8),
+            card.widthAnchor.constraint(greaterThanOrEqualToConstant: 148),
+            card.widthAnchor.constraint(lessThanOrEqualToConstant: 340),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 11),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -11),
+            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 6),
+            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -7),
             bottomAnchor.constraint(equalTo: card.bottomAnchor)
         ])
     }
@@ -94,23 +138,65 @@ final class M12StatusHUDView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    private func applyMinimalVisibility() {
+        if isMinimal {
+            interiorLabel.isHidden = true
+            messageLabel.isHidden = true
+        }
+    }
+
+    private func brighten(row: UIStackView, work: inout DispatchWorkItem?) {
+        work?.cancel()
+        row.layer.removeAllAnimations()
+        UIView.animate(withDuration: 0.14, delay: 0.0, options: [.curveEaseOut, .allowUserInteraction, .beginFromCurrentState]) {
+            row.alpha = CGFloat(M15HUDPolicy.barActiveAlpha)
+            row.transform = CGAffineTransform(scaleX: 1.05, y: 1.05)
+        }
+        UIView.animate(withDuration: 0.22, delay: 0.10, options: [.curveEaseOut, .allowUserInteraction, .beginFromCurrentState]) {
+            row.transform = .identity
+        }
+        let item = DispatchWorkItem { [weak row] in
+            guard let row = row else { return }
+            UIView.animate(withDuration: Double(M15HUDPolicy.barFadeSeconds), delay: 0.0,
+                           options: [.curveEaseInOut, .allowUserInteraction, .beginFromCurrentState]) {
+                row.alpha = CGFloat(M15HUDPolicy.barIdleAlpha)
+            }
+        }
+        work = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(M15HUDPolicy.barBrightenSeconds), execute: item)
+    }
+
     func update(stats: WorldStats, toastOverride: String? = nil) {
         let health = stats.playerHealth.isFinite ? min(max(stats.playerHealth, 0.0), PlayerDownRules.maxHealth) : 0.0
         let healthFraction = health / PlayerDownRules.maxHealth
         healthBar.progress = healthFraction
         healthBar.progressTintColor = healthFraction > 0.5 ? M7Style.mint : (healthFraction > 0.25 ? M7Style.gold : M7Style.coral)
-        healthLabel.text = "HP \(Int(health.rounded()))"
-        healthLabel.textColor = healthFraction > 0.5 ? M7Style.mint : (healthFraction > 0.25 ? M7Style.gold : M7Style.coral)
-        if let id = stats.interiorActiveID, stats.interiorPhase != .outside {
+        let healthChanged = lastHealth.map { abs($0 - health) > 0.25 } ?? false
+        if healthChanged { brighten(row: healthRow, work: &hideHealthWork) }
+        lastHealth = health
+
+        let armor = stats.playerArmor.isFinite ? min(max(stats.playerArmor, 0.0), 100.0) : 0.0
+        let armorFraction = armor / 100.0
+        armorBar.progress = armorFraction
+        let armorChanged = lastArmor.map { abs($0 - armor) > 0.25 } ?? false
+        armorRow.isHidden = armor <= 0.01
+        if armorChanged && armor > 0.01 { brighten(row: armorRow, work: &hideArmorWork) }
+        lastArmor = armor
+
+        if !isMinimal, let id = stats.interiorActiveID, stats.interiorPhase != .outside {
             interiorLabel.text = "\(stats.interiorName) · \(stats.interiorSoundTitle)"
             interiorLabel.isHidden = false
         } else {
             interiorLabel.isHidden = true
         }
         let message = toastOverride ?? stats.m12Message
-        messageLabel.text = message
-        messageLabel.isHidden = message.isEmpty
-        lastMessage = message
+        if !isMinimal && !message.isEmpty {
+            messageLabel.text = message
+            messageLabel.isHidden = false
+        } else {
+            messageLabel.isHidden = true
+        }
+        if lastMessage != message { lastMessage = message }
     }
 }
 

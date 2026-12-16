@@ -344,9 +344,15 @@ extension MeshBuilder {
         // Soft-edged dark ground patch. Drawn as an instanced quad under
         // vehicles and characters; capped by M14PropCatalog.
         let decal = SIMD4<Float>(0.0, 0.95, 0.0, 18.0)
+        // M15 two-layer contact shadow: a dense core plus a wider soft rim so
+        // vehicles and characters sit firmly on the street.
         addFlatQuad(
-            x0: -0.50, x1: 0.50, zNear: 0.50, zFar: -0.50, y: 0.0,
-            color: SIMD3<Float>(0.018, 0.018, 0.022), params: decal
+            x0: -0.64, x1: 0.64, zNear: 0.64, zFar: -0.64, y: 0.0,
+            color: SIMD3<Float>(0.020, 0.020, 0.024), params: decal
+        )
+        addFlatQuad(
+            x0: -0.44, x1: 0.44, zNear: 0.44, zFar: -0.44, y: 0.004,
+            color: SIMD3<Float>(0.006, 0.006, 0.008), params: decal
         )
     }
 }

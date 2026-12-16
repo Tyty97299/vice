@@ -126,6 +126,14 @@ struct PoliceWorld {
     // M13 violence response, return fire and backup.
     private(set) var killHeatTimer: Float = 0.0
     private(set) var killCount: Int = 0
+    // M15 slower wanted level: banked heat, star cooldown and faster decay.
+    private(set) var heatScore: Float = 0.0
+    private(set) var m15RulesActive: Bool = false
+    private(set) var starGainCooldown: Float = 0.0
+    private(set) var m15HiddenTimer: Float = 0.0
+    private(set) var m15StarGains: Int = 0
+    private(set) var m15StarLosses: Int = 0
+    private var m15CrimeCooldowns: [M15WantedCrime: Float] = [:]
     private(set) var shotsFired: Int = 0
     private(set) var backupCalls: Int = 0
     private(set) var recentShots: [PoliceShot] = []
@@ -254,7 +262,140 @@ struct PoliceWorld {
         stars = 0
         hiddenTimer = 0.0
         killHeatTimer = 0.0
+        heatScore = 0.0
+        starGainCooldown = 0.0
+        m15HiddenTimer = 0.0
+        m15RulesActive = false
+        m15CrimeCooldowns.removeAll()
         clearAllForZeroStars()
+    }
+
+    // MARK: - M15 slower wanted rules
+
+    @discardableResult
+    private mutating func addM15Heat(_ crime: M15WantedCrime, repeatCooldown: Float = 0.0) -> Bool {
+        if repeatCooldown > 0.0 {
+            if let remaining = m15CrimeCooldowns[crime], remaining > 0.0 {
+                return false
+            }
+            m15CrimeCooldowns[crime] = repeatCooldown
+        }
+        let before = stars
+        m15RulesActive = true
+        heatScore = min(heatScore + M15WantedRules.heat(for: crime), 4200.0)
+        hiddenTimer = 0.0
+        m15HiddenTimer = 0.0
+        totalCrimesReported += 1
+        _ = promoteM15Stars()
+        return stars > before
+    }
+
+    @discardableResult
+    private mutating func promoteM15Stars() -> Bool {
+        let result = M15WantedRules.promote(currentStars: stars, heat: heatScore, cooldown: starGainCooldown)
+        if result.changed {
+            stars = result.stars
+            starGainCooldown = result.cooldown
+            m15StarGains += 1
+            _ = result
+        } else {
+            starGainCooldown = result.cooldown
+        }
+        return result.changed
+    }
+
+    @discardableResult
+    mutating func reportCrimeM15(_ crime: WantedCrime) -> Bool {
+        let kind = M15WantedRules.crime(for: crime)
+        let cooldown = kind == .stealCar ? M15WantedRules.stealCarCooldown : M15WantedRules.minorCrimeCooldown
+        return addM15Heat(kind, repeatCooldown: cooldown)
+    }
+
+    @discardableResult
+    mutating func reportAssaultM15(civilian: Bool) -> Bool {
+        return addM15Heat(civilian ? .civilianPunch : .copPunch, repeatCooldown: 0.35)
+    }
+
+    @discardableResult
+    mutating func reportKillingM15(civilian: Bool) -> Bool {
+        let before = stars
+        _ = addM15Heat(civilian ? .civilianKill : .copKill)
+        killHeatTimer = 48.0
+        killCount += 1
+        if !civilian { _ = requestBackup() }
+        return stars > before
+    }
+
+    @discardableResult
+    mutating func reportRobberyM15() -> Bool {
+        return addM15Heat(.robbery, repeatCooldown: 1.5)
+    }
+
+    @discardableResult
+    mutating func reportBountyCallM15() -> Bool {
+        return addM15Heat(.bountyCall)
+    }
+
+    /// Advances heat decay and star promotion. Returns true when the wanted
+    /// state has fully cleared and the caller should stop the police update.
+    private mutating func updateM15Heat(dt: Float, player: PolicePlayerContext) -> Bool {
+        starGainCooldown = max(0.0, starGainCooldown - dt)
+        for crime in M15WantedCrime.allCases {
+            if let remaining = m15CrimeCooldowns[crime] {
+                m15CrimeCooldowns[crime] = max(0.0, remaining - dt)
+            }
+        }
+        let streetSees = isPlayerSeen(player)
+        let seen = streetSees && !(player.insideBuilding && !player.interiorSeen)
+        if seen {
+            m15HiddenTimer = 0.0
+            hiddenTimer = 0.0
+        } else {
+            m15HiddenTimer += dt
+            let decayed = M15WantedRules.decayHeat(
+                current: heatScore,
+                deltaTime: dt,
+                unseenTime: m15HiddenTimer,
+                offRoad: player.offRoad,
+                insideBuilding: player.insideBuilding,
+                layLowMultiplier: player.layLowMultiplier,
+                killHeat: killHeatTimer > 0.0
+            )
+            heatScore = decayed
+            let nextStars = M15WantedRules.decayedStars(currentStars: stars, heat: decayed)
+            if nextStars < stars {
+                let lost = stars - nextStars
+                stars = nextStars
+                cooldownDropCount += lost
+                m15StarLosses += lost
+                trimUnits(for: stars)
+            }
+        }
+        if stars == 0 && heatScore <= 0.001 {
+            heatScore = 0.0
+            starGainCooldown = 0.0
+            m15HiddenTimer = 0.0
+            m15RulesActive = false
+            clearAllForZeroStars()
+            return true
+        }
+        _ = promoteM15Stars()
+        return false
+    }
+
+    /// World positions of active ground police units, used for minimap blips.
+    var unitPositions: [SIMD2<Float>] {
+        var out: [SIMD2<Float>] = []
+        for unit in units where unit.active {
+            out.append(SIMD2<Float>(unit.state.position.x, unit.state.position.z))
+        }
+        for officer in officers where officer.active {
+            out.append(SIMD2<Float>(officer.position.x, officer.position.z))
+        }
+        if helicopter.active {
+            out.append(SIMD2<Float>(helicopter.position.x, helicopter.position.z))
+        }
+        return out
     }
 
     /// M13 assault: hitting a civilian raises one star, hitting a cop raises two.
@@ -432,11 +573,16 @@ struct PoliceWorld {
                 crimeCooldowns[crime] = max(0.0, remaining - dt)
             }
         }
+        if m15RulesActive {
+            if updateM15Heat(dt: dt, player: player) {
+                return
+            }
+        }
 
         // Cooldown when the player is out of sight and away from every unit.
         // M12: breaking line of sight, going off-road or hiding inside a
         // building speeds the decay. Interior officers can still see you.
-        if stars > 0 {
+        if stars > 0 && !m15RulesActive {
             let streetSees = isPlayerSeen(player)
             let seen = streetSees && !(player.insideBuilding && !player.interiorSeen)
             if seen {

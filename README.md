@@ -8,13 +8,61 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.4.0 (build 16) — M14 Look Pass
+## Status: v1.5.0 (build 17) — M15 HUD, Art Polish and Slower Wanted
 
-Vice 1.4.0 is the current release. It builds on v1.3.1 (launch crash hotfix,
-LayoutSafety) and v1.3.0 (M13 combat, firearms and consequences), and keeps
-every earlier feature.
+Vice 1.5.0 is the current release. It builds on v1.4.0 (M14 look pass),
+v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13 combat, firearms
+and consequences), and keeps every earlier feature.
 
-### M14 look pass
+### M15 update
+
+- **HUD rework**: money and bank now share one tidy block with PNG icons;
+  health and armour are slim bars that brighten and pulse only when they
+  change, then fade back; the weapon chip shows a PNG weapon icon, weapon name
+  and ammo in a compact card next to the fire buttons; wanted stars are crisp
+  vector shapes that pulse briefly when a star is gained or lost; the minimap
+  is larger with road edges, centre lines, car/police/mission blips, a
+  shadowed player arrow and a north marker; mission text is one short line
+  that fades in and out. `M15HUDLayout` computes safe-area-aware sizes and
+  insets for small, notched and regular phones, moves the minimap and money
+  block to the opposite safe edge from the fire buttons (mirrored for
+  left-handed layout), and keeps every HUD block clear of the touch controls.
+  Phone settings add a **HUD OPACITY** slider (0.35 to 1.0) and a **MINIMAL
+  HUD** toggle, with PNG icons on the phone tabs.
+- **PNG assets**: `Tools/generate_m15_assets.py` draws a 2048x2048 world atlas
+  of 24 named 512x256 cells (shop signs, billboards, posters, street signs,
+  road markings, licence plates, vending and ATM fronts) with wear and dirt
+  variation and the game's own block font, plus 15 256 px HUD and phone icons.
+  Low, Medium and High/Ultra use 512, 1024 and 2048 atlas variants, textures
+  load with the mipmap chain on, and each quality tier has a strict
+  `M15AssetCatalog` texture memory budget that keeps the app far below 1 GB.
+  Eight new atlas-textured props (prototypes 280...287) use 2:1 UV-mapped
+  quads with material flag 20, placed per chunk with a cap of 13.
+- **More realism**: skin wrap and cloth sheen are stronger, car paint,
+  glass and tyre shading are sharper, contact shadows gain a second layer,
+  sky, sun and horizon tint shift naturally from cool midday to warm dawn/dusk
+  and dimmer blue night, lamps bloom more at night, a small bounded camera
+  shake and speed-driven motion blur add feel at speed, and walking, viewmodel
+  bob and camera smoothing are calmer.
+- **Slower wanted levels**: `M15WantedRules` raises the heat needed per star to
+  `140, 340, 600, 940, 1360, 1900`, adds a 6 second cooldown before another
+  star can be gained (banked heat pays out one star per window), cuts minor
+  crime heat to 14 to 24 (a car bump needs six to reach one star, one punch
+  or pedestrian bump gives 20) while kills stay at 360 to 500, and starts heat
+  decay after 1.8 seconds out of police sight at 50 heat per second, faster
+  when off-road, inside a building or laying low. Six wanted levels stay, and
+  roadblocks, spike strips, boxing cars, police shooters and the helicopter
+  keep their high-star response. `PoliceWorld` routes the new gameplay calls
+  through the M15 methods while the older methods stay intact for old checks.
+- **Self-test and CI**: the self-test now checks the M15 version and release
+  names, HUD policy, layout rectangles and touch-control clearance on six
+  screen/hand configurations, wanted thresholds, cooldowns, minor-crime heat,
+  decay rates and decay multipliers, atlas cells, UV aspect, mip memory
+  budgets, generated imagesets, prop geometry and placement caps, look rules
+  and the HUD settings store, on top of every M1 to M14 check and the M13.1
+  layout source-order check.
+
+### M14 look pass (kept)
 
 - **Player view and hands**: `M14PlayerView` draws first-person leather gloves,
   jacket sleeves and the held pistol or shotgun, driven by `M14ViewModelAnimator`.
@@ -128,12 +176,14 @@ xcodebuild -project Vice.xcodeproj -scheme Vice \
 ## CI and install
 
 `.github/workflows/build-ipa.yml` runs on every push and on manual dispatch. It
-draws the app icon with `Tools/make_icon.py`, builds an unsigned app, packs
-`Payload/Vice.app` into `Vice_v1.4.0.ipa`, checks that the bundle contains
-`Info.plist`, `default.metallib`, and `Assets.car`, uploads the IPA as the
-`Vice_v1.4.0-ipa` artifact, and attaches it to the release tagged `v1.4.0`.
+draws the app icon with `Tools/make_icon.py` and regenerates the M15 atlas and
+icon PNGs with `Tools/generate_m15_assets.py`, builds an unsigned app, packs
+`Payload/Vice.app` into `Vice_v1.5.0.ipa`, checks that the bundle contains
+`Info.plist` (bundle `com.tyty97299.vice`, version `1.5.0`, build `17`),
+`default.metallib`, and `Assets.car`, uploads the IPA as the
+`Vice_v1.5.0-ipa` artifact, and attaches it to the release tagged `v1.5.0`.
 Before building, it compiles and runs `Tools/M1SelfTest/main.swift` on macOS to
-check the M1 to M14 math and gameplay checks plus the layout source-order
+check the M1 to M15 math and gameplay checks plus the layout source-order
 check.
 
 Install the unsigned IPA with Sideloadly or AltStore from a computer, signed

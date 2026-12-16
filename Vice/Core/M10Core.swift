@@ -261,11 +261,14 @@ struct AdaptiveQualityController {
 struct ControlSettings: Equatable {
     static let lookSensitivityRange: ClosedRange<Float> = 0.40...2.00
     static let hudScaleRange: ClosedRange<Float> = 0.85...1.25
+    static let hudOpacityRange: ClosedRange<Float> = M15HUDPolicy.opacityRange
 
     var invertLook = false
     var lookSensitivity: Float = 1.0
     var leftHanded = false
     var hudScale: Float = 1.0
+    var hudOpacity: Float = M15HUDPolicy.defaultOpacity
+    var minimalHUD = false
     var firstRunSeen = false
 
     func clamped() -> ControlSettings {
@@ -278,6 +281,7 @@ struct ControlSettings: Equatable {
             copy.hudScale = 1.0
         }
         copy.hudScale = min(max(copy.hudScale, ControlSettings.hudScaleRange.lowerBound), ControlSettings.hudScaleRange.upperBound)
+        copy.hudOpacity = M15HUDPolicy.clampedOpacity(copy.hudOpacity)
         return copy
     }
 }
@@ -288,6 +292,8 @@ final class ControlSettingsStore {
         static let lookSensitivity = "vice.controls.lookSensitivity"
         static let leftHanded = "vice.controls.leftHanded"
         static let hudScale = "vice.controls.hudScale"
+        static let hudOpacity = "vice.controls.hudOpacity"
+        static let minimalHUD = "vice.controls.minimalHUD"
         static let firstRunSeen = "vice.controls.firstRunSeen"
     }
 
@@ -311,6 +317,12 @@ final class ControlSettingsStore {
         if let value = defaults.object(forKey: Key.hudScale) as? NSNumber {
             settings.hudScale = Float(value.doubleValue)
         }
+        if let value = defaults.object(forKey: Key.hudOpacity) as? NSNumber {
+            settings.hudOpacity = Float(value.doubleValue)
+        }
+        if let value = defaults.object(forKey: Key.minimalHUD) as? NSNumber {
+            settings.minimalHUD = value.boolValue
+        }
         if let value = defaults.object(forKey: Key.firstRunSeen) as? NSNumber {
             settings.firstRunSeen = value.boolValue
         }
@@ -323,6 +335,8 @@ final class ControlSettingsStore {
         defaults.set(Double(safe.lookSensitivity), forKey: Key.lookSensitivity)
         defaults.set(safe.leftHanded, forKey: Key.leftHanded)
         defaults.set(Double(safe.hudScale), forKey: Key.hudScale)
+        defaults.set(Double(safe.hudOpacity), forKey: Key.hudOpacity)
+        defaults.set(safe.minimalHUD, forKey: Key.minimalHUD)
         defaults.set(safe.firstRunSeen, forKey: Key.firstRunSeen)
     }
 

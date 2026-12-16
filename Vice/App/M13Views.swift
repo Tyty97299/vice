@@ -85,41 +85,65 @@ final class M13CrosshairView: UIView {
 }
 
 final class M13WeaponHUDView: UIView {
+    // M15 compact weapon chip: PNG weapon icon, name and ammo on one row,
+    // anchored just left of the fire/punch buttons instead of mid-screen.
     private let card = M7GlassCardView(frame: .zero, style: .systemUltraThinMaterialDark)
-    private let titleLabel = M7Style.label("FISTS", size: 10, weight: .heavy, color: .white, alignment: .center)
-    private let ammoLabel = M7Style.label("MELEE", size: 15, weight: .black, color: M7Style.cyan, mono: true, alignment: .center)
-    private let stateLabel = M7Style.label("", size: 8.5, weight: .semibold, color: M7Style.secondaryText, alignment: .center)
+    private let iconView = UIImageView(image: UIImage(named: "M15IconWeaponFists"))
+    private let titleLabel = M7Style.label("FISTS", size: 7.5, weight: .heavy, color: M7Style.secondaryText)
+    private let ammoLabel = M7Style.label("1/3", size: 12.5, weight: .black, color: M7Style.gold, mono: true)
     private let reloadBar = UIProgressView(progressViewStyle: .bar)
+    private let stateLabel = M7Style.label("", size: 1, weight: .regular, color: .clear)
+    private var lastIconName = "M15IconWeaponFists"
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
         isUserInteractionEnabled = false
         card.cornerRadius = 14
+        card.isUserInteractionEnabled = false
         addSubview(card)
+
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        iconView.contentMode = .scaleAspectFit
+
+        let textStack = UIStackView(arrangedSubviews: [titleLabel, ammoLabel])
+        textStack.axis = .vertical
+        textStack.alignment = .leading
+        textStack.spacing = 0
+        let row = UIStackView(arrangedSubviews: [iconView, textStack])
+        row.translatesAutoresizingMaskIntoConstraints = false
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = 6
+        card.addSubview(row)
+
         reloadBar.translatesAutoresizingMaskIntoConstraints = false
         reloadBar.trackTintColor = UIColor.white.withAlphaComponent(0.14)
         reloadBar.progressTintColor = M7Style.gold
-        reloadBar.layer.cornerRadius = 2
+        reloadBar.layer.cornerRadius = 1
         reloadBar.clipsToBounds = true
-        reloadBar.heightAnchor.constraint(equalToConstant: 4).isActive = true
-        reloadBar.widthAnchor.constraint(equalToConstant: 116).isActive = true
-        let stack = UIStackView(arrangedSubviews: [titleLabel, ammoLabel, reloadBar, stateLabel])
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        stack.axis = .vertical
-        stack.alignment = .center
-        stack.spacing = 3
-        card.addSubview(stack)
+        reloadBar.isHidden = true
+        card.addSubview(reloadBar)
+        stateLabel.translatesAutoresizingMaskIntoConstraints = false
+        stateLabel.isHidden = true
+        card.addSubview(stateLabel)
+
         viceActivateConstraints([
-            card.centerXAnchor.constraint(equalTo: centerXAnchor),
+            iconView.widthAnchor.constraint(equalToConstant: 24),
+            iconView.heightAnchor.constraint(equalToConstant: 24),
+            card.leadingAnchor.constraint(equalTo: leadingAnchor),
+            card.trailingAnchor.constraint(equalTo: trailingAnchor),
             card.topAnchor.constraint(equalTo: topAnchor),
-            card.widthAnchor.constraint(greaterThanOrEqualToConstant: 148),
-            card.widthAnchor.constraint(lessThanOrEqualToConstant: 250),
-            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
-            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -12),
-            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 6),
-            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -6),
-            bottomAnchor.constraint(equalTo: card.bottomAnchor)
+            card.bottomAnchor.constraint(equalTo: bottomAnchor),
+
+            row.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 8),
+            row.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -10),
+            row.centerYAnchor.constraint(equalTo: card.centerYAnchor),
+
+            reloadBar.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 10),
+            reloadBar.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -10),
+            reloadBar.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -3),
+            reloadBar.heightAnchor.constraint(equalToConstant: 2)
         ])
     }
 
@@ -136,12 +160,29 @@ final class M13WeaponHUDView: UIView {
         let equipped = stats.m13EquippedWeapon
         if let weapon = stats.m13Weapons.first(where: { $0.id == equipped }), equipped.isFirearm {
             titleLabel.text = weapon.name.uppercased()
-            ammoLabel.text = "\(weapon.magazine) / \(weapon.reserve)"
+            ammoLabel.text = M15HUDPolicy.weaponChipText(
+                weaponName: weapon.name,
+                magazine: weapon.magazine,
+                reserve: weapon.reserve,
+                fists: false,
+                combo: stats.m13MeleeCombo,
+                maxCombo: MeleeCatalog.maxCombo
+            )
+            ammoLabel.text = "\(weapon.magazine)/\(weapon.reserve)"
             ammoLabel.textColor = weapon.magazine == 0 ? M7Style.coral : M7Style.cyan
+            let iconName = equipped == .shotgun ? "M15IconWeaponShotgun" : "M15IconWeaponPistol"
+            if iconName != lastIconName {
+                lastIconName = iconName
+                iconView.image = UIImage(named: iconName)
+            }
         } else {
             titleLabel.text = "FISTS"
-            ammoLabel.text = "MELEE \(stats.m13MeleeCombo)/\(MeleeCatalog.maxCombo)"
+            ammoLabel.text = "\(stats.m13MeleeCombo)/\(MeleeCatalog.maxCombo)"
             ammoLabel.textColor = M7Style.gold
+            if lastIconName != "M15IconWeaponFists" {
+                lastIconName = "M15IconWeaponFists"
+                iconView.image = UIImage(named: lastIconName)
+            }
         }
         reloadBar.isHidden = stats.m13ReloadProgress <= 0.0
         reloadBar.progress = stats.m13ReloadProgress
@@ -154,6 +195,7 @@ final class M13WeaponHUDView: UIView {
             parts.append(stats.inCar ? "DRIVING" : "TAP FIRE / PUNCH")
         }
         stateLabel.text = parts.joined(separator: " · ")
+        accessibilityLabel = "\(titleLabel.text ?? "FISTS"), \(ammoLabel.text ?? ""), \(parts.joined(separator: ", "))"
     }
 }
 

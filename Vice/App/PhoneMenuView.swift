@@ -1107,10 +1107,13 @@ final class PhoneSettingsTabView: UIView {
     private let statsLabel = M7Style.label("", size: 9.5, weight: .semibold, color: M7Style.cyan)
     private let invertSwitch = UISwitch()
     private let leftHandedSwitch = UISwitch()
+    private let minimalHUDSwitch = UISwitch()
     private let sensitivitySlider = UISlider()
     private let hudScaleSlider = UISlider()
+    private let hudOpacitySlider = UISlider()
     private let sensitivityValue = M7Style.label("1.00x", size: 9.5, weight: .heavy, color: M7Style.cyan, mono: true, alignment: .right)
     private let hudScaleValue = M7Style.label("100%", size: 9.5, weight: .heavy, color: M7Style.cyan, mono: true, alignment: .right)
+    private let hudOpacityValue = M7Style.label("100%", size: 9.5, weight: .heavy, color: M7Style.cyan, mono: true, alignment: .right)
     private let howToButton = M7Style.button("HOW TO PLAY", accent: M7Style.cyan, height: 38)
     private let resetButton = M7Style.button("RESET SAVE", accent: M7Style.coral, height: 38)
     private let closeButton = M7Style.button("CLOSE PHONE", accent: M7Style.cyan, height: 38, filled: true)
@@ -1129,17 +1132,19 @@ final class PhoneSettingsTabView: UIView {
             size: 9, weight: .medium, color: M7Style.secondaryText, lines: 2
         )
 
-        for toggle in [invertSwitch, leftHandedSwitch] {
+        for toggle in [invertSwitch, leftHandedSwitch, minimalHUDSwitch] {
             toggle.translatesAutoresizingMaskIntoConstraints = false
             toggle.onTintColor = M7Style.cyan
-            toggle.transform = CGAffineTransform(scaleX: 0.78, y: 0.78)
+            toggle.transform = CGAffineTransform(scaleX: 0.72, y: 0.72)
         }
         invertSwitch.accessibilityLabel = "Invert look"
         leftHandedSwitch.accessibilityLabel = "Left-handed touch layout"
+        minimalHUDSwitch.accessibilityLabel = "Minimal HUD"
         invertSwitch.addAction(UIAction { [weak self] _ in self?.controlChanged() }, for: .valueChanged)
         leftHandedSwitch.addAction(UIAction { [weak self] _ in self?.controlChanged() }, for: .valueChanged)
+        minimalHUDSwitch.addAction(UIAction { [weak self] _ in self?.controlChanged() }, for: .valueChanged)
 
-        for slider in [sensitivitySlider, hudScaleSlider] {
+        for slider in [sensitivitySlider, hudScaleSlider, hudOpacitySlider] {
             slider.translatesAutoresizingMaskIntoConstraints = false
             slider.minimumTrackTintColor = M7Style.cyan
             slider.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.18)
@@ -1149,10 +1154,14 @@ final class PhoneSettingsTabView: UIView {
         sensitivitySlider.maximumValue = ControlSettings.lookSensitivityRange.upperBound
         hudScaleSlider.minimumValue = ControlSettings.hudScaleRange.lowerBound
         hudScaleSlider.maximumValue = ControlSettings.hudScaleRange.upperBound
+        hudOpacitySlider.minimumValue = ControlSettings.hudOpacityRange.lowerBound
+        hudOpacitySlider.maximumValue = ControlSettings.hudOpacityRange.upperBound
         sensitivitySlider.accessibilityLabel = "Look sensitivity"
         hudScaleSlider.accessibilityLabel = "HUD scale"
+        hudOpacitySlider.accessibilityLabel = "HUD opacity"
         sensitivitySlider.addAction(UIAction { [weak self] _ in self?.controlChanged() }, for: .valueChanged)
         hudScaleSlider.addAction(UIAction { [weak self] _ in self?.controlChanged() }, for: .valueChanged)
+        hudOpacitySlider.addAction(UIAction { [weak self] _ in self?.controlChanged() }, for: .valueChanged)
 
         func caption(_ text: String) -> UILabel {
             M7Style.label(text, size: 9, weight: .heavy, color: UIColor(white: 1.0, alpha: 0.80))
@@ -1179,21 +1188,23 @@ final class PhoneSettingsTabView: UIView {
 
         let toggleRow = UIStackView(arrangedSubviews: [
             switchCell("INVERT LOOK", invertSwitch),
-            switchCell("LEFT-HANDED", leftHandedSwitch)
+            switchCell("LEFT-HANDED", leftHandedSwitch),
+            switchCell("MINIMAL HUD", minimalHUDSwitch)
         ])
         toggleRow.axis = .horizontal
         toggleRow.distribution = .fillEqually
         toggleRow.alignment = .center
-        toggleRow.spacing = 14
+        toggleRow.spacing = 10
 
         let sliderRow = UIStackView(arrangedSubviews: [
             sliderCell("LOOK SENS", sensitivitySlider, sensitivityValue),
-            sliderCell("HUD SCALE", hudScaleSlider, hudScaleValue)
+            sliderCell("HUD SCALE", hudScaleSlider, hudScaleValue),
+            sliderCell("HUD OPACITY", hudOpacitySlider, hudOpacityValue)
         ])
         sliderRow.axis = .horizontal
         sliderRow.distribution = .fillEqually
         sliderRow.alignment = .center
-        sliderRow.spacing = 14
+        sliderRow.spacing = 10
 
         let buttons = UIStackView(arrangedSubviews: [howToButton, resetButton, closeButton])
         buttons.axis = .horizontal
@@ -1230,6 +1241,8 @@ final class PhoneSettingsTabView: UIView {
         next.leftHanded = leftHandedSwitch.isOn
         next.lookSensitivity = sensitivitySlider.value
         next.hudScale = hudScaleSlider.value
+        next.hudOpacity = hudOpacitySlider.value
+        next.minimalHUD = minimalHUDSwitch.isOn
         let safe = next.clamped()
         controlSettings = safe
         updateValueLabels(safe)
@@ -1239,6 +1252,7 @@ final class PhoneSettingsTabView: UIView {
     private func updateValueLabels(_ value: ControlSettings) {
         sensitivityValue.text = String(format: "%.2fx", value.lookSensitivity)
         hudScaleValue.text = "\(Int((value.hudScale * 100.0).rounded()))%"
+        hudOpacityValue.text = "\(Int((value.hudOpacity * 100.0).rounded()))%"
     }
 
     func update(controlSettings newSettings: ControlSettings) {
@@ -1246,10 +1260,13 @@ final class PhoneSettingsTabView: UIView {
         controlSettings = safe
         if invertSwitch.isOn != safe.invertLook { invertSwitch.isOn = safe.invertLook }
         if leftHandedSwitch.isOn != safe.leftHanded { leftHandedSwitch.isOn = safe.leftHanded }
+        if minimalHUDSwitch.isOn != safe.minimalHUD { minimalHUDSwitch.isOn = safe.minimalHUD }
         sensitivitySlider.value = safe.lookSensitivity
         hudScaleSlider.value = safe.hudScale
+        hudOpacitySlider.value = safe.hudOpacity
         updateValueLabels(safe)
         leftHandedSwitch.accessibilityLabel = safe.leftHanded ? "Left-handed touch layout on" : "Left-handed touch layout off"
+        minimalHUDSwitch.accessibilityLabel = safe.minimalHUD ? "Minimal HUD on" : "Minimal HUD off"
     }
 
     private func resetTapped() {
@@ -1371,11 +1388,20 @@ final class PhoneMenuView: UIView {
         phoneCard.addSubview(tabBar)
 
         let tabTitles = ["MAP", "MISSIONS", "MONEY", "WEAPONS", "OUTFITS", "GRAPHICS", "AUDIO", "SETTINGS"]
+        let tabIcons = [
+            "M15IconPhoneMap", "M15IconPhoneMissions", "M15IconPhoneMoney", "M15IconPhoneWeapons",
+            "M15IconPhoneOutfits", "M15IconPhoneGraphics", "M15IconPhoneAudio", "M15IconPhoneSettings"
+        ]
         for (index, title) in tabTitles.enumerated() {
             let button = UIButton(type: .system)
             button.translatesAutoresizingMaskIntoConstraints = false
             button.setTitle(title, for: .normal)
-            button.titleLabel?.font = UIFont.systemFont(ofSize: 10, weight: .heavy)
+            button.setImage(UIImage(named: tabIcons[index])?.withRenderingMode(.alwaysOriginal), for: .normal)
+            button.imageView?.contentMode = .scaleAspectFit
+            button.titleLabel?.font = UIFont.systemFont(ofSize: 9, weight: .heavy)
+            button.titleLabel?.adjustsFontSizeToFitWidth = true
+            button.titleLabel?.minimumScaleFactor = 0.7
+            button.accessibilityLabel = title.capitalized
             button.layer.cornerRadius = 12
             button.layer.cornerCurve = .continuous
             button.layer.borderWidth = 0.8

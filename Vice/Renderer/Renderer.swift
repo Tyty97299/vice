@@ -4,6 +4,7 @@ import MetalKit
 import os
 import QuartzCore
 import simd
+import UIKit
 
 enum RendererError: LocalizedError {
     case libraryUnavailable
@@ -83,6 +84,8 @@ struct WorldStats {
     let carMarkers: [CarMarker]
     let wantedStars: Int
     let policeUnits: Int
+    let policePositions: [SIMD2<Float>]
+    let heatScore: Float
     let pedestrianCount: Int
     let arrestFlash: Float
     let spikeFlash: Float
@@ -135,6 +138,7 @@ struct WorldStats {
     let interiorFadeTitle: String
     let interiorSoundTitle: String
     let playerHealth: Float
+    let playerArmor: Float
     let playerDownActive: Bool
     let playerDownKind: PlayerDownKind
     let playerDownTitle: String
@@ -243,6 +247,7 @@ final class Renderer {
     private let skinnedShadowPipeline: MTLRenderPipelineState
     private let sprayPipeline: MTLRenderPipelineState
     private let detailTexture: MTLTexture
+    private var worldAtlasTexture: MTLTexture
     private let skinnedMeshes: [SkinnedPrototypeMesh?]
     private var skinnedPaletteBuffers: [MTLBuffer?]
     private var skinnedPalettes: [[simd_float4x4]]
@@ -318,6 +323,7 @@ final class Renderer {
     private var interiorPolice = InteriorPoliceTracker()
     private var streetEvents = StreetEventWorld()
     private var playerHealth: Float = PlayerDownRules.maxHealth
+    private var playerArmor: Float = 50.0
     private var playerDown = PlayerDownState()
     private var pendingInteriorArrest = false
     private var m12Message: String = ""
@@ -418,6 +424,7 @@ final class Renderer {
             throw RendererError.targetAllocationFailed("detail texture")
         }
         self.detailTexture = detail
+        self.worldAtlasTexture = Renderer.makeWorldAtlasTexture(device: device, quality: initialSettings.quality) ?? detail
 
         let shadowPipeline = try Renderer.makeDepthOnlyPipeline(
             device: device, library: library, label: "City Shadow Depth", vertexFunction: "cityShadowVertex"
@@ -693,6 +700,62 @@ final class Renderer {
         }
     }
 
+    /// M15: loads the tier's PNG atlas from Assets.xcassets and generates the
+    /// full mip chain so signs stay sharp up close and calm at distance.
+    private static func makeWorldAtlasTexture(device: MTLDevice, quality: GraphicsQuality) -> MTLTexture? {
+        let candidates = [M15AssetCatalog.atlasAssetName(for: quality), M15AssetCatalog.atlasFallbackName]
+        var cgImage: CGImage?
+        for name in candidates {
+            if let image = UIImage(named: name)?.cgImage {
+                cgImage = image
+                break
+            }
+        }
+        guard let cg = cgImage else { return nil }
+        let width = cg.width
+        let height = cg.height
+        guard width > 0, height > 0 else { return nil }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
+        let ok: Bool = pixels.withUnsafeMutableBytes { raw in
+            guard let base = raw.baseAddress,
+                  let ctx = CGContext(
+                      data: base, width: width, height: height,
+                      bitsPerComponent: 8, bytesPerRow: width * 4,
+                      space: colorSpace, bitmapInfo: bitmapInfo
+                  ) else { return false }
+            ctx.interpolationQuality = .none
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard ok else { return nil }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: true
+        )
+        descriptor.usage = [.shaderRead]
+        descriptor.storageMode = .shared
+        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
+        pixels.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            texture.replace(
+                region: MTLRegionMake2D(0, 0, width, height),
+                mipmapLevel: 0,
+                withBytes: base,
+                bytesPerRow: width * 4
+            )
+        }
+        if let commandBuffer = device.makeCommandQueue()?.makeCommandBuffer(),
+           let blit = commandBuffer.makeBlitCommandEncoder() {
+            blit.generateMipmaps(for: texture)
+            blit.endEncoding()
+            commandBuffer.commit()
+            commandBuffer.waitUntilCompleted()
+        }
+        texture.label = "M15 World Atlas \(width)"
+        return texture
+    }
+
     private static func makeDetailTexture(device: MTLDevice) -> MTLTexture? {
         let size = M9DetailTexture.defaultSize
         let pixels = M9DetailTexture.generateRGBA(size: size)
@@ -922,6 +985,9 @@ final class Renderer {
             } else {
                 logger.error("Could not rebuild shadow maps for quality \(clamped.quality.rawValue, privacy: .public).")
             }
+            if let atlas = Renderer.makeWorldAtlasTexture(device: device, quality: clamped.quality) {
+                worldAtlasTexture = atlas
+            }
             targetsDirty = true
         }
     }
@@ -1125,6 +1191,7 @@ final class Renderer {
             handleMissionResult(result)
         }
         playerHealth = PlayerDownRules.maxHealth
+        playerArmor = 50.0
         moveInput = SIMD2<Float>(0, 0)
         runHeld = false
         sprintHeld = false
@@ -1193,6 +1260,7 @@ final class Renderer {
         lastArrestCount = policeWorld.arrestCount
         lastAudioWantedStars = 0
         playerHealth = PlayerDownRules.maxHealth
+        playerArmor = 50.0
         lastPlayerDamageTime = -100.0
         layLowOutfitTimer = 0.0
         dispatchState.reset()
@@ -1450,7 +1518,7 @@ final class Renderer {
         }
         let take = economy.recordRobbery()
         registerCooldown = RobberyRules.cooldown
-        policeWorld.reportRobbery()
+        policeWorld.reportRobberyM15()
         _ = missionWorld.notifyCounterRobbed()
         persistEconomy()
         recordCashPopup(take)
@@ -1505,6 +1573,7 @@ final class Renderer {
         playerDown.cancel()
         pendingInteriorArrest = false
         playerHealth = PlayerDownRules.maxHealth
+        playerArmor = 50.0
         lastPlayerDamageTime = -100.0
         layLowOutfitTimer = 0.0
         dispatchState.reset()
@@ -1652,7 +1721,7 @@ final class Renderer {
             emitAudioCue(.cashPickup)
         }
         if outcome.wantedDelta > 0 {
-            for _ in 0..<outcome.wantedDelta { _ = policeWorld.reportBountyCall() }
+            for _ in 0..<outcome.wantedDelta { _ = policeWorld.reportBountyCallM15() }
             emitAudioCue(.wantedStar)
         }
         if outcome.startsRace {
@@ -1950,6 +2019,8 @@ final class Renderer {
             carMarkers: carWorld.markers(drivenCarIndex: drivenCarIndex),
             wantedStars: policeWorld.stars,
             policeUnits: policeWorld.activeUnitCount + (policeWorld.helicopter.active ? 1 : 0) + policeWorld.activeOfficerCount,
+            policePositions: policeWorld.unitPositions,
+            heatScore: policeWorld.heatScore,
             pedestrianCount: pedestrians.visibleCount(near: SIMD2<Float>(playerX, playerZ), radius: 70.0),
             arrestFlash: policeWorld.arrestFlash,
             spikeFlash: spikeFlashTimer,
@@ -2000,6 +2071,7 @@ final class Renderer {
             interiorFadeTitle: fadeTitle,
             interiorSoundTitle: interiorDef?.soundProfile.title ?? "",
             playerHealth: playerHealth,
+            playerArmor: playerArmor,
             playerDownActive: isDown,
             playerDownKind: playerDown.kind,
             playerDownTitle: playerDown.titleText,
@@ -3312,7 +3384,7 @@ final class Renderer {
             postMessage("Courier parcel delivered: +$\(courierPayout).")
         }
         if missionWorld.consumeBountyPoliceCall() {
-            _ = policeWorld.reportBountyCall()
+            _ = policeWorld.reportBountyCallM15()
             emitAudioCue(.wantedStar)
             postMessage("Bounty target called the police! Wanted +1.")
         }
@@ -3321,7 +3393,9 @@ final class Renderer {
     private func damagePlayer(_ amount: Float) {
         guard amount.isFinite, amount > 0.0, !playerDown.active else { return }
         lastPlayerDamageTime = lastElapsed
-        playerHealth = max(0.0, playerHealth - amount)
+        let absorbed = min(playerArmor, amount * 0.45)
+        playerArmor = max(0.0, playerArmor - absorbed)
+        playerHealth = max(0.0, playerHealth - (amount - absorbed))
         if playerHealth <= 0.0 { triggerWasted() }
     }
 
@@ -3586,7 +3660,7 @@ final class Renderer {
             if called > 0 && gunCallCooldown <= 0.0 {
                 gunCallCooldown = 20.0
                 let before = policeWorld.stars
-                _ = policeWorld.reportAssault(civilian: true)
+                _ = policeWorld.reportAssaultM15(civilian: true)
                 if policeWorld.stars > before {
                     emitAudioCue(.policePhoneCall)
                     emitAudioCue(.wantedStar)
@@ -3635,9 +3709,9 @@ final class Renderer {
             hitMarkerTimer = 1.0
             let before = policeWorld.stars
             if outcome.killed {
-                _ = policeWorld.reportKilling(civilian: !isCop)
+                _ = policeWorld.reportKillingM15(civilian: !isCop)
             } else {
-                _ = policeWorld.reportAssault(civilian: !isCop)
+                _ = policeWorld.reportAssaultM15(civilian: !isCop)
             }
             if policeWorld.stars > before {
                 emitAudioCue(.wantedStar)
@@ -3654,9 +3728,9 @@ final class Renderer {
             hitMarkerTimer = 1.0
             let before = policeWorld.stars
             if outcome.killed {
-                _ = policeWorld.reportKilling(civilian: false)
+                _ = policeWorld.reportKillingM15(civilian: false)
             } else {
-                _ = policeWorld.reportAssault(civilian: false)
+                _ = policeWorld.reportAssaultM15(civilian: false)
             }
             if policeWorld.stars > before {
                 emitAudioCue(.wantedStar)
@@ -3810,9 +3884,9 @@ final class Renderer {
                     wantedReported = true
                     let before = policeWorld.stars
                     if outcome.killed {
-                        _ = policeWorld.reportKilling(civilian: !isCop)
+                        _ = policeWorld.reportKillingM15(civilian: !isCop)
                     } else {
-                        _ = policeWorld.reportAssault(civilian: !isCop)
+                        _ = policeWorld.reportAssaultM15(civilian: !isCop)
                     }
                     if policeWorld.stars > before {
                         emitAudioCue(.wantedStar)
@@ -3834,9 +3908,9 @@ final class Renderer {
                 wantedReported = true
                 let before = policeWorld.stars
                 if outcome.killed {
-                    _ = policeWorld.reportKilling(civilian: false)
+                    _ = policeWorld.reportKillingM15(civilian: false)
                 } else {
-                    _ = policeWorld.reportAssault(civilian: false)
+                    _ = policeWorld.reportAssaultM15(civilian: false)
                 }
                 if policeWorld.stars > before {
                     emitAudioCue(.wantedStar)
@@ -4095,7 +4169,7 @@ final class Renderer {
         wasDrivenCollided = false
         if !stolenCarIndices.contains(index) {
             stolenCarIndices.insert(index)
-            policeWorld.reportCrime(.stealCar)
+            policeWorld.reportCrimeM15(.stealCar)
         }
         emitAudioCue(.carDoorClose)
     }
@@ -4400,7 +4474,7 @@ final class Renderer {
             emitAudioCue(.trafficHonk)
         }
         if trafficEvents.reports > 0 && policeWorld.stars >= M11TrafficAI.reportMinWanted {
-            policeWorld.reportCrime(.hitCar)
+            policeWorld.reportCrimeM15(.hitCar)
         }
         updateM11Effects(deltaTime: deltaTime)
         if drivenCarIndex == nil && pendingEnterCarIndex == nil {
@@ -4437,7 +4511,7 @@ final class Renderer {
             let car = carWorld.cars[index]
             let carSpeed = abs(car.state.speed)
             if carSpeed > 0.7 && pedestrians.checkDrivenCarHit(state: car.state, definition: car.definition) {
-                policeWorld.reportCrime(.hitPedestrian)
+                policeWorld.reportCrimeM15(.hitPedestrian)
                 emitAudioCue(.pedImpact(intensity: AudioMath.clamp01(carSpeed / 16.0)))
                 for hitPoint in pedestrians.lastHitPedestrianPositions.prefix(3) {
                     cashPickups.drop(from: hitPoint, seed: m7DropSeed)
@@ -4471,7 +4545,7 @@ final class Renderer {
                 speedBefore: max(drivenSpeedBefore, carSpeed),
                 hitOtherCar: hitOtherCar
             ) {
-                policeWorld.reportCrime(crime)
+                policeWorld.reportCrimeM15(crime)
             }
             if !wasCollidedBefore && car.state.collided && max(drivenSpeedBefore, carSpeed) > 3.0 {
                 let impactSpeed = max(drivenSpeedBefore, carSpeed)
@@ -4736,10 +4810,17 @@ final class Renderer {
         }
 
         let m14SunElevation = DayNightCycle.sunElevation(atTime: timeOfDay)
+        let m15Sunset = max(0.0, 1.0 - abs(m14SunElevation) * 2.2)
         let m14Grade = M14LookGrade.grade(
             timeOfDay: timeOfDay,
             nightFactor: nightFactor,
-            sunset: max(0.0, 1.0 - abs(m14SunElevation) * 2.2)
+            sunset: m15Sunset
+        )
+        let m15Tint = M15LookRules.tint(
+            timeOfDay: timeOfDay,
+            nightFactor: nightFactor,
+            sunset: m15Sunset,
+            housing: settings.quality
         )
         var frameUniforms = FrameUniforms()
         frameUniforms.viewProjection = viewProjection
@@ -4769,20 +4850,21 @@ final class Renderer {
             Float(settings.debugView.rawValue),
             0.9
         )
-        frameUniforms.skyHorizonColor = SIMD4<Float>(sky.horizonColor, 1.0)
-        frameUniforms.skyMiddleColor = SIMD4<Float>(sky.middleColor, 1.0)
+        let m15MiddleTint = SIMD3<Float>(repeating: 1.0) + (m15Tint.horizonTint - SIMD3<Float>(repeating: 1.0)) * 0.35
+        frameUniforms.skyHorizonColor = SIMD4<Float>(sky.horizonColor * m15Tint.horizonTint, 1.0)
+        frameUniforms.skyMiddleColor = SIMD4<Float>(sky.middleColor * m15MiddleTint, 1.0)
         frameUniforms.skyZenithColor = SIMD4<Float>(sky.zenithColor, 1.0)
-        frameUniforms.sunLowColor = SIMD4<Float>(sky.sunLowColor, 1.0)
-        frameUniforms.sunHighColor = SIMD4<Float>(sky.sunHighColor, 1.0)
+        frameUniforms.sunLowColor = SIMD4<Float>(sky.sunLowColor * m15Tint.horizonTint, 1.0)
+        frameUniforms.sunHighColor = SIMD4<Float>(sky.sunHighColor * m15Tint.sunTint, 1.0)
         frameUniforms.oceanNearColor = SIMD4<Float>(sky.oceanNearColor, 1.0)
         frameUniforms.oceanFarColor = SIMD4<Float>(sky.oceanFarColor, 1.0)
-        frameUniforms.hazeColor = SIMD4<Float>(sky.hazeColor, 1.0)
-        frameUniforms.skyParams = SIMD4<Float>(sky.sunRadius, sky.starIntensity, sky.sunIntensity, 0.0)
+        frameUniforms.hazeColor = SIMD4<Float>(sky.hazeColor * m15MiddleTint, 1.0)
+        frameUniforms.skyParams = SIMD4<Float>(sky.sunRadius, sky.starIntensity, sky.sunIntensity * m15Tint.sunIntensityScale, 0.0)
         frameUniforms.cascadeSplits = cascadeSetup.splits
         frameUniforms.cascadeTexelSizes = cascadeSetup.texelSizes
         frameUniforms.shadowParams = SIMD4<Float>(0.00035, 1.6, 1.0, 0.0)
         frameUniforms.bloomParams = SIMD4<Float>(
-            sky.bloomIntensity, settings.bloomThreshold, m14Grade.warmth, m14Grade.filmic
+            sky.bloomIntensity * m15Tint.bloomBoost, settings.bloomThreshold, m14Grade.warmth, m14Grade.filmic
         )
         frameUniforms.exposureParams = SIMD4<Float>(
             sky.exposureBias,
@@ -4811,7 +4893,7 @@ final class Renderer {
         )
         frameUniforms.postParams = SIMD4<Float>(
             settings.filmGrainEnabled ? postStrength.x * 1.08 : 0.0,
-            postStrength.y * speedNorm,
+            M15LookRules.motionBlurStrength(base: postStrength.y, speedNorm: speedNorm),
             postStrength.z,
             settings.quality.supportsWetReflections ? postStrength.w : 0.0
         )
@@ -4939,6 +5021,7 @@ final class Renderer {
             sceneEncoder.setFragmentTexture(texture, index: index)
         }
         sceneEncoder.setFragmentTexture(detailTexture, index: 3)
+        sceneEncoder.setFragmentTexture(worldAtlasTexture, index: 4)
         for draw in instanceDraws {
             guard draw.prototype >= 0, draw.prototype < prototypeMeshes.count,
                   let mesh = prototypeMeshes[draw.prototype] else { continue }
@@ -5589,9 +5672,14 @@ final class Renderer {
                 camera: chaseCamera,
                 world: collisionWorld
             )
+            let driveSpeed = abs(car.state.speed)
+            let shakeNorm = Float(min(max(driveSpeed / 28.0, 0.0), 1.0))
+            let shake = M15LookRules.shakeOffset(time: lastElapsed, speedNorm: shakeNorm, aiming: false)
+            let shakenEye = pose.eye + pose.right * shake.x + pose.up * shake.y
+            let shakenTarget = pose.target + pose.right * shake.x * 1.6 + pose.up * shake.y * 1.6
             return CameraState(
-                eye: pose.eye,
-                target: pose.target,
+                eye: shakenEye,
+                target: shakenTarget,
                 forward: pose.forward,
                 right: pose.right,
                 up: pose.up,
@@ -5643,6 +5731,8 @@ final class Renderer {
         }
         cameraSmoothEye = eye
         let speedNorm = min(max(playerState.speed / 8.0, 0.0), 1.0)
+        let footShake = M15LookRules.shakeOffset(time: lastElapsed, speedNorm: speedNorm * 0.55, aiming: aimingFirearm)
+        eye = eye + pose.right * footShake.x + pose.up * footShake.y
         let fov = M14CameraRig.fovRadians(
             aiming: aimingFirearm,
             speedNorm: speedNorm,

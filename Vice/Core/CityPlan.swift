@@ -190,7 +190,11 @@ enum CityProto {
     // every existing prototype index stays stable.
     static let m14PropBase = m13EffectBase + m13EffectCount
     static let m14PropCount = M14PropCatalog.count
-    static let prototypeCount = m14PropBase + m14PropCount
+    // M15 atlas-textured signs, billboards, road markings, plates and
+    // vending/ATM fronts append after M14 so old indices stay stable.
+    static let m15PropBase = m14PropBase + m14PropCount
+    static let m15PropCount = M15PropCatalog.count
+    static let prototypeCount = m15PropBase + m15PropCount
     /// Helicopter rotor hub offset in helicopter body local space.
     static let heliRotorLocalY: Float = 1.32
     static let heliRotorLocalZ: Float = 0.15
@@ -633,6 +637,68 @@ enum CityPlan {
         return out
     }
 
+    struct M15Placement {
+        let kind: M15PropKind
+        let x: Float
+        let y: Float
+        let z: Float
+        let yaw: Float
+        let scale: Float
+    }
+
+    /// Deterministic M15 atlas prop placement. Every chunk plants at most
+    /// `M15PropCatalog.maxPlantedPerChunk` props, keeping draw cost flat.
+    static func m15Placements(cx: Float, cz: Float, col: Int, row: Int, isBeach: Bool) -> [M15Placement] {
+        var out: [M15Placement] = []
+        func jitter(_ salt: UInt64) -> Float {
+            (random(col: col, row: row, salt: salt) - 0.5) * 1.2
+        }
+        if isBeach {
+            let gy = promenadeGroundY
+            out.append(M15Placement(kind: .billboard, x: cx + 18.0, y: sandGroundY, z: -500.0, yaw: 0.0, scale: 1.0))
+            out.append(M15Placement(kind: .shopBanner, x: cx - 34.0, y: gy, z: -467.2, yaw: 0.0, scale: 1.0))
+            out.append(M15Placement(kind: .vendingFront, x: cx + 12.0, y: gy, z: -467.2, yaw: 0.0, scale: 1.0))
+            out.append(M15Placement(kind: .atmFront, x: cx - 14.0, y: gy, z: -467.2, yaw: 0.0, scale: 1.0))
+            for k in 0..<2 {
+                let side: Float = k == 0 ? -1.0 : 1.0
+                out.append(M15Placement(kind: .poster, x: cx + side * 24.0, y: gy, z: -467.4, yaw: 0.0, scale: 1.0))
+                out.append(M15Placement(kind: .licensePlate, x: cx + side * 9.5, y: gy, z: -462.6, yaw: 0.0, scale: 1.0))
+            }
+            out.append(M15Placement(kind: .streetSign, x: cx - 44.0, y: gy, z: -460.6, yaw: 0.0, scale: 1.0))
+            out.append(M15Placement(kind: .streetSign, x: cx + 40.0 + jitter(950), y: gy, z: -460.6, yaw: 0.0, scale: 1.0))
+            let roadZ = beachRoadCenterZ
+            for (k, dx) in [Float(-46.0), Float(2.0), Float(48.0)].enumerated() {
+                out.append(M15Placement(
+                    kind: .roadMarking, x: cx + dx, y: 0.02, z: roadZ,
+                    yaw: k == 2 ? Float.pi * 0.5 : 0.0, scale: 1.0
+                ))
+            }
+        } else {
+            let gy = blockGroundY
+            out.append(M15Placement(kind: .billboard, x: cx - 57.5, y: gy, z: cz + 61.0, yaw: 0.0, scale: 1.0))
+            out.append(M15Placement(kind: .shopBanner, x: cx + 58.5, y: gy, z: cz - 48.0, yaw: -Float.pi * 0.5, scale: 1.0))
+            out.append(M15Placement(kind: .vendingFront, x: cx - 59.0, y: gy, z: cz - 36.0, yaw: Float.pi * 0.5, scale: 1.0))
+            out.append(M15Placement(kind: .atmFront, x: cx + 59.0, y: gy, z: cz + 38.0, yaw: -Float.pi * 0.5, scale: 1.0))
+            out.append(M15Placement(kind: .poster, x: cx - 60.0, y: gy, z: cz - 12.0, yaw: Float.pi * 0.5, scale: 1.0))
+            out.append(M15Placement(kind: .poster, x: cx + 60.0, y: gy, z: cz + 14.0 + jitter(951), yaw: -Float.pi * 0.5, scale: 1.0))
+            out.append(M15Placement(kind: .licensePlate, x: cx - 58.5, y: gy, z: cz + 26.0, yaw: Float.pi * 0.5, scale: 1.0))
+            out.append(M15Placement(kind: .licensePlate, x: cx + 58.5, y: gy, z: cz - 27.0, yaw: -Float.pi * 0.5, scale: 1.0))
+            out.append(M15Placement(kind: .streetSign, x: cx - 61.0, y: gy, z: cz - 62.0, yaw: 0.0, scale: 1.0))
+            out.append(M15Placement(kind: .streetSign, x: cx + 61.0, y: gy, z: cz + 60.5, yaw: Float.pi, scale: 1.0))
+            let roadX = cx - 74.0
+            for (k, dz) in [Float(-40.0), Float(0.0), Float(40.0)].enumerated() {
+                out.append(M15Placement(
+                    kind: .roadMarking, x: roadX, y: 0.02, z: cz + dz,
+                    yaw: Float.pi * 0.5 + (k == 1 ? Float.pi : 0.0), scale: 1.0
+                ))
+            }
+        }
+        if out.count > M15PropCatalog.maxPlantedPerChunk {
+            out = Array(out.prefix(M15PropCatalog.maxPlantedPerChunk))
+        }
+        return out
+    }
+
     private static func beachChunk(coord: CityChunkCoord, center: SIMD2<Float>) -> CityChunkSpec {
         let cx = center.x
         let cz = center.y
@@ -884,6 +950,17 @@ enum CityPlan {
         }
         // M14 street props on the promenade and sand.
         for placement in m14Placements(cx: cx, cz: cz, col: coord.col, row: coord.row, isBeach: true).prefix(M14PropCatalog.maxPlantedPerChunk) {
+            instances.append(CityInstanceSpec(
+                prototype: placement.kind.prototypeIndex,
+                transform: yawTransform(
+                    position: SIMD3<Float>(placement.x, placement.y, placement.z),
+                    yaw: placement.yaw,
+                    scale: SIMD3<Float>(repeating: placement.scale)
+                )
+            ))
+        }
+        // M15 atlas PNG props on the beach chunk.
+        for placement in m15Placements(cx: cx, cz: cz, col: coord.col, row: coord.row, isBeach: true).prefix(M15PropCatalog.maxPlantedPerChunk) {
             instances.append(CityInstanceSpec(
                 prototype: placement.kind.prototypeIndex,
                 transform: yawTransform(
@@ -1387,6 +1464,17 @@ enum CityPlan {
         ))
         // M14 street props along the block sidewalks.
         for placement in m14Placements(cx: cx, cz: cz, col: col, row: row, isBeach: false).prefix(M14PropCatalog.maxPlantedPerChunk) {
+            instances.append(CityInstanceSpec(
+                prototype: placement.kind.prototypeIndex,
+                transform: yawTransform(
+                    position: SIMD3<Float>(placement.x, placement.y, placement.z),
+                    yaw: placement.yaw,
+                    scale: SIMD3<Float>(repeating: placement.scale)
+                )
+            ))
+        }
+        // M15 atlas PNG props on the block sidewalks and road edge.
+        for placement in m15Placements(cx: cx, cz: cz, col: col, row: row, isBeach: false).prefix(M15PropCatalog.maxPlantedPerChunk) {
             instances.append(CityInstanceSpec(
                 prototype: placement.kind.prototypeIndex,
                 transform: yawTransform(
