@@ -33,6 +33,11 @@ jobs:
           git apply /tmp/m19.patch
           git status --short
 
+      - name: Generate M15 assets
+        run: |
+          python3 Tools/make_icon.py
+          python3 Tools/generate_m15_assets.py
+
       - name: Run M1 to M19 math self-test
         run: |
           set -o pipefail
@@ -89,6 +94,18 @@ jobs:
             Tools/M1SelfTest/main.swift \
             -o /tmp/vice-m19-selftest
           /tmp/vice-m19-selftest | tee /tmp/m19-selftest.log
+
+      - name: Report self-test failures
+        if: failure()
+        run: |
+          set +e
+          if [ -f /tmp/m19-selftest.log ]; then
+            LINES=$(grep -E "FAIL:|self-test FAILED|Fatal|error:" /tmp/m19-selftest.log | head -12 | sed 's/%/%25/g')
+            if [ -z "$LINES" ]; then LINES=$(tail -n 8 /tmp/m19-selftest.log | sed 's/%/%25/g'); fi
+            printf '%s\n' "$LINES" | while IFS= read -r line; do
+              echo "::error title=SelfTest::$line"
+            done
+          fi
 
       - name: Commit and push
         env:
