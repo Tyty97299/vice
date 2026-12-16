@@ -13,15 +13,18 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v4
-      - name: Apply M6 source files
+      - name: Apply M6 compile fixes
         run: |
           set -euo pipefail
-          PAGE=$(curl -fsSL -m 60 "https://tmpfiles.org/w3A42llHzDGa/m6.tar.gz")
-          LINK=$(printf '%s' "$PAGE" | grep -oE 'https://tmpfiles.org/dl/[^"]+m6\.tar\.gz' | head -1)
-          test -n "$LINK"
-          curl -fsSL -m 120 -o /tmp/m6.tar.gz "$LINK"
-          tar -xzf /tmp/m6.tar.gz -C .
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("Vice/Core/PoliceWorld.swift")
+          s = p.read_text()
+          s = s.replace("if let strip = makeSpikeStrip(player: player, index: spikes.count + index, world: world) {", "if let strip = PoliceWorld.makeSpikeStrip(player: player, index: spikes.count + index, world: world) {")
+          s = s.replace("            var obstacles = carWorld.obstacles(excluding: nil)\n            obstacles.append(contentsOf: obstacles(excludingUnitIndex: unitIndex))\n            let updated = VehiclePhysics.update(\n                state: unit.state,\n                input: input,\n                deltaTime: dt,\n                definition: def,\n                world: world,\n                obstacles: obstacles,", "            var unitObstacles = carWorld.obstacles(excluding: nil)\n            unitObstacles.append(contentsOf: obstacles(excludingUnitIndex: unitIndex))\n            let updated = VehiclePhysics.update(\n                state: unit.state,\n                input: input,\n                deltaTime: dt,\n                definition: def,\n                world: world,\n                obstacles: unitObstacles,")
+          p.write_text(s)
+          PY
           git config user.name "Vice Bot"
           git config user.email "actions@github.com"
-          git add Vice/Core/CharacterRig.swift Vice/Core/CityPlan.swift Vice/Core/CarWorld.swift Vice/Core/PedestrianWorld.swift Vice/Core/PoliceWorld.swift Vice/Renderer/CityMeshesM5.swift Vice/Renderer/CityMeshesM6.swift Vice/Renderer/CityMeshes.swift Vice/Renderer/Renderer.swift Vice/App/GameViewController.swift Vice/App/SirenAudio.swift Vice.xcodeproj/project.pbxproj Tools/M1SelfTest/main.swift
-          if git diff --cached --quiet; then echo "No changes"; else git commit -m "M6 crowds, smart traffic and wanted system [skip ci]"; git push; fi
+          git add Vice/Core/PoliceWorld.swift
+          if git diff --cached --quiet; then echo "No changes"; else git commit -m "Fix M6 police compile errors [skip ci]"; git push; fi
