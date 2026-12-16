@@ -339,7 +339,7 @@ extension MeshBuilder {
         }
 
         // Push bar: uprights, three cross bars, braces and frame mounts.
-        let barZ = L + 0.018
+        let barZ = L - 0.02
         for side in [Float(-1.0), Float(1.0)] {
             addBeam(
                 SIMD3<Float>(side * hw * 0.56, bottom + 0.02, barZ),
