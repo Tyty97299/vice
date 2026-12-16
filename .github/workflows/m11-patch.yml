@@ -2,16 +2,6 @@ name: Temp patch payload
 
 on:
   workflow_dispatch:
-    inputs:
-      payload_url:
-        required: true
-        type: string
-      payload_sha256:
-        required: true
-        type: string
-      message:
-        required: true
-        type: string
 
 permissions:
   contents: write
@@ -22,16 +12,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Apply payload
-        env:
-          PAYLOAD_URL: ${{ inputs.payload_url }}
-          PAYLOAD_SHA256: ${{ inputs.payload_sha256 }}
-          MESSAGE: ${{ inputs.message }}
         run: |
           set -euo pipefail
           trap 'echo "::error title=Shell::failed at line $LINENO"' ERR
-          curl -sSL -A 'Mozilla/5.0' "$PAYLOAD_URL" -o /tmp/payload.txt
+          : > /tmp/payload.txt
+          for u in ATVS2C53H 8NL3ULTJT 2QEJ874BW 4Q9D8GKX6 DL3GPY673 4RP9E4BV9 5H2WBJW2V AK5LFMR3E 7K5A2FR4M CDTABE5YD 4W9857VQP; do
+            curl -sSL "https://dpaste.com/$u.txt" >> /tmp/payload.txt
+          done
           echo "bytes=$(wc -c < /tmp/payload.txt)"
-          echo "$PAYLOAD_SHA256  /tmp/payload.txt" | sha256sum -c -
+          echo "3b362915ff594b81e357ee75c73aad2f61a5e3404174c0e9cbedbf51306d0f23  /tmp/payload.txt" | sha256sum -c -
           python3 - <<'PY'
           import base64, json, lzma, os, subprocess, traceback
           try:
@@ -52,7 +41,7 @@ jobs:
               print('files written:', written)
               print(status[:1000])
               if status.strip():
-                  subprocess.run(['git', 'commit', '-m', os.environ['MESSAGE'] + ' [skip ci]'], check=True)
+                  subprocess.run(['git', 'commit', '-m', 'M13: melee, firearms, police force, consequences and v1.3.0 prep [skip ci]'], check=True)
                   p = subprocess.run(['git', 'push'], capture_output=True, text=True)
                   print('push rc', p.returncode, p.stdout[-500:], p.stderr[-500:])
                   if p.returncode != 0:
