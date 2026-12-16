@@ -213,6 +213,7 @@ final class Renderer {
     static let sdrPixelFormat: MTLPixelFormat = .bgra8Unorm_srgb
     static let edrPixelFormat: MTLPixelFormat = .rgba16Float
     private static let scenePixelFormat: MTLPixelFormat = .rgba16Float
+    private static let sceneMaskPixelFormat: MTLPixelFormat = .r8Unorm
     private static let depthPixelFormat: MTLPixelFormat = .depth32Float
     private static let shadowPixelFormat: MTLPixelFormat = .depth32Float
     private static let aoPixelFormat: MTLPixelFormat = .r16Float
@@ -228,6 +229,11 @@ final class Renderer {
     let gpuPassTimingSupported: Bool
     private(set) var reflectionBackend: ReflectionBackend = .cubemap
     private(set) var rayTracingReady = false
+    /// M19: true after the first frame has warmed every reflection pipeline.
+    private(set) var pipelinesWarmed = false
+    private(set) var lastReflectionRays = 0
+    private(set) var lastReflectionMaskedPixels = 0
+    private(set) var lastReflectionThreads = 0
     private(set) var outputPixelFormat: MTLPixelFormat
     private(set) var settings: RenderSettings
     private(set) var latestTiming = FrameTimingSnapshot.empty
@@ -268,6 +274,8 @@ final class Renderer {
     private var weatherSystem = WeatherSystem()
     private var frameWeather = WeatherSnapshot()
     private var frameBudget = M9FrameBudget()
+    private let toneMapPipelineSDR: MTLRenderPipelineState
+    private let toneMapPipelineEDR: MTLRenderPipelineState
     private var toneMapPipeline: MTLRenderPipelineState
     private let ssaoPipeline: MTLComputePipelineState
     private let ssaoBlurPipeline: MTLComputePipelineState
@@ -389,7 +397,16 @@ final class Renderer {
     private let logger = Logger(subsystem: "com.tyty97299.vice", category: "Renderer")
 
     private var shadowTextures: [MTLTexture] = []
+    private var shadowTextureCache: [GraphicsQuality: [MTLTexture]] = [:]
+    private var atlasTextureCache: [GraphicsQuality: MTLTexture] = [:]
+    private var targetCache: [String: RenderTargets] = [:]
+    private var activeTargetKey = ""
+    private var targetCacheWarmed = false
+    private var reflectionCounterBuffers: [MTLBuffer] = []
+    private var reflectionCounterIndex = 0
+    private var lastRTLogTime: CFTimeInterval = 0.0
     private var sceneTexture: MTLTexture?
+    private var sceneMaskTexture: MTLTexture?
     private var depthTexture: MTLTexture?
     private var reflectionRawTexture: MTLTexture?
     private var reflectionBlurTexture: MTLTexture?
@@ -406,6 +423,20 @@ final class Renderer {
     private var targetWidth = 0
     private var targetHeight = 0
     private var targetsDirty = true
+
+    /// M19 cached render targets for one quality and drawable size.
+    private struct RenderTargets {
+        let scene: MTLTexture
+        let depth: MTLTexture
+        let mask: MTLTexture
+        let reflectionRaw: MTLTexture
+        let reflectionBlur: MTLTexture
+        let ssaoRaw: MTLTexture
+        let ssaoBlur: MTLTexture
+        let bloomDown: [MTLTexture]
+        let bloomUp: [MTLTexture]
+        let bloomResult: MTLTexture
+    }
     private var lastFrameTime: CFTimeInterval
     private var frameCounter: UInt64 = 0
 
@@ -437,7 +468,16 @@ final class Renderer {
             throw RendererError.targetAllocationFailed("detail texture")
         }
         self.detailTexture = detail
-        self.worldAtlasTexture = Renderer.makeWorldAtlasTexture(device: device, quality: initialSettings.quality) ?? detail
+        // M19: cache the atlas for every tier at init so a quality switch
+        // swaps a texture instead of decoding the PNG again.
+        var atlasCache: [GraphicsQuality: MTLTexture] = [:]
+        for quality in GraphicsQuality.allCases {
+            if let atlas = Renderer.makeWorldAtlasTexture(device: device, quality: quality) {
+                atlasCache[quality] = atlas
+            }
+        }
+        self.atlasTextureCache = atlasCache
+        self.worldAtlasTexture = atlasCache[initialSettings.quality] ?? detail
 
         let shadowPipeline = try Renderer.makeDepthOnlyPipeline(
             device: device, library: library, label: "City Shadow Depth", vertexFunction: "cityShadowVertex"
@@ -445,17 +485,20 @@ final class Renderer {
         let skyPipeline = try Renderer.makeRenderPipeline(
             device: device, library: library, label: "Sky",
             vertexFunction: "skyVertex", fragmentFunction: "skyFragment",
-            colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat
+            colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
+            maskPixelFormat: Renderer.sceneMaskPixelFormat
         )
         let meshPipeline = try Renderer.makeRenderPipeline(
             device: device, library: library, label: "City Instanced PBR",
             vertexFunction: "cityVertex", fragmentFunction: "meshFragment",
-            colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat
+            colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
+            maskPixelFormat: Renderer.sceneMaskPixelFormat
         )
         let skinnedMeshPipeline = try Renderer.makeRenderPipeline(
             device: device, library: library, label: "Skinned Character PBR",
             vertexFunction: "skinnedVertex", fragmentFunction: "meshFragment",
-            colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat
+            colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
+            maskPixelFormat: Renderer.sceneMaskPixelFormat
         )
         let skinnedShadow = try Renderer.makeDepthOnlyPipeline(
             device: device, library: library, label: "Skinned Character Shadow",
@@ -465,18 +508,25 @@ final class Renderer {
             device: device, library: library, label: "Tyre Spray",
             vertexFunction: "cityVertex", fragmentFunction: "sprayFragment",
             colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
-            blending: true
+            blending: true, maskPixelFormat: Renderer.sceneMaskPixelFormat
         )
         let rainPipeline = try Renderer.makeRenderPipeline(
             device: device, library: library, label: "Rain",
             vertexFunction: "rainVertex", fragmentFunction: "rainFragment",
             colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
-            blending: true
+            blending: true, maskPixelFormat: Renderer.sceneMaskPixelFormat
         )
-        let toneMapPipeline = try Renderer.makeRenderPipeline(
-            device: device, library: library, label: "Tone Map",
+        // M19: precompile both tone-map variants at init. Switching SDR/EDR
+        // only swaps the pipeline, so the graphics menu never stalls.
+        let toneMapSDR = try Renderer.makeRenderPipeline(
+            device: device, library: library, label: "Tone Map SDR",
             vertexFunction: "toneMapVertex", fragmentFunction: "toneMapFragment",
             colorPixelFormat: Renderer.sdrPixelFormat, depthPixelFormat: nil
+        )
+        let toneMapEDR = try Renderer.makeRenderPipeline(
+            device: device, library: library, label: "Tone Map EDR",
+            vertexFunction: "toneMapVertex", fragmentFunction: "toneMapFragment",
+            colorPixelFormat: Renderer.edrPixelFormat, depthPixelFormat: nil
         )
         self.cityShadowPipeline = shadowPipeline
         self.skyPipeline = skyPipeline
@@ -485,7 +535,9 @@ final class Renderer {
         self.skinnedShadowPipeline = skinnedShadow
         self.sprayPipeline = sprayPipeline
         self.rainPipeline = rainPipeline
-        self.toneMapPipeline = toneMapPipeline
+        self.toneMapPipelineSDR = toneMapSDR
+        self.toneMapPipelineEDR = toneMapEDR
+        self.toneMapPipeline = toneMapSDR
         self.skinnedPalettes = [[simd_float4x4]](
             repeating: [], count: M9ArchetypeCatalog.styleCount
         )
@@ -590,10 +642,16 @@ final class Renderer {
         self.timestampRecorder = recorder
         self.gpuPassTimingSupported = recorder.isAvailable
 
-        guard let shadows = Renderer.makeShadowTextures(device: device, quality: initialSettings.quality) else {
-            throw RendererError.targetAllocationFailed("shadow maps")
+        // M19: cache shadow maps for every tier at init.
+        var shadowCache: [GraphicsQuality: [MTLTexture]] = [:]
+        for quality in GraphicsQuality.allCases {
+            guard let shadows = Renderer.makeShadowTextures(device: device, quality: quality) else {
+                throw RendererError.targetAllocationFailed("shadow maps")
+            }
+            shadowCache[quality] = shadows
         }
-        self.shadowTextures = shadows
+        self.shadowTextureCache = shadowCache
+        self.shadowTextures = shadowCache[initialSettings.quality] ?? []
 
         guard let exposureA = Renderer.makeExposureTexture(device: device, label: "Exposure A"),
               let exposureB = Renderer.makeExposureTexture(device: device, label: "Exposure B") else {
@@ -611,6 +669,20 @@ final class Renderer {
             telemetryBuffers.append(buffer)
         }
         self.exposureTelemetryBuffers = telemetryBuffers
+
+        // M19: rotating shared counter buffers for RT rays, masked pixels and
+        // threads. Each frame clears the slot it uses with a blit fill.
+        var counterBuffers: [MTLBuffer] = []
+        for index in 0..<M19ReflectionRules.rtCounterBufferCount {
+            guard let buffer = device.makeBuffer(
+                length: M19ReflectionRules.rtCounterLength, options: .storageModeShared
+            ) else {
+                throw RendererError.bufferAllocationFailed("reflection counters \(index)")
+            }
+            buffer.label = "Reflection RT Counters \(index)"
+            counterBuffers.append(buffer)
+        }
+        self.reflectionCounterBuffers = counterBuffers
 
         // M2: build the reflection acceleration structure once when hardware
         // ray tracing exists. Any failure falls back cleanly to SSR.
@@ -817,7 +889,8 @@ final class Renderer {
         fragmentFunction: String,
         colorPixelFormat: MTLPixelFormat,
         depthPixelFormat: MTLPixelFormat?,
-        blending: Bool = false
+        blending: Bool = false,
+        maskPixelFormat: MTLPixelFormat? = nil
     ) throws -> MTLRenderPipelineState {
         guard let vertex = library.makeFunction(name: vertexFunction) else {
             throw RendererError.functionMissing(vertexFunction)
@@ -830,6 +903,9 @@ final class Renderer {
         descriptor.vertexFunction = vertex
         descriptor.fragmentFunction = fragment
         descriptor.colorAttachments[0].pixelFormat = colorPixelFormat
+        if let maskPixelFormat = maskPixelFormat {
+            descriptor.colorAttachments[1].pixelFormat = maskPixelFormat
+        }
         if blending {
             // Additive RGB for rain streaks; keep the destination alpha so the
             // wetness mask written by the mesh pass stays intact.
@@ -840,6 +916,16 @@ final class Renderer {
             descriptor.colorAttachments[0].destinationRGBBlendFactor = .one
             descriptor.colorAttachments[0].sourceAlphaBlendFactor = .zero
             descriptor.colorAttachments[0].destinationAlphaBlendFactor = .one
+            if maskPixelFormat != nil {
+                // M19: rain and spray never change the reflection mask byte.
+                descriptor.colorAttachments[1].isBlendingEnabled = true
+                descriptor.colorAttachments[1].rgbBlendOperation = .add
+                descriptor.colorAttachments[1].alphaBlendOperation = .add
+                descriptor.colorAttachments[1].sourceRGBBlendFactor = .zero
+                descriptor.colorAttachments[1].destinationRGBBlendFactor = .one
+                descriptor.colorAttachments[1].sourceAlphaBlendFactor = .zero
+                descriptor.colorAttachments[1].destinationAlphaBlendFactor = .one
+            }
         }
         if let depthPixelFormat = depthPixelFormat {
             descriptor.depthAttachmentPixelFormat = depthPixelFormat
@@ -966,19 +1052,11 @@ final class Renderer {
         if format == outputPixelFormat {
             return true
         }
-        do {
-            let pipeline = try Renderer.makeRenderPipeline(
-                device: device, library: library, label: "Tone Map",
-                vertexFunction: "toneMapVertex", fragmentFunction: "toneMapFragment",
-                colorPixelFormat: format, depthPixelFormat: nil
-            )
-            toneMapPipeline = pipeline
-            outputPixelFormat = format
-            return true
-        } catch {
-            logger.error("Could not switch output pixel format: \(error.localizedDescription, privacy: .public)")
-            return false
-        }
+        // M19: both tone-map pipelines are precompiled at init, so this is a
+        // pointer swap with no shader compile and no frame hitch.
+        toneMapPipeline = format == Renderer.edrPixelFormat ? toneMapPipelineEDR : toneMapPipelineSDR
+        outputPixelFormat = format
+        return true
     }
 
     /// Applies new settings live. Resolution-dependent targets are rebuilt on
@@ -993,12 +1071,18 @@ final class Renderer {
             rayTracingReady: rayTracingReady
         )
         if qualityChanged {
-            if let shadows = Renderer.makeShadowTextures(device: device, quality: clamped.quality) {
+            if let shadows = shadowTextureCache[clamped.quality] {
+                shadowTextures = shadows
+            } else if let shadows = Renderer.makeShadowTextures(device: device, quality: clamped.quality) {
+                shadowTextureCache[clamped.quality] = shadows
                 shadowTextures = shadows
             } else {
                 logger.error("Could not rebuild shadow maps for quality \(clamped.quality.rawValue, privacy: .public).")
             }
-            if let atlas = Renderer.makeWorldAtlasTexture(device: device, quality: clamped.quality) {
+            if let atlas = atlasTextureCache[clamped.quality] {
+                worldAtlasTexture = atlas
+            } else if let atlas = Renderer.makeWorldAtlasTexture(device: device, quality: clamped.quality) {
+                atlasTextureCache[clamped.quality] = atlas
                 worldAtlasTexture = atlas
             }
             cascadeResolutions = Array(clamped.quality.shadowResolutions.prefix(clamped.quality.shadowCascadeCount))
@@ -1040,6 +1124,14 @@ final class Renderer {
         driverObstacles.removeAll(keepingCapacity: false)
         policeObstacles.removeAll(keepingCapacity: false)
         audioCues.removeAll(keepingCapacity: true)
+        // M19: drop cached targets, shadow maps and atlases for other tiers;
+        // the active tier stays ready so the next frame does not reallocate.
+        let activeKey = activeTargetKey
+        targetCache = targetCache.filter { $0.key == activeKey }
+        let activeQuality = settings.quality
+        shadowTextureCache = shadowTextureCache.filter { $0.key == activeQuality }
+        atlasTextureCache = atlasTextureCache.filter { $0.key == activeQuality }
+        targetCacheWarmed = true
     }
 
     // MARK: - M7 pause, money, shops and missions
@@ -4435,6 +4527,7 @@ final class Renderer {
         guard ensureTargets(width: renderWidth, height: renderHeight) else { return }
 
         guard let sceneTexture = sceneTexture,
+              let sceneMaskTexture = sceneMaskTexture,
               let depthTexture = depthTexture,
               let reflectionRawTexture = reflectionRawTexture,
               let reflectionBlurTexture = reflectionBlurTexture,
@@ -5115,7 +5208,7 @@ final class Renderer {
                 quality: settings.quality, enabled: settings.motionBlurEnabled
             ),
             postStrength.z,
-            settings.quality.supportsWetReflections ? postStrength.w : 0.0
+            M19ReflectionRules.reflectionStrength(quality: settings.quality, postStrength: postStrength.w)
         )
 
         let uniformStride = MemoryLayout<FrameUniforms>.stride
@@ -5204,6 +5297,10 @@ final class Renderer {
         scenePass.colorAttachments[0].loadAction = .clear
         scenePass.colorAttachments[0].storeAction = .store
         scenePass.colorAttachments[0].clearColor = MTLClearColor(red: 0.012, green: 0.010, blue: 0.026, alpha: 1.0)
+        scenePass.colorAttachments[1].texture = sceneMaskTexture
+        scenePass.colorAttachments[1].loadAction = .clear
+        scenePass.colorAttachments[1].storeAction = .store
+        scenePass.colorAttachments[1].clearColor = MTLClearColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0)
         scenePass.depthAttachment.texture = depthTexture
         scenePass.depthAttachment.loadAction = .clear
         scenePass.depthAttachment.storeAction = .store
@@ -5313,10 +5410,10 @@ final class Renderer {
         sceneEncoder.endEncoding()
         cpuTimes[.scene] = (CACurrentMediaTime() - sceneCPUStart) * 1000.0
 
-        // 3. Reflections at half resolution: trace (RT, SSR, or cubemap) then denoise.
-        // M9 Low quality skips the reflection trace/denoise passes completely.
+        // 3. Reflections: trace (RT, SSR, or cubemap) then denoise. M19 runs
+        // this pass on every tier; Low uses the quarter-res cubemap fallback,
+        // High/Ultra ray tracing is masked and quarter-res, SSR stays half-res.
         let reflectionCPUStart = CACurrentMediaTime()
-        if settings.quality.supportsWetReflections {
         let reflectionWidth = reflectionRawTexture.width
         let reflectionHeight = reflectionRawTexture.height
         var reflectionUniforms = ReflectionUniforms()
@@ -5330,7 +5427,46 @@ final class Renderer {
             Float(renderWidth), Float(renderHeight), Float(reflectionWidth), Float(reflectionHeight)
         )
         reflectionUniforms.params1 = SIMD4<Float>(elapsed, 0.0, 120.0, 0.03)
-        reflectionUniforms.params2 = SIMD4<Float>(2.5, Float(settings.debugView.rawValue), 1.35, 0.0)
+        reflectionUniforms.params2 = SIMD4<Float>(
+            2.5,
+            Float(settings.debugView.rawValue),
+            1.35,
+            M19ReflectionRules.usesBoxDenoise(quality: settings.quality) ? 1.0 : 0.0
+        )
+
+        // M19: one small dispatch per reflection pipeline on the first frame
+        // warms every variant the graphics menu can pick before loading ends.
+        if !pipelinesWarmed {
+            warmUpReflectionPipelines(
+                commandBuffer: commandBuffer,
+                scene: sceneTexture,
+                depth: depthTexture,
+                mask: sceneMaskTexture,
+                raw: reflectionRawTexture,
+                blur: reflectionBlurTexture,
+                reflectionUniforms: &reflectionUniforms,
+                frameUniforms: &frameUniforms,
+                uniformStride: uniformStride
+            )
+            pipelinesWarmed = true
+        }
+
+        let counterCount = max(reflectionCounterBuffers.count, 1)
+        let counterSlot = reflectionCounterIndex % counterCount
+        let counterBuffer = reflectionCounterBuffers.isEmpty ? nil : reflectionCounterBuffers[counterSlot]
+        reflectionCounterIndex = (counterSlot + 1) % counterCount
+        let usesRT = reflectionBackend == .rayTraced
+            && reflectionRTPipeline != nil
+            && reflectionAccelerationStructure != nil
+            && reflectionVertexBuffer != nil
+            && reflectionIndexBuffer != nil
+            && counterBuffer != nil
+        if usesRT, let counterBuffer = counterBuffer,
+           let blit = commandBuffer.makeBlitCommandEncoder() {
+            blit.label = "Clear Reflection RT Counters"
+            blit.fill(buffer: counterBuffer, range: 0..<M19ReflectionRules.rtCounterLength, value: 0)
+            blit.endEncoding()
+        }
 
         let traceDescriptor = MTLComputePassDescriptor()
         if let stampBuffer = stampBuffer {
@@ -5344,18 +5480,21 @@ final class Renderer {
         traceEncoder.setTexture(sceneTexture, index: 0)
         traceEncoder.setTexture(depthTexture, index: 1)
         traceEncoder.setTexture(reflectionRawTexture, index: 2)
+        traceEncoder.setTexture(sceneMaskTexture, index: 3)
         traceEncoder.setBytes(&reflectionUniforms, length: MemoryLayout<ReflectionUniforms>.stride, index: 0)
-        if reflectionBackend == .rayTraced,
+        if usesRT,
            let rtPipeline = reflectionRTPipeline,
            let accelerationStructure = reflectionAccelerationStructure,
            let proxyVertexBuffer = reflectionVertexBuffer,
-           let proxyIndexBuffer = reflectionIndexBuffer {
+           let proxyIndexBuffer = reflectionIndexBuffer,
+           let counterBuffer = counterBuffer {
             traceEncoder.label = "Reflections RT"
             traceEncoder.setComputePipelineState(rtPipeline)
             traceEncoder.setAccelerationStructure(accelerationStructure, bufferIndex: 1)
             traceEncoder.setBuffer(proxyVertexBuffer, offset: 0, index: 2)
             traceEncoder.setBuffer(proxyIndexBuffer, offset: 0, index: 3)
             traceEncoder.setBytes(&frameUniforms, length: uniformStride, index: 4)
+            traceEncoder.setBuffer(counterBuffer, offset: 0, index: 5)
         } else if reflectionBackend == .cubemap {
             traceEncoder.label = "Reflections Cubemap"
             traceEncoder.setComputePipelineState(reflectionCubemapPipeline)
@@ -5382,7 +5521,9 @@ final class Renderer {
         guard let denoiseEncoder = commandBuffer.makeComputeCommandEncoder(descriptor: denoiseDescriptor) else {
             return
         }
-        denoiseEncoder.label = "Reflection Bilateral Denoise"
+        denoiseEncoder.label = M19ReflectionRules.usesBoxDenoise(quality: settings.quality)
+            ? "Reflection Box Denoise"
+            : "Reflection Bilateral Denoise"
         denoiseEncoder.setComputePipelineState(reflectionDenoisePipeline)
         denoiseEncoder.setTexture(reflectionRawTexture, index: 0)
         denoiseEncoder.setTexture(depthTexture, index: 1)
@@ -5394,9 +5535,6 @@ final class Renderer {
         )
         denoiseEncoder.endEncoding()
         cpuTimes[.reflections] = (CACurrentMediaTime() - reflectionCPUStart) * 1000.0
-        } else {
-            cpuTimes[.reflections] = 0.0
-        }
 
         // 4. SSAO at half resolution.
         let ssaoCPUStart = CACurrentMediaTime()
@@ -5588,6 +5726,7 @@ final class Renderer {
         presentEncoder.setFragmentTexture(exposureWriteTexture, index: 3)
         presentEncoder.setFragmentTexture(reflectionBlurTexture, index: 4)
         presentEncoder.setFragmentTexture(depthTexture, index: 5)
+        presentEncoder.setFragmentTexture(sceneMaskTexture, index: 6)
         presentEncoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         presentEncoder.endEncoding()
         cpuTimes[.toneMap] = (CACurrentMediaTime() - toneCPUStart) * 1000.0
@@ -5622,13 +5761,19 @@ final class Renderer {
             } else {
                 stamps = nil
             }
+            var rtCounters = SIMD4<UInt32>(repeating: 0)
+            if usesRT, let counterBuffer = counterBuffer {
+                let counters = counterBuffer.contents().bindMemory(to: UInt32.self, capacity: 4)
+                rtCounters = SIMD4<UInt32>(counters[0], counters[1], counters[2], counters[3])
+            }
             DispatchQueue.main.async {
                 self?.finishFrame(
                     frameID: frameID,
                     slotIndex: timestampSlot?.index,
                     stamps: stamps,
                     gpuTotalMs: gpuTotalMs,
-                    telemetryBuffer: telemetryBuffer
+                    telemetryBuffer: telemetryBuffer,
+                    rtCounters: rtCounters
                 )
             }
         }
@@ -5676,8 +5821,8 @@ final class Renderer {
             draws += 1
             triangles += rainStreaks * 2
         }
-        if settings.quality.supportsWetReflections {
-            draws += 2 // reflection trace + bilateral denoise
+        if M19ReflectionRules.runsReflectionPass(quality: settings.quality) {
+            draws += 2 // reflection trace + denoise
         }
         draws += 2 // SSAO + blur
         let mipCount = bloomDownTextures.count
@@ -5691,21 +5836,100 @@ final class Renderer {
 
     // MARK: - Targets
 
-    private func ensureTargets(width: Int, height: Int) -> Bool {
-        guard width > 0, height > 0 else { return false }
-        if !targetsDirty,
-           width == targetWidth, height == targetHeight,
-           sceneTexture != nil, depthTexture != nil,
-           reflectionRawTexture != nil, reflectionBlurTexture != nil,
-           ssaoRawTexture != nil, ssaoBlurTexture != nil, bloomResultTexture != nil {
-            return true
+    /// M19: dispatches one tiny threadgroup through every reflection kernel
+    /// variant so the first quality switch never compiles a pipeline.
+    private func warmUpReflectionPipelines(
+        commandBuffer: MTLCommandBuffer,
+        scene: MTLTexture,
+        depth: MTLTexture,
+        mask: MTLTexture,
+        raw: MTLTexture,
+        blur: MTLTexture,
+        reflectionUniforms: inout ReflectionUniforms,
+        frameUniforms: inout FrameUniforms,
+        uniformStride: Int
+    ) {
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else { return }
+        encoder.label = "M19 Reflection Pipeline Warm-Up"
+        let groups = MTLSize(
+            width: M19ReflectionRules.warmupThreadgroups,
+            height: M19ReflectionRules.warmupThreadgroups,
+            depth: 1
+        )
+        let threads = MTLSize(width: 8, height: 8, depth: 1)
+        let reflectionStride = MemoryLayout<ReflectionUniforms>.stride
+
+        // SSR variant.
+        encoder.setComputePipelineState(reflectionSSRPipeline)
+        encoder.setTexture(scene, index: 0)
+        encoder.setTexture(depth, index: 1)
+        encoder.setTexture(raw, index: 2)
+        encoder.setTexture(mask, index: 3)
+        encoder.setBytes(&reflectionUniforms, length: reflectionStride, index: 0)
+        encoder.setBytes(&frameUniforms, length: uniformStride, index: 1)
+        encoder.dispatchThreadgroups(groups, threadsPerThreadgroup: threads)
+
+        // Cubemap variant (Low fallback).
+        encoder.setComputePipelineState(reflectionCubemapPipeline)
+        encoder.setTexture(scene, index: 0)
+        encoder.setTexture(depth, index: 1)
+        encoder.setTexture(raw, index: 2)
+        encoder.setTexture(mask, index: 3)
+        encoder.setBytes(&reflectionUniforms, length: reflectionStride, index: 0)
+        encoder.setBytes(&frameUniforms, length: uniformStride, index: 1)
+        encoder.dispatchThreadgroups(groups, threadsPerThreadgroup: threads)
+
+        // Ray-traced variant when the device has it.
+        if let rtPipeline = reflectionRTPipeline,
+           let accelerationStructure = reflectionAccelerationStructure,
+           let proxyVertexBuffer = reflectionVertexBuffer,
+           let proxyIndexBuffer = reflectionIndexBuffer,
+           let counterBuffer = reflectionCounterBuffers.first {
+            encoder.setComputePipelineState(rtPipeline)
+            encoder.setTexture(scene, index: 0)
+            encoder.setTexture(depth, index: 1)
+            encoder.setTexture(raw, index: 2)
+            encoder.setTexture(mask, index: 3)
+            encoder.setBytes(&reflectionUniforms, length: reflectionStride, index: 0)
+            encoder.setAccelerationStructure(accelerationStructure, bufferIndex: 1)
+            encoder.setBuffer(proxyVertexBuffer, offset: 0, index: 2)
+            encoder.setBuffer(proxyIndexBuffer, offset: 0, index: 3)
+            encoder.setBytes(&frameUniforms, length: uniformStride, index: 4)
+            encoder.setBuffer(counterBuffer, offset: 0, index: 5)
+            encoder.dispatchThreadgroups(groups, threadsPerThreadgroup: threads)
         }
 
+        // Denoise variant (bilateral and box branches share one pipeline).
+        encoder.setComputePipelineState(reflectionDenoisePipeline)
+        encoder.setTexture(raw, index: 0)
+        encoder.setTexture(depth, index: 1)
+        encoder.setTexture(blur, index: 2)
+        encoder.setBytes(&reflectionUniforms, length: reflectionStride, index: 0)
+        encoder.dispatchThreadgroups(groups, threadsPerThreadgroup: threads)
+        encoder.endEncoding()
+    }
+
+    private func targetKey(width: Int, height: Int, quality: GraphicsQuality, backend: ReflectionBackend) -> String {
+        "\(width)x\(height)-\(quality.rawValue)-\(backend.rawValue)"
+    }
+
+    private func makeTargetSet(
+        width: Int,
+        height: Int,
+        quality: GraphicsQuality,
+        backend: ReflectionBackend
+    ) -> RenderTargets? {
         let colorDescriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: Renderer.scenePixelFormat, width: width, height: height, mipmapped: false
         )
         colorDescriptor.usage = [.renderTarget, .shaderRead]
         colorDescriptor.storageMode = .private
+
+        let maskDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: Renderer.sceneMaskPixelFormat, width: width, height: height, mipmapped: false
+        )
+        maskDescriptor.usage = [.renderTarget, .shaderRead]
+        maskDescriptor.storageMode = .private
 
         let depthDescriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: Renderer.depthPixelFormat, width: width, height: height, mipmapped: false
@@ -5720,30 +5944,37 @@ final class Renderer {
         aoDescriptor.usage = [.shaderRead, .shaderWrite]
         aoDescriptor.storageMode = .private
 
+        // M19: Low and ray-traced High/Ultra use quarter resolution; Medium
+        // and the SSR fallback stay at half resolution.
+        let reflectionSize = M19ReflectionRules.reflectionResolution(
+            renderWidth: width, renderHeight: height, quality: quality, backend: backend
+        )
         let reflectionDescriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: Renderer.reflectionPixelFormat,
-            width: max(1, width / 2), height: max(1, height / 2), mipmapped: false
+            width: reflectionSize.width, height: reflectionSize.height, mipmapped: false
         )
         reflectionDescriptor.usage = [.shaderRead, .shaderWrite]
         reflectionDescriptor.storageMode = .private
 
         guard let newScene = device.makeTexture(descriptor: colorDescriptor),
+              let newMask = device.makeTexture(descriptor: maskDescriptor),
               let newDepth = device.makeTexture(descriptor: depthDescriptor),
               let newRawAO = device.makeTexture(descriptor: aoDescriptor),
               let newBlurAO = device.makeTexture(descriptor: aoDescriptor),
               let newRawReflection = device.makeTexture(descriptor: reflectionDescriptor),
               let newBlurReflection = device.makeTexture(descriptor: reflectionDescriptor) else {
-            logger.error("Could not allocate scene, depth, AO, or reflection targets at \(width)x\(height).")
-            return false
+            logger.error("Could not allocate scene, mask, depth, AO, or reflection targets at \(width)x\(height).")
+            return nil
         }
         newScene.label = "Scene HDR RGBA16F"
+        newMask.label = "Scene Reflection Mask R8"
         newDepth.label = "Scene Depth32F"
         newRawAO.label = "SSAO Raw Half-Res"
         newBlurAO.label = "SSAO Blurred Half-Res"
-        newRawReflection.label = "Reflection Raw Half-Res"
-        newBlurReflection.label = "Reflection Denoised Half-Res"
+        newRawReflection.label = "Reflection Raw \(reflectionSize.width)x\(reflectionSize.height)"
+        newBlurReflection.label = "Reflection Denoised \(reflectionSize.width)x\(reflectionSize.height)"
 
-        let mipCount = max(2, min(settings.quality.bloomMipCount, 8))
+        let mipCount = max(2, min(quality.bloomMipCount, 8))
         var newDown: [MTLTexture] = []
         var newUp: [MTLTexture] = []
         newDown.reserveCapacity(mipCount)
@@ -5758,14 +5989,14 @@ final class Renderer {
             descriptor.storageMode = .private
             guard let texture = device.makeTexture(descriptor: descriptor) else {
                 logger.error("Could not allocate bloom level \(level).")
-                return false
+                return nil
             }
             texture.label = "Bloom Down \(level) \(bloomWidth)x\(bloomHeight)"
             newDown.append(texture)
             if level < mipCount - 1 {
                 guard let upTexture = device.makeTexture(descriptor: descriptor) else {
                     logger.error("Could not allocate bloom upsample level \(level).")
-                    return false
+                    return nil
                 }
                 upTexture.label = "Bloom Up \(level) \(bloomWidth)x\(bloomHeight)"
                 newUp.append(upTexture)
@@ -5773,20 +6004,89 @@ final class Renderer {
             bloomWidth = max(1, bloomWidth / 2)
             bloomHeight = max(1, bloomHeight / 2)
         }
-        guard let firstUp = newUp.first else { return false }
+        guard let firstUp = newUp.first else { return nil }
+        return RenderTargets(
+            scene: newScene,
+            depth: newDepth,
+            mask: newMask,
+            reflectionRaw: newRawReflection,
+            reflectionBlur: newBlurReflection,
+            ssaoRaw: newRawAO,
+            ssaoBlur: newBlurAO,
+            bloomDown: newDown,
+            bloomUp: newUp,
+            bloomResult: firstUp
+        )
+    }
 
-        sceneTexture = newScene
-        depthTexture = newDepth
-        reflectionRawTexture = newRawReflection
-        reflectionBlurTexture = newBlurReflection
-        ssaoRawTexture = newRawAO
-        ssaoBlurTexture = newBlurAO
-        bloomDownTextures = newDown
-        bloomUpTextures = newUp
-        bloomResultTexture = firstUp
+    private func applyTargets(_ set: RenderTargets) {
+        sceneTexture = set.scene
+        depthTexture = set.depth
+        sceneMaskTexture = set.mask
+        reflectionRawTexture = set.reflectionRaw
+        reflectionBlurTexture = set.reflectionBlur
+        ssaoRawTexture = set.ssaoRaw
+        ssaoBlurTexture = set.ssaoBlur
+        bloomDownTextures = set.bloomDown
+        bloomUpTextures = set.bloomUp
+        bloomResultTexture = set.bloomResult
+    }
+
+    /// M19: builds target sets for all four qualities once so a quality switch
+    /// swaps cached textures instead of allocating on the frame.
+    private func warmTargetCache(width: Int, height: Int) {
+        guard !targetCacheWarmed else { return }
+        targetCacheWarmed = true
+        for quality in GraphicsQuality.allCases {
+            let backend = M19ReflectionRules.backend(
+                quality: quality,
+                rayTracingAvailable: capabilities.supportsRayTracing,
+                rayTracingReady: rayTracingReady
+            )
+            let key = targetKey(width: width, height: height, quality: quality, backend: backend)
+            if targetCache[key] == nil,
+               let set = makeTargetSet(width: width, height: height, quality: quality, backend: backend) {
+                targetCache[key] = set
+            }
+        }
+    }
+
+    private func ensureTargets(width: Int, height: Int) -> Bool {
+        guard width > 0, height > 0 else { return false }
+        if width != targetWidth || height != targetHeight {
+            targetCache.removeAll(keepingCapacity: true)
+            targetCacheWarmed = false
+        }
+        let key = targetKey(width: width, height: height, quality: settings.quality, backend: reflectionBackend)
+        if !targetsDirty,
+           width == targetWidth, height == targetHeight,
+           key == activeTargetKey,
+           sceneTexture != nil, sceneMaskTexture != nil, depthTexture != nil,
+           reflectionRawTexture != nil, reflectionBlurTexture != nil,
+           ssaoRawTexture != nil, ssaoBlurTexture != nil, bloomResultTexture != nil {
+            return true
+        }
+        if let cached = targetCache[key] {
+            applyTargets(cached)
+            activeTargetKey = key
+            targetWidth = width
+            targetHeight = height
+            targetsDirty = false
+            warmTargetCache(width: width, height: height)
+            return true
+        }
+        guard let built = makeTargetSet(
+            width: width, height: height, quality: settings.quality, backend: reflectionBackend
+        ) else {
+            return false
+        }
+        targetCache[key] = built
+        applyTargets(built)
+        activeTargetKey = key
         targetWidth = width
         targetHeight = height
         targetsDirty = false
+        warmTargetCache(width: width, height: height)
         return true
     }
 
@@ -5797,7 +6097,8 @@ final class Renderer {
         slotIndex: Int?,
         stamps: [UInt64]?,
         gpuTotalMs: Double?,
-        telemetryBuffer: MTLBuffer
+        telemetryBuffer: MTLBuffer,
+        rtCounters: SIMD4<UInt32>
     ) {
         defer {
             if let slotIndex = slotIndex {
@@ -5811,6 +6112,20 @@ final class Renderer {
         let telemetry = telemetryBuffer.contents().load(as: SIMD4<Float>.self)
         if telemetry.x.isFinite, telemetry.x > 0.0 {
             latestExposureTelemetry = telemetry
+        }
+        // M19: RT counters from the rotating shared buffer (rays, masked
+        // pixels, threads). Log at most once per second to keep the log calm.
+        if rtCounters.x > 0 || rtCounters.y > 0 || rtCounters.z > 0 {
+            lastReflectionRays = Int(rtCounters.x)
+            lastReflectionMaskedPixels = Int(rtCounters.y)
+            lastReflectionThreads = Int(rtCounters.z)
+            let now = CACurrentMediaTime()
+            if now - lastRTLogTime >= 1.0 {
+                lastRTLogTime = now
+                logger.notice(
+                    "rt_rays=\(self.lastReflectionRays, privacy: .public) rt_masked_pixels=\(self.lastReflectionMaskedPixels, privacy: .public) rt_threads=\(self.lastReflectionThreads, privacy: .public)"
+                )
+            }
         }
 
         var timing = latestTiming

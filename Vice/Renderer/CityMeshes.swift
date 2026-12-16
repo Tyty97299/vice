@@ -2698,6 +2698,23 @@ extension MeshBuilder {
             color: SIMD3<Float>(0.50, 0.40, 0.26),
             params: SIMD4<Float>(0.0, 0.9, 0.0, 0.0)
         )
+        // M19: key storefront shells and signs on the promenade so ray-traced
+        // glass and car reflections hit the shops instead of empty space.
+        for shop in ShopCatalog.all {
+            let shopHeight: Float = 3.6
+            addBox(
+                center: SIMD3<Float>(shop.center.x, shop.center.y + shopHeight * 0.5, shop.center.z),
+                size: SIMD3<Float>(shop.width, shopHeight, 2.6),
+                color: SIMD3<Float>(0.55, 0.48, 0.40),
+                params: SIMD4<Float>(0.05, 0.55, 0.0, 0.0)
+            )
+            addBox(
+                center: SIMD3<Float>(shop.center.x, shop.center.y + 2.9, shop.center.z - 1.55),
+                size: SIMD3<Float>(shop.width * 0.72, 0.55, 0.18),
+                color: SIMD3<Float>(1.0, 0.55, 0.30),
+                params: SIMD4<Float>(0.0, 0.30, 5.0, 0.0)
+            )
+        }
         for row in 0..<CityPlan.chunkCount {
             for col in 0..<CityPlan.chunkCount {
                 guard let spec = CityPlan.chunk(col: col, row: row) else { continue }

@@ -157,3 +157,119 @@ enum M19GameplayHooks {
         driving() && enterExit() && onFoot() && combat() && minimap() && wanted()
     }
 }
+
+// MARK: - Masked reflection rules
+
+/// M19 reflection rules. High and Ultra trace only masked high-value pixels
+/// (wet road and puddles, ocean, car clearcoat, glass, key storefronts) at
+/// quarter resolution. Low runs a real cubemap fallback at quarter resolution.
+enum M19ReflectionRules {
+    static let lowFallbackStrength: Float = 0.55
+    static let quarterResolutionScale: Float = 0.25
+    static let highValueWetness: Float = 0.65
+    static let maskWetRoad: UInt32 = 1
+    static let maskOcean: UInt32 = 2
+    static let maskCarClearcoat: UInt32 = 4
+    static let maskGlass: UInt32 = 8
+    static let maskStorefront: UInt32 = 16
+    static let allMaskBits: UInt32 = 31
+    static let storefrontMaxY: Float = 4.6
+    static let rtCounterBufferCount = 4
+    static let rtCounterLength = 16
+    static let maxRaysPerPixel = 1
+    static let warmupThreadgroups = 1
+
+    /// Every tier runs the reflection pass: Low uses the cubemap fallback.
+    static func runsReflectionPass(quality: GraphicsQuality) -> Bool { true }
+
+    static func usesRayTracing(quality: GraphicsQuality, backend: ReflectionBackend) -> Bool {
+        (quality == .high || quality == .ultra) && backend == .rayTraced
+    }
+
+    static func usesQuarterResolution(quality: GraphicsQuality, backend: ReflectionBackend) -> Bool {
+        quality == .low || usesRayTracing(quality: quality, backend: backend)
+    }
+
+    /// Reflection target size. Low and ray-traced High/Ultra use quarter
+    /// resolution; Medium and the SSR fallback use half resolution.
+    static func reflectionResolution(
+        renderWidth: Int,
+        renderHeight: Int,
+        quality: GraphicsQuality,
+        backend: ReflectionBackend
+    ) -> (width: Int, height: Int) {
+        let w = max(1, renderWidth)
+        let h = max(1, renderHeight)
+        if usesQuarterResolution(quality: quality, backend: backend) {
+            return (max(1, w / 4), max(1, h / 4))
+        }
+        return (max(1, w / 2), max(1, h / 2))
+    }
+
+    static func usesBoxDenoise(quality: GraphicsQuality) -> Bool {
+        quality == .low
+    }
+
+    /// Reflection strength written to FrameUniforms.postParams.w. The legacy
+    /// GraphicsQuality.postStrength.w stays 0 on Low; the frame uses the real
+    /// Low fallback strength instead.
+    static func reflectionStrength(quality: GraphicsQuality, postStrength: Float) -> Float {
+        quality == .low ? lowFallbackStrength : postStrength
+    }
+
+    static func maskByte(
+        wetRoad: Bool,
+        ocean: Bool,
+        carClearcoat: Bool,
+        glass: Bool,
+        storefront: Bool
+    ) -> UInt8 {
+        var bits: UInt32 = 0
+        if wetRoad { bits |= maskWetRoad }
+        if ocean { bits |= maskOcean }
+        if carClearcoat { bits |= maskCarClearcoat }
+        if glass { bits |= maskGlass }
+        if storefront { bits |= maskStorefront }
+        return UInt8(bits & 0xFF)
+    }
+
+    static func maskValue(for byte: UInt8) -> Float {
+        Float(byte) / 255.0
+    }
+
+    static func maskBits(fromByte byte: UInt8) -> UInt32 {
+        UInt32(byte)
+    }
+
+    /// Reflection weight for one pixel: wet road and ocean use their wetness;
+    /// car clearcoat, glass and key storefronts keep at least 0.65; unmasked
+    /// surfaces get no reflection.
+    static func reflectionWeight(maskByte: UInt8, wetness: Float) -> Float {
+        let bits = UInt32(maskByte)
+        let wet = wetness.isFinite ? min(max(wetness, 0.0), 1.0) : 0.0
+        var weight: Float = 0.0
+        if (bits & (maskWetRoad | maskOcean)) != 0 {
+            weight = max(weight, wet)
+        }
+        if (bits & (maskCarClearcoat | maskGlass | maskStorefront)) != 0 {
+            weight = max(weight, max(wet, highValueWetness))
+        }
+        return weight
+    }
+
+    static func isStorefront(glass: Bool, worldY: Float) -> Bool {
+        glass && worldY.isFinite && worldY < storefrontMaxY
+    }
+
+    static func backend(
+        quality: GraphicsQuality,
+        rayTracingAvailable: Bool,
+        rayTracingReady: Bool
+    ) -> ReflectionBackend {
+        ReflectionMath.resolveBackend(
+            quality: quality,
+            rayTracingAvailable: rayTracingAvailable,
+            rayTracingReady: rayTracingReady
+        )
+    }
+}

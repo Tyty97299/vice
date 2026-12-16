@@ -104,9 +104,9 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | # | Pass | Encoder | Output | Timed |
 | --- | --- | --- | --- | --- |
 | 1 | Shadow cascades | Render (depth only) | `shadowTextures` (2 or 3 depth maps) | `shadow` |
-| 2 | Scene HDR | Render | `sceneTexture` (RGBA16F) + `depthTexture` (Depth32F) | `scene` |
-| 3 | Reflection trace | Compute | `reflectionRawTexture` | `reflections` |
-| 4 | Reflection denoise | Compute | `reflectionBlurTexture` | `reflections` |
+| 2 | Scene HDR | Render | `sceneTexture` (RGBA16F) + `sceneMaskTexture` (R8 mask) + `depthTexture` (Depth32F) | `scene` |
+| 3 | Reflection trace | Compute | `reflectionRawTexture` (quarter or half res) | `reflections` |
+| 4 | Reflection denoise | Compute | `reflectionBlurTexture` (quarter or half res) | `reflections` |
 | 5 | SSAO | Compute | `ssaoRawTexture` (half res) | `ssao` |
 | 6 | SSAO blur | Compute | `ssaoBlurTexture` (half res) | `ssaoBlur` |
 | 7 | Bloom downsample / upsample | Compute | `bloomDownTextures`, `bloomUpTextures`, `bloomResultTexture` | `bloom` |
@@ -118,12 +118,12 @@ skinned characters, tyre spray (additive), rain streaks (additive).
 
 Reflection backend choice (`ReflectionMath.resolveBackend`):
 
-| Quality | Preferred | Fallback when RT is not ready |
-| --- | --- | --- |
-| Low | cubemap | cubemap |
-| Medium | screen-space | screen-space |
-| High | ray-traced | screen-space |
-| Ultra | ray-traced | screen-space |
+| Quality | Preferred | Fallback when RT is not ready | Resolution | Denoise |
+| --- | --- | --- | --- | --- |
+| Low | cubemap | cubemap | quarter | 2x2 box |
+| Medium | screen-space | screen-space | half | 3x3 bilateral |
+| High | ray-traced | screen-space | quarter (RT) / half (SSR) | 3x3 bilateral |
+| Ultra | ray-traced | screen-space | quarter (RT) / half (SSR) | 3x3 bilateral |
 
 ## 3. Shader functions (23)
 
@@ -176,9 +176,11 @@ Reflection backend choice (`ReflectionMath.resolveBackend`):
 | `ExposureUniforms` | 32 | Auto exposure. |
 | `ReflectionUniforms` | 384 | Reflection trace and denoise. |
 
-`FrameUniforms.postParams.w` carries the reflection strength. `fogParams.y`
-carries the M14 High-tier reflection boost. `ReflectionUniforms.params2.w` is
-free for the M19 Low denoise flag.
+`FrameUniforms.postParams.w` carries the reflection strength (0.55 on Low
+through `M19ReflectionRules.reflectionStrength`; the legacy
+`GraphicsQuality.postStrength.w` stays 0 on Low). `fogParams.y` carries the
+M14 High-tier reflection boost. `ReflectionUniforms.params2.w` is the M19 Low
+box-denoise flag (1 on Low, 0 elsewhere).
 
 ## 5. Material flags (`MeshVertex.params.w`)
 
@@ -206,7 +208,45 @@ free for the M19 Low denoise flag.
 | 19 | Metal | Metallic boost and wet sheen. |
 | 20 | Atlas PNG surface | World atlas sample, wear, grime, night emissive. |
 
-## 6. HUD and UI views (29 `UIView` classes)
+## 6. M19 reflection mask, Low fallback and pipeline warming
+
+`meshFragment` writes a second colour attachment (`SceneOut.mask`, `.r8Unorm`)
+with the reflection mask byte:
+
+| Bit | Value | Surface |
+| --- | --- | --- |
+| 1 | 1 | Wet road / puddle (flag 1, wetness > 0.01) |
+| 2 | 2 | Ocean (flag 2, wetness > 0.01) |
+| 4 | 4 | Car clearcoat (`clearcoat > 0.01`) |
+| 8 | 8 | Glass (flag 8) |
+| 16 | 16 | Key storefront (flag 8 and world Y < 4.6 m) |
+
+Sky, rain and spray write mask 0; rain and spray blend attachment 1 with
+zero/one so the mesh mask stays intact. The reflection kernels trace only
+masked pixels (one ray per masked pixel on RT), and the tone map weights
+reflections only on masked pixels: wet road and ocean use wetness, car
+clearcoat, glass and key storefronts keep at least 0.65, unmasked surfaces get
+none.
+
+- Low runs `reflectionCubemapKernel` at quarter resolution with the cheap
+  environment (`evaluateReflectionEnvironment`), a 2x2 box denoise branch and
+  frame reflection strength 0.55.
+- High and Ultra run `reflectionRTKernel` at quarter resolution when ray
+  tracing is ready; misses use the cheap environment. Atomic counters in four
+  rotating 16-byte shared buffers record `rt_rays`, `rt_masked_pixels` and
+  `rt_threads`; the renderer logs them at most once per second.
+- Medium and the SSR fallback stay at half resolution.
+- Both SDR and EDR tone-map pipelines are compiled at init;
+  `setOutputPixelFormat` only swaps them.
+- Shadow maps and atlases are cached for all four tiers at init. Target sets
+  (scene, mask, depth, AO, reflection, bloom) are cached per quality and
+  drawable size on the first frame. Memory pressure keeps only the active
+  tier.
+- The first frame dispatches one tiny threadgroup through the SSR, cubemap,
+  RT and denoise kernels (`warmUpReflectionPipelines`). `pipelinesWarmed`
+  gates the loading overlay dismissal.
+
+## 7. HUD and UI views (29 `UIView` classes)
 
 - `GameViewController` — root controller and HUD owner.
 - `GameHUDView` — legacy title and stats panels (hidden by default; opt-in debug panel in M19).
@@ -226,7 +266,7 @@ free for the M19 Low denoise flag.
 - `PhoneMenuView`, `PhoneMapView`, `PhoneMissionsTabView`, `PhoneMoneyTabView`, `PhoneOutfitsTabView`, `PhoneWeaponsTabView`, `PhoneGraphicsTabView`, `PhoneSettingsTabView`, `PhoneAudioTabView` — phone shell and tabs.
 - `ShopOverlayView` — shop overlay.
 
-## 7. Gameplay hooks locked by M19
+## 8. Gameplay hooks locked by M19
 
 `M19GameplayHooks` in `Vice/Core/M19Core.swift` drives the real Core rules:
 

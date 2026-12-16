@@ -1,5 +1,6 @@
 #include <metal_stdlib>
 #include <metal_raytracing>
+#include <metal_atomic>
 using namespace metal;
 using namespace raytracing;
 
@@ -117,6 +118,14 @@ struct MeshOut {
     float3 color;
     float4 params;
     float2 uv;
+};
+
+// M19 scene output: colour + wetness alpha, and the reflection mask byte
+// (bit 1 wet road, bit 2 ocean, bit 4 car clearcoat, bit 8 glass,
+// bit 16 key storefront) in the second colour attachment.
+struct SceneOut {
+    float4 color [[color(0)]];
+    float4 mask [[color(1)]];
 };
 
 struct ShadowOut {
@@ -350,12 +359,15 @@ vertex FullScreenOut skyVertex(uint vertexID [[vertex_id]]) {
     return out;
 }
 
-fragment float4 skyFragment(FullScreenOut in [[stage_in]],
-                            constant FrameUniforms &frame [[buffer(0)]]) {
+fragment SceneOut skyFragment(FullScreenOut in [[stage_in]],
+                              constant FrameUniforms &frame [[buffer(0)]]) {
+    SceneOut out;
+    out.mask = float4(0.0);
     float debugView = frame.fogParams.z;
     // Shadow debug view uses a flat dark backdrop so cascade colours read clearly.
     if (debugView > 0.5 && debugView < 1.5) {
-        return float4(0.012, 0.014, 0.022, 0.0);
+        out.color = float4(0.012, 0.014, 0.022, 0.0);
+        return out;
     }
 
     float tanHalfFov = frame.misc.y;
@@ -365,7 +377,8 @@ fragment float4 skyFragment(FullScreenOut in [[stage_in]],
                            + frame.cameraUp.xyz * (in.ndc.y * tanHalfFov));
     float3 color = evaluateSky(dir, frame.misc.x, frame);
     // Alpha 0 = not reflective (no puddles on the sky).
-    return float4(color, 0.0);
+    out.color = float4(color, 0.0);
+    return out;
 }
 
 // MARK: - Geometry
@@ -658,8 +671,8 @@ static float3 evaluateDirectLight(float3 normal,
     return (diffuse + specular) * radiance * NdotL;
 }
 
-fragment float4 meshFragment(MeshOut in [[stage_in]],
-                             constant FrameUniforms &frame [[buffer(0)]],
+fragment SceneOut meshFragment(MeshOut in [[stage_in]],
+                               constant FrameUniforms &frame [[buffer(0)]],
                              depth2d<float, access::sample> shadow0 [[texture(0)]],
                              depth2d<float, access::sample> shadow1 [[texture(1)]],
                              depth2d<float, access::sample> shadow2 [[texture(2)]],
@@ -940,7 +953,10 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
             tint = float3(0.32, 0.95, 0.48);
         }
         float shade = 0.22 + 0.78 * shadow.visibility;
-        return float4(tint * shade, 0.0);
+        SceneOut debugOut;
+        debugOut.color = float4(tint * shade, 0.0);
+        debugOut.mask = float4(0.0);
+        return debugOut;
     }
 
     float3 F0 = mix(float3(0.04), baseColor, metallic);
@@ -1010,9 +1026,30 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
     float fogFactor = saturate(1.0 - exp(-fogDistance * frame.fogColor.a * heightAtten));
     color = mix(color, frame.fogColor.rgb, fogFactor);
 
-    // Alpha carries the reflection mask: 0 for normal surfaces, puddle mask
-    // for the street, 1 for ocean water.
-    return float4(max(color, float3(0.0)), saturate(wetness));
+    // M19: the second colour attachment carries the reflection mask bits.
+    // Bit 1 wet road/puddle, bit 2 ocean, bit 4 car clearcoat, bit 8 glass,
+    // bit 16 key storefront (glass below 4.6 m). Alpha still carries wetness
+    // for the reflection kernels and the legacy composite.
+    uint maskBits = 0u;
+    if (materialFlag > 0.5 && materialFlag < 1.5 && wetness > 0.01) {
+        maskBits |= 1u;
+    }
+    if (materialFlag > 1.5 && materialFlag < 2.5 && wetness > 0.01) {
+        maskBits |= 2u;
+    }
+    if (clearcoat > 0.01) {
+        maskBits |= 4u;
+    }
+    if (materialFlag > 7.5 && materialFlag < 8.5) {
+        maskBits |= 8u;
+        if (in.worldPosition.y < 4.6) {
+            maskBits |= 16u;
+        }
+    }
+    SceneOut out;
+    out.color = float4(max(color, float3(0.0)), saturate(wetness));
+    out.mask = float4(float(maskBits) / 255.0, 0.0, 0.0, 0.0);
+    return out;
 }
 
 // MARK: - Rain particles
@@ -1057,19 +1094,22 @@ vertex RainOut rainVertex(uint vertexID [[vertex_id]],
     return out;
 }
 
-fragment float4 rainFragment(RainOut in [[stage_in]],
-                            constant FrameUniforms &frame [[buffer(0)]]) {
+fragment SceneOut rainFragment(RainOut in [[stage_in]],
+                               constant FrameUniforms &frame [[buffer(0)]]) {
     float edge = smoothstep(0.0, 0.35, in.uv.y) * smoothstep(1.0, 0.55, in.uv.y);
     float rainStrength = saturate(frame.weatherParams.x);
     float a = edge * 0.30 * rainStrength;
-    // Additive blend; alpha is blended with zero/one so the scene wetness
-    // mask in the render target alpha is unchanged.
-    return float4(float3(0.55, 0.68, 0.88) * a, 0.0);
+    // Additive blend; alpha and the M19 mask attachment are blended with
+    // zero/one so the scene wetness and reflection mask stay unchanged.
+    SceneOut out;
+    out.color = float4(float3(0.55, 0.68, 0.88) * a, 0.0);
+    out.mask = float4(0.0);
+    return out;
 }
 
 // M9 tyre spray: additive soft puff drawn through the city instance shader.
-fragment float4 sprayFragment(MeshOut in [[stage_in]],
-                              constant FrameUniforms &frame [[buffer(0)]]) {
+fragment SceneOut sprayFragment(MeshOut in [[stage_in]],
+                                constant FrameUniforms &frame [[buffer(0)]]) {
     float3 n = normalize(in.worldNormal);
     float3 toCam = frame.cameraPosition.xyz - in.worldPosition;
     float3 v = toCam / max(length(toCam), 1.0e-5);
@@ -1077,7 +1117,10 @@ fragment float4 sprayFragment(MeshOut in [[stage_in]],
     float wet = saturate(frame.weatherParams.y);
     float rainAmt = saturate(frame.weatherParams.x);
     float a = facing * facing * (0.06 + 0.12 * wet) * (0.25 + 0.75 * rainAmt);
-    return float4(in.color * a, 0.0);
+    SceneOut out;
+    out.color = float4(in.color * a, 0.0);
+    out.mask = float4(0.0);
+    return out;
 }
 
 // MARK: - SSAO
@@ -1296,6 +1339,7 @@ static ReflectionSurface prepareReflectionSurface(float wetness,
 
 static ReflectionSurface sampleReflectionSurface(texture2d<float, access::sample> sceneTex,
                                                  texture2d<float, access::sample> depthTex,
+                                                 texture2d<float, access::sample> maskTex,
                                                  constant ReflectionUniforms &u,
                                                  uint2 gid,
                                                  uint width,
@@ -1310,32 +1354,68 @@ static ReflectionSurface sampleReflectionSurface(texture2d<float, access::sample
     float2 uvUp = min(max(uv + float2(0.0, -texel.y), float2(0.0)), float2(1.0));
     float dRight = depthTex.sample(nearestSampler, uvRight).r;
     float dUp = depthTex.sample(nearestSampler, uvUp).r;
-    return prepareReflectionSurface(wet, rawDepth, dRight, dUp, uv, uvRight, uvUp, u);
+
+    // M19: trace only masked high-value pixels. Wet road and ocean use their
+    // wetness; car clearcoat, glass and key storefronts keep at least 0.65.
+    uint maskBits = uint(saturate(maskTex.sample(nearestSampler, uv).r) * 255.0 + 0.5);
+    float maskWet = 0.0;
+    if ((maskBits & 3u) != 0u) {
+        maskWet = max(maskWet, wet);
+    }
+    if ((maskBits & 28u) != 0u) {
+        maskWet = max(maskWet, max(wet, 0.65));
+    }
+    return prepareReflectionSurface(maskWet, rawDepth, dRight, dUp, uv, uvRight, uvUp, u);
 }
 
-// 1. Hardware ray-traced reflections (A17 Pro / Metal 3). One reflection ray
-// per half-resolution pixel against the scene acceleration structure. Hits
-// are shaded from vertex colour, normal, lighting, and emissive strength;
-// misses use the sky so puddles reflect stars, moon, and neon.
+// M19 cheap environment for ray misses and the Low cubemap fallback: sky
+// gradient, sun glow and three neon city lobes. Much cheaper than the full
+// sky model, so masked rays and the Low fallback stay light.
+static float3 evaluateReflectionEnvironment(float3 dir, constant FrameUniforms &frame) {
+    float3 d = safeNormalize(dir, float3(0.0, 1.0, 0.0));
+    float up = saturate(d.y * 0.5 + 0.5);
+    float3 color = mix(frame.skyHorizonColor.rgb, frame.skyMiddleColor.rgb, smoothstep(0.0, 0.35, up));
+    color = mix(color, frame.skyZenithColor.rgb, smoothstep(0.35, 1.0, up));
+    float night = saturate(frame.cycleParams.x);
+    float sun = pow(saturate(dot(d, normalize(frame.sunDirection.xyz))), 24.0);
+    color += frame.sunLowColor.rgb * sun * 0.35 * (1.0 - night * 0.6);
+    float lobeA = pow(saturate(dot(d, normalize(float3(0.30, 0.18, -0.93)))), 6.0);
+    float lobeB = pow(saturate(dot(d, normalize(float3(-0.75, 0.25, -0.60)))), 8.0);
+    float lobeC = pow(saturate(dot(d, normalize(float3(0.75, 0.30, -0.55)))), 8.0);
+    float glow = 0.35 + 0.65 * night;
+    color += float3(1.00, 0.45, 0.14) * lobeA * 0.9 * glow;
+    color += float3(1.00, 0.18, 0.50) * lobeB * 0.8 * glow;
+    color += float3(0.10, 0.85, 0.95) * lobeC * 0.75 * glow;
+    return max(color, float3(0.0));
+}
+
+// 1. Hardware ray-traced reflections (A17 Pro / Metal 3). M19 traces only
+// masked high-value pixels at quarter resolution, one ray per masked pixel,
+// and uses the cheap environment on a miss. Atomic counters record rays,
+// masked pixels and threads for the frame log.
 kernel void reflectionRTKernel(texture2d<float, access::sample> sceneTex [[texture(0)]],
                                texture2d<float, access::sample> depthTex [[texture(1)]],
                                texture2d<float, access::write> outTex [[texture(2)]],
+                               texture2d<float, access::sample> maskTex [[texture(3)]],
                                constant ReflectionUniforms &u [[buffer(0)]],
                                primitive_acceleration_structure accel [[buffer(1)]],
                                device const MeshVertex *vertices [[buffer(2)]],
                                device const uint *indices [[buffer(3)]],
                                constant FrameUniforms &frame [[buffer(4)]],
+                               device atomic_uint *counters [[buffer(5)]],
                                uint2 gid [[thread_position_in_grid]]) {
     uint width = outTex.get_width();
     uint height = outTex.get_height();
     if (gid.x >= width || gid.y >= height) {
         return;
     }
-    ReflectionSurface s = sampleReflectionSurface(sceneTex, depthTex, u, gid, width, height);
+    atomic_fetch_add_explicit(&counters[2], 1u, memory_order_relaxed);
+    ReflectionSurface s = sampleReflectionSurface(sceneTex, depthTex, maskTex, u, gid, width, height);
     if (!s.valid) {
         outTex.write(float4(0.0), gid);
         return;
     }
+    atomic_fetch_add_explicit(&counters[1], 1u, memory_order_relaxed);
 
     ray r;
     r.origin = s.origin;
@@ -1343,6 +1423,8 @@ kernel void reflectionRTKernel(texture2d<float, access::sample> sceneTex [[textu
     r.min_distance = 0.02;
     r.max_distance = max(u.params1.z, 1.0);
 
+    // M19: one ray per masked pixel.
+    atomic_fetch_add_explicit(&counters[0], 1u, memory_order_relaxed);
     intersector<triangle_data> isect;
     intersection_result<triangle_data> hit = isect.intersect(r, accel);
 
@@ -1380,7 +1462,7 @@ kernel void reflectionRTKernel(texture2d<float, access::sample> sceneTex [[textu
         float fogFactor = saturate(1.0 - exp(-hit.distance * frame.fogColor.a));
         color = mix(color, frame.fogColor.rgb, fogFactor * 0.5);
     } else {
-        color = evaluateSky(s.reflectDir, frame.misc.x, frame);
+        color = evaluateReflectionEnvironment(s.reflectDir, frame);
     }
 
     // Damp asphalt roughs the mirror; puddles stay sharp.
@@ -1397,6 +1479,7 @@ kernel void reflectionRTKernel(texture2d<float, access::sample> sceneTex [[textu
 kernel void reflectionSSRKernel(texture2d<float, access::sample> sceneTex [[texture(0)]],
                                 texture2d<float, access::sample> depthTex [[texture(1)]],
                                 texture2d<float, access::write> outTex [[texture(2)]],
+                                texture2d<float, access::sample> maskTex [[texture(3)]],
                                 constant ReflectionUniforms &u [[buffer(0)]],
                                 constant FrameUniforms &frame [[buffer(1)]],
                                 uint2 gid [[thread_position_in_grid]]) {
@@ -1405,7 +1488,7 @@ kernel void reflectionSSRKernel(texture2d<float, access::sample> sceneTex [[text
     if (gid.x >= width || gid.y >= height) {
         return;
     }
-    ReflectionSurface s = sampleReflectionSurface(sceneTex, depthTex, u, gid, width, height);
+    ReflectionSurface s = sampleReflectionSurface(sceneTex, depthTex, maskTex, u, gid, width, height);
     if (!s.valid) {
         outTex.write(float4(0.0), gid);
         return;
@@ -1459,11 +1542,13 @@ kernel void reflectionSSRKernel(texture2d<float, access::sample> sceneTex [[text
     outTex.write(float4(max(color, float3(0.0)), s.wetness), gid);
 }
 
-// 3. Cubemap-style environment fallback for Low quality: analytic sky plus
-// three neon city-glow lobes. Cheap and always available.
+// 3. Cubemap-style environment fallback for Low quality: cheap sky gradient,
+// sun glow and three neon city-glow lobes at quarter resolution. Always
+// available, so Low gets real reflections without ray tracing.
 kernel void reflectionCubemapKernel(texture2d<float, access::sample> sceneTex [[texture(0)]],
                                     texture2d<float, access::sample> depthTex [[texture(1)]],
                                     texture2d<float, access::write> outTex [[texture(2)]],
+                                    texture2d<float, access::sample> maskTex [[texture(3)]],
                                     constant ReflectionUniforms &u [[buffer(0)]],
                                     constant FrameUniforms &frame [[buffer(1)]],
                                     uint2 gid [[thread_position_in_grid]]) {
@@ -1472,21 +1557,14 @@ kernel void reflectionCubemapKernel(texture2d<float, access::sample> sceneTex [[
     if (gid.x >= width || gid.y >= height) {
         return;
     }
-    ReflectionSurface s = sampleReflectionSurface(sceneTex, depthTex, u, gid, width, height);
+    ReflectionSurface s = sampleReflectionSurface(sceneTex, depthTex, maskTex, u, gid, width, height);
     if (!s.valid) {
         outTex.write(float4(0.0), gid);
         return;
     }
 
     float3 d = safeNormalize(s.reflectDir, float3(0.0, 1.0, 0.0));
-    float3 color = evaluateSky(d, frame.misc.x, frame);
-    float lobeA = pow(saturate(dot(d, normalize(float3(0.30, 0.18, -0.93)))), 6.0);
-    float lobeB = pow(saturate(dot(d, normalize(float3(-0.75, 0.25, -0.60)))), 8.0);
-    float lobeC = pow(saturate(dot(d, normalize(float3(0.75, 0.30, -0.55)))), 8.0);
-    color += float3(1.00, 0.45, 0.14) * lobeA * 1.8;
-    color += float3(1.00, 0.18, 0.50) * lobeB * 1.6;
-    color += float3(0.10, 0.85, 0.95) * lobeC * 1.5;
-
+    float3 color = evaluateReflectionEnvironment(d, frame);
     outTex.write(float4(max(color, float3(0.0)), s.wetness), gid);
 }
 
@@ -1508,6 +1586,23 @@ kernel void reflectionDenoiseKernel(texture2d<float, access::sample> reflTex [[t
     float2 texel = 1.0 / size;
     constexpr sampler reflSampler(coord::normalized, filter::linear, address::clamp_to_edge);
     constexpr sampler depthSampler(coord::normalized, filter::nearest, address::clamp_to_edge);
+
+    // M19 Low fallback: cheap 2x2 box denoise at quarter resolution.
+    if (u.params2.w > 0.5) {
+        float3 boxColor = float3(0.0);
+        float boxMask = 0.0;
+        for (int dy = 0; dy < 2; ++dy) {
+            for (int dx = 0; dx < 2; ++dx) {
+                float2 nuv = uv + (float2(float(dx), float(dy)) - 0.5) * texel;
+                float2 cuv = min(max(nuv, float2(0.0)), float2(1.0));
+                float4 tap = reflTex.sample(reflSampler, cuv);
+                boxColor += tap.rgb;
+                boxMask += tap.a;
+            }
+        }
+        outTex.write(float4(max(boxColor * 0.25, float3(0.0)), saturate(boxMask * 0.25)), gid);
+        return;
+    }
 
     float centerLinear = linearizeSceneDepth(depthTex.sample(depthSampler, uv).r, 0.1, 450.0);
     float sigma = max(u.params2.x, 0.01);
@@ -1732,7 +1827,8 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
                                 texture2d<float, access::sample> bloomTexture [[texture(2)]],
                                 texture2d<float, access::sample> exposureTexture [[texture(3)]],
                                 texture2d<float, access::sample> reflectionTexture [[texture(4)]],
-                                texture2d<float, access::sample> depthTexture [[texture(5)]]) {
+                                texture2d<float, access::sample> depthTexture [[texture(5)]],
+                                texture2d<float, access::sample> maskTexture [[texture(6)]]) {
     constexpr sampler linearSampler(coord::normalized, filter::linear, address::clamp_to_edge);
     constexpr sampler nearestSampler(coord::normalized, filter::nearest, address::clamp_to_edge);
 
@@ -1741,6 +1837,17 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     float2 uv = float2(in.ndc.x * 0.5 + 0.5, 0.5 - in.ndc.y * 0.5);
     float3 hdr = sceneTexture.sample(linearSampler, uv).rgb;
     float wetMask = sceneTexture.sample(linearSampler, uv).a;
+    // M19: weight reflections only on masked high-value surfaces. Wet road
+    // and ocean use their wetness; car clearcoat, glass and key storefronts
+    // keep at least 0.65; unmasked surfaces get no reflection.
+    uint maskBits = uint(saturate(maskTexture.sample(nearestSampler, uv).r) * 255.0 + 0.5);
+    float reflectMask = 0.0;
+    if ((maskBits & 3u) != 0u) {
+        reflectMask = max(reflectMask, wetMask);
+    }
+    if ((maskBits & 28u) != 0u) {
+        reflectMask = max(reflectMask, max(wetMask, 0.65));
+    }
     float ao = aoTexture.sample(linearSampler, uv).r;
     float3 bloom = bloomTexture.sample(linearSampler, uv).rgb;
     float3 reflection = reflectionTexture.sample(linearSampler, uv).rgb;
@@ -1805,7 +1912,7 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     // Fresnel Schlick (F0 = 0.04 for water and wet asphalt) with roughness
     // from the puddle mask: puddles are mirrors, damp asphalt is rougher.
     float fresnel = 0.04 + 0.96 * pow(1.0 - NdotV, 5.0);
-    float puddle = saturate(wetMask);
+    float puddle = saturate(reflectMask);
     float reflectionRoughness = mix(0.42, 0.035, puddle);
     float roughnessFactor = saturate(1.0 - reflectionRoughness * 0.65);
     // M14: High tier raises the ocean and wet-street reflection weight.

@@ -8041,6 +8041,132 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
     check(false, "docs/ARCHITECTURE_MAP.md is readable for the M19 engine map check")
 }
 
+// M19 masked quarter-res reflections, Low fallback and pipeline warming.
+check(GraphicsQuality.allCases.allSatisfy { M19ReflectionRules.runsReflectionPass(quality: $0) },
+      "M19 reflection pass runs on every tier including Low")
+check(M19ReflectionRules.backend(quality: .low, rayTracingAvailable: true, rayTracingReady: true) == .cubemap
+      && M19ReflectionRules.backend(quality: .medium, rayTracingAvailable: true, rayTracingReady: true) == .screenSpace
+      && M19ReflectionRules.backend(quality: .high, rayTracingAvailable: true, rayTracingReady: true) == .rayTraced
+      && M19ReflectionRules.backend(quality: .ultra, rayTracingAvailable: true, rayTracingReady: true) == .rayTraced,
+      "M19 backend picks cubemap on Low, SSR on Medium and RT on High and Ultra")
+check(M19ReflectionRules.backend(quality: .high, rayTracingAvailable: true, rayTracingReady: false) == .screenSpace
+      && M19ReflectionRules.backend(quality: .ultra, rayTracingAvailable: false, rayTracingReady: false) == .screenSpace,
+      "M19 High and Ultra fall back to SSR when ray tracing is not ready")
+check(M19ReflectionRules.usesQuarterResolution(quality: .low, backend: .cubemap)
+      && M19ReflectionRules.usesQuarterResolution(quality: .high, backend: .rayTraced)
+      && M19ReflectionRules.usesQuarterResolution(quality: .ultra, backend: .rayTraced)
+      && !M19ReflectionRules.usesQuarterResolution(quality: .medium, backend: .screenSpace)
+      && !M19ReflectionRules.usesQuarterResolution(quality: .high, backend: .screenSpace),
+      "M19 quarter-res reflections cover Low and ray-traced High/Ultra only")
+let m19LowRes = M19ReflectionRules.reflectionResolution(renderWidth: 1920, renderHeight: 1080, quality: .low, backend: .cubemap)
+let m19RTRes = M19ReflectionRules.reflectionResolution(renderWidth: 1920, renderHeight: 1080, quality: .high, backend: .rayTraced)
+let m19MediumRes = M19ReflectionRules.reflectionResolution(renderWidth: 1920, renderHeight: 1080, quality: .medium, backend: .screenSpace)
+let m19SSRRes = M19ReflectionRules.reflectionResolution(renderWidth: 1920, renderHeight: 1080, quality: .high, backend: .screenSpace)
+let m19TinyRes = M19ReflectionRules.reflectionResolution(renderWidth: 1, renderHeight: 1, quality: .low, backend: .cubemap)
+check(m19LowRes.width == 480 && m19LowRes.height == 270
+      && m19RTRes.width == 480 && m19RTRes.height == 270,
+      "M19 Low and ray-traced targets are quarter resolution")
+check(m19MediumRes.width == 960 && m19MediumRes.height == 540
+      && m19SSRRes.width == 960 && m19SSRRes.height == 540,
+      "M19 Medium and SSR fallback targets stay half resolution")
+check(m19TinyRes.width == 1 && m19TinyRes.height == 1,
+      "M19 reflection resolution never drops below 1x1")
+check(M19ReflectionRules.usesBoxDenoise(quality: .low)
+      && !M19ReflectionRules.usesBoxDenoise(quality: .medium)
+      && !M19ReflectionRules.usesBoxDenoise(quality: .high)
+      && !M19ReflectionRules.usesBoxDenoise(quality: .ultra),
+      "M19 box denoise is the Low fallback only")
+checkNear(M19ReflectionRules.reflectionStrength(quality: .low, postStrength: GraphicsQuality.low.postStrength.w), 0.55, tolerance: 0.0001,
+          "M19 Low frame reflection strength is 0.55")
+checkNear(M19ReflectionRules.reflectionStrength(quality: .medium, postStrength: GraphicsQuality.medium.postStrength.w), 1.0, tolerance: 0.0001,
+          "M19 Medium frame reflection strength stays 1.0")
+checkNear(M19ReflectionRules.reflectionStrength(quality: .high, postStrength: GraphicsQuality.high.postStrength.w), 1.0, tolerance: 0.0001,
+          "M19 High frame reflection strength stays 1.0")
+checkEqual(GraphicsQuality.low.postStrength.w, 0, "M19 keeps the legacy Low postStrength.w at 0")
+checkEqual(M19ReflectionRules.maskByte(wetRoad: true, ocean: false, carClearcoat: false, glass: false, storefront: false), 1, "M19 mask bit 1 is wet road")
+checkEqual(M19ReflectionRules.maskByte(wetRoad: false, ocean: true, carClearcoat: false, glass: false, storefront: false), 2, "M19 mask bit 2 is ocean")
+checkEqual(M19ReflectionRules.maskByte(wetRoad: false, ocean: false, carClearcoat: true, glass: false, storefront: false), 4, "M19 mask bit 4 is car clearcoat")
+checkEqual(M19ReflectionRules.maskByte(wetRoad: false, ocean: false, carClearcoat: false, glass: true, storefront: false), 8, "M19 mask bit 8 is glass")
+checkEqual(M19ReflectionRules.maskByte(wetRoad: false, ocean: false, carClearcoat: false, glass: true, storefront: true), 24, "M19 mask bit 16 is a key storefront")
+checkEqual(M19ReflectionRules.maskByte(wetRoad: true, ocean: true, carClearcoat: true, glass: true, storefront: true), 31, "M19 mask bits combine into one byte")
+checkNear(M19ReflectionRules.maskValue(for: 31), 31.0 / 255.0, tolerance: 0.00001, "M19 mask byte maps to 0...1")
+checkEqual(M19ReflectionRules.maskBits(fromByte: 31), M19ReflectionRules.allMaskBits, "M19 mask byte round trips to bits")
+checkNear(M19ReflectionRules.reflectionWeight(maskByte: 0, wetness: 1.0), 0.0, tolerance: 0.0001, "M19 unmasked surfaces get no reflection")
+checkNear(M19ReflectionRules.reflectionWeight(maskByte: 1, wetness: 0.3), 0.3, tolerance: 0.0001, "M19 wet road weight follows wetness")
+checkNear(M19ReflectionRules.reflectionWeight(maskByte: 2, wetness: 1.0), 1.0, tolerance: 0.0001, "M19 ocean weight follows wetness")
+checkNear(M19ReflectionRules.reflectionWeight(maskByte: 4, wetness: 0.0), 0.65, tolerance: 0.0001, "M19 car clearcoat keeps at least 0.65")
+checkNear(M19ReflectionRules.reflectionWeight(maskByte: 8, wetness: 0.2), 0.65, tolerance: 0.0001, "M19 glass keeps at least 0.65")
+checkNear(M19ReflectionRules.reflectionWeight(maskByte: 16, wetness: 0.9), 0.9, tolerance: 0.0001, "M19 storefront uses the higher wetness")
+checkNear(M19ReflectionRules.reflectionWeight(maskByte: 4, wetness: .nan), 0.65, tolerance: 0.0001, "M19 reflection weight treats NaN wetness as dry")
+check(M19ReflectionRules.isStorefront(glass: true, worldY: 3.0)
+      && !M19ReflectionRules.isStorefront(glass: true, worldY: 4.6)
+      && !M19ReflectionRules.isStorefront(glass: false, worldY: 1.0),
+      "M19 key storefront mask is glass below 4.6 m")
+checkEqual(M19ReflectionRules.rtCounterBufferCount, 4, "M19 RT counters rotate over four buffers")
+checkEqual(M19ReflectionRules.rtCounterLength, 16, "M19 RT counter buffer is 16 bytes")
+checkEqual(M19ReflectionRules.maxRaysPerPixel, 1, "M19 RT traces at most one ray per masked pixel")
+
+if let m19Shader = try? String(contentsOfFile: m19Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
+    check(m19Shader.contains("struct SceneOut") && m19Shader.contains("float4 color [[color(0)]]")
+          && m19Shader.contains("float4 mask [[color(1)]]")
+          && m19Shader.contains("maskBits |= 1u") && m19Shader.contains("maskBits |= 2u")
+          && m19Shader.contains("maskBits |= 4u") && m19Shader.contains("maskBits |= 8u")
+          && m19Shader.contains("maskBits |= 16u"),
+          "M19 shader writes the reflection mask byte in the second colour attachment")
+    check(m19Shader.contains("evaluateReflectionEnvironment")
+          && m19Shader.contains("atomic_fetch_add_explicit(&counters[0]")
+          && m19Shader.contains("atomic_fetch_add_explicit(&counters[1]")
+          && m19Shader.contains("atomic_fetch_add_explicit(&counters[2]")
+          && m19Shader.contains("device atomic_uint *counters [[buffer(5)]]"),
+          "M19 RT kernel counts rays, masked pixels and threads")
+    check(m19Shader.contains("u.params2.w > 0.5") && m19Shader.contains("boxColor")
+          && m19Shader.contains("maskTexture [[texture(6)]]")
+          && m19Shader.contains("float reflectMask = 0.0")
+          && m19Shader.contains("float puddle = saturate(reflectMask)"),
+          "M19 shader has the Low box denoise branch and mask-weighted tone map")
+} else {
+    check(false, "Shaders.metal is readable for the M19 reflection check")
+}
+if let m19Renderer = try? String(contentsOfFile: m19Root + "/Vice/Renderer/Renderer.swift", encoding: .utf8) {
+    check(m19Renderer.contains("sceneMaskPixelFormat") && m19Renderer.contains("sceneMaskTexture")
+          && m19Renderer.contains("scenePass.colorAttachments[1].texture = sceneMaskTexture")
+          && m19Renderer.contains("presentEncoder.setFragmentTexture(sceneMaskTexture, index: 6)"),
+          "M19 renderer attaches the mask target to the scene pass and tone map")
+    check(m19Renderer.contains("toneMapPipelineSDR") && m19Renderer.contains("toneMapPipelineEDR")
+          && m19Renderer.contains("toneMapPipeline = format == Renderer.edrPixelFormat ? toneMapPipelineEDR : toneMapPipelineSDR")
+          && !m19Renderer.contains("Could not switch output pixel format"),
+          "M19 precompiles SDR and EDR tone-map pipelines and swaps them without compiling")
+    check(m19Renderer.contains("shadowTextureCache") && m19Renderer.contains("atlasTextureCache")
+          && m19Renderer.contains("targetCache") && m19Renderer.contains("warmTargetCache")
+          && m19Renderer.contains("makeTargetSet") && m19Renderer.contains("targetCacheWarmed"),
+          "M19 caches shadow maps, atlases and target sets for all four qualities")
+    check(m19Renderer.contains("warmUpReflectionPipelines") && m19Renderer.contains("pipelinesWarmed = true")
+          && m19Renderer.contains("M19 Reflection Pipeline Warm-Up")
+          && m19Renderer.contains("M19ReflectionRules.reflectionResolution")
+          && m19Renderer.contains("M19ReflectionRules.reflectionStrength")
+          && m19Renderer.contains("M19ReflectionRules.usesBoxDenoise")
+          && m19Renderer.contains("M19ReflectionRules.runsReflectionPass"),
+          "M19 renderer warms every reflection pipeline and uses the M19 reflection rules")
+    check(m19Renderer.contains("blit.fill(buffer: counterBuffer, range: 0..<M19ReflectionRules.rtCounterLength, value: 0)")
+          && m19Renderer.contains("rt_rays=")
+          && m19Renderer.contains("rt_masked_pixels=")
+          && m19Renderer.contains("rt_threads="),
+          "M19 renderer clears rotating RT counters and logs rays, masked pixels and threads")
+    check(m19Renderer.contains("targetCache = targetCache.filter { $0.key == activeKey }")
+          && m19Renderer.contains("shadowTextureCache = shadowTextureCache.filter { $0.key == activeQuality }")
+          && m19Renderer.contains("atlasTextureCache = atlasTextureCache.filter { $0.key == activeQuality }"),
+          "M19 memory pressure keeps only the active tier caches")
+} else {
+    check(false, "Renderer.swift is readable for the M19 reflection check")
+}
+if let m19City = try? String(contentsOfFile: m19Root + "/Vice/Renderer/CityMeshes.swift", encoding: .utf8) {
+    check(m19City.contains("for shop in ShopCatalog.all") && m19City.contains("shop.center.x")
+          && m19City.contains("shop.center.z - 1.55"),
+          "M19 reflection proxy includes the key storefront shells and signs")
+} else {
+    check(false, "CityMeshes.swift is readable for the M19 storefront proxy check")
+}
+
 if failures.isEmpty {
     print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19 self-test passed: \(totalChecks) checks")
 } else {
