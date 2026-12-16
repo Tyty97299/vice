@@ -408,7 +408,7 @@ struct PoliceWorld {
         if comp.spikes > spikes.count {
             let needed = comp.spikes - spikes.count
             for index in 0..<needed {
-                if let strip = makeSpikeStrip(player: player, index: spikes.count + index, world: world) {
+                if let strip = PoliceWorld.makeSpikeStrip(player: player, index: spikes.count + index, world: world) {
                     spikes.append(strip)
                 }
             }
@@ -716,15 +716,15 @@ struct PoliceWorld {
                 }
             }
 
-            var obstacles = carWorld.obstacles(excluding: nil)
-            obstacles.append(contentsOf: obstacles(excludingUnitIndex: unitIndex))
+            var unitObstacles = carWorld.obstacles(excluding: nil)
+            unitObstacles.append(contentsOf: obstacles(excludingUnitIndex: unitIndex))
             let updated = VehiclePhysics.update(
                 state: unit.state,
                 input: input,
                 deltaTime: dt,
                 definition: def,
                 world: world,
-                obstacles: obstacles,
+                obstacles: unitObstacles,
                 raining: raining
             )
             unit.state = updated
