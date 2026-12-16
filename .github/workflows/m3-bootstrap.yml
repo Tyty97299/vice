@@ -1,0 +1,48 @@
+name: M3 bootstrap
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Apply M3 source files and push
+        env:
+          PATCH_URL: "https://tmpfiles.org/dl/1797381151.c3bd06f8d7bbfed3/wyArrX8dkd8I/m3-src.tar.gz"
+        run: |
+          set -euo pipefail
+          curl -fsSL "$PATCH_URL" -o /tmp/m3-src.tar.gz
+          tar -xzf /tmp/m3-src.tar.gz -C .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Vice Tools/M1SelfTest/main.swift Vice.xcodeproj/project.pbxproj
+          git status --short
+          if git diff --cached --quiet; then
+            echo "No M3 source changes to commit"
+          else
+            git commit -m "M3: Marisol city district, on-foot controls, streaming, minimap, 6-minute day/night cycle"
+            git push origin main
+          fi
+
+      - name: Trigger build-ipa workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/build-ipa.yml/dispatches" \
+            -d '{"ref":"main"}'

@@ -28,13 +28,14 @@ jobs:
       - name: Draw the app icon
         run: python3 Tools/make_icon.py
 
-      - name: Run M1 + M2 math self-test
+      - name: Run M1 + M2 + M3 math self-test
         run: |
           set -o pipefail
           swiftc -O \
             Vice/Renderer/Math.swift \
             Vice/Renderer/PassTimestampRecorder.swift \
             Vice/Renderer/ProceduralMesh.swift \
+            Vice/Renderer/CityMeshes.swift \
             Vice/Core/RenderSettings.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
@@ -44,9 +45,15 @@ jobs:
             Vice/Core/NightDriveCamera.swift \
             Vice/Core/WetStreetMath.swift \
             Vice/Core/ProceduralText.swift \
+            Vice/Core/CityPlan.swift \
+            Vice/Core/CityStreamer.swift \
+            Vice/Core/PlayerController.swift \
+            Vice/Core/ThirdPersonCamera.swift \
+            Vice/Core/DayNightCycle.swift \
+            Vice/Core/MinimapMath.swift \
             Tools/M1SelfTest/main.swift \
-            -o /tmp/vice-m2-selftest
-          /tmp/vice-m2-selftest | tee /tmp/m2-selftest.log
+            -o /tmp/vice-m3-selftest
+          /tmp/vice-m3-selftest | tee /tmp/m3-selftest.log
 
       - name: Build for a generic iOS device without signing
         run: |
@@ -61,8 +68,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=0.2.0 \
-            CURRENT_PROJECT_VERSION=3 \
+            MARKETING_VERSION=0.3.0 \
+            CURRENT_PROJECT_VERSION=4 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -89,9 +96,9 @@ jobs:
           test -f "$APP_PATH/default.metallib"
           test -f "$APP_PATH/Assets.car"
           strings "$APP_PATH/default.metallib" > /tmp/metallib.strings
-          for fn in reflectionRTKernel reflectionSSRKernel reflectionCubemapKernel reflectionDenoiseKernel rainVertex rainFragment; do
+          for fn in cityVertex cityShadowVertex meshFragment reflectionRTKernel reflectionSSRKernel reflectionCubemapKernel reflectionDenoiseKernel rainVertex rainFragment; do
             if ! grep -q "$fn" /tmp/metallib.strings; then
-              echo "Missing M2 shader function: $fn"
+              echo "Missing shader function: $fn"
               exit 1
             fi
           done
@@ -123,28 +130,35 @@ jobs:
           name: xcodebuild-log
           path: |
             /tmp/xcodebuild.log
-            /tmp/m2-selftest.log
+            /tmp/m3-selftest.log
           if-no-files-found: ignore
 
       - name: Attach the IPA to a release
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.2.0
-          name: Vice 0.2.0 — Night Drive (M2, unsigned)
+          tag_name: v0.3.0
+          name: Vice 0.3.0 — Marisol on Foot (M3, unsigned)
           body: |
-            Unsigned Vice 0.2.0 build (M2 reflections and neon pass), made by GitHub Actions on a macOS runner.
+            Unsigned Vice 0.3.0 build (M3 Marisol city district), made by GitHub Actions on a macOS runner.
 
-            M2 adds:
-            - Hardware ray-traced reflections on A17 Pro (Metal 3): scene acceleration structure built once, one reflection ray per half-resolution pixel, depth-aware bilateral denoise, Fresnel and roughness composite. Runtime capability check; High and Ultra fall back to screen-space reflections if ray tracing is absent or setup fails. Medium uses SSR. Low uses a cubemap-style analytic environment.
-            - Wet street shader: procedural fbm puddle mask, wetness-driven roughness and darkening, reflections only in puddles, animated rain ripples, and a light procedural rain particle pass.
-            - Art-deco night street: five neon-signed buildings with original 5x7 pixel-font signs (VICE, CORAL, LUNA, PALMS, TIDE), code-generated curved palms, street lamps, a wet road with lane markings, lit windows, and an ocean strip at the end of the street.
-            - Night Drive camera flythrough gliding down the street toward the ocean and looping smoothly; new Reflections debug view.
-            - Frame-time HUD keeps per-pass CPU and GPU timings and adds a reflection cost readout (REFL) plus reflection mode; the Frame log records reflection timings and backend.
-            - M1 features stay: cascaded shadows, SSAO, bloom, auto exposure, EDR/ACES, Graphics settings screen.
+            M3 adds:
+            - Deterministic Marisol district: fixed seed, 8 x 8 grid of 150 m cells (1.2 km x 1.2 km), roads, raised sidewalks, art-deco and modern buildings from 3 to 14 floors, courtyards, neon signs, a beach strip with sand, promenade, palms, lamps and an ocean edge. All geometry is generated in code and drawn from 43 shared instanced prototypes; no downloaded art.
+            - Chunk streaming: 64 chunks, 2-chunk load and unload budgets per update, 5 x 5 window around the player (clipped at the map edge). HUD shows loaded chunk count and memory; streaming CPU bytes and Metal allocation are reported.
+            - On foot: code-generated humanoid player, third-person shoulder camera, virtual stick, RUN, JUMP, SPRINT buttons, touch drag orbit and pinch zoom. Walk, run and sprint speeds, sprint stamina drain and regeneration, jump, gravity, ground snapping and kerb steps. Screen controls stay inside the landscape safe area.
+            - Collision: circle-vs-AABB building boxes through a 3 x 3 chunk broadphase, analytic ground height, shoreline and city bounds. The player cannot enter a building or fall through the ground; empty chunks return empty lists safely.
+            - Minimap: corner view of the ocean, beach, promenade and 8 x 8 city grid with a player heading arrow.
+            - 6-minute day/night cycle (starts at dusk, 19:12) with a moving sun, interpolated sky presets and a night factor that switches neon, street lamps and lit windows on at night and off in daylight. Day/Night is the default sky; static M1/M2 sky presets remain in Graphics.
+            - M1/M2 graphics stay: cascaded shadows, hardware ray-traced reflections over a static whole-city proxy (SSR or cubemap fallback), wet streets and puddles, rain, SSAO, bloom, auto exposure, EDR/ACES, Graphics screen.
 
-            This is still a renderer showcase, not the full game.
-            On-device visuals, ray-traced reflection behaviour, frame rate, EDR headroom, and GPU timestamps need a physical iPhone to confirm.
+            Controls (landscape):
+            - Move stick (bottom left): walk in the camera direction. Hold RUN to run. Hold SPRINT to sprint while stamina lasts. JUMP jumps.
+            - Drag anywhere outside the controls to orbit the camera. Pinch to zoom.
+            - GRAPHICS (bottom centre): quality, sky, debug views, SSAO and bloom.
+
+            Self-test: M1 + M2 + M3 math, layout, city, streaming, collision, player and camera checks run before the build.
+
+            On-device visuals, touch feel, frame rate, ray-traced reflection behaviour, EDR headroom and GPU timestamps need a physical iPhone to confirm.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned, so it cannot go on the App Store, and it must be re-signed every 7 days with a free Apple ID.
           files: Vice-unsigned.ipa
