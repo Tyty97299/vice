@@ -77,7 +77,7 @@ final class GraphicsSettingsOverlay: UIView {
         card.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
         addSubview(card)
 
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             dimView.leadingAnchor.constraint(equalTo: leadingAnchor),
             dimView.trailingAnchor.constraint(equalTo: trailingAnchor),
             dimView.topAnchor.constraint(equalTo: topAnchor),
@@ -248,7 +248,7 @@ final class GraphicsSettingsOverlay: UIView {
         content.translatesAutoresizingMaskIntoConstraints = false
         card.contentView.addSubview(content)
 
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             content.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor, constant: 20),
             content.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor, constant: -20),
             content.topAnchor.constraint(equalTo: card.contentView.topAnchor, constant: 14),

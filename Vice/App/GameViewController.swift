@@ -218,18 +218,16 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         configureCarButton()
         configureButtonActions()
         configureVehiclePanel()
+        wantedHUD.translatesAutoresizingMaskIntoConstraints = false
+
+        // M13.1: add every subview before any configure step activates a
+        // constraint. A constraint needs a common ancestor at activation time.
         view.addSubview(moveStick)
         view.addSubview(jumpButton)
         view.addSubview(runButton)
         view.addSubview(sprintButton)
         view.addSubview(carButton)
-        wantedHUD.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(wantedHUD)
-
-        configureSettingsButton()
-        configureM7Controls()
-        configureM8Controls()
-        configureM13Controls()
         view.addSubview(vehiclePanel)
         view.addSubview(phoneButton)
         view.addSubview(settingsButton)
@@ -255,6 +253,11 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         view.addSubview(eventPicker)
         view.addSubview(loadingOverlay)
         view.addSubview(firstRunCard)
+
+        configureSettingsButton()
+        configureM7Controls()
+        configureM8Controls()
+        configureM13Controls()
         configureM7Callbacks()
         eventPicker.onChoose = { [weak self] choice in self?.eventChoiceTapped(choice) }
         eventPicker.onDismiss = { [weak self] in self?.dismissEventPicker() }
@@ -271,7 +274,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         }
 
         let safe = view.safeAreaLayoutGuide
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             metalView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             metalView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             metalView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -478,14 +481,14 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             hornButton.widthAnchor.constraint(equalToConstant: hornW),
             hornButton.heightAnchor.constraint(equalToConstant: pedalH)
         ]
-        NSLayoutConstraint.activate(rightHandedConstraints)
+        viceActivateConstraints(rightHandedConstraints)
         leftHandedLayoutActive = false
     }
 
     private func applyTouchLayout(leftHanded: Bool) {
         guard leftHandedLayoutActive != leftHanded, !leftHandedConstraints.isEmpty else { return }
         NSLayoutConstraint.deactivate(leftHanded ? rightHandedConstraints : leftHandedConstraints)
-        NSLayoutConstraint.activate(leftHanded ? leftHandedConstraints : rightHandedConstraints)
+        viceActivateConstraints(leftHanded ? leftHandedConstraints : rightHandedConstraints)
         leftHandedLayoutActive = leftHanded
     }
 
@@ -563,7 +566,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         vehicleLabel.lineBreakMode = .byClipping
         vehicleLabel.accessibilityLabel = "Vehicle status"
         vehiclePanel.contentView.addSubview(vehicleLabel)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             vehicleLabel.leadingAnchor.constraint(equalTo: vehiclePanel.contentView.leadingAnchor, constant: 14),
             vehicleLabel.trailingAnchor.constraint(equalTo: vehiclePanel.contentView.trailingAnchor, constant: -14),
             vehicleLabel.centerYAnchor.constraint(equalTo: vehiclePanel.contentView.centerYAnchor)
@@ -681,7 +684,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         let gap: CGFloat = 10
         let punchSize = action * 1.02
         let medium = action * 0.88
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             punchButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -edge),
             punchButton.bottomAnchor.constraint(equalTo: carButton.topAnchor, constant: -12),
             punchButton.widthAnchor.constraint(equalToConstant: punchSize),
@@ -1084,7 +1087,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         label.text = "Vice could not start the Metal renderer.\n\(message)"
         view.addSubview(label)
 
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             label.leadingAnchor.constraint(
@@ -1817,9 +1820,9 @@ final class GameHUDView: UIView {
         )
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        titleLabel.accessibilityLabel = "Vice 1.3 build 14"
+        titleLabel.accessibilityLabel = "Vice 1.3.1 build 15"
 
-        editionLabel.text = "1.3"
+        editionLabel.text = "1.3.1"
         editionLabel.font = UIFont.systemFont(ofSize: 9, weight: .heavy)
         editionLabel.textColor = UIColor(white: 1.0, alpha: 0.86)
         editionLabel.backgroundColor = M7Style.cyan.withAlphaComponent(0.22)
@@ -1827,12 +1830,12 @@ final class GameHUDView: UIView {
         editionLabel.layer.cornerRadius = 7
         editionLabel.layer.masksToBounds = true
         editionLabel.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            editionLabel.widthAnchor.constraint(equalToConstant: 36),
+        viceActivateConstraints([
+            editionLabel.widthAnchor.constraint(equalToConstant: 44),
             editionLabel.heightAnchor.constraint(equalToConstant: 20)
         ])
 
-        subtitleLabel.text = "MARISOL · WANTED · 1.3.0"
+        subtitleLabel.text = "MARISOL · WANTED · 1.3.1"
         subtitleLabel.font = UIFont.systemFont(ofSize: 9, weight: .medium)
         subtitleLabel.textColor = UIColor(white: 1.0, alpha: 0.68)
 
@@ -1854,7 +1857,7 @@ final class GameHUDView: UIView {
         titleStack.translatesAutoresizingMaskIntoConstraints = false
         titlePanel.contentView.addSubview(titleStack)
 
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             titleStack.leadingAnchor.constraint(equalTo: titlePanel.contentView.leadingAnchor, constant: 14),
             titleStack.trailingAnchor.constraint(equalTo: titlePanel.contentView.trailingAnchor, constant: -14),
             titleStack.topAnchor.constraint(equalTo: titlePanel.contentView.topAnchor, constant: 8),
@@ -1892,14 +1895,14 @@ final class GameHUDView: UIView {
         statsStack.translatesAutoresizingMaskIntoConstraints = false
         statsPanel.contentView.addSubview(statsStack)
 
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             statsStack.leadingAnchor.constraint(equalTo: statsPanel.contentView.leadingAnchor, constant: 12),
             statsStack.trailingAnchor.constraint(equalTo: statsPanel.contentView.trailingAnchor, constant: -12),
             statsStack.topAnchor.constraint(equalTo: statsPanel.contentView.topAnchor, constant: 8),
             statsStack.bottomAnchor.constraint(equalTo: statsPanel.contentView.bottomAnchor, constant: -8)
         ])
 
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             titlePanel.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 20),
             titlePanel.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 12),
             titlePanel.trailingAnchor.constraint(lessThanOrEqualTo: statsPanel.leadingAnchor, constant: -8),
@@ -1970,7 +1973,7 @@ final class GameHUDView: UIView {
         let divider = UIView()
         divider.translatesAutoresizingMaskIntoConstraints = false
         divider.backgroundColor = UIColor.white.withAlphaComponent(0.14)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             divider.widthAnchor.constraint(equalToConstant: 1),
             divider.heightAnchor.constraint(equalToConstant: 26)
         ])

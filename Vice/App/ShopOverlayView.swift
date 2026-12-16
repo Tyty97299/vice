@@ -76,7 +76,7 @@ final class ShopOverlayView: UIView {
         rowsStack.spacing = 7
         scrollView.addSubview(rowsStack)
 
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             dimView.leadingAnchor.constraint(equalTo: leadingAnchor),
             dimView.trailingAnchor.constraint(equalTo: trailingAnchor),
             dimView.topAnchor.constraint(equalTo: topAnchor),
@@ -428,7 +428,7 @@ final class ShopOverlayView: UIView {
         rowStack.alignment = .center
         rowStack.spacing = 10
         row.addSubview(rowStack)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             rowStack.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 12),
             rowStack.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -10),
             rowStack.topAnchor.constraint(equalTo: row.topAnchor, constant: 7),

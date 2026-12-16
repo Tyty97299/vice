@@ -475,7 +475,7 @@ private final class MissionCardView: UIView {
         stack.alignment = .fill
         stack.spacing = 2
         addSubview(stack)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             stack.topAnchor.constraint(equalTo: topAnchor, constant: 6),
@@ -563,7 +563,7 @@ final class PhoneMissionsTabView: UIView {
         grid.alignment = .fill
         grid.spacing = 6
         addSubview(grid)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             grid.leadingAnchor.constraint(equalTo: leadingAnchor),
             grid.trailingAnchor.constraint(equalTo: trailingAnchor),
             grid.topAnchor.constraint(equalTo: topAnchor),
@@ -626,7 +626,7 @@ final class PhoneMoneyTabView: UIView {
             stack.alignment = .leading
             stack.spacing = 2
             panel.addSubview(stack)
-            NSLayoutConstraint.activate([
+            viceActivateConstraints([
                 stack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 14),
                 stack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -10),
                 stack.topAnchor.constraint(equalTo: panel.topAnchor, constant: 10),
@@ -696,7 +696,7 @@ final class PhoneMoneyTabView: UIView {
         root.alignment = .top
         root.spacing = 12
         addSubview(root)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             root.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
             root.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
             root.topAnchor.constraint(equalTo: topAnchor, constant: 2),
@@ -833,7 +833,7 @@ private final class OutfitCardView: UIView {
         stack.alignment = .fill
         stack.spacing = 3
         addSubview(stack)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             stack.topAnchor.constraint(equalTo: topAnchor, constant: 10),
@@ -913,7 +913,7 @@ final class PhoneOutfitsTabView: UIView {
         row.alignment = .fill
         row.spacing = 8
         addSubview(row)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             row.leadingAnchor.constraint(equalTo: leadingAnchor),
             row.trailingAnchor.constraint(equalTo: trailingAnchor),
             row.topAnchor.constraint(equalTo: topAnchor),
@@ -1010,7 +1010,7 @@ final class PhoneGraphicsTabView: UIView {
         stack.alignment = .fill
         stack.spacing = 5
         addSubview(stack)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
             stack.topAnchor.constraint(equalTo: topAnchor, constant: 2),
@@ -1207,7 +1207,7 @@ final class PhoneSettingsTabView: UIView {
         stack.alignment = .fill
         stack.spacing = 6
         addSubview(stack)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             stack.topAnchor.constraint(equalTo: topAnchor, constant: 4),
@@ -1398,7 +1398,7 @@ final class PhoneMenuView: UIView {
         tabViews = [mapView, missionsView, moneyView, weaponsView, outfitsView, graphicsView, audioView, settingsView]
         for view in tabViews {
             contentContainer.addSubview(view)
-            NSLayoutConstraint.activate([
+            viceActivateConstraints([
                 view.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
                 view.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
                 view.topAnchor.constraint(equalTo: contentContainer.topAnchor),
@@ -1406,7 +1406,7 @@ final class PhoneMenuView: UIView {
             ])
         }
 
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             dimView.leadingAnchor.constraint(equalTo: leadingAnchor),
             dimView.trailingAnchor.constraint(equalTo: trailingAnchor),
             dimView.topAnchor.constraint(equalTo: topAnchor),

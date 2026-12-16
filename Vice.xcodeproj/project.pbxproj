@@ -60,6 +60,7 @@
 		C1C0DE000000000000000035 /* M12Core.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000035 /* M12Core.swift */; };
 		C1C0DE000000000000000038 /* M13Core.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000038 /* M13Core.swift */; };
 		C1C0DE000000000000000039 /* M13Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000039 /* M13Views.swift */; };
+		C1C0DE000000000000000040 /* LayoutSafety.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000040 /* LayoutSafety.swift */; };
 		C1C0DE000000000000000036 /* CityMeshesM12.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000036 /* CityMeshesM12.swift */; };
 		C1C0DE000000000000000037 /* M12Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000037 /* M12Views.swift */; };
 		C1C0DE000000000000000031 /* CityMeshesM9.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000031 /* CityMeshesM9.swift */; };
@@ -123,6 +124,7 @@
 		B1C0DE000000000000000037 /* M12Views.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M12Views.swift; sourceTree = "<group>"; };
 		B1C0DE000000000000000038 /* M13Core.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M13Core.swift; sourceTree = "<group>"; };
 		B1C0DE000000000000000039 /* M13Views.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M13Views.swift; sourceTree = "<group>"; };
+		B1C0DE000000000000000040 /* LayoutSafety.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutSafety.swift; sourceTree = "<group>"; };
 		B1C0DE000000000000000031 /* CityMeshesM9.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CityMeshesM9.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -178,6 +180,7 @@
 				B1C0DE00000000000000002E /* PhoneAudioTabView.swift */,
 				B1C0DE000000000000000037 /* M12Views.swift */,
 				B1C0DE000000000000000039 /* M13Views.swift */,
+				B1C0DE000000000000000040 /* LayoutSafety.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -372,6 +375,7 @@
 				C1C0DE000000000000000037 /* M12Views.swift in Sources */,
 				C1C0DE000000000000000038 /* M13Core.swift in Sources */,
 				C1C0DE000000000000000039 /* M13Views.swift in Sources */,
+				C1C0DE000000000000000040 /* LayoutSafety.swift in Sources */,
 				C1C0DE000000000000000031 /* CityMeshesM9.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -441,7 +445,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 15;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/Vice-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -449,7 +453,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.3.0;
+				MARKETING_VERSION = 1.3.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tyty97299.vice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -465,7 +469,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 15;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/Vice-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -473,7 +477,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.3.0;
+				MARKETING_VERSION = 1.3.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tyty97299.vice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

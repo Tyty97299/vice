@@ -120,7 +120,7 @@ final class M7GlassCardView: UIView {
         blurView.translatesAutoresizingMaskIntoConstraints = false
         blurView.isUserInteractionEnabled = true
         addSubview(blurView)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             blurView.leadingAnchor.constraint(equalTo: leadingAnchor),
             blurView.trailingAnchor.constraint(equalTo: trailingAnchor),
             blurView.topAnchor.constraint(equalTo: topAnchor),
@@ -203,7 +203,7 @@ final class CashHUDView: UIView {
         card.addSubview(amountLabel)
         addSubview(popupLabel)
 
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             card.leadingAnchor.constraint(equalTo: leadingAnchor),
             card.trailingAnchor.constraint(equalTo: trailingAnchor),
             card.topAnchor.constraint(equalTo: topAnchor),
@@ -343,7 +343,7 @@ final class MissionHUDView: UIView {
         stack.spacing = 4
         panel.addSubview(stack)
 
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             panel.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 20),
             panel.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 104),
             panel.widthAnchor.constraint(equalToConstant: 286),
@@ -366,7 +366,7 @@ final class MissionHUDView: UIView {
         bannerStack.alignment = .fill
         bannerStack.spacing = 4
         banner.addSubview(bannerStack)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             banner.centerXAnchor.constraint(equalTo: centerXAnchor),
             banner.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -8),
             banner.leadingAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.leadingAnchor, constant: 40),
@@ -483,7 +483,7 @@ final class PerformanceOverlayView: UIView {
                 .kern: 1.4
             ]
         )
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             card.leadingAnchor.constraint(equalTo: leadingAnchor),
             card.trailingAnchor.constraint(equalTo: trailingAnchor),
             card.topAnchor.constraint(equalTo: topAnchor),
@@ -581,7 +581,7 @@ final class LoadingOverlayView: UIView {
         stack.setCustomSpacing(12, after: progressBar)
         card.addSubview(stack)
 
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             card.centerXAnchor.constraint(equalTo: centerXAnchor),
             card.centerYAnchor.constraint(equalTo: centerYAnchor),
             card.leadingAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.leadingAnchor, constant: 24),
@@ -648,10 +648,10 @@ final class FirstRunCardView: UIView {
             ]
         )
         let subtitleLabel = M7Style.label(
-            "1.3.0 · QUICK CONTROLS", size: 9, weight: .heavy, color: M7Style.cyan
+            "1.3.1 · QUICK CONTROLS", size: 9, weight: .heavy, color: M7Style.cyan
         )
         subtitleLabel.attributedText = NSAttributedString(
-            string: "1.3.0 · QUICK CONTROLS",
+            string: "1.3.1 · QUICK CONTROLS",
             attributes: [
                 .font: UIFont.systemFont(ofSize: 9, weight: .heavy),
                 .foregroundColor: M7Style.cyan,
@@ -705,7 +705,7 @@ final class FirstRunCardView: UIView {
         content.spacing = 12
         card.addSubview(content)
 
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             card.centerXAnchor.constraint(equalTo: centerXAnchor),
             card.centerYAnchor.constraint(equalTo: centerYAnchor),
             card.leadingAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.leadingAnchor, constant: 18),

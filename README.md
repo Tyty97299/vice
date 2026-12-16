@@ -8,10 +8,30 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: Renderer Quality (0.1.1 / M1)
+## Status: v1.3.1 (build 15) — Launch Crash Hotfix
 
-This repository currently holds the M1 renderer showcase. The full game is not
-built yet.
+Vice 1.3.1 is the current release. It builds on v1.3.0 (M13 combat, firearms
+and consequences) and keeps every earlier feature.
+
+### v1.3.1 launch crash fix
+
+- Fixed the launch crash `"Unable to activate constraint with anchors
+  UIButton.trailing and UIViewSafeAreaLayoutGuide.trailing because they have no
+  common ancestor"` thrown from `GameViewController.configureM13Controls()`.
+  `configureHierarchy()` now adds every subview to `view` before any configure
+  step activates constraints.
+- Added `Vice/App/LayoutSafety.swift`: `viceActivateConstraints` checks that
+  both constraint items share a common ancestor before activation. A bad
+  constraint is logged to the `Layout` diagnostics category and skipped so the
+  game still starts.
+- Routed every constraint activation in the app through the safe helper and
+  audited subview order and `translatesAutoresizingMaskIntoConstraints`.
+- Added a self-test source-order check that parses
+  `Vice/App/GameViewController.swift` and fails if a view is constrained before
+  its `addSubview` appears.
+
+The sections below describe the original M1 renderer showcase and are kept for
+history.
 
 On screen:
 
@@ -79,12 +99,12 @@ xcodebuild -project Vice.xcodeproj -scheme Vice \
 
 `.github/workflows/build-ipa.yml` runs on every push and on manual dispatch. It
 draws the app icon with `Tools/make_icon.py`, builds an unsigned app, packs
-`Payload/Vice.app` into `Vice-unsigned.ipa`, checks that the bundle contains
+`Payload/Vice.app` into `Vice_v1.3.1.ipa`, checks that the bundle contains
 `Info.plist`, `default.metallib`, and `Assets.car`, uploads the IPA as the
-`Vice-unsigned-ipa` artifact, and attaches it to the release tagged
-`v0.1.1`. Before building, it compiles and runs `Tools/M1SelfTest/main.swift`
-on macOS to check uniform layouts, cascade snapping, sky presets, exposure math,
-and settings persistence.
+`Vice_v1.3.1-ipa` artifact, and attaches it to the release tagged `v1.3.1`.
+Before building, it compiles and runs `Tools/M1SelfTest/main.swift` on macOS to
+check the M1 to M13.1 math and gameplay checks plus the layout source-order
+check.
 
 Install the unsigned IPA with Sideloadly or AltStore from a computer, signed
 with your own Apple ID. It cannot go on the App Store, and a free Apple ID needs

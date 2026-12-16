@@ -132,7 +132,7 @@ final class PhoneAudioTabView: UIView {
         scrollView.backgroundColor = .clear
         addSubview(scrollView)
         scrollView.addSubview(stack)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
             scrollView.topAnchor.constraint(equalTo: topAnchor),

@@ -20,7 +20,7 @@ final class InteriorFadeView: UIView {
         titleLabel.font = UIFont.systemFont(ofSize: 20, weight: .heavy)
         titleLabel.textColor = UIColor.white.withAlphaComponent(0.92)
         addSubview(titleLabel)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             titleLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             titleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 24),
@@ -77,7 +77,7 @@ final class M12StatusHUDView: UIView {
         stack.alignment = .center
         stack.spacing = 4
         card.addSubview(stack)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             card.centerXAnchor.constraint(equalTo: centerXAnchor),
             card.topAnchor.constraint(equalTo: topAnchor),
             card.widthAnchor.constraint(greaterThanOrEqualToConstant: 170),
@@ -149,7 +149,7 @@ final class M12DownOverlayView: UIView {
         stack.spacing = 8
         stack.setCustomSpacing(4, after: titleLabel)
         card.addSubview(stack)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             card.centerXAnchor.constraint(equalTo: centerXAnchor),
             card.centerYAnchor.constraint(equalTo: centerYAnchor),
             card.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 30),
@@ -230,7 +230,7 @@ final class M12EventPickerView: UIView {
         stack.alignment = .fill
         stack.spacing = 12
         card.addSubview(stack)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             card.centerXAnchor.constraint(equalTo: centerXAnchor),
             card.centerYAnchor.constraint(equalTo: centerYAnchor),
             card.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 34),

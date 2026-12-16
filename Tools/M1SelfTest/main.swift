@@ -5757,11 +5757,11 @@ check(m12Soak.frames == 3600 && m12Soak.interiorArrests >= 0 && m12Soak.eventsEx
 
 // MARK: - M13 combat, firearms, consequences and pooling self-test
 
-checkEqual(M13Version.marketing, "1.3.0", "M13 marketing version is 1.3.0")
-checkEqual(M13Version.build, "14", "M13 build number is 14")
-checkEqual(M13Version.releaseTag, "v1.3.0", "M13 release tag is v1.3.0")
-checkEqual(M13Version.ipaName, "Vice_v1.3.0.ipa", "M13 IPA name matches the release")
-check(M13Version.label.contains("1.3.0") && M13Version.settingsLabel.contains("BUILD 14"), "M13 UI labels show 1.3.0 and build 14")
+checkEqual(M13Version.marketing, "1.3.1", "M13.1 marketing version is 1.3.1")
+checkEqual(M13Version.build, "15", "M13.1 build number is 15")
+checkEqual(M13Version.releaseTag, "v1.3.1", "M13.1 release tag is v1.3.1")
+checkEqual(M13Version.ipaName, "Vice_v1.3.1.ipa", "M13.1 IPA name matches the release")
+check(M13Version.label.contains("1.3.1") && M13Version.settingsLabel.contains("BUILD 15"), "M13.1 UI labels show 1.3.1 and build 15")
 checkEqual(M12Version.marketing, "1.2.0", "M12 version constants remain intact for old checks")
 
 // Weapon catalog, purchasing, ammo boxes, loadout and save.
@@ -6198,10 +6198,85 @@ check(m13SoakShots > 40 && m13SoakSwaps >= 2 && m13SoakPool.totalCount > 0 && m1
 check(m13SoakPolice.stars == 4 && m13SoakPolice.killHeatTimer > 0.0, "M13 soak keeps police wanted state valid")
 
 
-if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13 self-test passed: \(totalChecks) checks")
+// MARK: - M13.1 layout source-order self-test
+
+let layoutRoot = FileManager.default.currentDirectoryPath
+let gvcPath = layoutRoot + "/Vice/App/GameViewController.swift"
+if let gvcSource = try? String(contentsOfFile: gvcPath, encoding: .utf8) {
+    let gvcLines = gvcSource.components(separatedBy: "\n")
+    var addLines: [String: Int] = [:]
+    for (i, line) in gvcLines.enumerated() {
+        if let r = line.range(of: "addSubview(") {
+            let rest = line[r.upperBound...]
+            let name = rest.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+            if !name.isEmpty { addLines[String(name)] = addLines[String(name)] ?? i }
+        }
+    }
+    let anchors = ["leadingAnchor", "trailingAnchor", "topAnchor", "bottomAnchor", "centerXAnchor", "centerYAnchor", "widthAnchor", "heightAnchor", "firstBaselineAnchor", "lastBaselineAnchor"]
+    let relations = ["equalTo:", "lessThanOrEqualTo:", "greaterThanOrEqualTo:"]
+    let skipped = ["view", "safe", "contentView", "safeAreaLayoutGuide"]
+    var orderViolations: [String] = []
+    for (i, line) in gvcLines.enumerated() {
+        if line.contains("viceActivateConstraints") || line.contains("NSLayoutConstraint.activate") { continue }
+        for anchor in anchors {
+            for relation in relations {
+                let needle = "." + anchor + ".constraint(" + relation
+                var search = line.startIndex..<line.endIndex
+                while let r = line.range(of: needle, range: search) {
+                    var idx = r.lowerBound
+                    var chars: [Character] = []
+                    while idx > line.startIndex {
+                        let prev = line.index(before: idx)
+                        let ch = line[prev]
+                        if ch.isLetter || ch.isNumber || ch == "_" { chars.append(ch); idx = prev } else { break }
+                    }
+                    let name = String(chars.reversed())
+                    if !name.isEmpty && !skipped.contains(name) {
+                        if let add = addLines[name] {
+                            if add > i { orderViolations.append("\(name) constrained at line \(i + 1) before addSubview at line \(add + 1)") }
+                        } else {
+                            orderViolations.append("\(name) constrained at line \(i + 1) without addSubview")
+                        }
+                    }
+                    search = r.upperBound..<line.endIndex
+                }
+            }
+        }
+    }
+    check(orderViolations.isEmpty, "M13.1 GameViewController adds every constrained view before its constraint (\(orderViolations.prefix(3).joined(separator: "; ")))")
+
+    let m13Views = ["punchButton", "heavyButton", "aimButton", "dodgeButton", "reloadButton", "crosshairView", "weaponHUDView"]
+    let configureLine = gvcLines.firstIndex { $0.contains("configureM13Controls()") && !$0.contains("private func") } ?? Int.max
+    var m13OrderOK = true
+    for name in m13Views {
+        guard let add = addLines[name], add < configureLine else { m13OrderOK = false; continue }
+    }
+    check(m13OrderOK, "M13.1 all M13 views are added to the hierarchy before configureM13Controls()")
+    check(gvcSource.contains("viceActivateConstraints(") && !gvcSource.contains("NSLayoutConstraint.activate("), "M13.1 GameViewController routes every constraint activation through the safe helper")
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    check(false, "M13.1 GameViewController.swift is readable for the layout source-order check")
+}
+
+let m13ViewsPath = layoutRoot + "/Vice/App/M13Views.swift"
+if let m13Source = try? String(contentsOfFile: m13ViewsPath, encoding: .utf8) {
+    let flagCount = m13Source.components(separatedBy: "translatesAutoresizingMaskIntoConstraints = false").count - 1
+    check(flagCount >= 3, "M13.1 M13 views disable autoresizing masks before constraints (\(flagCount) flags)")
+} else {
+    check(false, "M13.1 M13Views.swift is readable for the layout audit")
+}
+
+let layoutSafetyPath = layoutRoot + "/Vice/App/LayoutSafety.swift"
+if let safetySource = try? String(contentsOfFile: layoutSafetyPath, encoding: .utf8) {
+    check(safetySource.contains("viceActivateConstraints") && safetySource.contains("viceViewsShareHierarchy") && safetySource.contains("viceLayoutLogger.error"), "M13.1 layout safety helper checks common ancestors, logs and skips bad constraints")
+} else {
+    check(false, "M13.1 LayoutSafety.swift is readable for the layout audit")
+}
+
+
+if failures.isEmpty {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1 self-test passed: \(totalChecks) checks")
+} else {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }

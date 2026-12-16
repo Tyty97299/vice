@@ -110,7 +110,7 @@ final class M13WeaponHUDView: UIView {
         stack.alignment = .center
         stack.spacing = 3
         card.addSubview(stack)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             card.centerXAnchor.constraint(equalTo: centerXAnchor),
             card.topAnchor.constraint(equalTo: topAnchor),
             card.widthAnchor.constraint(greaterThanOrEqualToConstant: 148),
@@ -216,7 +216,7 @@ final class PhoneWeaponsTabView: UIView {
             rowStack.alignment = .center
             rowStack.spacing = 10
             row.addSubview(rowStack)
-            NSLayoutConstraint.activate([
+            viceActivateConstraints([
                 rowStack.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 12),
                 rowStack.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -12),
                 rowStack.topAnchor.constraint(equalTo: row.topAnchor, constant: 9),
@@ -237,7 +237,7 @@ final class PhoneWeaponsTabView: UIView {
         stack.alignment = .fill
         stack.spacing = 9
         addSubview(stack)
-        NSLayoutConstraint.activate([
+        viceActivateConstraints([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
             stack.topAnchor.constraint(equalTo: topAnchor, constant: 4),
