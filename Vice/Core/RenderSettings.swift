@@ -126,7 +126,7 @@ enum DebugView: Int, CaseIterable {
 /// `GraphicsSettingsStore`.
 struct RenderSettings: Equatable {
     var quality: GraphicsQuality = .high
-    var sky: SkyPreset = .night
+    var sky: SkyPreset = .cycle
     var debugView: DebugView = .off
     var ssaoRadius: Float = 0.55
     var ssaoIntensity: Float = 1.25
@@ -162,7 +162,10 @@ final class GraphicsSettingsStore {
         static let ssaoRadius = "vice.graphics.ssaoRadius"
         static let ssaoIntensity = "vice.graphics.ssaoIntensity"
         static let bloomThreshold = "vice.graphics.bloomThreshold"
+        static let version = "vice.graphics.settingsVersion"
     }
+
+    private static let currentVersion = "3"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -175,7 +178,11 @@ final class GraphicsSettingsStore {
            let quality = GraphicsQuality(rawValue: raw) {
             settings.quality = quality
         }
-        if let raw = defaults.string(forKey: Key.sky),
+        // M3 migration: an M2-saved static sky does not disable the cycle;
+        // only choices saved by the current settings version restore the sky.
+        let isCurrentVersion = defaults.string(forKey: Key.version) == GraphicsSettingsStore.currentVersion
+        if isCurrentVersion,
+           let raw = defaults.string(forKey: Key.sky),
            let sky = SkyPreset(rawValue: raw) {
             settings.sky = sky
         }
@@ -198,6 +205,7 @@ final class GraphicsSettingsStore {
         defaults.set(safe.ssaoRadius, forKey: Key.ssaoRadius)
         defaults.set(safe.ssaoIntensity, forKey: Key.ssaoIntensity)
         defaults.set(safe.bloomThreshold, forKey: Key.bloomThreshold)
+        defaults.set(GraphicsSettingsStore.currentVersion, forKey: Key.version)
     }
 
     private func float(forKey key: String, fallback: Float) -> Float {

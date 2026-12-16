@@ -157,7 +157,7 @@ final class GraphicsSettingsOverlay: UIView {
         noteLabel.numberOfLines = 0
         noteLabel.font = UIFont.systemFont(ofSize: 10, weight: .regular)
         noteLabel.textColor = UIColor(white: 1.0, alpha: 0.58)
-        noteLabel.text = "Quality picks reflections: High and Ultra use hardware ray tracing when available, then SSR. Medium uses SSR. Low uses a cubemap. Wet puddles, rain, and Night Drive stay on. Auto exposure adapts over time. Choices save automatically."
+        noteLabel.text = "Quality picks reflections: High and Ultra use hardware ray tracing when available, then SSR. Medium uses SSR. Low uses a cubemap. Day/Night runs the 6-minute sun cycle; Sunset, Dusk and Night freeze the sky. The city streams in chunks around the player. Auto exposure stays on. Choices save automatically."
     }
 
     private func configureContent() {

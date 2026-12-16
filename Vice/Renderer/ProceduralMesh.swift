@@ -33,9 +33,11 @@ enum ProceduralMesh {
     }
 }
 
-private struct MeshBuilder {
+struct MeshBuilder {
     private var vertices: [MeshVertex] = []
     private var indices: [UInt32] = []
+
+    init() {}
 
     mutating func build() -> MeshData {
         MeshData(vertices: vertices, indices: indices)

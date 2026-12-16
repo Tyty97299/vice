@@ -4,7 +4,7 @@ using namespace metal;
 using namespace raytracing;
 
 // Keep every struct below in lockstep with Vice/Core/RenderTypes.swift.
-// M1SelfTest checks the Swift strides: Frame 1008, SSAO 240, Blur 48,
+// M1SelfTest checks the Swift strides: Frame 1024, SSAO 240, Blur 48,
 // Bloom 32, Exposure 32, Reflection 384.
 
 struct FrameUniforms {
@@ -44,6 +44,7 @@ struct FrameUniforms {
     float4 shadowParams;    // x depth bias, y normal bias scale, z PCF radius, w unused
     float4 bloomParams;     // x bloom intensity, y bloom threshold, z/w unused
     float4 exposureParams;  // x exposure bias, y EDR headroom, z EDR on, w exposure key
+    float4 cycleParams;     // x night factor, y time of day, z sun elevation, w day factor
 };
 
 struct SSAOUniforms {
@@ -328,6 +329,47 @@ vertex ShadowOut shadowVertex(uint vertexID [[vertex_id]],
     return out;
 }
 
+
+// M3 instanced city vertex shader. Vertices come from and shared prototype
+// mesh; each instance supplies a model matrix.
+vertex MeshOut cityVertex(uint vertexID [[vertex_id]],
+                          uint instanceID [[instance_id]],
+                          device const MeshVertex *vertices [[buffer(0)]],
+                          device const float4x4 *instances [[buffer(1)]],
+                          constant FrameUniforms &frame [[buffer(2)]]) {
+    MeshVertex v = vertices[vertexID];
+    float4x4 model = instances[instanceID];
+    float4 worldPosition = model * float4(v.position, 1.0);
+    float4 worldNormal = model * float4(v.normal, 0.0);
+
+    MeshOut out;
+    out.position = frame.viewProjection * worldPosition;
+    out.worldPosition = worldPosition.xyz;
+    out.worldNormal = worldNormal.xyz;
+    out.color = v.color;
+    out.params = v.params;
+    return out;
+}
+
+vertex ShadowOut cityShadowVertex(uint vertexID [[vertex_id]],
+                                  uint instanceID [[instance_id]],
+                                  device const MeshVertex *vertices [[buffer(0)]],
+                                  device const float4x4 *instances [[buffer(1)]],
+                                  constant FrameUniforms &frame [[buffer(2)]],
+                                  constant uint &cascadeIndex [[buffer(3)]]) {
+    MeshVertex v = vertices[vertexID];
+    float4x4 model = instances[instanceID];
+    float4x4 lightVP = frame.lightViewProjection2;
+    if (cascadeIndex == 0u) {
+        lightVP = frame.lightViewProjection0;
+    } else if (cascadeIndex == 1u) {
+        lightVP = frame.lightViewProjection1;
+    }
+    ShadowOut out;
+    out.position = lightVP * model * float4(v.position, 1.0);
+    return out;
+}
+
 // MARK: - Cascaded shadows
 
 static float4x4 lightMatrixForCascade(constant FrameUniforms &frame, uint cascade) {
@@ -495,7 +537,7 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
         metallic = 0.0;
         roughness = isWater ? 0.035 : mix(0.58, 0.035, puddle);
         if (isWater) {
-            float shore = saturate((in.worldPosition.z + 180.0) / 116.0);
+            float shore = saturate((in.worldPosition.z + 652.0) / 100.0);
             baseColor = mix(float3(0.010, 0.040, 0.070), float3(0.020, 0.075, 0.105), shore);
         } else {
             // Dry asphalt is lighter, puddles are dark and mirror-smooth.
@@ -558,7 +600,9 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
     color += envColor * fresnel * (1.0 - roughness * 0.75);
 
     // Neon belts, lamp lanterns, lit windows, and other emissive surfaces.
-    color += baseColor * emissiveStrength;
+    // City lights and neon switch on at night and off in daylight.
+    float emissiveGate = smoothstep(0.12, 0.55, frame.cycleParams.x);
+    color += baseColor * emissiveStrength * emissiveGate;
 
     // Exponential height fog. Colours and density come from the sky preset.
     float fogDistance = length(toCamera);
@@ -813,7 +857,7 @@ static ReflectionSurface prepareReflectionSurface(float wetness,
     }
 
     // Ocean water is further out and has stronger ripples than puddles.
-    bool isOcean = worldPos.z < -63.5;
+    bool isOcean = worldPos.z < -551.0;
     float rippleStrength = isOcean ? 0.22 : 0.11;
     float2 ripple = rainRippleGradient(worldPos.xz * (isOcean ? 1.5 : 1.0), u.params1.x) * rippleStrength;
     N = safeNormalize(N + float3(ripple.x, 0.0, ripple.y), float3(0.0, 1.0, 0.0));
@@ -910,7 +954,8 @@ kernel void reflectionRTKernel(texture2d<float, access::sample> sceneTex [[textu
         float hemi = n.y * 0.5 + 0.5;
         float3 ambient = mix(frame.groundAmbient.rgb, frame.skyAmbient.rgb, hemi);
         float3 diffuse = baseColor * (1.0 - metallic);
-        color = diffuse * (ambient + frame.keyLightColor.rgb * NdotL * 0.55) + baseColor * emissive;
+        float emissiveGate = smoothstep(0.12, 0.55, frame.cycleParams.x);
+        color = diffuse * (ambient + frame.keyLightColor.rgb * NdotL * 0.55) + baseColor * emissive * emissiveGate;
 
         float3 toEye = -r.direction;
         float3 H = safeNormalize(toEye + keyDir, n);
@@ -1049,7 +1094,7 @@ kernel void reflectionDenoiseKernel(texture2d<float, access::sample> reflTex [[t
     constexpr sampler reflSampler(coord::normalized, filter::linear, address::clamp_to_edge);
     constexpr sampler depthSampler(coord::normalized, filter::nearest, address::clamp_to_edge);
 
-    float centerLinear = linearizeSceneDepth(depthTex.sample(depthSampler, uv).r, 0.1, 220.0);
+    float centerLinear = linearizeSceneDepth(depthTex.sample(depthSampler, uv).r, 0.1, 450.0);
     float sigma = max(u.params2.x, 0.01);
 
     float3 sumColor = float3(0.0);
@@ -1059,7 +1104,7 @@ kernel void reflectionDenoiseKernel(texture2d<float, access::sample> reflTex [[t
         for (int dx = -1; dx <= 1; ++dx) {
             float2 nuv = uv + float2(float(dx), float(dy)) * texel;
             float2 cuv = min(max(nuv, float2(0.0)), float2(1.0));
-            float neighborLinear = linearizeSceneDepth(depthTex.sample(depthSampler, cuv).r, 0.1, 220.0);
+            float neighborLinear = linearizeSceneDepth(depthTex.sample(depthSampler, cuv).r, 0.1, 450.0);
             float spatial = (dx == 0 && dy == 0) ? 1.0 : ((dx == 0 || dy == 0) ? 0.5 : 0.25);
             float range = exp(-abs(neighborLinear - centerLinear) * sigma);
             float4 tap = reflTex.sample(reflSampler, cuv);

@@ -5,7 +5,7 @@ import simd
 // buffer, so it must stay in lockstep with the matching struct in
 // Shaders.metal. The self-test checks every stride.
 
-/// Frame-wide uniforms for scene, shadow, and tone-map passes (1008 bytes).
+/// Frame-wide uniforms for scene, shadow, and tone-map passes (1024 bytes).
 struct FrameUniforms {
     var viewProjection: simd_float4x4 = matrix_identity_float4x4
     var view: simd_float4x4 = matrix_identity_float4x4
@@ -52,6 +52,9 @@ struct FrameUniforms {
     var bloomParams: SIMD4<Float> = SIMD4<Float>(1.0, 1.05, 0, 0)
     /// x = exposure bias, y = EDR headroom, z = EDR enabled, w = auto exposure key.
     var exposureParams: SIMD4<Float> = SIMD4<Float>(1.0, 1.0, 0.0, 0.2)
+    /// x = night factor (0 day, 1 night), y = time of day 0...1,
+    /// z = sun elevation -1...1, w = day factor.
+    var cycleParams: SIMD4<Float> = SIMD4<Float>(1.0, 0.8, -0.3, 0.0)
 }
 
 /// Uniforms for the half-resolution SSAO kernel (240 bytes).
@@ -71,7 +74,7 @@ struct SSAOBlurUniforms {
     /// x = AO width, y = AO height, z = full width, w = full height.
     var params0: SIMD4<Float> = SIMD4<Float>(960, 540, 1920, 1080)
     /// x = near plane, y = far plane, z = depth sigma, w = unused.
-    var params1: SIMD4<Float> = SIMD4<Float>(0.1, 220.0, 2.5, 0)
+    var params1: SIMD4<Float> = SIMD4<Float>(0.1, 450.0, 2.5, 0)
     var params2: SIMD4<Float> = SIMD4<Float>(repeating: 0)
 }
 

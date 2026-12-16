@@ -1,17 +1,20 @@
 import Foundation
 import simd
 
-/// Sky choices for the M1 showcase scene.
+/// Sky choices. `.cycle` runs the M3 six-minute day/night cycle; the other
+/// cases keep the static M1/M2 presets.
 enum SkyPreset: String, CaseIterable {
     case sunset
     case dusk
     case night
+    case cycle
 
     var title: String {
         switch self {
         case .sunset: return "Sunset"
         case .dusk: return "Dusk"
         case .night: return "Night"
+        case .cycle: return "Day/Night"
         }
     }
 
@@ -20,13 +23,14 @@ enum SkyPreset: String, CaseIterable {
         case .sunset: return SkyState.sunset
         case .dusk: return SkyState.dusk
         case .night: return SkyState.night
+        case .cycle: return SkyState.night
         }
     }
 }
 
 /// Everything that changes with the time of day. Colours are scene-linear HDR
 /// values; light colours can exceed 1.0.
-struct SkyState: Equatable {
+struct SkyState {
     // Direction TO the sky sun/moon disc, and TO the key directional light.
     var sunDirection: SIMD3<Float>
     var keyDirection: SIMD3<Float>

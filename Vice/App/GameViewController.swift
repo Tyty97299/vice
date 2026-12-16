@@ -22,13 +22,24 @@ struct HUDModel {
     let reflectionTitle: String
     let edrActive: Bool
     let edrHeadroom: Float
+    let chunksLoaded: Int
+    let chunksTotal: Int
+    let memoryBytes: UInt64
+    let stamina: Float
+    let clockText: String
 }
 
 final class GameViewController: UIViewController, MTKViewDelegate {
     private let metalView: MTKView
+    private let cameraInputView = UIView(frame: .zero)
     private let hud = GameHUDView(frame: .zero)
     private let overlay = GraphicsSettingsOverlay(frame: .zero)
     private let settingsButton = UIButton(type: .system)
+    private let moveStick = MoveStickView(frame: .zero)
+    private let jumpButton = UIButton(type: .custom)
+    private let runButton = UIButton(type: .custom)
+    private let sprintButton = UIButton(type: .custom)
+    private let minimapView = MinimapView(frame: .zero)
     private let metrics = FrameMetrics(reportInterval: 1.0)
     private let settingsStore: GraphicsSettingsStore
     private let deviceLogger = Logger(subsystem: "com.tyty97299.vice", category: "Device")
@@ -40,6 +51,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private weak var displayScreen: UIScreen?
     private var edrActive = false
     private var edrHeadroom: Float = 1.0
+    private var lastMinimapRefresh: CFTimeInterval = 0.0
 
     init() {
         let store = GraphicsSettingsStore()
@@ -76,6 +88,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        view.isMultipleTouchEnabled = true
         configureMetalView()
         configureHierarchy()
 
@@ -120,7 +133,27 @@ final class GameViewController: UIViewController, MTKViewDelegate {
 
     private func configureHierarchy() {
         view.addSubview(metalView)
+
+        // Full-screen transparent input layer for camera orbit and pinch zoom.
+        cameraInputView.translatesAutoresizingMaskIntoConstraints = false
+        cameraInputView.backgroundColor = .clear
+        cameraInputView.isMultipleTouchEnabled = true
+        view.addSubview(cameraInputView)
+        configureCameraGestures()
+
         view.addSubview(hud)
+        minimapView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(minimapView)
+        configureMoveStick()
+        configureActionButton(jumpButton, title: "JUMP", accessibility: "Jump")
+        configureActionButton(runButton, title: "RUN", accessibility: "Hold to run")
+        configureActionButton(sprintButton, title: "SPRINT", accessibility: "Hold to sprint")
+        configureButtonActions()
+        view.addSubview(moveStick)
+        view.addSubview(jumpButton)
+        view.addSubview(runButton)
+        view.addSubview(sprintButton)
+
         configureSettingsButton()
         view.addSubview(settingsButton)
         view.addSubview(overlay)
@@ -134,11 +167,17 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             self?.overlay.isHidden = true
         }
 
+        let safe = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             metalView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             metalView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             metalView.topAnchor.constraint(equalTo: view.topAnchor),
             metalView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            cameraInputView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            cameraInputView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            cameraInputView.topAnchor.constraint(equalTo: view.topAnchor),
+            cameraInputView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             hud.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hud.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -150,10 +189,39 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             overlay.topAnchor.constraint(equalTo: view.topAnchor),
             overlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            settingsButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
-            settingsButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -14),
-            settingsButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
-            settingsButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 116)
+            // Minimap: top-right below the stats panel, inside the safe area.
+            minimapView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -18),
+            minimapView.topAnchor.constraint(equalTo: safe.topAnchor, constant: 122),
+            minimapView.widthAnchor.constraint(equalToConstant: 108),
+            minimapView.heightAnchor.constraint(equalToConstant: 108),
+
+            // Movement stick: bottom-left, inside the safe area.
+            moveStick.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 22),
+            moveStick.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -18),
+            moveStick.widthAnchor.constraint(equalToConstant: 142),
+            moveStick.heightAnchor.constraint(equalToConstant: 142),
+
+            // Action buttons: bottom-right row above the bottom safe edge.
+            jumpButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -20),
+            jumpButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -22),
+            jumpButton.widthAnchor.constraint(equalToConstant: 64),
+            jumpButton.heightAnchor.constraint(equalToConstant: 64),
+
+            runButton.trailingAnchor.constraint(equalTo: jumpButton.leadingAnchor, constant: -10),
+            runButton.bottomAnchor.constraint(equalTo: jumpButton.bottomAnchor),
+            runButton.widthAnchor.constraint(equalToConstant: 64),
+            runButton.heightAnchor.constraint(equalToConstant: 64),
+
+            sprintButton.trailingAnchor.constraint(equalTo: runButton.leadingAnchor, constant: -10),
+            sprintButton.bottomAnchor.constraint(equalTo: jumpButton.bottomAnchor),
+            sprintButton.widthAnchor.constraint(equalToConstant: 64),
+            sprintButton.heightAnchor.constraint(equalToConstant: 64),
+
+            // Graphics button: bottom centre, inside the safe area.
+            settingsButton.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            settingsButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -8),
+            settingsButton.heightAnchor.constraint(equalToConstant: 40),
+            settingsButton.widthAnchor.constraint(equalToConstant: 108)
         ])
 
         if let renderer = renderer {
@@ -161,13 +229,61 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         }
     }
 
+    private func configureCameraGestures() {
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handleCameraPan(_:)))
+        pan.minimumNumberOfTouches = 1
+        pan.maximumNumberOfTouches = 1
+        pan.cancelsTouchesInView = false
+        pan.delegate = self
+        cameraInputView.addGestureRecognizer(pan)
+
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handleCameraPinch(_:)))
+        pinch.cancelsTouchesInView = false
+        pinch.delegate = self
+        cameraInputView.addGestureRecognizer(pinch)
+    }
+
+    private func configureMoveStick() {
+        moveStick.translatesAutoresizingMaskIntoConstraints = false
+        moveStick.onChanged = { [weak self] vector in
+            self?.renderer?.setMoveInput(vector)
+        }
+    }
+
+    private func configureActionButton(_ button: UIButton, title: String, accessibility: String) {
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.setTitle(title, for: .normal)
+        button.setTitleColor(.white, for: .normal)
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .heavy)
+        button.titleLabel?.adjustsFontSizeToFitWidth = true
+        button.titleLabel?.minimumScaleFactor = 0.75
+        button.backgroundColor = UIColor(red: 0.05, green: 0.08, blue: 0.14, alpha: 0.62)
+        button.layer.cornerRadius = 32
+        button.layer.cornerCurve = .continuous
+        button.layer.borderWidth = 1.0
+        button.layer.borderColor = UIColor.white.withAlphaComponent(0.28).cgColor
+        button.accessibilityLabel = accessibility
+        button.isMultipleTouchEnabled = false
+    }
+
+    private func configureButtonActions() {
+        jumpButton.addTarget(self, action: #selector(jumpDown), for: .touchDown)
+        jumpButton.addTarget(self, action: #selector(buttonUpVisual(_:)), for: [.touchUpInside, .touchUpOutside, .touchCancel])
+
+        runButton.addTarget(self, action: #selector(runDown), for: [.touchDown, .touchDragEnter])
+        runButton.addTarget(self, action: #selector(runUp), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
+
+        sprintButton.addTarget(self, action: #selector(sprintDown), for: [.touchDown, .touchDragEnter])
+        sprintButton.addTarget(self, action: #selector(sprintUp), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
+    }
+
     private func configureSettingsButton() {
         settingsButton.translatesAutoresizingMaskIntoConstraints = false
         settingsButton.setTitle("GRAPHICS", for: .normal)
         settingsButton.setTitleColor(.white, for: .normal)
-        settingsButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .bold)
+        settingsButton.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .bold)
         settingsButton.backgroundColor = UIColor(red: 0.06, green: 0.07, blue: 0.12, alpha: 0.66)
-        settingsButton.layer.cornerRadius = 22
+        settingsButton.layer.cornerRadius = 20
         settingsButton.layer.cornerCurve = .continuous
         settingsButton.layer.borderWidth = 0.5
         settingsButton.layer.borderColor = UIColor.white.withAlphaComponent(0.24).cgColor
@@ -179,6 +295,12 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         hud.isHidden = true
         metalView.isHidden = true
         settingsButton.isHidden = true
+        cameraInputView.isHidden = true
+        moveStick.isHidden = true
+        jumpButton.isHidden = true
+        runButton.isHidden = true
+        sprintButton.isHidden = true
+        minimapView.isHidden = true
 
         let label = UILabel()
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -203,10 +325,59 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         ])
     }
 
+    // MARK: - Controls
+
+    @objc private func handleCameraPan(_ gesture: UIPanGestureRecognizer) {
+        guard gesture.state == .changed || gesture.state == .began else { return }
+        let translation = gesture.translation(in: cameraInputView)
+        gesture.setTranslation(.zero, in: cameraInputView)
+        renderer?.addCameraOrbit(deltaX: Float(translation.x), deltaY: Float(translation.y))
+    }
+
+    @objc private func handleCameraPinch(_ gesture: UIPinchGestureRecognizer) {
+        guard gesture.state == .changed || gesture.state == .began else { return }
+        let scale = Float(gesture.scale)
+        gesture.scale = 1.0
+        renderer?.adjustCameraZoom(byScale: scale)
+    }
+
+    @objc private func jumpDown() {
+        jumpButton.alpha = 0.7
+        renderer?.requestJump()
+    }
+
+    @objc private func buttonUpVisual(_ sender: UIButton) {
+        sender.alpha = 1.0
+    }
+
+    @objc private func runDown() {
+        runButton.alpha = 0.7
+        renderer?.setRunHeld(true)
+    }
+
+    @objc private func runUp() {
+        runButton.alpha = 1.0
+        renderer?.setRunHeld(false)
+    }
+
+    @objc private func sprintDown() {
+        sprintButton.alpha = 0.7
+        renderer?.setSprintHeld(true)
+    }
+
+    @objc private func sprintUp() {
+        sprintButton.alpha = 1.0
+        renderer?.setSprintHeld(false)
+    }
+
     // MARK: - Settings and EDR
 
     @objc private func openGraphics() {
         refreshEDRHeadroom()
+        moveStick.cancelTouch()
+        runButton.alpha = 1.0
+        sprintButton.alpha = 1.0
+        renderer?.resetInputs()
         overlay.show(settings: settings, status: currentStatusText())
         view.bringSubviewToFront(overlay)
     }
@@ -301,7 +472,13 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             ? "GPU pass timestamps ready"
             : "No GPU pass timestamps: CPU encode times only"
         let rtText = renderer.capabilities.supportsRayTracing ? "HW RT capable" : "no HW RT"
-        return "\(reflectionText) · \(edrText) · \(timingText) · \(rtText)"
+        let stats = renderer.worldSnapshot()
+        let memMB = Double(stats.memoryBytes) / 1_048_576.0
+        let streamText = String(
+            format: "On foot: %.1f m/s · %d/%d chunks · %.0f MB · %@",
+            stats.speed, stats.chunkCount, stats.totalChunks, memMB, stats.clockText
+        )
+        return "\(streamText) · \(reflectionText) · \(edrText) · \(timingText) · \(rtText)"
     }
 
     private func updateOverlayStatus() {
@@ -323,6 +500,13 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         let timestamp = CACurrentMediaTime()
         let sample = metrics.record(at: timestamp)
         renderer.draw(in: view)
+        let stats = renderer.worldSnapshot()
+
+        if timestamp - lastMinimapRefresh >= 0.05 {
+            lastMinimapRefresh = timestamp
+            minimapView.update(x: stats.playerX, z: stats.playerZ, yaw: stats.playerYaw)
+            sprintButton.alpha = stats.stamina < 1.0 ? 0.45 : (sprintButton.isHighlighted ? 0.7 : 1.0)
+        }
 
         if let sample = sample {
             let timing = renderer.latestTiming
@@ -341,15 +525,20 @@ final class GameViewController: UIViewController, MTKViewDelegate {
                 debugTitle: settings.debugView.title,
                 reflectionTitle: renderer.reflectionBackend.title,
                 edrActive: edrActive,
-                edrHeadroom: edrHeadroom
+                edrHeadroom: edrHeadroom,
+                chunksLoaded: stats.chunkCount,
+                chunksTotal: stats.totalChunks,
+                memoryBytes: stats.memoryBytes,
+                stamina: stats.stamina,
+                clockText: stats.clockText
             )
             hud.update(model)
-            log(sample: sample, timing: timing)
+            log(sample: sample, timing: timing, stats: stats)
             updateOverlayStatus()
         }
     }
 
-    private func log(sample: FrameSample, timing: FrameTimingSnapshot) {
+    private func log(sample: FrameSample, timing: FrameTimingSnapshot, stats: WorldStats) {
         func msText(_ value: Double?) -> String {
             guard let value = value, value.isFinite else { return "--" }
             return String(format: "%.2f", value)
@@ -375,6 +564,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         let avgLumText = String(format: "%.4f", timing.averageLuminance)
         let targetText = String(format: "%.3f", timing.targetExposure)
         let scaleText = String(format: "%.2f", settings.quality.renderScale)
+        let memoryMB = String(format: "%.1f", Double(stats.memoryBytes) / 1_048_576.0)
+        let speedText = String(format: "%.2f", stats.speed)
+        let nightText = String(format: "%.2f", stats.nightFactor)
         let message = "frame_stats fps=\(fpsText) interval_ms=\(intervalText) worst_ms=\(worstText) "
             + "cpu_ms=\(msText(timing.cpuMs)) gpu_ms=\(msText(timing.gpuMs)) "
             + "gpu_pass_timing=\(gpuPassText) pass_ms_source=\(source) "
@@ -392,13 +584,26 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             + "ssao_radius=\(String(format: "%.2f", settings.ssaoRadius)) "
             + "ssao_intensity=\(String(format: "%.2f", settings.ssaoIntensity)) "
             + "bloom_threshold=\(String(format: "%.2f", settings.bloomThreshold)) "
+            + "chunks_loaded=\(stats.chunkCount) chunks_total=\(stats.totalChunks) streamed_bytes=\(stats.streamedBytes) memory_mb=\(memoryMB) "
+            + "player_x=\(String(format: "%.2f", stats.playerX)) player_y=\(String(format: "%.2f", stats.playerY)) "
+            + "player_z=\(String(format: "%.2f", stats.playerZ)) player_speed=\(speedText) stamina=\(String(format: "%.1f", stats.stamina)) "
+            + "time_of_day=\(String(format: "%.3f", stats.timeOfDay)) clock=\(stats.clockText) night_factor=\(nightText) "
             + "frames=\(String(sample.frameCount))"
         frameLogger.info("\(message, privacy: .public)")
     }
 }
 
+extension GameViewController: UIGestureRecognizerDelegate {
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
+    }
+}
+
 /// Floating glass HUD. It shows only measured values and lets touches pass
-/// through to the game view except for the separate Graphics button.
+/// through to the camera and movement controls.
 final class GameHUDView: UIView {
     private let titlePanel = GameHUDView.makePanel()
     private let statsPanel = GameHUDView.makePanel()
@@ -414,6 +619,7 @@ final class GameHUDView: UIView {
     private let cpuPassLabel = GameHUDView.makePassLabel()
     private let gpuPassLabel = GameHUDView.makePassLabel()
     private let tuneLabel = GameHUDView.makePassLabel()
+    private let worldLabel = GameHUDView.makePassLabel()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -454,6 +660,10 @@ final class GameHUDView: UIView {
             reflCost = "--"
         }
         tuneLabel.text = "AUTO EXP \(exposure)  ·  AO \(radius) m  ·  BLOOM \(threshold)  ·  REFL \(reflCost)  ·  \(model.debugTitle.uppercased())"
+
+        let memMB = Double(model.memoryBytes) / 1_048_576.0
+        let staminaPct = Int((model.stamina / PlayerPhysicsConstants.maxStamina * 100.0).rounded())
+        worldLabel.text = "CHUNKS \(model.chunksLoaded)/\(model.chunksTotal)  ·  MEM \(String(format: "%.0f MB", memMB))  ·  STAMINA \(staminaPct)%  ·  \(model.clockText)"
 
         let output = model.edrActive ? String(format: "EDR %.1fx", model.edrHeadroom) : "SDR"
         modeLabel.text = "\(model.qualityTitle.uppercased())  ·  \(model.skyTitle.uppercased())  ·  \(output)  ·  REFL \(model.reflectionTitle)"
@@ -501,9 +711,9 @@ final class GameHUDView: UIView {
         )
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        titleLabel.accessibilityLabel = "Vice, M2 Night Drive build"
+        titleLabel.accessibilityLabel = "Vice, M3 Marisol on-foot build"
 
-        editionLabel.text = "M2"
+        editionLabel.text = "M3"
         editionLabel.font = UIFont.systemFont(ofSize: 9, weight: .bold)
         editionLabel.textColor = UIColor(white: 1.0, alpha: 0.78)
         editionLabel.backgroundColor = UIColor.white.withAlphaComponent(0.12)
@@ -516,11 +726,11 @@ final class GameHUDView: UIView {
             editionLabel.heightAnchor.constraint(equalToConstant: 20)
         ])
 
-        subtitleLabel.text = "NIGHT DRIVE · OCEAN DRIVE"
+        subtitleLabel.text = "MARISOL · ON FOOT"
         subtitleLabel.font = UIFont.systemFont(ofSize: 9, weight: .medium)
         subtitleLabel.textColor = UIColor(white: 1.0, alpha: 0.62)
 
-        modeLabel.text = "HIGH · NIGHT · SDR · REFL RT"
+        modeLabel.text = "HIGH · DAY/NIGHT · SDR · REFL RT"
         modeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
         modeLabel.textColor = UIColor(red: 0.62, green: 0.94, blue: 1.0, alpha: 0.92)
         modeLabel.adjustsFontSizeToFitWidth = true
@@ -567,7 +777,9 @@ final class GameHUDView: UIView {
         metricsRow.alignment = .center
         metricsRow.spacing = 8
 
-        let statsStack = UIStackView(arrangedSubviews: [metricsRow, cpuPassLabel, gpuPassLabel, tuneLabel])
+        worldLabel.textColor = UIColor(red: 0.78, green: 0.96, blue: 1.0, alpha: 0.92)
+
+        let statsStack = UIStackView(arrangedSubviews: [metricsRow, cpuPassLabel, gpuPassLabel, tuneLabel, worldLabel])
         statsStack.axis = .vertical
         statsStack.alignment = .leading
         statsStack.spacing = 3
@@ -599,6 +811,7 @@ final class GameHUDView: UIView {
         panel.clipsToBounds = true
         panel.layer.borderWidth = 0.5
         panel.layer.borderColor = UIColor.white.withAlphaComponent(0.16).cgColor
+        panel.isUserInteractionEnabled = false
         return panel
     }
 
@@ -655,5 +868,259 @@ final class GameHUDView: UIView {
             divider.heightAnchor.constraint(equalToConstant: 26)
         ])
         return divider
+    }
+}
+
+/// Virtual movement stick. One tracked touch gives an analog vector with
+/// x = right and y = forward (up on screen), clamped to unit length.
+final class MoveStickView: UIView {
+    var onChanged: ((SIMD2<Float>) -> Void)?
+
+    private let baseView = UIView()
+    private let knobView = UIView()
+    private let titleLabel = UILabel()
+    private var activeTouch: UITouch?
+    private var vector = SIMD2<Float>(0, 0)
+    private let knobSize: CGFloat = 56
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isMultipleTouchEnabled = true
+        backgroundColor = .clear
+        isAccessibilityElement = true
+        accessibilityLabel = "Move stick"
+
+        baseView.isUserInteractionEnabled = false
+        baseView.backgroundColor = UIColor(red: 0.05, green: 0.08, blue: 0.14, alpha: 0.50)
+        baseView.layer.borderWidth = 1.0
+        baseView.layer.borderColor = UIColor.white.withAlphaComponent(0.28).cgColor
+        addSubview(baseView)
+
+        knobView.isUserInteractionEnabled = false
+        knobView.backgroundColor = UIColor.white.withAlphaComponent(0.26)
+        knobView.layer.borderWidth = 1.0
+        knobView.layer.borderColor = UIColor.white.withAlphaComponent(0.48).cgColor
+        addSubview(knobView)
+
+        titleLabel.isUserInteractionEnabled = false
+        titleLabel.text = "MOVE"
+        titleLabel.font = UIFont.systemFont(ofSize: 8, weight: .bold)
+        titleLabel.textColor = UIColor(white: 1.0, alpha: 0.48)
+        titleLabel.textAlignment = .center
+        addSubview(titleLabel)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        baseView.frame = bounds
+        baseView.layer.cornerRadius = min(bounds.width, bounds.height) * 0.5
+        knobView.bounds = CGRect(x: 0, y: 0, width: knobSize, height: knobSize)
+        knobView.layer.cornerRadius = knobSize * 0.5
+        titleLabel.frame = CGRect(x: 0, y: bounds.height - 21, width: bounds.width, height: 12)
+        applyKnob()
+    }
+
+    func cancelTouch() {
+        reset()
+    }
+
+    private var maxTravel: CGFloat {
+        max(min(bounds.width, bounds.height) * 0.5 - knobSize * 0.5 - 6, 10)
+    }
+
+    private func applyKnob() {
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        let travel = maxTravel
+        knobView.center = CGPoint(
+            x: center.x + CGFloat(vector.x) * travel,
+            y: center.y - CGFloat(vector.y) * travel
+        )
+    }
+
+    private func update(touch: UITouch) {
+        let location = touch.location(in: self)
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        let travel = maxTravel
+        var dx = location.x - center.x
+        var dy = location.y - center.y
+        let length = hypot(dx, dy)
+        if length > travel, length > 0.001 {
+            let scale = travel / length
+            dx *= scale
+            dy *= scale
+        }
+        vector = SIMD2<Float>(Float(dx / travel), Float(-dy / travel))
+        applyKnob()
+        onChanged?(vector)
+    }
+
+    private func reset() {
+        activeTouch = nil
+        vector = SIMD2<Float>(0, 0)
+        applyKnob()
+        onChanged?(vector)
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard activeTouch == nil, let touch = touches.first else { return }
+        activeTouch = touch
+        update(touch: touch)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let active = activeTouch, touches.contains(active) else { return }
+        update(touch: active)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let active = activeTouch, touches.contains(active) else { return }
+        reset()
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let active = activeTouch, touches.contains(active) else { return }
+        reset()
+    }
+}
+
+/// Corner minimap: ocean/beach strip, the 8 x 8 city block grid and a player
+/// arrow. Whole district is shown with north up.
+final class MinimapView: UIView {
+    private var playerX: Float = CityPlan.playerStart.x
+    private var playerZ: Float = CityPlan.playerStart.y
+    private var playerYaw: Float = 0.0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = false
+        isUserInteractionEnabled = false
+        isAccessibilityElement = true
+        accessibilityLabel = "Minimap"
+        contentMode = .redraw
+        backgroundColor = .clear
+        layer.cornerRadius = 16
+        layer.cornerCurve = .continuous
+        layer.clipsToBounds = true
+        layer.borderWidth = 1.0
+        layer.borderColor = UIColor.white.withAlphaComponent(0.30).cgColor
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(x: Float, z: Float, yaw: Float) {
+        guard x.isFinite, z.isFinite, yaw.isFinite else { return }
+        playerX = x
+        playerZ = z
+        playerYaw = yaw
+        setNeedsDisplay()
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let w = bounds.width
+        let h = bounds.height
+        guard w > 4, h > 4 else { return }
+
+        ctx.setFillColor(UIColor(red: 0.03, green: 0.05, blue: 0.09, alpha: 0.88).cgColor)
+        ctx.fill(bounds)
+
+        let inset: CGFloat = 7
+        let mapX = inset
+        let mapY = inset
+        let mapW = w - inset * 2
+        let mapH = h - inset * 2
+        guard mapW > 2, mapH > 2 else { return }
+
+        func point(_ x: Float, _ z: Float) -> CGPoint {
+            let p = MinimapMath.point(
+                x: x, z: z,
+                mapMinX: Float(mapX), mapMinY: Float(mapY),
+                mapWidth: Float(mapW), mapHeight: Float(mapH)
+            )
+            return CGPoint(x: CGFloat(p.x), y: CGFloat(p.y))
+        }
+
+        // Land base (wet roads) north of the promenade.
+        let landTopY = point(0, -457.0).y
+        ctx.setFillColor(UIColor(red: 0.075, green: 0.09, blue: 0.125, alpha: 0.95).cgColor)
+        ctx.fill(CGRect(x: mapX, y: landTopY, width: mapW, height: max(mapY + mapH - landTopY, 0)))
+
+        // Sand strip from shore to promenade.
+        let sandTop = point(0, CityPlan.promenadeSouthZ).y
+        let sandBottom = point(0, CityPlan.shoreZ).y
+        ctx.setFillColor(UIColor(red: 0.52, green: 0.43, blue: 0.29, alpha: 0.95).cgColor)
+        ctx.fill(CGRect(x: mapX, y: sandTop, width: mapW, height: max(sandBottom - sandTop, 1)))
+
+        // Promenade strip.
+        let promenadeTop = point(0, CityPlan.promenadeNorthZ).y
+        ctx.setFillColor(UIColor(red: 0.34, green: 0.31, blue: 0.33, alpha: 0.95).cgColor)
+        ctx.fill(CGRect(x: mapX, y: promenadeTop, width: mapW, height: max(sandTop - promenadeTop, 1)))
+
+        // Ocean beyond the shoreline.
+        let waterTopY = point(0, CityPlan.shoreZ).y
+        ctx.setFillColor(UIColor(red: 0.04, green: 0.16, blue: 0.28, alpha: 0.95).cgColor)
+        ctx.fill(CGRect(x: mapX, y: waterTopY, width: mapW, height: max(mapY + mapH - waterTopY, 1)))
+
+        // City blocks of rows 1...7, inset from the roads.
+        ctx.setFillColor(UIColor(red: 0.25, green: 0.31, blue: 0.40, alpha: 0.96).cgColor)
+        for row in 1..<CityPlan.chunkCount {
+            for col in 0..<CityPlan.chunkCount {
+                let b = CityPlan.chunkBounds(col: col, row: row)
+                let topLeft = point(b.minX + CityPlan.sidewalkInset, b.maxZ - CityPlan.sidewalkInset)
+                let bottomRight = point(b.maxX - CityPlan.sidewalkInset, b.minZ + CityPlan.sidewalkInset)
+                let blockRect = CGRect(
+                    x: topLeft.x,
+                    y: topLeft.y,
+                    width: max(bottomRight.x - topLeft.x, 1),
+                    height: max(bottomRight.y - topLeft.y, 1)
+                )
+                ctx.fill(blockRect)
+            }
+        }
+
+        // Thin inner frame.
+        let mapRect = CGRect(x: mapX, y: mapY, width: mapW, height: mapH)
+        ctx.setStrokeColor(UIColor.white.withAlphaComponent(0.16).cgColor)
+        ctx.setLineWidth(1.0)
+        ctx.stroke(mapRect)
+
+        // Player arrow.
+        let p = point(playerX, playerZ)
+        let dir = MinimapMath.arrowDirection(yaw: playerYaw)
+        let dx = CGFloat(dir.x)
+        let dy = CGFloat(dir.y)
+        let px = -dy
+        let py = dx
+        let tip = CGPoint(x: p.x + dx * 7.0, y: p.y + dy * 7.0)
+        let left = CGPoint(x: p.x - dx * 3.5 + px * 4.0, y: p.y - dy * 3.5 + py * 4.0)
+        let right = CGPoint(x: p.x - dx * 3.5 - px * 4.0, y: p.y - dy * 3.5 - py * 4.0)
+        ctx.setFillColor(UIColor(red: 0.35, green: 0.95, blue: 1.0, alpha: 1.0).cgColor)
+        ctx.beginPath()
+        ctx.move(to: tip)
+        ctx.addLine(to: left)
+        ctx.addLine(to: right)
+        ctx.closePath()
+        ctx.fillPath()
+        ctx.setStrokeColor(UIColor(white: 0.0, alpha: 0.65).cgColor)
+        ctx.setLineWidth(1.0)
+        ctx.beginPath()
+        ctx.move(to: tip)
+        ctx.addLine(to: left)
+        ctx.addLine(to: right)
+        ctx.closePath()
+        ctx.strokePath()
+
+        // Small north marker.
+        let northAttrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: 7, weight: .heavy),
+            .foregroundColor: UIColor(white: 1.0, alpha: 0.75)
+        ]
+        ("N" as NSString).draw(at: CGPoint(x: mapRect.maxX - 10, y: mapRect.minY + 2), withAttributes: northAttrs)
     }
 }
