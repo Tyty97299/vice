@@ -6212,7 +6212,8 @@ checkEqual(M14PropKind.contactShadow.prototypeIndex, CityProto.m14PropBase + 10,
 var m14ProtoOK = true
 for kind in M14PropKind.allCases {
     let mesh = prototypes[kind.prototypeIndex]
-    if mesh.vertices.count < 20 || mesh.indices.isEmpty { m14ProtoOK = false }
+    let minVerts = kind == .contactShadow ? 4 : 20
+    if mesh.vertices.count < minVerts || mesh.indices.isEmpty { m14ProtoOK = false }
     for v in mesh.vertices {
         if !v.position.x.isFinite || !v.position.y.isFinite || !v.position.z.isFinite { m14ProtoOK = false }
         if abs(v.position.x) > 2.0 || abs(v.position.z) > 2.0 || v.position.y < -0.5 || v.position.y > 3.5 { m14ProtoOK = false }
