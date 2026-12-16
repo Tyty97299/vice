@@ -208,6 +208,22 @@ static float3 evaluateSky(float3 dir, float time, constant FrameUniforms &frame)
     float3 color = mix(frame.skyHorizonColor.rgb, frame.skyMiddleColor.rgb, smoothstep(0.0, 0.19, y));
     color = mix(color, frame.skyZenithColor.rgb, smoothstep(0.12, 0.64, y));
 
+    // Two-layer drifting cloud deck with sun-lit edges.
+    if (y > 0.015) {
+        float2 cloudUV = dir.xz / (y + 0.22) * 0.62 + float2(time * 0.0045, time * 0.0018);
+        float base = fbmNoise(cloudUV * 1.35 + float2(4.1, 9.2));
+        float detail = fbmNoise(cloudUV * 3.10 + float2(13.7, 2.4));
+        float density = smoothstep(0.50, 0.78, base * 0.72 + detail * 0.38);
+        float horizonFade = smoothstep(0.015, 0.16, y) * (1.0 - smoothstep(0.78, 1.0, y) * 0.30);
+        float day = frame.cycleParams.w;
+        float sunPeek = pow(saturate(dot(dir, sunDir)), 4.0);
+        float3 litCloud = mix(frame.skyHorizonColor.rgb, frame.hazeColor.rgb, 0.55) * 1.10
+                        + frame.sunHighColor.rgb * sunPeek * 0.38;
+        float3 darkCloud = frame.skyMiddleColor.rgb * 0.52;
+        float3 cloudCol = mix(darkCloud, litCloud, 0.25 + 0.75 * day) * (0.86 + 0.26 * detail);
+        color = mix(color, cloudCol, density * horizonFade * 0.82);
+    }
+
     // Warm halo around the sun or moon.
     float sunDot = saturate(dot(dir, sunDir));
     color += frame.hazeColor.rgb * pow(sunDot, 5.0) * 0.28 * sunIntensity;
@@ -342,6 +358,16 @@ vertex MeshOut cityVertex(uint vertexID [[vertex_id]],
     float4 worldPosition = model * float4(v.position, 1.0);
     float4 worldNormal = model * float4(v.normal, 0.0);
 
+    // M5 foliage sway (flag 9): params.z carries the per-vertex sway weight.
+    if (v.params.w > 8.5 && v.params.w < 9.5) {
+        float weight = max(v.params.z, 0.0);
+        float time = frame.misc.x;
+        float phase = worldPosition.x * 0.31 + worldPosition.z * 0.24;
+        worldPosition.x += (sin(time * 1.65 + phase) * 0.20 + sin(time * 3.3 + phase * 2.1) * 0.05) * weight;
+        worldPosition.z += cos(time * 1.35 + phase * 0.8) * 0.15 * weight;
+        worldPosition.y += sin(time * 2.2 + phase) * 0.045 * weight;
+    }
+
     MeshOut out;
     out.position = frame.viewProjection * worldPosition;
     out.worldPosition = worldPosition.xyz;
@@ -365,8 +391,16 @@ vertex ShadowOut cityShadowVertex(uint vertexID [[vertex_id]],
     } else if (cascadeIndex == 1u) {
         lightVP = frame.lightViewProjection1;
     }
+    float4 worldPosition = model * float4(v.position, 1.0);
+    if (v.params.w > 8.5 && v.params.w < 9.5) {
+        float weight = max(v.params.z, 0.0);
+        float time = frame.misc.x;
+        float phase = worldPosition.x * 0.31 + worldPosition.z * 0.24;
+        worldPosition.x += (sin(time * 1.65 + phase) * 0.20 + sin(time * 3.3 + phase * 2.1) * 0.05) * weight;
+        worldPosition.z += cos(time * 1.35 + phase * 0.8) * 0.15 * weight;
+    }
     ShadowOut out;
-    out.position = lightVP * model * float4(v.position, 1.0);
+    out.position = lightVP * worldPosition;
     return out;
 }
 
@@ -519,8 +553,8 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
     float3 baseColor = in.color;
     float metallic = saturate(in.params.x);
     float roughness = clamp(in.params.y, 0.045, 1.0);
-    float emissiveStrength = max(in.params.z, 0.0);
     float materialFlag = in.params.w;
+    float emissiveStrength = (materialFlag > 8.5 && materialFlag < 9.5) ? 0.0 : max(in.params.z, 0.0);
     float wetness = 0.0;
 
     // Wet street (flag 1) and ocean water (flag 2): procedural puddles,
@@ -546,6 +580,62 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
             baseColor += float3(0.010, 0.012, 0.016) * (1.0 - puddle);
         }
         // Recompute view-dependent values with the rippled normal.
+        NdotV = saturate(dot(normal, viewDir));
+        NdotVClamped = max(NdotV, 1.0e-4);
+    }
+
+    // M5 surface materials: weathered stucco (5), concrete (6), stone (7),
+    // glass (8, untouched), foliage (9, untouched), sidewalk tiles (10),
+    // sand (11) and promenade paving (12).
+    if (materialFlag > 4.5 && materialFlag < 12.5) {
+        float3 wp = in.worldPosition;
+        if (materialFlag < 5.5) {
+            float vertical = fbmNoise(float2(wp.x * 1.7 + wp.z * 1.7, wp.y * 0.22));
+            float grain = fbmNoise(float2(wp.x * 5.3 + wp.z * 2.1, wp.y * 4.7));
+            float streak = fbmNoise(float2((wp.x + wp.z) * 1.9, wp.y * 0.35 + 5.0));
+            float stain = smoothstep(0.48, 0.78, streak) * smoothstep(0.40, 0.95, grain);
+            baseColor *= 0.84 + 0.30 * vertical + 0.12 * grain;
+            baseColor *= 1.0 - 0.30 * stain;
+            roughness = clamp(roughness + (grain - 0.5) * 0.22 + 0.10, 0.20, 1.0);
+        } else if (materialFlag < 6.5) {
+            float mottle = fbmNoise(float2(wp.x * 2.3 + wp.z * 1.7, wp.y * 2.9));
+            float seam = smoothstep(0.03, 0.0, abs(fract(wp.y * 0.36 + 0.15) - 0.5) - 0.015);
+            baseColor *= 0.86 + 0.24 * mottle;
+            baseColor *= 1.0 - 0.20 * (1.0 - seam);
+            roughness = clamp(roughness + (mottle - 0.5) * 0.18, 0.18, 1.0);
+        } else if (materialFlag < 7.5) {
+            float speck = hash21(floor(wp.xz * 9.0 + wp.y * 3.0));
+            float course = smoothstep(0.035, 0.0, abs(fract(wp.y * 0.30) - 0.5));
+            baseColor *= 0.88 + 0.20 * speck + 0.06 * fbmNoise(wp.xz * 1.3 + wp.y);
+            baseColor *= 1.0 - 0.14 * (1.0 - course);
+            roughness = clamp(roughness + (speck - 0.5) * 0.12, 0.18, 0.95);
+        } else if (materialFlag > 9.5 && materialFlag < 10.5) {
+            float2 tile = wp.xz / 1.5;
+            float2 cell = floor(tile);
+            float2 f = fract(tile);
+            float2 edge = min(f, 1.0 - f);
+            float joint = smoothstep(0.0, 0.045, min(edge.x, edge.y));
+            float tone = hash21(cell + float2(3.1, 7.7));
+            baseColor *= (0.86 + 0.22 * tone) * (0.70 + 0.30 * joint);
+            roughness = clamp(roughness + (tone - 0.5) * 0.14, 0.25, 1.0);
+        } else if (materialFlag > 10.5 && materialFlag < 11.5) {
+            float ripplePhase = wp.x * 0.85 + wp.z * 0.45 + fbmNoise(wp.xz * 0.22) * 5.0;
+            float ripple = sin(ripplePhase);
+            float grain = hash21(floor(wp.xz * 6.0 + wp.y * 2.0));
+            baseColor *= 0.88 + 0.10 * ripple + 0.14 * grain;
+            baseColor *= 0.94 + 0.10 * fbmNoise(wp.xz * 0.35);
+            normal = normalize(normal + float3(cos(ripplePhase) * 0.12, 0.0, cos(ripplePhase) * 0.07));
+        } else if (materialFlag > 11.5) {
+            float2 tile = wp.xz / 2.2;
+            float2 cell = floor(tile);
+            float2 f = fract(tile);
+            float2 edge = min(f, 1.0 - f);
+            float joint = smoothstep(0.0, 0.05, min(edge.x, edge.y));
+            float tone = hash21(cell + float2(11.3, 5.9));
+            baseColor *= (0.86 + 0.20 * tone) * (0.68 + 0.32 * joint);
+            baseColor *= 0.92 + 0.12 * fbmNoise(wp.xz * 0.9);
+            roughness = clamp(roughness + (tone - 0.5) * 0.16, 0.22, 0.95);
+        }
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
     }
@@ -602,7 +692,7 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
 
     // Neon belts, lamp lanterns, lit windows, and other emissive surfaces.
     // City lights and neon switch on at night and off in daylight.
-    float emissiveGate = materialFlag > 2.5 ? 1.0 : smoothstep(0.12, 0.55, frame.cycleParams.x);
+    float emissiveGate = (materialFlag > 2.5 && materialFlag < 3.5) ? 1.0 : smoothstep(0.12, 0.55, frame.cycleParams.x);
     color += baseColor * emissiveStrength * emissiveGate;
 
     // Exponential height fog. Colours and density come from the sky preset.
@@ -948,14 +1038,14 @@ kernel void reflectionRTKernel(texture2d<float, access::sample> sceneTex [[textu
         float4 params = v0.params * w0 + v1.params * bary.x + v2.params * bary.y;
         float metallic = saturate(params.x);
         float roughness = clamp(params.y, 0.04, 1.0);
-        float emissive = max(params.z, 0.0);
+        float emissive = (params.w > 8.5 && params.w < 9.5) ? 0.0 : max(params.z, 0.0);
 
         float3 keyDir = normalize(frame.keyLightDirection.xyz);
         float NdotL = saturate(dot(n, keyDir));
         float hemi = n.y * 0.5 + 0.5;
         float3 ambient = mix(frame.groundAmbient.rgb, frame.skyAmbient.rgb, hemi);
         float3 diffuse = baseColor * (1.0 - metallic);
-        float emissiveGate = params.w > 2.5 ? 1.0 : smoothstep(0.12, 0.55, frame.cycleParams.x);
+        float emissiveGate = (params.w > 2.5 && params.w < 3.5) ? 1.0 : smoothstep(0.12, 0.55, frame.cycleParams.x);
         color = diffuse * (ambient + frame.keyLightColor.rgb * NdotL * 0.55) + baseColor * emissive * emissiveGate;
 
         float3 toEye = -r.direction;

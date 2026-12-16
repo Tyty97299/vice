@@ -820,9 +820,9 @@ final class GameHUDView: UIView {
         )
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        titleLabel.accessibilityLabel = "Vice, M4 Marisol drive build"
+        titleLabel.accessibilityLabel = "Vice, M5 Marisol realism build"
 
-        editionLabel.text = "M4"
+        editionLabel.text = "M5"
         editionLabel.font = UIFont.systemFont(ofSize: 9, weight: .bold)
         editionLabel.textColor = UIColor(white: 1.0, alpha: 0.78)
         editionLabel.backgroundColor = UIColor.white.withAlphaComponent(0.12)

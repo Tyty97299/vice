@@ -56,10 +56,51 @@ enum CityProto {
     static let brakeLight = taillight + 1
     static let headlightBeam = brakeLight + 1
     static let carWheel = headlightBeam + 1
-    static let prototypeCount = carWheel + 1
+
+    // M5 articulated character parts (ten shared prototypes).
+    static let charHips = carWheel + 1
+    static let charTorso = charHips + 1
+    static let charNeck = charTorso + 1
+    static let charHead = charNeck + 1
+    static let charUpperArm = charHead + 1
+    static let charLowerArm = charUpperArm + 1
+    static let charHand = charLowerArm + 1
+    static let charUpperLeg = charHand + 1
+    static let charLowerLeg = charUpperLeg + 1
+    static let charFoot = charLowerLeg + 1
+    static let charPartCount = 10
+
+    // M5 street props, fire escapes and neon light pools.
+    static let bench = charFoot + 1
+    static let bin = bench + 1
+    static let hydrant = bin + 1
+    static let trafficLight = hydrant + 1
+    static let busStop = trafficLight + 1
+    static let roadSign = busStop + 1
+    static let fireEscape = roadSign + 1
+    static let poolBase = fireEscape + 1
+    static let poolCount = 5
+    static let prototypeCount = poolBase + poolCount
+
+    /// Small street props fade out beyond this distance from the camera focus.
+    static let smallDetailRange: Float = 135.0
 
     static func car(kindIndex: Int) -> Int {
         carBase + min(max(kindIndex, 0), carCount - 1)
+    }
+
+    static func pool(wordIndex: Int) -> Int {
+        let index = ((wordIndex % poolCount) + poolCount) % poolCount
+        return poolBase + index
+    }
+
+    static func isSmallDetail(_ prototype: Int) -> Bool {
+        switch prototype {
+        case bench, bin, hydrant, roadSign, busStop:
+            return true
+        default:
+            return false
+        }
     }
 
     static func building(style: BuildingStyle, floors: Int) -> Int {
@@ -350,6 +391,81 @@ enum CityPlan {
             ))
         }
 
+        // M5 promenade furniture: benches face the ocean, bins sit between them.
+        for k in 0..<6 {
+            let x = cx - 57.0 + Float(k) * 22.5
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.bench,
+                transform: yawTransform(
+                    position: SIMD3<Float>(x, promenadeGroundY, -482.6),
+                    yaw: Float.pi
+                )
+            ))
+        }
+        for k in 0..<3 {
+            let x = cx - 60.0 + Float(k) * 58.0
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.bin,
+                transform: yawTransform(
+                    position: SIMD3<Float>(x, promenadeGroundY, -482.2),
+                    yaw: Float(k) * 0.8
+                )
+            ))
+        }
+        // Hydrants, road signs and bus stops near the coastal road.
+        for x in [Float(-38.0), Float(35.0)] {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.hydrant,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + x, promenadeGroundY, -462.1),
+                    yaw: x > 0 ? 0.4 : -0.3
+                )
+            ))
+        }
+        for k in 0..<3 {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.roadSign,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx - 42.0 + Float(k) * 39.0, promenadeGroundY, -462.6),
+                    yaw: k == 1 ? Float.pi : -0.10
+                )
+            ))
+        }
+        for x in [Float(-43.0), Float(44.0)] {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.busStop,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + x, promenadeGroundY, -461.7),
+                    yaw: 0.0
+                )
+            ))
+        }
+        for x in [Float(-69.0), Float(69.0)] {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.trafficLight,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + x, promenadeGroundY, -462.0),
+                    yaw: 0.0
+                )
+            ))
+        }
+        // Warm lamp light pools and a coloured sign pool on the paving.
+        let promenadePoolY = promenadeGroundY + 0.010
+        let promenadePools: [(Float, Float, Float, Int)] = [
+            (-46.0, -468.5, 3.4, 2), (12.0, -472.0, 3.0, 2),
+            (40.0, -466.5, 2.6, 1), (-18.0, -476.5, 2.5, 4)
+        ]
+        for pool in promenadePools {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.pool(wordIndex: pool.3),
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + pool.0, promenadePoolY, pool.1),
+                    yaw: pool.0 * 0.05,
+                    scale: SIMD3<Float>(pool.2, 1.0, pool.2 * 0.72)
+                )
+            ))
+        }
+
         return CityChunkSpec(
             coord: coord,
             center: center,
@@ -455,6 +571,45 @@ enum CityPlan {
                     scale: SIMD3<Float>(repeating: building.signScale)
                 )
             ))
+
+            // M5 neon light pool in front of the sign and fire escapes on the facade.
+            let facadeHalf: Float = (side == .positiveX || side == .negativeX) ? w * 0.5 : d * 0.5
+            let facadeWidth: Float = (side == .positiveX || side == .negativeX) ? d : w
+            let normalX: Float = side == .positiveX ? 1.0 : (side == .negativeX ? -1.0 : 0.0)
+            let normalZ: Float = side == .positiveZ ? 1.0 : (side == .negativeZ ? -1.0 : 0.0)
+            let poolSideShift = (random(col: col, row: row, salt: salt + 5) - 0.5) * facadeWidth * 0.34
+            let poolDistance = facadeHalf + 4.4 + random(col: col, row: row, salt: salt + 6) * 1.6
+            let rawPoolX = bx + normalX * poolDistance + (normalZ != 0.0 ? poolSideShift : 0.0)
+            let rawPoolZ = bz + normalZ * poolDistance + (normalX != 0.0 ? poolSideShift : 0.0)
+            let poolX = min(max(rawPoolX, cx - 66.0), cx + 66.0)
+            let poolZ = min(max(rawPoolZ, cz - 66.0), cz + 66.0)
+            let poolScale = 2.3 + random(col: col, row: row, salt: salt + 7) * 1.3
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.pool(wordIndex: wordIndex),
+                transform: yawTransform(
+                    position: SIMD3<Float>(poolX, blockGroundY + 0.010, poolZ),
+                    yaw: hashSide * 3.1,
+                    scale: SIMD3<Float>(poolScale, 1.0, poolScale * 0.78)
+                )
+            ))
+            let escapeChance = random(col: col, row: row, salt: salt + 8)
+            if escapeChance < 0.82 {
+                let escapeAlong = (escapeChance < 0.41 ? -1.0 : 1.0) * facadeWidth * 0.27
+                let escapeYaw: Float = side == .positiveZ ? 0.0 : (side == .negativeZ ? Float.pi : (side == .positiveX ? Float.pi * 0.5 : -Float.pi * 0.5))
+                let escapeX = bx + normalX * (facadeHalf + 0.06) + (normalZ != 0.0 ? escapeAlong : 0.0)
+                let escapeZ = bz + normalZ * (facadeHalf + 0.06) + (normalX != 0.0 ? escapeAlong : 0.0)
+                let stacks = max(1, min(3, (clampedFloors - 1) / 3))
+                for stack in 0..<stacks {
+                    let baseY = blockGroundY + 4.25 + Float(stack) * 6.8
+                    instances.append(CityInstanceSpec(
+                        prototype: CityProto.fireEscape,
+                        transform: yawTransform(
+                            position: SIMD3<Float>(escapeX, baseY, escapeZ),
+                            yaw: escapeYaw
+                        )
+                    ))
+                }
+            }
         }
 
         let layout = random(col: col, row: row, salt: 1)
@@ -553,6 +708,86 @@ enum CityPlan {
                     position: SIMD3<Float>(px, blockGroundY, pz),
                     yaw: random(col: col, row: row, salt: u + 4) * 6.2831853,
                     scale: SIMD3<Float>(repeating: scale)
+                )
+            ))
+        }
+
+        // M5 sidewalk furniture along the kerb ring.
+        let benchSpots: [(Float, Float, Float)] = [
+            (-28.0, -66.0, 0.0), (30.0, 66.0, Float.pi),
+            (66.0, -18.0, -Float.pi * 0.5), (-66.0, 24.0, Float.pi * 0.5)
+        ]
+        for spot in benchSpots {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.bench,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + spot.0, blockGroundY, cz + spot.1),
+                    yaw: spot.2
+                )
+            ))
+        }
+        let binSpots: [(Float, Float)] = [(-32.4, -65.6), (34.4, 65.6), (65.4, 31.0)]
+        for (i, spot) in binSpots.enumerated() {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.bin,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + spot.0, blockGroundY, cz + spot.1),
+                    yaw: Float(i) * 0.9
+                )
+            ))
+        }
+        let hydrantSpots: [(Float, Float)] = [(-66.2, -34.0), (66.2, 36.0), (-18.0, 66.2)]
+        for (i, spot) in hydrantSpots.enumerated() {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.hydrant,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + spot.0, blockGroundY, cz + spot.1),
+                    yaw: Float(i) * 0.7
+                )
+            ))
+        }
+        let signSpots: [(Float, Float, Float)] = [
+            (-64.2, -64.2, 0.62), (64.2, 64.2, Float.pi + 0.62), (64.2, -16.0, Float.pi * 0.5)
+        ]
+        for spot in signSpots {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.roadSign,
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + spot.0, blockGroundY, cz + spot.1),
+                    yaw: spot.2
+                )
+            ))
+        }
+        // One bus stop per block, parallel to the kerb on the west or east side.
+        let busSideEast = random(col: col, row: row, salt: 140) < 0.5
+        let busAlong = (random(col: col, row: row, salt: 141) - 0.5) * 34.0
+        instances.append(CityInstanceSpec(
+            prototype: CityProto.busStop,
+            transform: yawTransform(
+                position: SIMD3<Float>(cx + (busSideEast ? 65.85 : -65.85), blockGroundY, cz + busAlong),
+                yaw: busSideEast ? Float.pi * 0.5 : -Float.pi * 0.5
+            )
+        ))
+        // Traffic lights at the four kerb corners, arms reaching over the road.
+        for sx in [Float(-1.0), Float(1.0)] {
+            for sz in [Float(-1.0), Float(1.0)] {
+                instances.append(CityInstanceSpec(
+                    prototype: CityProto.trafficLight,
+                    transform: yawTransform(
+                        position: SIMD3<Float>(cx + sx * 66.3, blockGroundY, cz + sz * 66.3),
+                        yaw: sz > 0 ? 0.0 : Float.pi
+                    )
+                ))
+            }
+        }
+        // Warm lamp pools on two sidewalk corners.
+        for sign in [Float(-1.0), Float(1.0)] {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.pool(wordIndex: 2),
+                transform: yawTransform(
+                    position: SIMD3<Float>(cx + sign * 60.6, blockGroundY + 0.010, cz + sign * 60.6),
+                    yaw: 0.4,
+                    scale: SIMD3<Float>(2.4, 1.0, 2.0)
                 )
             ))
         }

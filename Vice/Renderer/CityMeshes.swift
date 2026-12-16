@@ -7,10 +7,10 @@ import simd
 extension ProceduralMesh {
     /// Builds the shared prototype library in `CityProto` index order:
     /// 0 road, 1 sidewalk, 2 courtyard, 3 promenade, 4 sand, 5 water,
-    /// 6...29 buildings (two styles x floors 3...14), 30...39 neon signs,
-    /// 40 palm, 41 lamp, 42 player humanoid, 43...46 car bodies in CarKind
-    /// order, 47 headlight, 48 taillight, 49 brake light, 50 headlight beam,
-    /// 51 wheel.
+    /// 6...29 detailed buildings (two styles x floors 3...14), 30...39 neon
+    /// signs, 40 palm, 41 lamp, 42 legacy mannequin (unused), 43...46 detailed
+    /// car bodies, 47...50 lamps and beam, 51 detailed wheel, 52...61
+    /// articulated character parts, 62...68 street props, 69...73 light pools.
     static func cityPrototypes() -> [MeshData] {
         var result: [MeshData] = []
         result.reserveCapacity(CityProto.prototypeCount)
@@ -24,7 +24,7 @@ extension ProceduralMesh {
             let style = BuildingStyle(rawValue: styleValue) ?? .artDeco
             for floors in CityProto.buildingFloorMin...CityProto.buildingFloorMax {
                 result.append(makeCityPrototype {
-                    $0.addCityBuilding(style: style, floors: floors)
+                    $0.addM5CityBuilding(style: style, floors: floors)
                 })
             }
         }
@@ -41,13 +41,36 @@ extension ProceduralMesh {
         })
         result.append(makeCityPrototype { $0.addPlayerHumanoid() })
         for kind in CarKind.allCases {
-            result.append(makeCityPrototype { $0.addCarBody(kind: kind) })
+            result.append(makeCityPrototype { $0.addM5CarBody(kind: kind) })
         }
-        result.append(makeCityPrototype { $0.addCarHeadlight() })
-        result.append(makeCityPrototype { $0.addCarTaillight() })
-        result.append(makeCityPrototype { $0.addCarBrakeLight() })
+        result.append(makeCityPrototype { $0.addM5Headlight() })
+        result.append(makeCityPrototype { $0.addM5Taillight() })
+        result.append(makeCityPrototype { $0.addM5BrakeLight() })
         result.append(makeCityPrototype { $0.addCarHeadlightBeam() })
-        result.append(makeCityPrototype { $0.addCarWheel() })
+        result.append(makeCityPrototype { $0.addM5Wheel() })
+        // Articulated character parts in exact CityProto.char* order.
+        result.append(makeCityPrototype { $0.addCharacterHips() })
+        result.append(makeCityPrototype { $0.addCharacterTorso() })
+        result.append(makeCityPrototype { $0.addCharacterNeck() })
+        result.append(makeCityPrototype { $0.addCharacterHead() })
+        result.append(makeCityPrototype { $0.addCharacterUpperArm() })
+        result.append(makeCityPrototype { $0.addCharacterLowerArm() })
+        result.append(makeCityPrototype { $0.addCharacterHand() })
+        result.append(makeCityPrototype { $0.addCharacterUpperLeg() })
+        result.append(makeCityPrototype { $0.addCharacterLowerLeg() })
+        result.append(makeCityPrototype { $0.addCharacterFoot() })
+        // Street props and neon light pools.
+        result.append(makeCityPrototype { $0.addBench() })
+        result.append(makeCityPrototype { $0.addBin() })
+        result.append(makeCityPrototype { $0.addHydrant() })
+        result.append(makeCityPrototype { $0.addTrafficLight() })
+        result.append(makeCityPrototype { $0.addBusStop() })
+        result.append(makeCityPrototype { $0.addRoadSign() })
+        result.append(makeCityPrototype { $0.addFireEscape() })
+        for index in 0..<CityProto.poolCount {
+            let color = CityProto.neonColor(wordIndex: index)
+            result.append(makeCityPrototype { $0.addNeonPool(color: color) })
+        }
         return result
     }
 
@@ -72,18 +95,128 @@ extension MeshBuilder {
     mutating func addCityRoad() {
         addFlatQuad(
             x0: -75.0, x1: 75.0, zNear: 75.0, zFar: -75.0, y: 0.0,
-            color: SIMD3<Float>(0.050, 0.052, 0.060),
-            params: SIMD4<Float>(0.0, 0.55, 0.0, 1.0)
+            color: SIMD3<Float>(0.040, 0.042, 0.050),
+            params: SIMD4<Float>(0.0, 0.50, 0.0, 1.0)
         )
+        // Asphalt repair patches at slightly different tone and roughness.
+        let patchSpots: [(Float, Float, Float, Float, Float)] = [
+            (71.4, -36.0, 4.6, 15.0, 0.72), (70.8, 22.0, 5.6, 9.0, 1.28),
+            (72.2, 55.0, 3.8, 12.0, 0.82), (70.4, -60.0, 5.0, 7.5, 1.20),
+            (66.0, 41.0, 3.4, 5.2, 0.86), (64.8, -9.0, 3.0, 11.0, 1.18)
+        ]
+        for spot in patchSpots {
+            let tone = spot.4
+            let patchColor = SIMD3<Float>(0.040 * tone, 0.042 * tone, 0.050 * tone)
+            for sx in [Float(-1.0), Float(1.0)] {
+                for sz in [Float(-1.0), Float(1.0)] {
+                    let px = sx * spot.0
+                    let pz = sz * spot.1
+                    let hx = spot.2 * 0.5
+                    let hz = spot.3 * 0.5
+                    addFlatQuad(
+                        x0: px - hx, x1: px + hx, zNear: pz + hz, zFar: pz - hz, y: 0.005,
+                        color: patchColor,
+                        params: SIMD4<Float>(0.0, 0.50 * tone, 0.0, 1.0)
+                    )
+                    addFlatQuad(
+                        x0: px - hz, x1: px + hz, zNear: pz + hx, zFar: pz - hx, y: 0.004,
+                        color: patchColor,
+                        params: SIMD4<Float>(0.0, 0.50 * tone, 0.0, 1.0)
+                    )
+                }
+            }
+        }
+        // Lane paint: centre dashes, kerb edge lines, stop bars and zebra crossings.
+        let white = SIMD3<Float>(0.62, 0.62, 0.58)
+        let yellow = SIMD3<Float>(0.72, 0.56, 0.18)
+        let whiteParams = SIMD4<Float>(0.0, 0.56, 0.0, 1.0)
+        let yellowParams = SIMD4<Float>(0.0, 0.56, 0.0, 1.0)
+        for s in [Float(-1.0), Float(1.0)] {
+            // Solid double yellow centre line along the cell seam.
+            for offset in [Float(-0.16), Float(0.16)] {
+                let cx = s * (75.0 - 0.16) + offset
+                addFlatQuad(
+                    x0: cx - 0.055, x1: cx + 0.055, zNear: 74.0, zFar: -74.0, y: 0.012,
+                    color: yellow, params: yellowParams
+                )
+                let cz = s * (75.0 - 0.16) + offset
+                addFlatQuad(
+                    x0: -74.0, x1: 74.0, zNear: cz + 0.055, zFar: cz - 0.055, y: 0.011,
+                    color: yellow, params: yellowParams
+                )
+            }
+            // Kerb edge lines.
+            let edgeX = s * 68.55
+            addFlatQuad(
+                x0: edgeX - 0.05, x1: edgeX + 0.05, zNear: 73.6, zFar: -73.6, y: 0.010,
+                color: white, params: whiteParams
+            )
+            let edgeZ = s * 68.55
+            addFlatQuad(
+                x0: -73.6, x1: 73.6, zNear: edgeZ + 0.05, zFar: edgeZ - 0.05, y: 0.009,
+                color: white, params: whiteParams
+            )
+            // White lane dashes between road edge and centre.
+            for k in -10...10 {
+                let along = Float(k) * 6.6 + 1.2
+                let laneX = s * 71.7
+                addFlatQuad(
+                    x0: laneX - 0.055, x1: laneX + 0.055, zNear: along + 1.5, zFar: along - 1.5, y: 0.013,
+                    color: white, params: whiteParams
+                )
+                let laneZ = s * 71.7
+                addFlatQuad(
+                    x0: along - 1.5, x1: along + 1.5, zNear: laneZ + 0.055, zFar: laneZ - 0.055, y: 0.013,
+                    color: white, params: whiteParams
+                )
+            }
+            // Zebra crossings across each approach near the four corners.
+            for c in [Float(-1.0), Float(1.0)] {
+                for m in 0..<4 {
+                    let barCenter = c * (65.9 + Float(m) * 1.10)
+                    addFlatQuad(
+                        x0: min(s * 68.75, s * 74.5), x1: max(s * 68.75, s * 74.5),
+                        zNear: barCenter + 0.30, zFar: barCenter - 0.30, y: 0.016,
+                        color: white, params: whiteParams
+                    )
+                    addFlatQuad(
+                        x0: barCenter - 0.30, x1: barCenter + 0.30,
+                        zNear: max(s * 68.75, s * 74.5), zFar: min(s * 68.75, s * 74.5), y: 0.017,
+                        color: white, params: whiteParams
+                    )
+                }
+                let stopPos = c * 70.4
+                addFlatQuad(
+                    x0: min(s * 68.75, s * 74.5), x1: max(s * 68.75, s * 74.5),
+                    zNear: stopPos + 0.16, zFar: stopPos - 0.16, y: 0.015,
+                    color: white, params: whiteParams
+                )
+            }
+        }
     }
 
     mutating func addCitySidewalk() {
         addBox(
             center: SIMD3<Float>(0.0, 0.08, 0.0),
             size: SIMD3<Float>(136.0, 0.16, 136.0),
-            color: SIMD3<Float>(0.25, 0.23, 0.235),
-            params: SIMD4<Float>(0.04, 0.62, 0.0, 0.0)
+            color: SIMD3<Float>(0.30, 0.29, 0.28),
+            params: SIMD4<Float>(0.02, 0.72, 0.0, 10.0)
         )
+        // Pale granite kerb stones around the block edge.
+        let kerbColor = SIMD3<Float>(0.43, 0.42, 0.40)
+        let kerbParams = SIMD4<Float>(0.02, 0.52, 0.0, 7.0)
+        for s in [Float(-1.0), Float(1.0)] {
+            addBox(
+                center: SIMD3<Float>(0.0, 0.085, s * 67.82),
+                size: SIMD3<Float>(136.0, 0.18, 0.38),
+                color: kerbColor, params: kerbParams
+            )
+            addBox(
+                center: SIMD3<Float>(s * 67.82, 0.085, 0.0),
+                size: SIMD3<Float>(0.38, 0.18, 136.0),
+                color: kerbColor, params: kerbParams
+            )
+        }
     }
 
     mutating func addCityCourtyard() {
@@ -98,17 +231,64 @@ extension MeshBuilder {
         addBox(
             center: SIMD3<Float>(0.0, 0.08, 0.0),
             size: SIMD3<Float>(150.0, 0.16, 29.0),
-            color: SIMD3<Float>(0.33, 0.29, 0.29),
-            params: SIMD4<Float>(0.04, 0.56, 0.0, 0.0)
+            color: SIMD3<Float>(0.38, 0.33, 0.31),
+            params: SIMD4<Float>(0.02, 0.70, 0.0, 12.0)
         )
+        // Decorative paving bands and a terracotta sea-wall edge.
+        let bandColor = SIMD3<Float>(0.50, 0.32, 0.25)
+        let bandParams = SIMD4<Float>(0.02, 0.66, 0.0, 12.0)
+        let borderColor = SIMD3<Float>(0.44, 0.42, 0.39)
+        let borderParams = SIMD4<Float>(0.02, 0.55, 0.0, 7.0)
+        for z in [Float(-8.2), Float(8.2)] {
+            addBox(
+                center: SIMD3<Float>(0.0, 0.163, z),
+                size: SIMD3<Float>(150.0, 0.014, 0.75),
+                color: bandColor, params: bandParams
+            )
+        }
+        for z in [Float(-14.25), Float(14.25)] {
+            addBox(
+                center: SIMD3<Float>(0.0, 0.168, z),
+                size: SIMD3<Float>(150.0, 0.03, 0.55),
+                color: borderColor, params: borderParams
+            )
+        }
+        for x in stride(from: Float(-67.5), through: 67.5, by: 22.5) {
+            addBox(
+                center: SIMD3<Float>(x, 0.162, 0.0),
+                size: SIMD3<Float>(0.42, 0.012, 28.0),
+                color: borderColor, params: borderParams
+            )
+        }
     }
 
     mutating func addCitySand() {
+        let sand = SIMD3<Float>(0.62, 0.50, 0.33)
+        let sandParams = SIMD4<Float>(0.0, 0.92, 0.0, 11.0)
         addBox(
             center: SIMD3<Float>(0.0, 0.025, 0.0),
             size: SIMD3<Float>(150.0, 0.05, 66.0),
-            color: SIMD3<Float>(0.58, 0.47, 0.31),
-            params: SIMD4<Float>(0.0, 0.90, 0.0, 0.0)
+            color: sand, params: sandParams
+        )
+        // Soft dunes break up the flat beach.
+        let dunes: [(Float, Float, Float, Float, Float)] = [
+            (-48.0, 6.0, 15.0, 0.48, 5.2), (12.0, 10.0, 19.0, 0.62, 6.0),
+            (52.0, 2.0, 13.0, 0.40, 4.6), (-21.0, -12.0, 11.0, 0.30, 3.8),
+            (36.0, -15.0, 12.0, 0.34, 4.0), (-64.0, -9.0, 9.0, 0.28, 3.4)
+        ]
+        for d in dunes {
+            let lighter = SIMD3<Float>(sand.x * 1.06, sand.y * 1.05, sand.z * 1.04)
+            addEllipsoid(
+                center: SIMD3<Float>(d.0, 0.03, d.1),
+                radii: SIMD3<Float>(d.2, d.3, d.4),
+                rings: 6, sectors: 12, color: lighter, params: sandParams
+            )
+        }
+        // Wet sand band near the shoreline.
+        addFlatQuad(
+            x0: -75.0, x1: 75.0, zNear: -24.5, zFar: -33.0, y: 0.054,
+            color: SIMD3<Float>(0.37, 0.30, 0.21),
+            params: SIMD4<Float>(0.0, 0.55, 0.0, 11.0)
         )
     }
 
@@ -995,6 +1175,766 @@ extension MeshBuilder {
                     normal: capNormal, color: color, params: params
                 )
             }
+        }
+    }
+
+    // MARK: - M5 facade helpers and detailed buildings
+
+    mutating func addFacadeQuadM5(
+        side: Int,
+        along: Float,
+        y: Float,
+        width: Float,
+        height: Float,
+        offset: Float,
+        color: SIMD3<Float>,
+        params: SIMD4<Float>
+    ) {
+        let hw = max(width * 0.5, 0.001)
+        let hh = max(height * 0.5, 0.001)
+        let half: Float = 10.0 - 0.15
+        switch side {
+        case 0:
+            let z = half + offset
+            addQuad(
+                SIMD3<Float>(along - hw, y - hh, z), SIMD3<Float>(along + hw, y - hh, z),
+                SIMD3<Float>(along + hw, y + hh, z), SIMD3<Float>(along - hw, y + hh, z),
+                normal: SIMD3<Float>(0, 0, 1), color: color, params: params
+            )
+        case 1:
+            let z = -half - offset
+            addQuad(
+                SIMD3<Float>(along + hw, y - hh, z), SIMD3<Float>(along - hw, y - hh, z),
+                SIMD3<Float>(along - hw, y + hh, z), SIMD3<Float>(along + hw, y + hh, z),
+                normal: SIMD3<Float>(0, 0, -1), color: color, params: params
+            )
+        case 2:
+            let x = half + offset
+            addQuad(
+                SIMD3<Float>(x, y - hh, along - hw), SIMD3<Float>(x, y - hh, along + hw),
+                SIMD3<Float>(x, y + hh, along + hw), SIMD3<Float>(x, y + hh, along - hw),
+                normal: SIMD3<Float>(1, 0, 0), color: color, params: params
+            )
+        default:
+            let x = -half - offset
+            addQuad(
+                SIMD3<Float>(x, y - hh, along + hw), SIMD3<Float>(x, y - hh, along - hw),
+                SIMD3<Float>(x, y + hh, along - hw), SIMD3<Float>(x, y + hh, along + hw),
+                normal: SIMD3<Float>(-1, 0, 0), color: color, params: params
+            )
+        }
+    }
+
+    /// Box whose inner face sits `outset` metres outside the 19.7 m core wall.
+    mutating func addFacadeBoxM5(
+        side: Int,
+        along: Float,
+        y: Float,
+        width: Float,
+        height: Float,
+        depth: Float,
+        outset: Float,
+        color: SIMD3<Float>,
+        params: SIMD4<Float>
+    ) {
+        let face: Float = 9.85
+        let centerOut = face + outset + depth * 0.5
+        switch side {
+        case 0:
+            addBox(center: SIMD3<Float>(along, y, centerOut), size: SIMD3<Float>(width, height, depth), color: color, params: params)
+        case 1:
+            addBox(center: SIMD3<Float>(along, y, -centerOut), size: SIMD3<Float>(width, height, depth), color: color, params: params)
+        case 2:
+            addBox(center: SIMD3<Float>(centerOut, y, along), size: SIMD3<Float>(depth, height, width), color: color, params: params)
+        default:
+            addBox(center: SIMD3<Float>(-centerOut, y, along), size: SIMD3<Float>(depth, height, width), color: color, params: params)
+        }
+    }
+
+    mutating func addWindowFrameM5(
+        side: Int,
+        along: Float,
+        y: Float,
+        width: Float,
+        height: Float,
+        baseOffset: Float,
+        thickness: Float,
+        color: SIMD3<Float>,
+        params: SIMD4<Float>
+    ) {
+        let off = baseOffset + 0.035
+        let t = thickness
+        addFacadeQuadM5(side: side, along: along, y: y + height * 0.5 - t * 0.5, width: width + t, height: t, offset: off, color: color, params: params)
+        addFacadeQuadM5(side: side, along: along, y: y - height * 0.5 + t * 0.5, width: width + t, height: t, offset: off, color: color, params: params)
+        addFacadeQuadM5(side: side, along: along - width * 0.5 + t * 0.5, y: y, width: t, height: height, offset: off, color: color, params: params)
+        addFacadeQuadM5(side: side, along: along + width * 0.5 - t * 0.5, y: y, width: t, height: height, offset: off, color: color, params: params)
+        // Vertical mullion and a horizontal transom create real panes.
+        addFacadeQuadM5(side: side, along: along, y: y, width: t * 0.55, height: height - t, offset: off, color: color, params: params)
+        addFacadeQuadM5(side: side, along: along, y: y + height * 0.12, width: width - t, height: t * 0.5, offset: off, color: color, params: params)
+    }
+
+    mutating func addM5CityBuilding(style: BuildingStyle, floors: Int) {
+        let f = min(max(floors, CityProto.buildingFloorMin), CityProto.buildingFloorMax)
+        let height = Float(f) * CityPlan.floorHeight
+        let artWalls: [SIMD3<Float>] = [
+            SIMD3<Float>(0.80, 0.64, 0.50), SIMD3<Float>(0.78, 0.44, 0.38),
+            SIMD3<Float>(0.56, 0.67, 0.60), SIMD3<Float>(0.77, 0.68, 0.50)
+        ]
+        let modernWalls: [SIMD3<Float>] = [
+            SIMD3<Float>(0.21, 0.33, 0.39), SIMD3<Float>(0.25, 0.29, 0.35),
+            SIMD3<Float>(0.33, 0.34, 0.37), SIMD3<Float>(0.17, 0.27, 0.34)
+        ]
+        let palette = style == .artDeco ? artWalls : modernWalls
+        let wall = palette[f % palette.count]
+        let wallParams = style == .artDeco
+            ? SIMD4<Float>(0.02, 0.78, 0.0, 5.0)
+            : SIMD4<Float>(0.08, 0.55, 0.0, 6.0)
+        let trim = style == .artDeco
+            ? SIMD3<Float>(0.90, 0.84, 0.72)
+            : SIMD3<Float>(0.15, 0.17, 0.20)
+        let trimParams = style == .artDeco
+            ? SIMD4<Float>(0.03, 0.60, 0.0, 7.0)
+            : SIMD4<Float>(0.55, 0.36, 0.0, 6.0)
+        let frameColor = style == .artDeco
+            ? SIMD3<Float>(0.86, 0.80, 0.68)
+            : SIMD3<Float>(0.075, 0.085, 0.10)
+        let frameParams = style == .artDeco
+            ? SIMD4<Float>(0.10, 0.52, 0.0, 7.0)
+            : SIMD4<Float>(0.72, 0.32, 0.0, 6.0)
+        let neon = CityProto.neonColor(wordIndex: f)
+        let neonParams = SIMD4<Float>(0.0, 0.30, 5.5, 0.0)
+        let warmLit = SIMD3<Float>(1.00, 0.70, 0.38)
+        let coolLit = SIMD3<Float>(0.62, 0.82, 1.00)
+        let glassDark = SIMD3<Float>(0.035, 0.060, 0.085)
+        let glassGlassParams = SIMD4<Float>(0.80, 0.08, 0.0, 8.0)
+        let shopGlassParams = SIMD4<Float>(0.35, 0.14, 0.40, 8.0)
+        let darkMetal = SIMD3<Float>(0.055, 0.060, 0.07)
+        let darkMetalParams = SIMD4<Float>(0.70, 0.40, 0.0, 6.0)
+
+        // Core walls.
+        addBox(
+            center: SIMD3<Float>(0.0, height * 0.5, 0.0),
+            size: SIMD3<Float>(19.7, height, 19.7),
+            color: wall, params: wallParams
+        )
+        // Corner piers and base plinth.
+        addBox(
+            center: SIMD3<Float>(0.0, 0.35, 0.0),
+            size: SIMD3<Float>(20.12, 0.70, 20.12),
+            color: trim, params: trimParams
+        )
+        for sx in [Float(-1.0), Float(1.0)] {
+            for sz in [Float(-1.0), Float(1.0)] {
+                addBox(
+                    center: SIMD3<Float>(sx * 9.82, height * 0.5, sz * 9.82),
+                    size: SIMD3<Float>(0.78, height, 0.78),
+                    color: trim, params: trimParams
+                )
+            }
+        }
+
+        for floor in 0..<f {
+            let y0 = Float(floor) * CityPlan.floorHeight
+            let isGround = floor == 0
+            for side in 0..<4 {
+                if isGround {
+                    let bays: [Float] = style == .artDeco ? [-6.4, 6.4] : [-5.1, 5.1]
+                    for (k, along) in bays.enumerated() {
+                        let shopW: Float = style == .artDeco ? 3.5 : 7.0
+                        let shopH: Float = 2.35
+                        let shopY: Float = 1.68
+                        addFacadeQuadM5(
+                            side: side, along: along, y: shopY,
+                            width: shopW - 0.12, height: shopH - 0.12, offset: 0.045,
+                            color: warmLit * 0.9, params: shopGlassParams
+                        )
+                        addWindowFrameM5(
+                            side: side, along: along, y: shopY, width: shopW, height: shopH,
+                            baseOffset: 0.045, thickness: 0.11, color: frameColor, params: frameParams
+                        )
+                        // Striped fabric awning above each shop window.
+                        let stripeA = style == .artDeco
+                            ? SIMD3<Float>(0.70, 0.20, 0.18)
+                            : SIMD3<Float>(0.10, 0.40, 0.44)
+                        let stripeB = SIMD3<Float>(0.88, 0.82, 0.70)
+                        let stripeCount = 4
+                        let stripeW = (shopW + 0.25) / Float(stripeCount)
+                        for sIdx in 0..<stripeCount {
+                            let sOff = -shopW * 0.5 - 0.125 + stripeW * (Float(sIdx) + 0.5)
+                            addFacadeBoxM5(
+                                side: side, along: along + sOff, y: 3.04,
+                                width: stripeW - 0.015, height: 0.085, depth: 0.98, outset: 0.02,
+                                color: sIdx % 2 == 0 ? stripeA : stripeB, params: frameParams
+                            )
+                        }
+                        addFacadeBoxM5(
+                            side: side, along: along, y: 2.885,
+                            width: shopW + 0.25, height: 0.22, depth: 0.055, outset: 0.96,
+                            color: stripeA, params: frameParams
+                        )
+                        if style == .artDeco {
+                            addFacadeBoxM5(
+                                side: side, along: along, y: shopY + shopH * 0.5 + 0.10,
+                                width: shopW + 0.42, height: 0.13, depth: 0.26, outset: -0.03,
+                                color: trim, params: trimParams
+                            )
+                        }
+                    }
+                    // Entrance: glass double door, stone surround, canopy and downlights.
+                    let doorW: Float = 2.35
+                    let doorH: Float = 2.55
+                    let doorY: Float = 1.44
+                    addFacadeQuadM5(
+                        side: side, along: 0.0, y: doorY, width: doorW - 0.10, height: doorH - 0.10, offset: 0.05,
+                        color: warmLit * 0.82, params: SIMD4<Float>(0.30, 0.16, 0.36, 8.0)
+                    )
+                    addWindowFrameM5(
+                        side: side, along: 0.0, y: doorY, width: doorW, height: doorH,
+                        baseOffset: 0.05, thickness: 0.12, color: frameColor, params: frameParams
+                    )
+                    addFacadeQuadM5(
+                        side: side, along: 0.0, y: doorY, width: 0.07, height: doorH - 0.12, offset: 0.12,
+                        color: frameColor, params: frameParams
+                    )
+                    // Canopy slab.
+                    addFacadeBoxM5(
+                        side: side, along: 0.0, y: 3.02, width: 3.9, height: 0.17, depth: 1.32, outset: 0.0,
+                        color: style == .artDeco ? trim : darkMetal,
+                        params: style == .artDeco ? trimParams : darkMetalParams
+                    )
+                    for postAlong in [Float(-1.72), Float(1.72)] {
+                        addFacadeBoxM5(
+                            side: side, along: postAlong, y: 1.58, width: 0.075, height: 2.82, depth: 0.075, outset: 1.16,
+                            color: style == .artDeco ? trim : darkMetal,
+                            params: style == .artDeco ? trimParams : darkMetalParams
+                        )
+                    }
+                    for lampAlong in [Float(-1.0), Float(0.0), Float(1.0)] {
+                        addFacadeBoxM5(
+                            side: side, along: lampAlong, y: 2.915, width: 0.52, height: 0.035, depth: 0.34, outset: 0.42,
+                            color: SIMD3<Float>(1.0, 0.72, 0.40), params: SIMD4<Float>(0.0, 0.3, 5.0, 0.0)
+                        )
+                    }
+                    // Soffit and sign band above the entrance.
+                    addFacadeBoxM5(
+                        side: side, along: 0.0, y: 3.26, width: 4.6, height: 0.16, depth: 0.18, outset: 0.02,
+                        color: trim, params: trimParams
+                    )
+                } else {
+                    let yCenter = y0 + 1.80
+                    if style == .artDeco {
+                        let offsets: [Float] = [-6.3, 0.0, 6.3]
+                        let winW: Float = 2.05
+                        let winH: Float = 1.95
+                        for (k, along) in offsets.enumerated() {
+                            let code = (floor * 5 + side * 3 + k * 7 + f * 2) % 7
+                            let lit = code == 1 || code == 4
+                            let useWarm = (code + floor) % 2 == 0
+                            let litColor = useWarm ? warmLit : coolLit
+                            let glassColor = lit ? litColor * 0.92 : glassDark
+                            let glassParams = lit
+                                ? SIMD4<Float>(0.18, 0.22, useWarm ? 0.64 : 0.48, 8.0)
+                                : glassGlassParams
+                            addFacadeQuadM5(
+                                side: side, along: along, y: yCenter, width: winW, height: winH,
+                                offset: 0.045, color: glassColor, params: glassParams
+                            )
+                            addWindowFrameM5(
+                                side: side, along: along, y: yCenter, width: winW, height: winH,
+                                baseOffset: 0.045, thickness: 0.105, color: frameColor, params: frameParams
+                            )
+                            // Deep stone sill and lintel.
+                            addFacadeBoxM5(
+                                side: side, along: along, y: yCenter - winH * 0.5 - 0.085, width: winW + 0.36,
+                                height: 0.14, depth: 0.28, outset: -0.04, color: trim, params: trimParams
+                            )
+                            addFacadeBoxM5(
+                                side: side, along: along, y: yCenter + winH * 0.5 + 0.09, width: winW + 0.26,
+                                height: 0.12, depth: 0.16, outset: -0.02, color: trim, params: trimParams
+                            )
+                            // Half-drawn blind on some lit windows.
+                            if lit && (floor + k + side) % 3 == 0 {
+                                addFacadeQuadM5(
+                                    side: side, along: along, y: yCenter + winH * 0.28,
+                                    width: winW - 0.14, height: winH * 0.38, offset: 0.085,
+                                    color: useWarm ? SIMD3<Float>(0.44, 0.30, 0.18) : SIMD3<Float>(0.20, 0.30, 0.40),
+                                    params: SIMD4<Float>(0.0, 0.66, 0.0, 8.0)
+                                )
+                            }
+                        }
+                        // Slender stone piers between the bays.
+                        for pierAlong in [Float(-3.15), Float(3.15)] {
+                            addFacadeBoxM5(
+                                side: side, along: pierAlong, y: y0 + 1.70, width: 0.34, height: 3.25, depth: 0.20, outset: 0.0,
+                                color: trim, params: trimParams
+                            )
+                        }
+                        // Balconies on every fourth floor, front and right faces.
+                        if floor > 0 && floor % 4 == 2 && (side == 0 || side == 2) {
+                            let balY = y0 + 0.74
+                            addFacadeBoxM5(
+                                side: side, along: 0.0, y: balY, width: 4.4, height: 0.15, depth: 1.08, outset: -0.08,
+                                color: trim, params: trimParams
+                            )
+                            addFacadeBoxM5(
+                                side: side, along: 0.0, y: balY + 1.03, width: 4.36, height: 0.07, depth: 0.07, outset: 0.94,
+                                color: darkMetal, params: darkMetalParams
+                            )
+                            for railAlong in [Float(-2.13), Float(2.13)] {
+                                addFacadeBoxM5(
+                                    side: side, along: railAlong, y: balY + 0.55, width: 0.07, height: 1.0, depth: 1.02, outset: 0.0,
+                                    color: darkMetal, params: darkMetalParams
+                                )
+                            }
+                            for postAlong in [Float(-1.55), Float(-0.52), Float(0.52), Float(1.55)] {
+                                addFacadeBoxM5(
+                                    side: side, along: postAlong, y: balY + 0.52, width: 0.055, height: 0.98, depth: 0.055, outset: 0.97,
+                                    color: darkMetal, params: darkMetalParams
+                                )
+                            }
+                        }
+                    } else {
+                        let offsets: [Float] = [-4.9, 4.9]
+                        let winW: Float = 8.4
+                        let winH: Float = 2.38
+                        for (k, along) in offsets.enumerated() {
+                            let code = (floor * 3 + side * 5 + k * 2 + f) % 5
+                            let lit = code == 1 || code == 4
+                            let useWarm = (code + side) % 2 == 0
+                            let litColor = useWarm ? warmLit : coolLit
+                            let glassColor = lit ? litColor * 0.88 : SIMD3<Float>(0.040, 0.085, 0.125)
+                            let glassParams = lit
+                                ? SIMD4<Float>(0.28, 0.18, useWarm ? 0.54 : 0.42, 8.0)
+                                : SIMD4<Float>(0.82, 0.06, 0.0, 8.0)
+                            addFacadeQuadM5(
+                                side: side, along: along, y: yCenter + 0.10, width: winW, height: winH,
+                                offset: 0.045, color: glassColor, params: glassParams
+                            )
+                            addWindowFrameM5(
+                                side: side, along: along, y: yCenter + 0.10, width: winW, height: winH,
+                                baseOffset: 0.045, thickness: 0.085, color: frameColor, params: frameParams
+                            )
+                            for extraAlong in [Float(-2.1), Float(2.1)] {
+                                addFacadeQuadM5(
+                                    side: side, along: along + extraAlong, y: yCenter + 0.10,
+                                    width: 0.06, height: winH - 0.10, offset: 0.12, color: frameColor, params: frameParams
+                                )
+                            }
+                            // Dark spandrel panel under the glazing.
+                            addFacadeBoxM5(
+                                side: side, along: along, y: yCenter - winH * 0.5 - 0.08, width: winW + 0.12,
+                                height: 0.34, depth: 0.10, outset: -0.02, color: trim, params: trimParams
+                            )
+                            // Interior ceiling light strips behind some lit panes.
+                            if lit && (floor + side + k) % 2 == 0 {
+                                addFacadeQuadM5(
+                                    side: side, along: along, y: yCenter + winH * 0.30,
+                                    width: winW - 0.5, height: 0.09, offset: 0.075,
+                                    color: useWarm ? SIMD3<Float>(1.0, 0.86, 0.62) : SIMD3<Float>(0.80, 0.92, 1.0),
+                                    params: SIMD4<Float>(0.0, 0.3, 0.95, 8.0)
+                                )
+                            }
+                        }
+                        // Glass balcony on some floors.
+                        if floor > 0 && floor % 3 == 0 && (side == 0 || side == 2) {
+                            let balY = y0 + 0.76
+                            addFacadeBoxM5(
+                                side: side, along: 0.0, y: balY, width: 5.4, height: 0.13, depth: 1.18, outset: -0.09,
+                                color: trim, params: trimParams
+                            )
+                            addFacadeBoxM5(
+                                side: side, along: 0.0, y: balY + 0.62, width: 5.0, height: 1.02, depth: 0.035, outset: 1.04,
+                                color: SIMD3<Float>(0.22, 0.38, 0.44), params: SIMD4<Float>(0.60, 0.06, 0.0, 8.0)
+                            )
+                            addFacadeBoxM5(
+                                side: side, along: 0.0, y: balY + 1.16, width: 5.06, height: 0.055, depth: 0.065, outset: 1.03,
+                                color: frameColor, params: frameParams
+                            )
+                        }
+                    }
+                    // Floor slab band around all four sides.
+                    addFacadeBoxM5(
+                        side: side, along: 0.0, y: y0, width: 19.7, height: 0.30, depth: style == .artDeco ? 0.36 : 0.30,
+                        outset: 0.0, color: trim, params: trimParams
+                    )
+                }
+                if style == .artDeco && !isGround {
+                    // Vertical neon fins running up the corners of the facade.
+                    for finAlong in [Float(-8.85), Float(8.85)] {
+                        addFacadeBoxM5(
+                            side: side, along: finAlong, y: (3.4 + height) * 0.5, width: 0.15,
+                            height: max(height - 3.4, 0.5), depth: 0.20, outset: 0.0,
+                            color: neon, params: neonParams
+                        )
+                    }
+                }
+            }
+        }
+
+        // Top cornice.
+        for side in 0..<4 {
+            addFacadeBoxM5(
+                side: side, along: 0.0, y: height - 0.10, width: 20.15, height: 0.44, depth: 0.52, outset: 0.0,
+                color: trim, params: trimParams
+            )
+        }
+        if style == .artDeco {
+            // Stepped art-deco crown with rounded tiers, neon belts and fins.
+            addBox(center: SIMD3<Float>(0, height + 0.18, 0), size: SIMD3<Float>(19.3, 0.36, 19.3), color: trim, params: trimParams)
+            addBox(center: SIMD3<Float>(0, height + 0.52, 0), size: SIMD3<Float>(16.4, 0.14, 16.4), color: neon, params: SIMD4<Float>(0.0, 0.3, 4.8, 0.0))
+            addBox(center: SIMD3<Float>(0, height + 0.80, 0), size: SIMD3<Float>(15.0, 0.54, 15.0), color: trim, params: trimParams)
+            addRoundedBox(center: SIMD3<Float>(0, height + 1.18, 0), size: SIMD3<Float>(9.8, 0.54, 9.8), roundness: 0.42, color: trim, params: trimParams)
+            addEllipsoid(center: SIMD3<Float>(0, height + 1.43, 0), radii: SIMD3<Float>(3.0, 0.15, 3.0), rings: 6, sectors: 16, color: trim, params: trimParams)
+            // Crown fins and rooftop AC units on the terrace.
+            for sx in [Float(-1.0), Float(1.0)] {
+                for sz in [Float(-1.0), Float(1.0)] {
+                    addBox(
+                        center: SIMD3<Float>(sx * 6.4, height + 1.03, sz * 6.4),
+                        size: SIMD3<Float>(1.7, 0.44, 1.25),
+                        color: SIMD3<Float>(0.30, 0.32, 0.34), params: SIMD4<Float>(0.35, 0.46, 0.0, 6.0)
+                    )
+                    addBox(
+                        center: SIMD3<Float>(sx * 6.4, height + 1.27, sz * 6.4),
+                        size: SIMD3<Float>(1.1, 0.06, 0.85),
+                        color: darkMetal, params: darkMetalParams
+                    )
+                }
+            }
+            for side in 0..<4 {
+                for finAlong in [Float(-6.2), Float(-2.2), Float(2.2), Float(6.2)] {
+                    addFacadeBoxM5(
+                        side: side, along: finAlong, y: height + 0.85, width: 0.15, height: 0.58, depth: 0.22,
+                        outset: -6.95, color: neon, params: neonParams
+                    )
+                }
+            }
+            // Rooftop water tank on the rear-left terrace corner.
+            addYLoft([
+                YLoftSection(y: height + 0.64, cx: -5.4, cz: 4.6, rx: 0.72, rz: 0.72, exponent: 1.0),
+                YLoftSection(y: height + 1.02, cx: -5.4, cz: 4.6, rx: 0.86, rz: 0.86, exponent: 1.0),
+                YLoftSection(y: height + 1.46, cx: -5.4, cz: 4.6, rx: 0.80, rz: 0.80, exponent: 1.0)
+            ], ringCount: 14, color: SIMD3<Float>(0.30, 0.20, 0.14), params: SIMD4<Float>(0.05, 0.74, 0.0, 6.0))
+            for lx in [Float(-5.9), Float(-4.9)] {
+                for lz in [Float(4.1), Float(5.1)] {
+                    addBox(center: SIMD3<Float>(lx, height + 0.75, lz), size: SIMD3<Float>(0.08, 0.34, 0.08), color: darkMetal, params: darkMetalParams)
+                }
+            }
+        } else {
+            // Modern parapet, mechanical plant, water tank and antenna mast.
+            for side in 0..<4 {
+                addFacadeQuadM5(
+                    side: side, along: 0.0, y: height - 0.42, width: 15.0, height: 0.14, offset: 0.04,
+                    color: neon, params: SIMD4<Float>(0.0, 0.30, 4.2, 0.0)
+                )
+                addFacadeBoxM5(
+                    side: side, along: 0.0, y: height + 0.34, width: 19.7, height: 0.72, depth: 0.34, outset: -0.06,
+                    color: trim, params: trimParams
+                )
+            }
+            addRoundedBox(center: SIMD3<Float>(3.5, height + 1.04, -3.0), size: SIMD3<Float>(4.8, 1.32, 3.5), roundness: 0.42, color: SIMD3<Float>(0.34, 0.36, 0.38), params: SIMD4<Float>(0.35, 0.46, 0.0, 6.0))
+            addRoundedBox(center: SIMD3<Float>(-4.3, height + 0.95, 3.4), size: SIMD3<Float>(3.6, 1.12, 3.0), roundness: 0.42, color: SIMD3<Float>(0.29, 0.31, 0.34), params: SIMD4<Float>(0.35, 0.46, 0.0, 6.0))
+            for fan in [SIMD3<Float>(2.3, 1.71, -3.0), SIMD3<Float>(4.7, 1.71, -3.0)] {
+                addYLoft([
+                    YLoftSection(y: fan.y - 0.02, cx: fan.x, cz: fan.z, rx: 0.58, rz: 0.58, exponent: 1.0),
+                    YLoftSection(y: fan.y + 0.05, cx: fan.x, cz: fan.z, rx: 0.58, rz: 0.58, exponent: 1.0)
+                ], ringCount: 14, color: darkMetal, params: darkMetalParams)
+            }
+            // Water tank on legs.
+            for lx in [Float(-4.25), Float(-3.15)] {
+                for lz in [Float(-5.15), Float(-4.05)] {
+                    addBox(center: SIMD3<Float>(lx, height + 0.82, lz), size: SIMD3<Float>(0.10, 0.44, 0.10), color: darkMetal, params: darkMetalParams)
+                }
+            }
+            addYLoft([
+                YLoftSection(y: height + 1.00, cx: -3.7, cz: -4.6, rx: 0.86, rz: 0.86, exponent: 1.0),
+                YLoftSection(y: height + 2.28, cx: -3.7, cz: -4.6, rx: 0.92, rz: 0.92, exponent: 1.0),
+                YLoftSection(y: height + 2.56, cx: -3.7, cz: -4.6, rx: 0.30, rz: 0.30, exponent: 1.0)
+            ], ringCount: 16, color: SIMD3<Float>(0.32, 0.21, 0.14), params: SIMD4<Float>(0.08, 0.70, 0.0, 6.0))
+            // Antenna mast and cross bars.
+            addBox(center: SIMD3<Float>(4.4, height + 1.85, 4.3), size: SIMD3<Float>(0.12, 2.0, 0.12), color: darkMetal, params: darkMetalParams)
+            for barY in [Float(height + 2.30), Float(height + 2.58)] {
+                addBox(center: SIMD3<Float>(4.4, barY, 4.3), size: SIMD3<Float>(0.95, 0.055, 0.055), color: darkMetal, params: darkMetalParams)
+            }
+        }
+    }
+
+    // MARK: - M5 street props
+
+    mutating func addBench() {
+        let wood = SIMD3<Float>(0.43, 0.26, 0.13)
+        let woodDark = SIMD3<Float>(0.30, 0.17, 0.08)
+        let woodParams = SIMD4<Float>(0.0, 0.72, 0.0, 0.0)
+        let iron = SIMD3<Float>(0.055, 0.060, 0.065)
+        let ironParams = SIMD4<Float>(0.72, 0.42, 0.0, 0.0)
+        for sx in [Float(-0.86), Float(0.86)] {
+            addRoundedBox(center: SIMD3<Float>(sx, 0.24, 0.0), size: SIMD3<Float>(0.09, 0.48, 0.58), roundness: 0.42, color: iron, params: ironParams)
+            addRoundedBox(center: SIMD3<Float>(sx, 0.68, -0.26), size: SIMD3<Float>(0.09, 0.62, 0.09), roundness: 0.42, color: iron, params: ironParams)
+            addRoundedBox(center: SIMD3<Float>(sx, 0.67, 0.05), size: SIMD3<Float>(0.09, 0.06, 0.62), roundness: 0.55, color: iron, params: ironParams)
+        }
+        for i in 0..<4 {
+            let z = -0.21 + Float(i) * 0.145
+            addRoundedBox(center: SIMD3<Float>(0, 0.48, z), size: SIMD3<Float>(1.94, 0.055, 0.12), roundness: 0.5, color: i % 2 == 0 ? wood : woodDark, params: woodParams)
+        }
+        for i in 0..<4 {
+            let y = 0.62 + Float(i) * 0.105
+            addRoundedBox(center: SIMD3<Float>(0, y, -0.305 - Float(i) * 0.012), size: SIMD3<Float>(1.94, 0.085, 0.055), roundness: 0.5, color: i % 2 == 0 ? wood : woodDark, params: woodParams)
+        }
+    }
+
+    mutating func addBin() {
+        let body = SIMD3<Float>(0.075, 0.18, 0.12)
+        let bodyParams = SIMD4<Float>(0.55, 0.42, 0.0, 0.0)
+        let trim = SIMD3<Float>(0.42, 0.44, 0.46)
+        let trimParams = SIMD4<Float>(0.82, 0.30, 0.0, 0.0)
+        addYLoft([
+            YLoftSection(y: 0.0, cx: 0, cz: 0, rx: 0.30, rz: 0.30, exponent: 1.0),
+            YLoftSection(y: 0.06, cx: 0, cz: 0, rx: 0.27, rz: 0.27, exponent: 1.0),
+            YLoftSection(y: 0.70, cx: 0, cz: 0, rx: 0.26, rz: 0.26, exponent: 1.0),
+            YLoftSection(y: 0.76, cx: 0, cz: 0, rx: 0.285, rz: 0.285, exponent: 1.0)
+        ], ringCount: 16, color: body, params: bodyParams)
+        addYLoft([
+            YLoftSection(y: 0.76, cx: 0, cz: 0, rx: 0.295, rz: 0.295, exponent: 1.0),
+            YLoftSection(y: 0.82, cx: 0, cz: 0, rx: 0.295, rz: 0.295, exponent: 1.0)
+        ], ringCount: 16, color: trim, params: trimParams)
+        addYLoft([
+            YLoftSection(y: 0.82, cx: 0, cz: 0, rx: 0.29, rz: 0.29, exponent: 1.0),
+            YLoftSection(y: 0.92, cx: 0, cz: 0, rx: 0.25, rz: 0.25, exponent: 1.0),
+            YLoftSection(y: 0.99, cx: 0, cz: 0, rx: 0.10, rz: 0.10, exponent: 1.0)
+        ], ringCount: 16, color: body * 1.15, params: bodyParams)
+        addRoundedBox(center: SIMD3<Float>(0, 0.94, 0.20), size: SIMD3<Float>(0.44, 0.10, 0.10), roundness: 0.6, color: SIMD3<Float>(0.015, 0.015, 0.02), params: SIMD4<Float>(0.1, 0.8, 0.0, 0.0))
+    }
+
+    mutating func addHydrant() {
+        let red = SIMD3<Float>(0.60, 0.11, 0.09)
+        let redParams = SIMD4<Float>(0.35, 0.42, 0.0, 0.0)
+        let cap = SIMD3<Float>(0.60, 0.50, 0.22)
+        let capParams = SIMD4<Float>(0.75, 0.34, 0.0, 0.0)
+        addYLoft([
+            YLoftSection(y: 0.0, cx: 0, cz: 0, rx: 0.19, rz: 0.19, exponent: 0.8),
+            YLoftSection(y: 0.07, cx: 0, cz: 0, rx: 0.19, rz: 0.19, exponent: 0.8),
+            YLoftSection(y: 0.12, cx: 0, cz: 0, rx: 0.13, rz: 0.13, exponent: 0.9),
+            YLoftSection(y: 0.55, cx: 0, cz: 0, rx: 0.115, rz: 0.115, exponent: 0.9),
+            YLoftSection(y: 0.61, cx: 0, cz: 0, rx: 0.135, rz: 0.135, exponent: 0.9)
+        ], ringCount: 14, color: red, params: redParams)
+        addEllipsoid(center: SIMD3<Float>(0, 0.63, 0), radii: SIMD3<Float>(0.125, 0.10, 0.125), rings: 5, sectors: 12, color: red, params: redParams)
+        addYLoft([
+            YLoftSection(y: 0.70, cx: 0, cz: 0, rx: 0.055, rz: 0.055, exponent: 0.8),
+            YLoftSection(y: 0.78, cx: 0, cz: 0, rx: 0.075, rz: 0.075, exponent: 0.8)
+        ], ringCount: 6, color: cap, params: capParams)
+        for sx in [Float(-1.0), Float(1.0)] {
+            addEllipsoid(center: SIMD3<Float>(sx * 0.16, 0.40, 0), radii: SIMD3<Float>(0.085, 0.07, 0.095), rings: 5, sectors: 10, color: red, params: redParams)
+            addEllipsoid(center: SIMD3<Float>(sx * 0.22, 0.40, 0), radii: SIMD3<Float>(0.035, 0.075, 0.075), rings: 5, sectors: 10, color: cap, params: capParams)
+        }
+        addEllipsoid(center: SIMD3<Float>(0, 0.40, 0.155), radii: SIMD3<Float>(0.095, 0.085, 0.055), rings: 5, sectors: 10, color: cap, params: capParams)
+    }
+
+    mutating func addTrafficLight() {
+        let metal = SIMD3<Float>(0.055, 0.065, 0.065)
+        let metalParams = SIMD4<Float>(0.72, 0.38, 0.0, 0.0)
+        let housing = SIMD3<Float>(0.11, 0.085, 0.035)
+        let housingParams = SIMD4<Float>(0.25, 0.58, 0.0, 0.0)
+        let concrete = SIMD3<Float>(0.34, 0.33, 0.31)
+        let concreteParams = SIMD4<Float>(0.02, 0.70, 0.0, 7.0)
+        addYLoft([
+            YLoftSection(y: 0.0, cx: 0, cz: 0, rx: 0.24, rz: 0.24, exponent: 1.0),
+            YLoftSection(y: 0.20, cx: 0, cz: 0, rx: 0.22, rz: 0.22, exponent: 1.0),
+            YLoftSection(y: 0.28, cx: 0, cz: 0, rx: 0.13, rz: 0.13, exponent: 1.0)
+        ], ringCount: 12, color: concrete, params: concreteParams)
+        addYLoft([
+            YLoftSection(y: 0.24, cx: 0, cz: 0, rx: 0.10, rz: 0.10, exponent: 1.0),
+            YLoftSection(y: 4.55, cx: 0, cz: 0, rx: 0.075, rz: 0.075, exponent: 1.0),
+            YLoftSection(y: 4.72, cx: 0, cz: 0, rx: 0.10, rz: 0.10, exponent: 1.0)
+        ], ringCount: 10, color: metal, params: metalParams)
+        // Mast arm along +Z and signal head.
+        addZLoft([
+            ZLoftSection(z: 0.0, cx: 0, cy: 4.30, rx: 0.07, ry: 0.07, exponent: 1.0),
+            ZLoftSection(z: 2.55, cx: 0, cy: 4.30, rx: 0.06, ry: 0.06, exponent: 1.0)
+        ], ringCount: 10, color: metal, params: metalParams)
+        addRoundedBox(center: SIMD3<Float>(0, 3.78, 2.05), size: SIMD3<Float>(0.44, 1.20, 0.30), roundness: 0.4, color: housing, params: housingParams)
+        addBox(center: SIMD3<Float>(0, 3.78, 2.19), size: SIMD3<Float>(0.62, 1.36, 0.045), color: SIMD3<Float>(0.025, 0.028, 0.03), params: SIMD4<Float>(0.2, 0.7, 0.0, 0.0))
+        let lensColors: [(Float, SIMD3<Float>, Float)] = [
+            (4.15, SIMD3<Float>(1.00, 0.08, 0.04), 7.0),
+            (3.78, SIMD3<Float>(1.00, 0.62, 0.08), 0.25),
+            (3.41, SIMD3<Float>(0.12, 0.95, 0.36), 0.25)
+        ]
+        for lens in lensColors {
+            addZLoft([
+                ZLoftSection(z: 2.20, cx: 0, cy: lens.0, rx: 0.135, ry: 0.135, exponent: 1.0),
+                ZLoftSection(z: 2.26, cx: 0, cy: lens.0, rx: 0.135, ry: 0.135, exponent: 1.0),
+                ZLoftSection(z: 2.29, cx: 0, cy: lens.0, rx: 0.095, ry: 0.095, exponent: 1.0)
+            ], ringCount: 14, color: lens.1, params: SIMD4<Float>(0.1, 0.2, lens.2, 0.0))
+            addBox(center: SIMD3<Float>(0, lens.0 + 0.155, 2.34), size: SIMD3<Float>(0.34, 0.045, 0.16), color: housing, params: housingParams)
+        }
+        // Pedestrian signal box on the pole.
+        addRoundedBox(center: SIMD3<Float>(0, 2.38, 0.13), size: SIMD3<Float>(0.36, 0.42, 0.18), roundness: 0.4, color: housing, params: housingParams)
+        addBox(center: SIMD3<Float>(0, 2.38, 0.225), size: SIMD3<Float>(0.26, 0.32, 0.03), color: SIMD3<Float>(1.0, 0.34, 0.08), params: SIMD4<Float>(0.0, 0.3, 2.6, 0.0))
+    }
+
+    mutating func addBusStop() {
+        let metal = SIMD3<Float>(0.07, 0.08, 0.09)
+        let metalParams = SIMD4<Float>(0.72, 0.36, 0.0, 0.0)
+        let glass = SIMD3<Float>(0.10, 0.20, 0.24)
+        let glassParams = SIMD4<Float>(0.60, 0.07, 0.0, 8.0)
+        let wood = SIMD3<Float>(0.42, 0.26, 0.13)
+        let woodParams = SIMD4<Float>(0.0, 0.72, 0.0, 0.0)
+        // Four posts and roof.
+        for px in [Float(-2.15), Float(2.15)] {
+            for pz in [Float(-0.72), Float(0.72)] {
+                addRoundedBox(center: SIMD3<Float>(px, 1.28, pz), size: SIMD3<Float>(0.09, 2.56, 0.09), roundness: 0.5, color: metal, params: metalParams)
+            }
+        }
+        addRoundedBox(center: SIMD3<Float>(0, 2.63, 0.0), size: SIMD3<Float>(4.9, 0.16, 1.95), roundness: 0.35, color: metal, params: metalParams)
+        addBox(center: SIMD3<Float>(0, 2.72, 0.0), size: SIMD3<Float>(4.1, 0.05, 1.2), color: SIMD3<Float>(0.09, 0.11, 0.12), params: metalParams)
+        // Warm ceiling strip.
+        addBox(center: SIMD3<Float>(0, 2.53, 0.0), size: SIMD3<Float>(2.9, 0.045, 0.16), color: SIMD3<Float>(1.0, 0.74, 0.42), params: SIMD4<Float>(0.0, 0.3, 4.5, 0.0))
+        // Back glass panels.
+        for i in 0..<3 {
+            addRoundedBox(center: SIMD3<Float>(-1.42 + Float(i) * 1.42, 1.36, -0.74), size: SIMD3<Float>(1.28, 1.92, 0.04), roundness: 0.25, color: glass, params: glassParams)
+        }
+        addBox(center: SIMD3<Float>(0, 2.34, -0.74), size: SIMD3<Float>(4.3, 0.07, 0.08), color: metal, params: metalParams)
+        // Illuminated advert panel on the right side.
+        addRoundedBox(center: SIMD3<Float>(2.19, 1.42, 0.0), size: SIMD3<Float>(0.10, 1.95, 1.25), roundness: 0.3, color: SIMD3<Float>(0.03, 0.05, 0.07), params: metalParams)
+        addBox(center: SIMD3<Float>(2.25, 1.54, 0.0), size: SIMD3<Float>(0.025, 1.30, 0.96), color: SIMD3<Float>(0.10, 0.82, 0.92), params: SIMD4<Float>(0.0, 0.28, 2.2, 0.0))
+        addBox(center: SIMD3<Float>(2.266, 2.02, 0.0), size: SIMD3<Float>(0.02, 0.20, 0.78), color: SIMD3<Float>(1.0, 0.36, 0.60), params: SIMD4<Float>(0.0, 0.28, 2.4, 0.0))
+        // Bench slats inside the shelter.
+        for i in 0..<4 {
+            addRoundedBox(center: SIMD3<Float>(0, 0.47, -0.42 + Float(i) * 0.13), size: SIMD3<Float>(3.3, 0.055, 0.105), roundness: 0.5, color: i % 2 == 0 ? wood : wood * 0.82, params: woodParams)
+        }
+        for sx in [Float(-1.25), Float(1.25)] {
+            addBox(center: SIMD3<Float>(sx, 0.25, -0.24), size: SIMD3<Float>(0.07, 0.42, 0.46), color: metal, params: metalParams)
+        }
+        // Route sign pole with small lit board.
+        addYLoft([
+            YLoftSection(y: 0.0, cx: 2.62, cz: 0.85, rx: 0.075, rz: 0.075, exponent: 1.0),
+            YLoftSection(y: 0.12, cx: 2.62, cz: 0.85, rx: 0.075, rz: 0.075, exponent: 1.0),
+            YLoftSection(y: 3.10, cx: 2.62, cz: 0.85, rx: 0.05, rz: 0.05, exponent: 1.0)
+        ], ringCount: 10, color: metal, params: metalParams)
+        addRoundedBox(center: SIMD3<Float>(2.62, 2.74, 0.85), size: SIMD3<Float>(0.72, 0.62, 0.09), roundness: 0.35, color: SIMD3<Float>(0.08, 0.26, 0.50), params: SIMD4<Float>(0.15, 0.4, 0.35, 0.0))
+        addBox(center: SIMD3<Float>(2.62, 2.80, 0.90), size: SIMD3<Float>(0.48, 0.10, 0.02), color: SIMD3<Float>(0.92, 0.94, 0.96), params: SIMD4<Float>(0.0, 0.45, 0.25, 0.0))
+        addBox(center: SIMD3<Float>(2.62, 2.62, 0.90), size: SIMD3<Float>(0.32, 0.08, 0.02), color: SIMD3<Float>(0.92, 0.94, 0.96), params: SIMD4<Float>(0.0, 0.45, 0.25, 0.0))
+    }
+
+    mutating func addRoadSign() {
+        let metal = SIMD3<Float>(0.42, 0.44, 0.46)
+        let metalParams = SIMD4<Float>(0.80, 0.32, 0.0, 0.0)
+        addYLoft([
+            YLoftSection(y: 0.0, cx: 0, cz: 0, rx: 0.045, rz: 0.045, exponent: 1.0),
+            YLoftSection(y: 2.95, cx: 0, cz: 0, rx: 0.04, rz: 0.04, exponent: 1.0)
+        ], ringCount: 8, color: metal, params: metalParams)
+        // Green direction board with white border and arrow bars.
+        addRoundedBox(center: SIMD3<Float>(0, 2.64, 0.04), size: SIMD3<Float>(1.22, 0.46, 0.05), roundness: 0.3, color: SIMD3<Float>(0.05, 0.30, 0.22), params: metalParams)
+        let white = SIMD3<Float>(0.90, 0.90, 0.86)
+        let whiteParams = SIMD4<Float>(0.10, 0.45, 0.0, 0.0)
+        for borderY in [Float(2.64 + 0.19), Float(2.64 - 0.19)] {
+            addBox(center: SIMD3<Float>(0, borderY, 0.072), size: SIMD3<Float>(1.10, 0.035, 0.018), color: white, params: whiteParams)
+        }
+        addBox(center: SIMD3<Float>(-0.12, 2.66, 0.074), size: SIMD3<Float>(0.62, 0.07, 0.016), color: white, params: whiteParams)
+        addBox(center: SIMD3<Float>(0.22, 2.72, 0.074), size: SIMD3<Float>(0.09, 0.20, 0.016), color: white, params: whiteParams)
+        addBox(center: SIMD3<Float>(0.15, 2.62, 0.074), size: SIMD3<Float>(0.22, 0.07, 0.016), color: white, params: whiteParams)
+        // Round speed limit sign below.
+        addZLoft([
+            ZLoftSection(z: 0.045, cx: 0, cy: 2.08, rx: 0.30, ry: 0.30, exponent: 1.0),
+            ZLoftSection(z: 0.085, cx: 0, cy: 2.08, rx: 0.30, ry: 0.30, exponent: 1.0)
+        ], ringCount: 20, color: SIMD3<Float>(0.70, 0.08, 0.06), params: metalParams)
+        addZLoft([
+            ZLoftSection(z: 0.086, cx: 0, cy: 2.08, rx: 0.225, ry: 0.225, exponent: 1.0),
+            ZLoftSection(z: 0.105, cx: 0, cy: 2.08, rx: 0.225, ry: 0.225, exponent: 1.0)
+        ], ringCount: 20, color: white, params: whiteParams)
+        let ink = SIMD3<Float>(0.04, 0.045, 0.05)
+        let inkParams = SIMD4<Float>(0.05, 0.6, 0.0, 0.0)
+        addBox(center: SIMD3<Float>(-0.085, 2.08, 0.112), size: SIMD3<Float>(0.075, 0.18, 0.016), color: ink, params: inkParams)
+        addBox(center: SIMD3<Float>(-0.085, 2.15, 0.112), size: SIMD3<Float>(0.15, 0.045, 0.016), color: ink, params: inkParams)
+        addBox(center: SIMD3<Float>(0.03, 2.08, 0.112), size: SIMD3<Float>(0.07, 0.18, 0.016), color: ink, params: inkParams)
+        addBox(center: SIMD3<Float>(0.11, 2.08, 0.112), size: SIMD3<Float>(0.07, 0.18, 0.016), color: ink, params: inkParams)
+        // Small blue street-name plate near the base.
+        addRoundedBox(center: SIMD3<Float>(0, 1.56, 0.04), size: SIMD3<Float>(0.78, 0.20, 0.045), roundness: 0.3, color: SIMD3<Float>(0.06, 0.20, 0.44), params: metalParams)
+        addBox(center: SIMD3<Float>(0, 1.56, 0.067), size: SIMD3<Float>(0.62, 0.045, 0.014), color: white, params: whiteParams)
+    }
+
+    mutating func addFireEscape() {
+        let iron = SIMD3<Float>(0.045, 0.050, 0.055)
+        let ironParams = SIMD4<Float>(0.62, 0.48, 0.0, 6.0)
+        let levels: [Float] = [0.12, 3.32]
+        for (index, y0) in levels.enumerated() {
+            addBox(center: SIMD3<Float>(0, y0, 0.58), size: SIMD3<Float>(2.70, 0.075, 1.12), color: iron, params: ironParams)
+            // Grating slats.
+            for i in 0..<7 {
+                addBox(center: SIMD3<Float>(-1.14 + Float(i) * 0.38, y0 + 0.055, 0.58), size: SIMD3<Float>(0.05, 0.018, 1.02), color: iron * 1.25, params: ironParams)
+            }
+            // Railings: front, sides and slim posts.
+            addBox(center: SIMD3<Float>(0, y0 + 1.06, 1.14), size: SIMD3<Float>(2.78, 0.06, 0.06), color: iron, params: ironParams)
+            addBox(center: SIMD3<Float>(0, y0 + 0.60, 1.14), size: SIMD3<Float>(2.78, 0.04, 0.04), color: iron, params: ironParams)
+            for sx in [Float(-1.36), Float(1.36)] {
+                addBox(center: SIMD3<Float>(sx, y0 + 1.06, 0.58), size: SIMD3<Float>(0.06, 0.06, 1.14), color: iron, params: ironParams)
+                addBox(center: SIMD3<Float>(sx, y0 + 0.58, 1.14), size: SIMD3<Float>(0.06, 1.04, 0.06), color: iron, params: ironParams)
+                addBox(center: SIMD3<Float>(sx, y0 + 0.58, 0.08), size: SIMD3<Float>(0.06, 1.04, 0.06), color: iron, params: ironParams)
+            }
+            for px in [Float(-0.68), Float(0.0), Float(0.68)] {
+                addBox(center: SIMD3<Float>(px, y0 + 0.56, 1.14), size: SIMD3<Float>(0.045, 0.96, 0.045), color: iron, params: ironParams)
+            }
+            // Wall brackets.
+            for bx in [Float(-0.95), Float(0.95)] {
+                addBox(center: SIMD3<Float>(bx, y0 - 0.18, 0.24), size: SIMD3<Float>(0.07, 0.07, 0.50), color: iron, params: ironParams)
+                addBox(center: SIMD3<Float>(bx, y0 - 0.30, 0.02), size: SIMD3<Float>(0.10, 0.40, 0.06), color: iron, params: ironParams)
+            }
+            // Ladder to the next level (top level has a short access ladder).
+            let ladderZ: Float = 0.42
+            let ladderX: Float = 0.76
+            let ladderBottom = y0 + 0.12
+            let ladderTop: Float = index == 0 ? 3.48 : (y0 + 0.45)
+            let midY = (ladderBottom + ladderTop) * 0.5
+            for sx in [Float(-0.27), Float(0.27)] {
+                addBox(center: SIMD3<Float>(ladderX + sx, midY, ladderZ), size: SIMD3<Float>(0.055, ladderTop - ladderBottom, 0.055), color: iron, params: ironParams)
+            }
+            let rungCount = index == 0 ? 10 : 2
+            for r in 0..<rungCount {
+                let t = (Float(r) + 0.5) / Float(rungCount)
+                let ry = ladderBottom + (ladderTop - ladderBottom) * t
+                addBox(center: SIMD3<Float>(ladderX, ry, ladderZ + 0.02), size: SIMD3<Float>(0.52, 0.042, 0.055), color: iron, params: ironParams)
+            }
+        }
+    }
+
+    /// Soft neon light pool on the street. Opaque additive-style rings fade
+    /// into asphalt tone by day and glow strongly at night.
+    mutating func addNeonPool(color: SIMD3<Float>) {
+        let radii: [Float] = [0.16, 0.34, 0.53, 0.71, 0.87, 1.0]
+        let strength: [Float] = [1.0, 0.84, 0.62, 0.40, 0.20, 0.04]
+        let asphalt = SIMD3<Float>(0.050, 0.053, 0.062)
+        let sectors = 18
+        let baseY: Float = 0.0
+        for ringIndex in 0..<(radii.count - 1) {
+            let r0 = radii[ringIndex]
+            let r1 = radii[ringIndex + 1]
+            let s0 = strength[ringIndex]
+            let s1 = strength[ringIndex + 1]
+            let c0 = asphalt + color * (0.52 * s0)
+            let c1 = asphalt + color * (0.52 * s1)
+            for k in 0..<sectors {
+                let a0 = Float(k) * (2.0 * Float.pi / Float(sectors))
+                let a1 = Float(k + 1) * (2.0 * Float.pi / Float(sectors))
+                let p0 = SIMD3<Float>(cosf(a0) * r0, baseY, sinf(a0) * r0)
+                let p1 = SIMD3<Float>(cosf(a1) * r0, baseY, sinf(a1) * r0)
+                let p2 = SIMD3<Float>(cosf(a1) * r1, baseY, sinf(a1) * r1)
+                let p3 = SIMD3<Float>(cosf(a0) * r1, baseY, sinf(a0) * r1)
+                let p0v = addLoftVertex(p0, normal: SIMD3<Float>(0, 1, 0), color: c0, params: SIMD4<Float>(0.0, 0.42, 3.6 * s0, 0.0))
+                let p1v = addLoftVertex(p1, normal: SIMD3<Float>(0, 1, 0), color: c0, params: SIMD4<Float>(0.0, 0.42, 3.6 * s0, 0.0))
+                let p2v = addLoftVertex(p2, normal: SIMD3<Float>(0, 1, 0), color: c1, params: SIMD4<Float>(0.0, 0.42, 3.6 * s1, 0.0))
+                let p3v = addLoftVertex(p3, normal: SIMD3<Float>(0, 1, 0), color: c1, params: SIMD4<Float>(0.0, 0.42, 3.6 * s1, 0.0))
+                addTriangle(p0v, p2v, p1v)
+                addTriangle(p0v, p3v, p2v)
+            }
+        }
+        // Bright centre disc.
+        let cCenter = asphalt + color * 0.68
+        let cVertex = addLoftVertex(SIMD3<Float>(0, baseY, 0), normal: SIMD3<Float>(0, 1, 0), color: cCenter, params: SIMD4<Float>(0.0, 0.42, 4.8, 0.0))
+        var ringVerts: [UInt32] = []
+        for k in 0..<sectors {
+            let a = Float(k) * (2.0 * Float.pi / Float(sectors))
+            ringVerts.append(addLoftVertex(SIMD3<Float>(cosf(a) * radii[0], baseY, sinf(a) * radii[0]), normal: SIMD3<Float>(0, 1, 0), color: cCenter, params: SIMD4<Float>(0.0, 0.42, 4.8, 0.0)))
+        }
+        for k in 0..<sectors {
+            addTriangle(cVertex, ringVerts[(k + 1) % sectors], ringVerts[k])
         }
     }
 

@@ -630,7 +630,7 @@ checkEqual(CityProto.building(style: .modern, floors: 14), 29, "last building pr
 checkEqual(CityProto.signBase, 30, "sign prototype base index")
 checkEqual(CityProto.signCount, 10, "ten neon sign prototypes")
 checkEqual(CityProto.player, 42, "player prototype index")
-checkEqual(CityProto.prototypeCount, 52, "52 shared prototypes")
+checkEqual(CityProto.prototypeCount, 74, "74 shared prototypes")
 
 var deterministicCity = true
 var sameChunkInstances = 0
@@ -1601,10 +1601,280 @@ let m4WheelProtoMaxR = m4WheelProto.vertices.map { sqrtf($0.position.y * $0.posi
 check(m4WheelProtoMaxR > 0.98 && m4WheelProtoMaxR <= 1.001, "wheel prototype has unit radius")
 check(abs(m4WheelProtoMaxX - 0.55) < 0.05, "wheel prototype axle runs along local X")
 
+// MARK: - M5 character rig, detailed buildings, cars, props, atmosphere support
+
+func m5PlayerState(speed: Float = 0.0, sprinting: Bool = false, grounded: Bool = true, stride: Float = 0.0, vertical: Float = 0.0) -> PlayerState {
+    PlayerState(
+        position: SIMD3<Float>(0.0, 0.0, 0.0),
+        yaw: 0.0,
+        verticalVelocity: vertical,
+        grounded: grounded,
+        stamina: PlayerPhysicsConstants.maxStamina,
+        horizontalVelocity: SIMD2<Float>(0.0, speed),
+        speed: speed,
+        isSprinting: sprinting,
+        stridePhase: stride
+    )
+}
+
+let m5Origin = SIMD3<Float>(0.0, 0.0, 0.0)
+let m5IdlePose = CharacterRig.solve(animation: CharacterAnimationState(), basePosition: m5Origin, yaw: 0.0)
+checkEqual(m5IdlePose.parts.count, 16, "character rig emits sixteen articulated parts")
+let m5CharacterProtoSet = Set(m5IdlePose.parts.map { $0.prototype })
+checkEqual(m5CharacterProtoSet.count, 10, "character rig shares ten body-part prototypes")
+var m5CharacterProtosOK = true
+for proto in m5CharacterProtoSet {
+    if proto < CityProto.charHips || proto > CityProto.charFoot { m5CharacterProtosOK = false }
+}
+check(m5CharacterProtosOK, "character part prototypes use the char range")
+check(abs(min(m5IdlePose.leftFootSoleY, m5IdlePose.rightFootSoleY)) < 0.03, "idle feet stay planted on the ground")
+check(abs(m5IdlePose.leftFootSoleY) < 0.08 && abs(m5IdlePose.rightFootSoleY) < 0.08, "both idle soles rest near ground level")
+check(m5IdlePose.headHeight > 1.60 && m5IdlePose.headHeight < 1.98, "character stands at human height (\(m5IdlePose.headHeight) m)")
+check(m5IdlePose.hipsHeight > 0.82 && m5IdlePose.hipsHeight < 1.18, "character hips sit at human hip height")
+
+// Idle breathing raises the head and torso slightly without lifting the feet.
+var m5BreathAnim = CharacterAnimationState()
+let m5IdleT0 = CharacterRig.solve(animation: m5BreathAnim, basePosition: m5Origin, yaw: 0.0)
+m5BreathAnim.idleTime = Float.pi / (2.0 * 1.65)
+let m5IdleT1 = CharacterRig.solve(animation: m5BreathAnim, basePosition: m5Origin, yaw: 0.0)
+check(abs(m5IdleT1.headHeight - m5IdleT0.headHeight) > 0.002, "idle breathing moves the head and torso")
+check(abs(m5IdleT1.parts[1].transform.columns.3.y - m5IdleT0.parts[1].transform.columns.3.y) > 0.001, "idle breathing lifts the torso bone")
+check(abs(min(m5IdleT1.leftFootSoleY, m5IdleT1.rightFootSoleY)) < 0.03, "idle breathing keeps feet planted")
+
+// Idle weight shift moves the hips sideways while the feet counter-shift.
+var m5ShiftA = CharacterAnimationState()
+m5ShiftA.idleTime = Float.pi / (2.0 * 0.55)
+var m5ShiftB = CharacterAnimationState()
+m5ShiftB.idleTime = m5ShiftA.idleTime + Float.pi / 0.55
+let m5ShiftPoseA = CharacterRig.solve(animation: m5ShiftA, basePosition: m5Origin, yaw: 0.0)
+let m5ShiftPoseB = CharacterRig.solve(animation: m5ShiftB, basePosition: m5Origin, yaw: 0.0)
+let m5HipShift = abs(m5ShiftPoseA.parts[0].transform.columns.3.x - m5ShiftPoseB.parts[0].transform.columns.3.x)
+check(m5HipShift > 0.025, "idle weight shift moves the hips sideways (\(m5HipShift) m)")
+let m5FootShiftL = abs(m5ShiftPoseA.parts[12].transform.columns.3.x - m5ShiftPoseB.parts[12].transform.columns.3.x)
+let m5FootShiftR = abs(m5ShiftPoseA.parts[15].transform.columns.3.x - m5ShiftPoseB.parts[15].transform.columns.3.x)
+check(m5FootShiftL < 0.05 && m5FootShiftR < 0.05, "idle weight shift keeps the feet planted")
+
+// Walk cycle: alternating planted feet, lifted swing feet and opposite arm swing.
+var m5WalkAnim = CharacterAnimationState(idleTime: 0.0, moveBlend: 1.0, jogBlend: 0.0, sprintBlend: 0.0, airBlend: 0.0, landingTimer: 0.0, enterCarBlend: 0.0, phase: 0.0)
+var m5WalkPlanted = true
+var m5WalkPoses: [CharacterPoseResult] = []
+for step in 0..<8 {
+    m5WalkAnim.phase = Float(step) * (Float.pi * 0.25)
+    let pose = CharacterRig.solve(animation: m5WalkAnim, basePosition: m5Origin, yaw: 0.0)
+    m5WalkPoses.append(pose)
+    if abs(min(pose.leftFootSoleY, pose.rightFootSoleY)) > 0.035 {
+        m5WalkPlanted = false
+    }
+}
+check(m5WalkPlanted, "walk cycle plants one foot on every sampled frame")
+// phase 3*pi/2: left leg swings forward (lifted), right stays planted.
+let m5WalkLeftSwing = m5WalkPoses[6]
+let m5WalkRightSwing = m5WalkPoses[2]
+check(m5WalkLeftSwing.leftFootSoleY - m5WalkLeftSwing.rightFootSoleY > 0.05, "walk cycle lifts the left foot during its swing")
+check(m5WalkRightSwing.rightFootSoleY - m5WalkRightSwing.leftFootSoleY > 0.05, "walk cycle lifts the right foot during its swing")
+// phase 0: left leg forward, so the left arm swings back and the right arm forward.
+let m5WalkFrontLeft = m5WalkPoses[0]
+let m5WalkFrontRight = m5WalkPoses[4]
+check(m5WalkFrontLeft.leftHandForward < m5WalkFrontLeft.rightHandForward - 0.10, "walk arms swing opposite the left leg")
+check(m5WalkFrontRight.rightHandForward < m5WalkFrontRight.leftHandForward - 0.10, "walk arms swing opposite the right leg")
+check(m5WalkFrontLeft.parts[4].transform.columns.3.y > 0.0 && m5WalkFrontLeft.parts[11].transform.columns.3.y > 0.0, "walk bones stay in the upper body hierarchy")
+
+// Jog and sprint widen the arm swing and stride.
+var m5JogAnim = CharacterAnimationState(idleTime: 0.0, moveBlend: 1.0, jogBlend: 1.0, sprintBlend: 0.0, airBlend: 0.0, landingTimer: 0.0, enterCarBlend: 0.0, phase: 0.0)
+var m5SprintAnim = CharacterAnimationState(idleTime: 0.0, moveBlend: 1.0, jogBlend: 1.0, sprintBlend: 1.0, airBlend: 0.0, landingTimer: 0.0, enterCarBlend: 0.0, phase: 0.0)
+let m5JogPose = CharacterRig.solve(animation: m5JogAnim, basePosition: m5Origin, yaw: 0.0)
+let m5SprintPose = CharacterRig.solve(animation: m5SprintAnim, basePosition: m5Origin, yaw: 0.0)
+m5JogAnim.phase = Float.pi * 0.5
+m5SprintAnim.phase = Float.pi * 0.5
+let m5JogPass = CharacterRig.solve(animation: m5JogAnim, basePosition: m5Origin, yaw: 0.0)
+let m5SprintPass = CharacterRig.solve(animation: m5SprintAnim, basePosition: m5Origin, yaw: 0.0)
+m5JogAnim.phase = Float.pi
+m5SprintAnim.phase = Float.pi
+let m5JogBack = CharacterRig.solve(animation: m5JogAnim, basePosition: m5Origin, yaw: 0.0)
+let m5SprintBack = CharacterRig.solve(animation: m5SprintAnim, basePosition: m5Origin, yaw: 0.0)
+let m5WalkArmRange = abs(m5WalkFrontRight.leftHandForward - m5WalkFrontLeft.leftHandForward)
+let m5JogArmRange = abs(m5JogBack.leftHandForward - m5JogPose.leftHandForward)
+let m5SprintArmRange = abs(m5SprintBack.leftHandForward - m5SprintPose.leftHandForward)
+check(m5JogArmRange > m5WalkArmRange * 1.15, "jog swings the arms harder than walking (\(m5JogArmRange) vs \(m5WalkArmRange))")
+check(m5SprintArmRange > m5JogArmRange * 1.10, "sprint swings the arms harder than jogging (\(m5SprintArmRange) vs \(m5JogArmRange))")
+check(m5SprintPass.rightFootSoleY - m5SprintPass.leftFootSoleY > m5JogPass.rightFootSoleY - m5JogPass.leftFootSoleY, "sprint lifts the swing leg higher than jogging")
+
+// Animation state machine: walk -> jog -> sprint -> air -> landing.
+var m5State = CharacterAnimationState()
+let m5RunState = m5PlayerState(speed: 6.6, sprinting: true, stride: 1.2)
+for _ in 0..<30 {
+    m5State = CharacterRig.updatedAnimation(m5State, state: m5RunState, deltaTime: 1.0 / 60.0, landed: false)
+}
+check(m5State.moveBlend > 0.9 && m5State.jogBlend > 0.85 && m5State.sprintBlend > 0.85, "rig blends idle into sprint with speed")
+check(abs(m5State.phase - 1.2) < 0.001, "rig copies the stride phase from player state")
+let m5AirState = m5PlayerState(speed: 5.0, sprinting: false, grounded: false, stride: 1.2, vertical: 4.0)
+for _ in 0..<18 {
+    m5State = CharacterRig.updatedAnimation(m5State, state: m5AirState, deltaTime: 1.0 / 60.0, landed: false)
+}
+check(m5State.airBlend > 0.8, "rig blends into the jump pose while airborne")
+let m5LandState = m5PlayerState(speed: 0.0, sprinting: false, grounded: true, stride: 1.2)
+m5State = CharacterRig.updatedAnimation(m5State, state: m5LandState, deltaTime: 1.0 / 60.0, landed: true)
+checkNear(m5State.landingTimer, CharacterRig.landingDuration, tolerance: 0.001, "rig starts the landing crouch on touchdown")
+
+// Jump tuck and landing crouch change the skeleton pose.
+var m5AirAnim = CharacterAnimationState()
+m5AirAnim.airBlend = 1.0
+let m5AirPose = CharacterRig.solve(animation: m5AirAnim, basePosition: SIMD3<Float>(0.0, 1.0, 0.0), yaw: 0.3)
+let m5IdleLegSpan = m5IdlePose.parts[12].transform.columns.3.y - m5IdlePose.hipsHeight
+let m5AirLegSpan = (m5AirPose.parts[12].transform.columns.3.y - m5AirPose.hipsHeight)
+check(m5AirLegSpan > m5IdleLegSpan + 0.04, "jump pose tucks both legs up toward the hips")
+var m5LandAnim = CharacterAnimationState()
+m5LandAnim.landingTimer = CharacterRig.landingDuration
+let m5LandPose = CharacterRig.solve(animation: m5LandAnim, basePosition: m5Origin, yaw: 0.0)
+check(m5LandPose.hipsHeight < m5IdlePose.hipsHeight - 0.05, "landing pose bends the knees into a crouch")
+check(abs(min(m5LandPose.leftFootSoleY, m5LandPose.rightFootSoleY)) < 0.03, "landing crouch keeps both feet on the ground")
+
+// Enter-car pose lowers the body and tucks the legs.
+var m5EnterAnim = CharacterAnimationState()
+m5EnterAnim.enterCarBlend = 1.0
+let m5EnterPose = CharacterRig.solve(animation: m5EnterAnim, basePosition: m5Origin, yaw: 0.0)
+check(m5EnterPose.hipsHeight < m5IdlePose.hipsHeight - 0.10, "enter-car pose ducks the lead toward the seat")
+check(abs(m5EnterPose.parts[1].transform.columns.3.x) < 3.0 && m5EnterPose.parts[1].transform.columns.3.z.isFinite, "enter-car torso transform is finite")
+let m5EnterEdge = CharacterRig.solve(animation: CharacterAnimationState(idleTime: 0.0, moveBlend: 0.0, jogBlend: 0.0, sprintBlend: 0.0, airBlend: 0.0, landingTimer: 0.0, enterCarBlend: 0.5, phase: 0.0), basePosition: SIMD3<Float>(6.0, 0.16, -8.0), yaw: 1.1)
+check(m5EnterEdge.parts.allSatisfy { $0.transform.columns.3.x.isFinite && $0.transform.columns.3.y.isFinite && $0.transform.columns.3.z.isFinite }, "solved character transforms are finite with offset position and yaw")
+let m5NanPose = CharacterRig.solve(animation: CharacterAnimationState(idleTime: .nan, moveBlend: .nan, jogBlend: .nan, sprintBlend: .nan, airBlend: .nan, landingTimer: .nan, enterCarBlend: .nan, phase: .nan), basePosition: SIMD3<Float>(.nan, .nan, .nan), yaw: .nan)
+check(m5NanPose.parts.allSatisfy { $0.transform.columns.3.x.isFinite && $0.transform.columns.3.y.isFinite && $0.transform.columns.3.z.isFinite && $0.transform.columns.3.w.isFinite }, "character rig handles NaN input safely")
+
+// Character prototype geometry.
+var m5CharacterVertexCount = 0
+var m5CharacterAllNonEmpty = true
+for proto in CityProto.charHips...CityProto.charFoot {
+    let mesh = prototypes[proto]
+    if mesh.vertices.isEmpty { m5CharacterAllNonEmpty = false }
+    m5CharacterVertexCount += mesh.vertices.count
+}
+check(m5CharacterAllNonEmpty && m5CharacterVertexCount > 2000, "character parts are detailed meshes (\(m5CharacterVertexCount) vertices)")
+let m5HeadMesh = prototypes[CityProto.charHead]
+check(m5HeadMesh.vertices.count > 300, "character head has facial detail (\(m5HeadMesh.vertices.count) vertices)")
+let m5TorsoMesh = prototypes[CityProto.charTorso]
+check(m5TorsoMesh.vertices.count > 150, "character torso has shirt detail")
+let m5FootMesh = prototypes[CityProto.charFoot]
+let m5FootMinY = m5FootMesh.vertices.map { $0.position.y }.min() ?? 0.0
+check(m5FootMinY < -0.09 && m5FootMinY > -0.12, "character shoe sole sits at the rig ankle height")
+
+// Building material and geometry richness across prototypes.
+let m5Art14 = prototypes[CityProto.building(style: .artDeco, floors: 14)]
+let m5Modern3 = prototypes[CityProto.building(style: .modern, floors: 3)]
+check(m5Art14.vertices.count > 3500, "art-deco tower has facade detail (\(m5Art14.vertices.count) vertices)")
+check(m5Modern3.vertices.count > 1500, "modern block has facade detail (\(m5Modern3.vertices.count) vertices)")
+var m5StuccoVerts = 0
+var m5ConcreteVerts = 0
+var m5StoneVerts = 0
+var m5GlassVerts = 0
+var m5WindowEmissiveVerts = 0
+var m5TileVerts = 0
+var m5SandVerts = 0
+var m5PavingVerts = 0
+var m5FoliageVerts = 0
+var m5FoliageMaxSway: Float = 0.0
+var m5FoliageMinSway: Float = 1.0
+for mesh in prototypes {
+    for v in mesh.vertices {
+        let flag = v.params.w
+        if abs(flag - 5.0) < 0.01 { m5StuccoVerts += 1 }
+        if abs(flag - 6.0) < 0.01 { m5ConcreteVerts += 1 }
+        if abs(flag - 7.0) < 0.01 { m5StoneVerts += 1 }
+        if abs(flag - 8.0) < 0.01 {
+            m5GlassVerts += 1
+            if v.params.z > 0.2 { m5WindowEmissiveVerts += 1 }
+        }
+        if abs(flag - 10.0) < 0.01 { m5TileVerts += 1 }
+        if abs(flag - 11.0) < 0.01 { m5SandVerts += 1 }
+        if abs(flag - 12.0) < 0.01 { m5PavingVerts += 1 }
+        if flag > 8.5 && flag < 9.5 {
+            m5FoliageVerts += 1
+            m5FoliageMaxSway = max(m5FoliageMaxSway, v.params.z)
+            m5FoliageMinSway = min(m5FoliageMinSway, v.params.z)
+        }
+    }
+}
+check(m5StuccoVerts > 200, "weathered stucco material is used on art-deco walls (\(m5StuccoVerts) vertices)")
+check(m5ConcreteVerts > 800, "concrete material is used on modern walls and trim")
+check(m5StoneVerts > 300, "cut stone material is used on trims, kerbs and paving")
+check(m5GlassVerts > 300, "glass material is used on windows, cars and shelters")
+check(m5WindowEmissiveVerts > 60, "some windows use night-lit glass")
+check(m5TileVerts > 10 && m5SandVerts > 20 && m5PavingVerts > 10, "sidewalk, sand and promenade surfaces carry detail flags")
+check(m5FoliageVerts > 300 && m5FoliageMaxSway > 0.8 && m5FoliageMinSway < 0.35, "palm fronds carry sway weights for vertex animation")
+
+// Road markings: lane paint, wet asphalt and patches.
+let m5RoadMesh = prototypes[CityProto.road]
+var m5RoadPaintVerts = 0
+for v in m5RoadMesh.vertices where abs(v.params.w - 1.0) < 0.01 {
+    if v.color.x > 0.5 && v.color.y > 0.5 { m5RoadPaintVerts += 1 }
+}
+check(m5RoadMesh.vertices.count > 300 && m5RoadPaintVerts > 80, "road has asphalt patches and painted lane markings")
+
+// Detailed cars: rounded normals, chrome and glass.
+for (m5KindIndex, m5Kind) in CarKind.allCases.enumerated() {
+    let m5Mesh = prototypes[CityProto.car(kindIndex: m5KindIndex)]
+    let m5SmoothNormals = m5Mesh.vertices.filter { abs($0.normal.x) > 0.06 && abs($0.normal.y) > 0.06 }.count
+    let m5ChromeVerts = m5Mesh.vertices.filter { $0.params.x > 0.85 && $0.params.z == 0.0 }.count
+    let m5GlassVertsCar = m5Mesh.vertices.filter { abs($0.params.w - 8.0) < 0.01 }.count
+    check(m5Mesh.vertices.count > 1500, "\(m5Kind.title) has detailed rounded body geometry (\(m5Mesh.vertices.count) vertices)")
+    check(m5SmoothNormals > 200, "\(m5Kind.title) uses smooth rounded normals")
+    check(m5ChromeVerts > 80 && m5GlassVertsCar > 80, "\(m5Kind.title) has chrome trim, glass and lenses")
+}
+let m5WheelMesh = prototypes[CityProto.carWheel]
+check(m5WheelMesh.vertices.count > 600, "wheel has tyre, rim, spokes and brake disc geometry (\(m5WheelMesh.vertices.count) vertices)")
+let m5WheelSpokeMetal = m5WheelMesh.vertices.filter { $0.params.x > 0.85 }.count
+check(m5WheelSpokeMetal > 200, "wheel has alloy spokes and lips")
+
+// Street props and neon pools.
+for (m5Name, m5Proto) in [("bench", CityProto.bench), ("bin", CityProto.bin), ("hydrant", CityProto.hydrant), ("traffic light", CityProto.trafficLight), ("bus stop", CityProto.busStop), ("road sign", CityProto.roadSign), ("fire escape", CityProto.fireEscape)] {
+    let mesh = prototypes[m5Proto]
+    check(mesh.vertices.count > 80 && !mesh.indices.isEmpty, "\(m5Name) prototype has real geometry")
+}
+var m5PoolsOK = true
+for index in 0..<CityProto.poolCount {
+    let mesh = prototypes[CityProto.poolBase + index]
+    let maxEmissive = mesh.vertices.map { $0.params.z }.max() ?? 0.0
+    if mesh.vertices.count < 300 || maxEmissive < 3.0 { m5PoolsOK = false }
+}
+check(m5PoolsOK, "all five neon light pool prototypes glow at night")
+check(CityProto.isSmallDetail(CityProto.bench) && CityProto.isSmallDetail(CityProto.bin) && CityProto.isSmallDetail(CityProto.hydrant) && CityProto.isSmallDetail(CityProto.roadSign) && CityProto.isSmallDetail(CityProto.busStop), "small street props are marked for distance LOD")
+check(!CityProto.isSmallDetail(CityProto.trafficLight) && !CityProto.isSmallDetail(CityProto.fireEscape) && !CityProto.isSmallDetail(CityProto.poolBase) && !CityProto.isSmallDetail(CityProto.carBase), "large landmarks and cars stay visible at long range")
+check(CityProto.smallDetailRange > 100.0, "small prop LOD range is tuned for 60 fps streaming")
+
+// Chunk placement counts for M5 props.
+var m5Counts: [Int: Int] = [:]
+for row in 0..<CityPlan.chunkCount {
+    for col in 0..<CityPlan.chunkCount {
+        guard let spec = CityPlan.chunk(col: col, row: row) else { continue }
+        for instance in spec.instances {
+            m5Counts[instance.prototype, default: 0] += 1
+        }
+    }
+}
+check((m5Counts[CityProto.bench] ?? 0) >= 40, "benches line the beach and city sidewalks (\(m5Counts[CityProto.bench] ?? 0))")
+check((m5Counts[CityProto.bin] ?? 0) >= 40, "bins are placed across the city")
+check((m5Counts[CityProto.hydrant] ?? 0) >= 40, "hydrants stand along the kerbs")
+check((m5Counts[CityProto.trafficLight] ?? 0) >= 100, "traffic lights stand at intersections")
+check((m5Counts[CityProto.busStop] ?? 0) >= 50, "bus stops line the roads and promenade")
+check((m5Counts[CityProto.roadSign] ?? 0) >= 50, "road signs stand on sidewalks")
+check((m5Counts[CityProto.fireEscape] ?? 0) >= 50, "fire escapes are mounted on building facades")
+var m5PoolInstanceCount = 0
+for index in 0..<CityProto.poolCount {
+    m5PoolInstanceCount += m5Counts[CityProto.poolBase + index] ?? 0
+}
+check(m5PoolInstanceCount >= 100, "neon light pools are placed across the city (\(m5PoolInstanceCount))")
+var m5PaintVerts = 0
+for (m5Name, m5Proto) in [("red coupe", 0), ("navy sedan", 1), ("sand pickup", 2), ("teal convertible", 3)] {
+    let mesh = prototypes[CityProto.car(kindIndex: m5Proto)]
+    let count = mesh.vertices.filter { $0.params.x > 0.2 && abs($0.params.w) < 0.01 }.count
+    if count > 500 { m5PaintVerts += 1 }
+    check(count > 500, "\(m5Name) uses painted body panels")
+}
+check(m5PaintVerts == 4, "all four cars have painted rounded panels")
+
 if failures.isEmpty {
-    print("M1+M2+M3+M4 self-test passed: \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5 self-test passed: \(totalChecks) checks")
 } else {
-    print("M1+M2+M3+M4 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }

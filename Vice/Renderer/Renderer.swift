@@ -149,6 +149,10 @@ final class Renderer {
     private lazy var carWorld = CarWorld(world: collisionWorld)
     private var drivenCarIndex: Int? = nil
     private var pendingExit = false
+    private var pendingEnterCarIndex: Int? = nil
+    private var enterCarProgress: Float = 0.0
+    private var enterCarStartPosition = SIMD3<Float>(0.0, 0.0, 0.0)
+    private var characterAnimation = CharacterAnimationState()
     private var nearCarIndex: Int? = nil
     private var carToggleRequested = false
     private var chaseCamera = ChaseCameraState(yaw: 0.0, pitch: ChaseCamera.defaultPitch, distance: ChaseCamera.defaultDistance)
@@ -760,28 +764,35 @@ final class Renderer {
         return settings.sky.staticLightsOnFactor
     }
 
-    private func buildInstanceDraws(nightFactor: Float) -> [InstanceDraw] {
+    private func buildInstanceDraws(nightFactor: Float, focus: SIMD2<Float>) -> [InstanceDraw] {
         var grouped: [Int: [simd_float4x4]] = [:]
+        // Distance LOD: small street props drop out beyond the detail range.
+        let lodRange = CityProto.smallDetailRange
+        let lodRangeSq = lodRange * lodRange
         for spec in cityStreamer.instances() {
             guard spec.prototype >= 0, spec.prototype < prototypeMeshes.count,
                   prototypeMeshes[spec.prototype] != nil else { continue }
+            if CityProto.isSmallDetail(spec.prototype) {
+                let origin = spec.transform.columns.3
+                let dx = origin.x - focus.x
+                let dz = origin.z - focus.y
+                if dx * dx + dz * dz > lodRangeSq { continue }
+            }
             grouped[spec.prototype, default: []].append(spec.transform)
         }
-        // Player humanoid: hidden while the player is inside a car.
-        if drivenCarIndex == nil,
-           CityProto.player >= 0, CityProto.player < prototypeMeshes.count,
-           prototypeMeshes[CityProto.player] != nil {
-            var bob: Float = 0.0
-            if playerState.grounded && playerState.speed > 0.2 {
-                bob = sinf(playerState.stridePhase) * 0.035
-            }
-            let position = SIMD3<Float>(
-                playerState.position.x,
-                playerState.position.y + bob,
-                playerState.position.z
+        // M5 articulated character: sixteen instanced parts driven by bone
+        // matrices from CharacterRig. Hidden once seated in a car.
+        if drivenCarIndex == nil {
+            let pose = CharacterRig.solve(
+                animation: characterAnimation,
+                basePosition: playerState.position,
+                yaw: playerState.yaw
             )
-            let playerMatrix = CityPlan.yawTransform(position: position, yaw: playerState.yaw)
-            grouped[CityProto.player, default: []].append(playerMatrix)
+            for part in pose.parts {
+                guard part.prototype >= 0, part.prototype < prototypeMeshes.count,
+                      prototypeMeshes[part.prototype] != nil else { continue }
+                grouped[part.prototype, default: []].append(part.transform)
+            }
         }
         appendCarDraws(into: &grouped, nightFactor: nightFactor)
         var draws: [InstanceDraw] = []
@@ -882,17 +893,50 @@ final class Renderer {
             pendingExit = true
             return
         }
+        guard pendingEnterCarIndex == nil else { return }
         let point = SIMD2<Float>(playerState.position.x, playerState.position.z)
         guard let index = carWorld.nearestCar(to: point, excluding: nil, requireStopped: true) else {
             return
         }
-        enterCar(at: index)
+        beginEnteringCar(at: index)
+    }
+
+    /// Starts the visible enter-car animation: the lead turns toward the car,
+    /// ducks and climbs into the driver seat before the car becomes drivable.
+    private func beginEnteringCar(at index: Int) {
+        guard index >= 0, index < carWorld.count else { return }
+        pendingEnterCarIndex = index
+        enterCarProgress = 0.0
+        enterCarStartPosition = playerState.position
+        moveInput = SIMD2<Float>(0, 0)
+        runHeld = false
+        sprintHeld = false
+        jumpRequested = false
+        characterAnimation.jogBlend = 0.0
+        characterAnimation.sprintBlend = 0.0
+        characterAnimation.airBlend = 0.0
+    }
+
+    private func enterCarSeatPosition(for index: Int) -> SIMD3<Float> {
+        guard index >= 0, index < carWorld.count else { return playerState.position }
+        let car = carWorld.cars[index]
+        let c = cosf(car.state.yaw)
+        let s = sinf(car.state.yaw)
+        let local = SIMD3<Float>(0.33, 0.20, -0.10)
+        return SIMD3<Float>(
+            car.state.position.x + local.x * c + local.z * s,
+            car.state.position.y + local.y,
+            car.state.position.z - local.x * s + local.z * c
+        )
     }
 
     private func enterCar(at index: Int) {
         guard index >= 0, index < carWorld.count, let state = carWorld.enterCar(index) else { return }
         drivenCarIndex = index
         pendingExit = false
+        pendingEnterCarIndex = nil
+        enterCarProgress = 0.0
+        characterAnimation.enterCarBlend = 0.0
         nearCarIndex = nil
         moveInput = SIMD2<Float>(0, 0)
         runHeld = false
@@ -946,7 +990,13 @@ final class Renderer {
         carWorld.leaveCar(index, state: car.state)
         drivenCarIndex = nil
         pendingExit = false
+        pendingEnterCarIndex = nil
+        enterCarProgress = 0.0
         nearCarIndex = nil
+        var resetAnimation = CharacterAnimationState()
+        resetAnimation.idleTime = characterAnimation.idleTime
+        resetAnimation.landingTimer = 0.10
+        characterAnimation = resetAnimation
         playerState.position = SIMD3<Float>(target.x, ground, target.y)
         playerState.yaw = car.state.yaw
         playerState.verticalVelocity = 0.0
@@ -1024,10 +1074,43 @@ final class Renderer {
                 raining: true
             )
             carWorld.setDrivenState(index, state: updated)
+            characterAnimation.enterCarBlend = 0.0
             if pendingExit && abs(updated.speed) < 0.7 {
                 exitCar(at: index)
             }
+        } else if let enterIndex = pendingEnterCarIndex, enterIndex >= 0, enterIndex < carWorld.count {
+            // M5 enter-car animation. Movement locks while the lead climbs in.
+            enterCarProgress = min(enterCarProgress + deltaTime / CharacterRig.enterCarDuration, 1.0)
+            let t = enterCarProgress
+            let blend = t * t * (3.0 - 2.0 * t)
+            characterAnimation.enterCarBlend = blend
+            characterAnimation.moveBlend = max(0.0, characterAnimation.moveBlend - 10.0 * deltaTime)
+            characterAnimation.jogBlend = 0.0
+            characterAnimation.sprintBlend = 0.0
+            characterAnimation.airBlend = max(0.0, characterAnimation.airBlend - 12.0 * deltaTime)
+            let car = carWorld.cars[enterIndex]
+            let seat = enterCarSeatPosition(for: enterIndex)
+            let newX = enterCarStartPosition.x + (seat.x - enterCarStartPosition.x) * blend
+            let newZ = enterCarStartPosition.z + (seat.z - enterCarStartPosition.z) * blend
+            let ground = collisionWorld.groundHeight(x: newX, z: newZ)
+            let newY = ground + max(0.0, seat.y - ground) * blend
+            playerState.position = SIMD3<Float>(newX, newY, newZ)
+            playerState.yaw = PlayerController.moveTowardAngle(
+                current: playerState.yaw, target: car.state.yaw, maxStep: 5.5 * deltaTime
+            )
+            playerState.verticalVelocity = 0.0
+            playerState.grounded = true
+            playerState.horizontalVelocity = SIMD2<Float>(0, 0)
+            playerState.speed = 0.0
+            playerState.isSprinting = false
+            if enterCarProgress >= 1.0 {
+                pendingEnterCarIndex = nil
+                enterCarProgress = 0.0
+                enterCar(at: enterIndex)
+            }
         } else {
+            let wasAirborne = !playerState.grounded
+            let fallSpeed = -playerState.verticalVelocity
             let playerInput = PlayerInput(move: moveInput, run: runHeld, sprint: sprintHeld, jump: jumpNow)
             playerState = PlayerController.update(
                 state: playerState,
@@ -1036,6 +1119,11 @@ final class Renderer {
                 cameraYaw: orbitYaw,
                 world: collisionWorld
             )
+            let landed = wasAirborne && playerState.grounded && fallSpeed > 1.2
+            characterAnimation = CharacterRig.updatedAnimation(
+                characterAnimation, state: playerState, deltaTime: deltaTime, landed: landed
+            )
+            characterAnimation.enterCarBlend = 0.0
         }
         let playerPoint = SIMD2<Float>(playerState.position.x, playerState.position.z)
         carWorld.updateTraffic(
@@ -1045,7 +1133,7 @@ final class Renderer {
             raining: true,
             playerPosition: drivenCarIndex == nil ? playerPoint : nil
         )
-        if drivenCarIndex == nil {
+        if drivenCarIndex == nil && pendingEnterCarIndex == nil {
             nearCarIndex = carWorld.nearestCar(to: playerPoint, excluding: nil, requireStopped: true)
         } else {
             nearCarIndex = nil
@@ -1075,7 +1163,7 @@ final class Renderer {
             focusPoint = playerPoint
         }
         cityStreamer.update(focus: focusPoint)
-        let instanceDraws = buildInstanceDraws(nightFactor: nightFactor)
+        let instanceDraws = buildInstanceDraws(nightFactor: nightFactor, focus: focusPoint)
 
         let timestampSlot = timestampRecorder.acquire()
         let stampBuffer = timestampSlot?.buffer

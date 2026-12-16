@@ -590,53 +590,74 @@ struct MeshBuilder {
     // MARK: - Palms, lamps
 
     mutating func addPalm(base: SIMD3<Float>, height: Float, seed: Float) {
-        let trunkColor = SIMD3<Float>(0.22, 0.145, 0.10)
-        let trunkDark = SIMD3<Float>(0.15, 0.095, 0.065)
+        let trunkColor = SIMD3<Float>(0.25, 0.165, 0.11)
+        let trunkDark = SIMD3<Float>(0.16, 0.10, 0.068)
         let trunkParams = SIMD4<Float>(0.0, 0.88, 0.0, 0.0)
+        let up = SIMD3<Float>(0.0, 1.0, 0.0)
 
-        // Curved trunk made of four tapered segments.
-        let segments = 4
+        // Curved trunk made of seven tapered segments and raised ring scars.
+        let segments = 7
         var previous = base
-        var previousRadius: Float = 0.26
+        var previousRadius: Float = 0.27
         var crown = base + SIMD3<Float>(0.0, height, 0.0)
         for segment in 1...segments {
             let t = Float(segment) / Float(segments)
-            let bendX = 0.38 * sinf(seed + t * 2.2) * t
-            let bendZ = 0.30 * cosf(seed * 1.3 + t * 1.8) * t
+            let bendX = 0.55 * sinf(seed + t * 2.25) * t * t
+            let bendZ = 0.46 * cosf(seed * 1.3 + t * 1.9) * t * t
             let top = SIMD3<Float>(
                 base.x + bendX,
                 base.y + height * t,
                 base.z + bendZ
             )
-            let topRadius = 0.25 * (1.0 - t * 0.46)
+            let topRadius = 0.255 * (1.0 - t * 0.44)
             addTrunkSegment(
                 bottom: previous, top: top,
                 radiusBottom: previousRadius, radiusTop: topRadius,
-                sides: 6,
+                sides: 8,
                 color: segment % 2 == 0 ? trunkDark : trunkColor,
                 params: trunkParams
             )
+            addYLoft([
+                YLoftSection(y: top.y - 0.07, cx: top.x, cz: top.z, rx: topRadius * 1.06, rz: topRadius * 1.06, exponent: 0.95),
+                YLoftSection(y: top.y + 0.03, cx: top.x, cz: top.z, rx: topRadius * 1.14, rz: topRadius * 1.14, exponent: 0.95),
+                YLoftSection(y: top.y + 0.09, cx: top.x, cz: top.z, rx: topRadius * 1.02, rz: topRadius * 1.02, exponent: 0.95)
+            ], ringCount: 10, color: trunkColor * 1.12, params: trunkParams)
             previous = top
             previousRadius = topRadius
             crown = top
         }
-        // Small crown bulb and top cap.
-        addPrism(
-            sides: 6, radiusBottom: 0.22, radiusTop: 0.16,
-            yBottom: crown.y - 0.05, yTop: crown.y + 0.34,
-            color: trunkDark, params: trunkParams,
-            originX: crown.x, originZ: crown.z
-        )
-        crown.y += 0.25
+        addYLoft([
+            YLoftSection(y: crown.y - 0.05, cx: crown.x, cz: crown.z, rx: 0.21, rz: 0.21, exponent: 0.95),
+            YLoftSection(y: crown.y + 0.24, cx: crown.x, cz: crown.z, rx: 0.30, rz: 0.30, exponent: 0.95),
+            YLoftSection(y: crown.y + 0.42, cx: crown.x, cz: crown.z, rx: 0.22, rz: 0.22, exponent: 0.95)
+        ], ringCount: 12, color: trunkDark, params: trunkParams)
+        // Coconut cluster under the crown.
+        let coconut = SIMD3<Float>(0.22, 0.15, 0.075)
+        let coconutParams = SIMD4<Float>(0.0, 0.72, 0.0, 0.0)
+        for k in 0..<3 {
+            let a = Float(k) * 2.1 + seed
+            addEllipsoid(
+                center: SIMD3<Float>(crown.x + cosf(a) * 0.20, crown.y + 0.02, crown.z + sinf(a) * 0.20),
+                radii: SIMD3<Float>(0.13, 0.15, 0.13), rings: 5, sectors: 10,
+                color: coconut, params: coconutParams
+            )
+        }
+        crown.y += 0.34
 
-        // Nine drooping fronds, each built from four tapering segments.
-        let fronds = 9
-        let frondSegments = 4
-        let length: Float = 3.0
-        let droop: Float = 1.35
-        let leafParams = SIMD4<Float>(0.0, 0.68, 0.0, 0.0)
-        let leafColorA = SIMD3<Float>(0.05, 0.23, 0.09)
-        let leafColorB = SIMD3<Float>(0.08, 0.30, 0.12)
+        // Eleven arching fronds. Each has a spine and individual leaflets.
+        // Vertex params.z stores sway weight, flag 9 marks foliage.
+        let fronds = 11
+        let leafRows = 7
+        let spineSegments = 7
+        let leafColorA = SIMD3<Float>(0.045, 0.24, 0.085)
+        let leafColorB = SIMD3<Float>(0.085, 0.33, 0.115)
+        let leafColorC = SIMD3<Float>(0.065, 0.28, 0.070)
+
+        func spinePoint(dir: SIMD3<Float>, length: Float, t: Float) -> SIMD3<Float> {
+            let lift = 0.72 * sinf(t * Float.pi * 0.86)
+            let droop = 1.62 * t * t
+            return crown + dir * (length * t) + up * (lift - droop)
+        }
 
         for frond in 0..<fronds {
             let angle = Float(frond) * (2.0 * Float.pi / Float(fronds)) + seed
@@ -644,23 +665,52 @@ struct MeshBuilder {
             let sinA = sinf(angle)
             let dir = SIMD3<Float>(cosA, 0.0, sinA)
             let side = SIMD3<Float>(-sinA, 0.0, cosA)
-            let leafNormal = simd_normalize(SIMD3<Float>(cosA * 0.25, 0.92, sinA * 0.25))
-            let leafColor = frond % 2 == 0 ? leafColorA : leafColorB
+            let length: Float = 3.05 + 0.35 * sinf(seed * 3.0 + Float(frond) * 1.7)
+            let frondColor = frond % 3 == 0 ? leafColorB : (frond % 3 == 1 ? leafColorA : leafColorC)
+            let spineNormal = simd_normalize(up + dir * 0.35)
 
-            var previousCenter = crown
-            var previousWidth: Float = 0.24
-            for segment in 1...frondSegments {
-                let t = Float(segment) / Float(frondSegments)
-                let center = crown + dir * (length * t) + SIMD3<Float>(0.0, -droop * t * t, 0.0)
-                let width = 0.42 * (1.0 - t * 0.86)
-                let lift = SIMD3<Float>(0.0, 0.12 * (1.0 - t), 0.0)
-                let prevLeft = previousCenter - side * previousWidth + SIMD3<Float>(0.0, 0.04, 0.0)
-                let prevRight = previousCenter + side * previousWidth + SIMD3<Float>(0.0, 0.04, 0.0)
-                let left = center - side * width + lift
-                let right = center + side * width + lift
-                addQuad(prevLeft, prevRight, right, left, normal: leafNormal, color: leafColor, params: leafParams)
-                previousCenter = center
-                previousWidth = width
+            // Central rachis ribbon.
+            for s in 0..<spineSegments {
+                let t0 = Float(s) / Float(spineSegments)
+                let t1 = Float(s + 1) / Float(spineSegments)
+                let p0 = spinePoint(dir: dir, length: length, t: t0)
+                let p1 = spinePoint(dir: dir, length: length, t: t1)
+                let w0: Float = 0.050 * (1.0 - t0 * 0.72)
+                let w1: Float = 0.050 * (1.0 - t1 * 0.72)
+                let weight = 0.18 + 0.82 * powf(t1, 1.35)
+                addQuad(
+                    p0 - side * w0, p0 + side * w0, p1 + side * w1, p1 - side * w1,
+                    normal: spineNormal, color: frondColor * 0.82,
+                    params: SIMD4<Float>(0.0, 0.62, weight, 9.0)
+                )
+            }
+            // Leaflets on both sides of the spine.
+            for row in 0..<leafRows {
+                let t = (Float(row) + 0.5) / Float(leafRows) * 0.94 + 0.04
+                let p = spinePoint(dir: dir, length: length, t: t)
+                let pBefore = spinePoint(dir: dir, length: length, t: max(t - 0.04, 0.0))
+                let pAfter = spinePoint(dir: dir, length: length, t: min(t + 0.04, 1.0))
+                var tangent = pAfter - pBefore
+                tangent = simd_length_squared(tangent) > 1.0e-8 ? simd_normalize(tangent) : dir
+                let leafLength = (0.98 - 0.44 * t) * (0.86 + 0.20 * sinf(seed + Float(row) * 2.3 + Float(frond)))
+                let swayWeight = min(max(0.20 + 0.80 * powf(t, 1.30), 0.0), 1.0)
+                for sideSign in [Float(-1.0), Float(1.0)] {
+                    let outward = side * sideSign
+                    let droopVec = up * (-0.34 * leafLength) + tangent * (0.22 * leafLength)
+                    let innerA = p - tangent * 0.115 + up * 0.015
+                    let innerB = p + tangent * 0.115 + up * 0.015
+                    let outerCenter = p + outward * leafLength + droopVec
+                    let outerA = outerCenter - tangent * 0.030
+                    let outerB = outerCenter + tangent * 0.040
+                    let leafNormal = simd_normalize(up * 0.86 + outward * 0.30 + tangent * 0.20)
+                    let tone = 0.90 + 0.12 * sinf(Float(row) * 1.9 + sideSign + seed)
+                    let color = frondColor * tone
+                    addQuad(
+                        innerA, innerB, outerB, outerA,
+                        normal: leafNormal, color: color,
+                        params: SIMD4<Float>(0.0, 0.66, swayWeight, 9.0)
+                    )
+                }
             }
         }
     }
@@ -694,5 +744,357 @@ struct MeshBuilder {
             size: SIMD3<Float>(0.48, 0.10, 0.48),
             color: poleColor, params: poleParams
         )
+    }
+}
+
+// MARK: - M5 smooth geometry primitives
+
+struct ZLoftSection {
+    var z: Float
+    var cx: Float
+    var cy: Float
+    var rx: Float
+    var ry: Float
+    var exponent: Float
+}
+
+struct YLoftSection {
+    var y: Float
+    var cx: Float
+    var cz: Float
+    var rx: Float
+    var rz: Float
+    var exponent: Float
+}
+
+struct XLoftSection {
+    var x: Float
+    var cy: Float
+    var cz: Float
+    var ry: Float
+    var rz: Float
+    var exponent: Float
+}
+
+extension MeshBuilder {
+    mutating func addLoftVertex(
+        _ position: SIMD3<Float>,
+        normal: SIMD3<Float>,
+        color: SIMD3<Float>,
+        params: SIMD4<Float>
+    ) -> UInt32 {
+        let index = UInt32(vertices.count)
+        vertices.append(MeshVertex(position: position, normal: normal, color: color, params: params))
+        return index
+    }
+
+    mutating func addTriangle(_ a: UInt32, _ b: UInt32, _ c: UInt32) {
+        indices.append(a)
+        indices.append(b)
+        indices.append(c)
+    }
+
+    /// Superellipse ring sample. exponent 1 = ellipse, 0.5 = rounded box.
+    static func superRing(angle: Float, ra: Float, rb: Float, exponent: Float) -> (Float, Float) {
+        let c = cosf(angle)
+        let s = sinf(angle)
+        let e = max(exponent, 0.12)
+        let u = copysignf(powf(max(abs(c), 0.0001), e), c)
+        let v = copysignf(powf(max(abs(s), 0.0001), e), s)
+        return (ra * u, rb * v)
+    }
+
+    mutating func addZLoft(
+        _ sections: [ZLoftSection],
+        ringCount: Int = 20,
+        color: SIMD3<Float>,
+        params: SIMD4<Float>
+    ) {
+        let count = sections.count
+        let rings = max(ringCount, 6)
+        guard count >= 2 else { return }
+        var points = [[SIMD3<Float>]]()
+        points.reserveCapacity(count)
+        for section in sections {
+            var ring: [SIMD3<Float>] = []
+            ring.reserveCapacity(rings)
+            for k in 0..<rings {
+                let angle = Float(k) * (2.0 * Float.pi / Float(rings))
+                let (u, v) = MeshBuilder.superRing(angle: angle, ra: section.rx, rb: section.ry, exponent: section.exponent)
+                ring.append(SIMD3<Float>(section.cx + u, section.cy + v, section.z))
+            }
+            points.append(ring)
+        }
+        var base = [[UInt32]]()
+        for i in 0..<count {
+            var row: [UInt32] = []
+            row.reserveCapacity(rings)
+            for k in 0..<rings {
+                let p = points[i][k]
+                let pk = points[i][(k + 1) % rings]
+                let pkPrev = points[i][(k + rings - 1) % rings]
+                let tangentRing = pk - pkPrev
+                let prevSection = points[max(i - 1, 0)][k]
+                let nextSection = points[min(i + 1, count - 1)][k]
+                let tangentLength = nextSection - prevSection
+                var n = simd_cross(tangentRing, tangentLength)
+                if simd_length_squared(n) < 1.0e-10 {
+                    n = SIMD3<Float>(0.0, 1.0, 0.0)
+                } else {
+                    n = simd_normalize(n)
+                }
+                let radial = p - SIMD3<Float>(sections[i].cx, sections[i].cy, p.z)
+                if simd_dot(n, radial) < 0.0 { n = -n }
+                row.append(addLoftVertex(p, normal: n, color: color, params: params))
+            }
+            base.append(row)
+        }
+        for i in 0..<(count - 1) {
+            for k in 0..<rings {
+                let k1 = (k + 1) % rings
+                let a = base[i][k]
+                let b = base[i + 1][k]
+                let c = base[i + 1][k1]
+                let d = base[i][k1]
+                addTriangle(a, b, c)
+                addTriangle(a, c, d)
+            }
+        }
+        // End caps.
+        let firstCenter = addLoftVertex(
+            SIMD3<Float>(sections[0].cx, sections[0].cy, sections[0].z),
+            normal: SIMD3<Float>(0.0, 0.0, -1.0), color: color, params: params
+        )
+        for k in 0..<rings {
+            addTriangle(firstCenter, base[0][(k + 1) % rings], base[0][k])
+        }
+        let lastCenter = addLoftVertex(
+            SIMD3<Float>(sections[count - 1].cx, sections[count - 1].cy, sections[count - 1].z),
+            normal: SIMD3<Float>(0.0, 0.0, 1.0), color: color, params: params
+        )
+        for k in 0..<rings {
+            addTriangle(lastCenter, base[count - 1][k], base[count - 1][(k + 1) % rings])
+        }
+    }
+
+    mutating func addYLoft(
+        _ sections: [YLoftSection],
+        ringCount: Int = 16,
+        color: SIMD3<Float>,
+        params: SIMD4<Float>
+    ) {
+        let count = sections.count
+        let rings = max(ringCount, 6)
+        guard count >= 2 else { return }
+        var points = [[SIMD3<Float>]]()
+        for section in sections {
+            var ring: [SIMD3<Float>] = []
+            for k in 0..<rings {
+                let angle = Float(k) * (2.0 * Float.pi / Float(rings))
+                let (u, v) = MeshBuilder.superRing(angle: angle, ra: section.rx, rb: section.rz, exponent: section.exponent)
+                ring.append(SIMD3<Float>(section.cx + u, section.y, section.cz + v))
+            }
+            points.append(ring)
+        }
+        var base = [[UInt32]]()
+        for i in 0..<count {
+            var row: [UInt32] = []
+            for k in 0..<rings {
+                let p = points[i][k]
+                let tangentRing = points[i][(k + 1) % rings] - points[i][(k + rings - 1) % rings]
+                let tangentLength = points[min(i + 1, count - 1)][k] - points[max(i - 1, 0)][k]
+                var n = simd_cross(tangentRing, tangentLength)
+                n = simd_length_squared(n) < 1.0e-10 ? SIMD3<Float>(1.0, 0.0, 0.0) : simd_normalize(n)
+                let radial = p - SIMD3<Float>(sections[i].cx, p.y, sections[i].cz)
+                if simd_dot(n, radial) < 0.0 { n = -n }
+                row.append(addLoftVertex(p, normal: n, color: color, params: params))
+            }
+            base.append(row)
+        }
+        for i in 0..<(count - 1) {
+            for k in 0..<rings {
+                let k1 = (k + 1) % rings
+                let a = base[i][k]
+                let b = base[i + 1][k]
+                let c = base[i + 1][k1]
+                let d = base[i][k1]
+                addTriangle(a, b, c)
+                addTriangle(a, c, d)
+            }
+        }
+        let bottom = addLoftVertex(
+            SIMD3<Float>(sections[0].cx, sections[0].y, sections[0].cz),
+            normal: SIMD3<Float>(0.0, -1.0, 0.0), color: color, params: params
+        )
+        for k in 0..<rings {
+            addTriangle(bottom, base[0][(k + 1) % rings], base[0][k])
+        }
+        let top = addLoftVertex(
+            SIMD3<Float>(sections[count - 1].cx, sections[count - 1].y, sections[count - 1].cz),
+            normal: SIMD3<Float>(0.0, 1.0, 0.0), color: color, params: params
+        )
+        for k in 0..<rings {
+            addTriangle(top, base[count - 1][k], base[count - 1][(k + 1) % rings])
+        }
+    }
+
+    mutating func addXLoft(
+        _ sections: [XLoftSection],
+        ringCount: Int = 18,
+        color: SIMD3<Float>,
+        params: SIMD4<Float>
+    ) {
+        let count = sections.count
+        let rings = max(ringCount, 6)
+        guard count >= 2 else { return }
+        var points = [[SIMD3<Float>]]()
+        for section in sections {
+            var ring: [SIMD3<Float>] = []
+            for k in 0..<rings {
+                let angle = Float(k) * (2.0 * Float.pi / Float(rings))
+                let (u, v) = MeshBuilder.superRing(angle: angle, ra: section.ry, rb: section.rz, exponent: section.exponent)
+                ring.append(SIMD3<Float>(section.x, section.cy + u, section.cz + v))
+            }
+            points.append(ring)
+        }
+        var base = [[UInt32]]()
+        for i in 0..<count {
+            var row: [UInt32] = []
+            for k in 0..<rings {
+                let p = points[i][k]
+                let tangentRing = points[i][(k + 1) % rings] - points[i][(k + rings - 1) % rings]
+                let tangentLength = points[min(i + 1, count - 1)][k] - points[max(i - 1, 0)][k]
+                var n = simd_cross(tangentRing, tangentLength)
+                n = simd_length_squared(n) < 1.0e-10 ? SIMD3<Float>(0.0, 1.0, 0.0) : simd_normalize(n)
+                let radial = p - SIMD3<Float>(p.x, sections[i].cy, sections[i].cz)
+                if simd_dot(n, radial) < 0.0 { n = -n }
+                row.append(addLoftVertex(p, normal: n, color: color, params: params))
+            }
+            base.append(row)
+        }
+        for i in 0..<(count - 1) {
+            for k in 0..<rings {
+                let k1 = (k + 1) % rings
+                let a = base[i][k]
+                let b = base[i + 1][k]
+                let c = base[i + 1][k1]
+                let d = base[i][k1]
+                addTriangle(a, b, c)
+                addTriangle(a, c, d)
+            }
+        }
+        let left = addLoftVertex(
+            SIMD3<Float>(sections[0].x, sections[0].cy, sections[0].cz),
+            normal: SIMD3<Float>(-1.0, 0.0, 0.0), color: color, params: params
+        )
+        for k in 0..<rings {
+            addTriangle(left, base[0][(k + 1) % rings], base[0][k])
+        }
+        let right = addLoftVertex(
+            SIMD3<Float>(sections[count - 1].x, sections[count - 1].cy, sections[count - 1].cz),
+            normal: SIMD3<Float>(1.0, 0.0, 0.0), color: color, params: params
+        )
+        for k in 0..<rings {
+            addTriangle(right, base[count - 1][k], base[count - 1][(k + 1) % rings])
+        }
+    }
+
+    mutating func addEllipsoid(
+        center: SIMD3<Float>,
+        radii: SIMD3<Float>,
+        rings: Int = 8,
+        sectors: Int = 12,
+        color: SIMD3<Float>,
+        params: SIMD4<Float>
+    ) {
+        let r = max(rings, 2)
+        let s = max(sectors, 4)
+        var base = [[UInt32]]()
+        for i in 0...r {
+            let phi = Float.pi * Float(i) / Float(r)
+            let sinPhi = sinf(phi)
+            let cosPhi = cosf(phi)
+            var row: [UInt32] = []
+            for k in 0..<s {
+                let theta = Float(k) * (2.0 * Float.pi / Float(s))
+                let nx = sinPhi * cosf(theta)
+                let ny = cosPhi
+                let nz = sinPhi * sinf(theta)
+                let p = center + SIMD3<Float>(nx * radii.x, ny * radii.y, nz * radii.z)
+                var n = SIMD3<Float>(nx / max(radii.x, 0.001), ny / max(radii.y, 0.001), nz / max(radii.z, 0.001))
+                n = simd_length_squared(n) < 1.0e-10 ? SIMD3<Float>(0.0, 1.0, 0.0) : simd_normalize(n)
+                row.append(addLoftVertex(p, normal: n, color: color, params: params))
+            }
+            base.append(row)
+        }
+        for i in 0..<r {
+            for k in 0..<s {
+                let k1 = (k + 1) % s
+                let a = base[i][k]
+                let b = base[i + 1][k]
+                let c = base[i + 1][k1]
+                let d = base[i][k1]
+                if i > 0 {
+                    addTriangle(a, b, d)
+                }
+                if i < r - 1 {
+                    addTriangle(b, c, d)
+                }
+            }
+        }
+    }
+
+    mutating func addRoundedBox(
+        center: SIMD3<Float>,
+        size: SIMD3<Float>,
+        roundness: Float = 0.5,
+        color: SIMD3<Float>,
+        params: SIMD4<Float>
+    ) {
+        let hx = max(size.x, 0.002) * 0.5
+        let hy = max(size.y, 0.002) * 0.5
+        let hz = max(size.z, 0.002) * 0.5
+        let bevel = min(hz * 0.45, min(hx, hy) * 0.65)
+        let endScale: Float = 0.86
+        let sections: [ZLoftSection] = [
+            ZLoftSection(z: center.z - hz, cx: center.x, cy: center.y, rx: hx * endScale, ry: hy * endScale, exponent: roundness),
+            ZLoftSection(z: center.z - hz + max(bevel, 0.001), cx: center.x, cy: center.y, rx: hx, ry: hy, exponent: roundness),
+            ZLoftSection(z: center.z + hz - max(bevel, 0.001), cx: center.x, cy: center.y, rx: hx, ry: hy, exponent: roundness),
+            ZLoftSection(z: center.z + hz, cx: center.x, cy: center.y, rx: hx * endScale, ry: hy * endScale, exponent: roundness)
+        ]
+        addZLoft(sections, ringCount: 14, color: color, params: params)
+    }
+
+    mutating func addOrientedBox(
+        center: SIMD3<Float>,
+        axisX: SIMD3<Float>,
+        axisY: SIMD3<Float>,
+        axisZ: SIMD3<Float>,
+        halfX: Float,
+        halfY: Float,
+        halfZ: Float,
+        color: SIMD3<Float>,
+        params: SIMD4<Float>
+    ) {
+        let x = simd_normalize(axisX) * halfX
+        let y = simd_normalize(axisY) * halfY
+        let z = simd_normalize(axisZ) * halfZ
+        let p000 = center - x - y - z
+        let p100 = center + x - y - z
+        let p110 = center + x + y - z
+        let p010 = center - x + y - z
+        let p001 = center - x - y + z
+        let p101 = center + x - y + z
+        let p111 = center + x + y + z
+        let p011 = center - x + y + z
+        let nx = simd_normalize(axisX)
+        let ny = simd_normalize(axisY)
+        let nz = simd_normalize(axisZ)
+        addQuad(p100, p110, p111, p101, normal: nx, color: color, params: params)
+        addQuad(p000, p001, p011, p010, normal: -nx, color: color, params: params)
+        addQuad(p010, p011, p111, p110, normal: ny, color: color, params: params)
+        addQuad(p000, p100, p101, p001, normal: -ny, color: color, params: params)
+        addQuad(p101, p111, p011, p001, normal: nz, color: color, params: params)
+        addQuad(p000, p010, p110, p100, normal: -nz, color: color, params: params)
     }
 }
