@@ -1,0 +1,71 @@
+name: M14 selftest debug
+
+on:
+  workflow_dispatch:
+
+jobs:
+  selftest:
+    runs-on: macos-26
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Compile and run self-test
+        run: |
+          set -o pipefail
+          swiftc -O \
+            Vice/Renderer/Math.swift \
+            Vice/Renderer/PassTimestampRecorder.swift \
+            Vice/Renderer/ProceduralMesh.swift \
+            Vice/Renderer/CityMeshes.swift \
+            Vice/Renderer/CityMeshesM5.swift \
+            Vice/Renderer/CityMeshesM6.swift \
+            Vice/Renderer/CityMeshesM7.swift \
+            Vice/Renderer/CityMeshesM9.swift \
+            Vice/Renderer/CityMeshesM11.swift \
+            Vice/Renderer/CityMeshesM12.swift \
+            Vice/Renderer/CityMeshesM14.swift \
+            Vice/Core/EconomyWorld.swift \
+            Vice/Core/MissionWorld.swift \
+            Vice/Core/CashPickupWorld.swift \
+            Vice/Core/RenderSettings.swift \
+            Vice/Core/AudioCore.swift \
+            Vice/Core/M9Core.swift \
+            Vice/Core/M9Skinning.swift \
+            Vice/Core/M10Core.swift \
+            Vice/Core/M11Core.swift \
+            Vice/Core/M12Core.swift \
+            Vice/Core/M13Core.swift \
+            Vice/Core/M14Core.swift \
+            Vice/Core/SkyPresets.swift \
+            Vice/Core/CascadeMath.swift \
+            Vice/Core/ExposureMath.swift \
+            Vice/Core/RenderTypes.swift \
+            Vice/Core/ReflectionMath.swift \
+            Vice/Core/NightDriveCamera.swift \
+            Vice/Core/WetStreetMath.swift \
+            Vice/Core/ProceduralText.swift \
+            Vice/Core/CityPlan.swift \
+            Vice/Core/CityStreamer.swift \
+            Vice/Core/PlayerController.swift \
+            Vice/Core/ThirdPersonCamera.swift \
+            Vice/Core/DayNightCycle.swift \
+            Vice/Core/MinimapMath.swift \
+            Vice/Core/VehiclePhysics.swift \
+            Vice/Core/CarWorld.swift \
+            Vice/Core/ChaseCamera.swift \
+            Vice/Core/CharacterRig.swift \
+            Vice/Core/PedestrianWorld.swift \
+            Vice/Core/PoliceWorld.swift \
+            Tools/M1SelfTest/main.swift \
+            -o /tmp/vice-selftest > /tmp/selftest-compile.log 2>&1 || {
+              LINES=$(grep -E "error:" /tmp/selftest-compile.log | head -25 | sed 's/%/%25/g')
+              printf '%s\n' "$LINES" | while IFS= read -r line; do echo "::error title=Compile::$line"; done
+              exit 1
+            }
+          /tmp/vice-selftest > /tmp/selftest-run.log 2>&1 || {
+            LINES=$(grep -E "FAIL:|self-test FAILED|Fatal|error" /tmp/selftest-run.log | head -25 | sed 's/%/%25/g')
+            printf '%s\n' "$LINES" | while IFS= read -r line; do echo "::error title=Test::$line"; done
+            exit 1
+          }
+          tail -n 4 /tmp/selftest-run.log
