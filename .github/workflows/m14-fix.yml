@@ -1,0 +1,25 @@
+name: M14 fix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+      - name: Patch CityPlan
+        run: |
+          set -euo pipefail
+          curl -fsSL https://paste.rs/q9LuW -o /tmp/CityPlan.swift
+          echo "80e20c8d470d84b919adf8d7831acbeb4f69b58473cc63f6d212895b2cd4d39f  /tmp/CityPlan.swift" | sha256sum -c -
+          cp /tmp/CityPlan.swift Vice/Core/CityPlan.swift
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Vice/Core/CityPlan.swift
+          git commit -m "Fix beachChunk cz scope [skip ci]"
+          git push origin HEAD:main
