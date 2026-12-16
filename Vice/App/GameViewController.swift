@@ -1004,7 +1004,7 @@ final class MinimapView: UIView {
         backgroundColor = .clear
         layer.cornerRadius = 16
         layer.cornerCurve = .continuous
-        layer.clipsToBounds = true
+        clipsToBounds = true
         layer.borderWidth = 1.0
         layer.borderColor = UIColor.white.withAlphaComponent(0.30).cgColor
     }
