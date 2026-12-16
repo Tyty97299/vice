@@ -504,8 +504,11 @@ extension MeshBuilder {
     }
 
     mutating func addM11SkidMark() {
-        addBox(
-            center: .zero, size: SIMD3<Float>(1.0, 0.02, 1.0),
+        // Single flat, ground-facing quad: no side faces, normal straight up.
+        addQuad(
+            SIMD3<Float>(-0.5, 0.0, -0.5), SIMD3<Float>(-0.5, 0.0, 0.5),
+            SIMD3<Float>(0.5, 0.0, 0.5), SIMD3<Float>(0.5, 0.0, -0.5),
+            normal: SIMD3<Float>(0.0, 1.0, 0.0),
             color: SIMD3<Float>(0.012, 0.012, 0.014), params: SIMD4<Float>(0.02, 0.96, 0.0, 0.0)
         )
     }

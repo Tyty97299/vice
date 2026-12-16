@@ -214,7 +214,7 @@ enum VehicleDamageRules {
         let brake: Float = max(0.45, 1.0 - 0.25 * d)
         let drift = min(0.12, max(0.0, (front * 0.55 + side * 0.65 + d * 0.25) * 0.11))
         let wobble = min(0.16, max(0.0, d * 0.06 + side * 0.05 + front * 0.03))
-        let misfire = min(1.0, max(0.0, (engine - 0.30) / 0.50 + max(0.0, d - 0.55) / 0.60))
+        let misfire = min(1.0, max(0.0, (engine - 0.10) / 0.55 + max(0.0, d - 0.45) / 0.55))
         return VehicleDamageEffects(
             topSpeedScale: topSpeed,
             accelScale: accel,
@@ -833,8 +833,12 @@ enum TrafficTheftRules {
     static let fleeSpeed: Float = 9.0
 
     static func outcome(seed: Int) -> TrafficTheftOutcome {
-        let mixed = UInt64(truncatingIfNeeded: seed) &* 6364136223846793005 &+ 1442695040888963407
-        return ((mixed >> 33) % 3) == 0 ? .flee : .pullOut
+        // SplitMix finalizer: low seeds still give a well-mixed 3-way split.
+        var z = UInt64(truncatingIfNeeded: seed) &+ 0x9E3779B97F4A7C15
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        z = z ^ (z >> 31)
+        return (z % 3) == 0 ? .flee : .pullOut
     }
 
     static func wantedAfter(current: Int) -> Int {
@@ -911,7 +915,7 @@ enum M11DamageBudget {
         guard distanceSq.isFinite, distanceSq >= 0.0 else { return 0 }
         let scale: Float
         switch quality {
-        case .low: scale = 0.72
+        case .low: scale = 0.55
         case .medium: scale = 0.92
         case .high: scale = 1.10
         case .ultra: scale = 1.30
@@ -931,6 +935,7 @@ enum M11DamageBudget {
         if state.headlightsBroken { flags |= M11DamageFlags.brokenHeadlight }
         if state.engineSmoke { flags |= M11DamageFlags.engineSmoke }
         if state.engineFire { flags |= M11DamageFlags.engineFire }
+        if state.wipersBroken { flags |= M11DamageFlags.wiper }
         if state.wrecked { flags |= M11DamageFlags.hazard }
         if tier == 1 {
             // Distant cars keep only the largest shapes: dents, shattered

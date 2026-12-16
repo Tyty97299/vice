@@ -161,7 +161,8 @@ enum CarCatalog {
         openTop: false,
         headlightY: 0.62,
         taillightY: 0.72,
-        collisionRadius: 0.94
+        collisionRadius: 0.94,
+        driftTendency: 0.36
     )
 
     static let sedan = CarDefinition(
@@ -189,7 +190,8 @@ enum CarCatalog {
         openTop: false,
         headlightY: 0.70,
         taillightY: 0.80,
-        collisionRadius: 1.00
+        collisionRadius: 1.00,
+        driftTendency: 0.34
     )
 
     static let pickup = CarDefinition(
@@ -217,7 +219,8 @@ enum CarCatalog {
         openTop: false,
         headlightY: 0.86,
         taillightY: 0.94,
-        collisionRadius: 1.04
+        collisionRadius: 1.04,
+        driftTendency: 0.37
     )
 
     // Legacy definitions keep the M4 handling numbers. New M11 fields are
@@ -370,7 +373,7 @@ enum CarCatalog {
         rollGain: 0.0075,
         halfLength: 1.95,
         halfWidth: 0.95,
-        bodyHeight: 1.25,
+        bodyHeight: 1.60,
         wheelRadius: 0.38,
         openTop: true,
         headlightY: 0.82,
@@ -402,7 +405,7 @@ enum CarCatalog {
         rollGain: 0.0100,
         halfLength: 1.05,
         halfWidth: 0.36,
-        bodyHeight: 0.90,
+        bodyHeight: 1.45,
         wheelRadius: 0.31,
         openTop: true,
         headlightY: 0.78,
@@ -439,7 +442,8 @@ enum CarCatalog {
         openTop: true,
         headlightY: 0.58,
         taillightY: 0.68,
-        collisionRadius: 0.96
+        collisionRadius: 0.96,
+        driftTendency: 0.39
     )
 
     static let all: [CarDefinition] = [coupe, sedan, pickup, convertible, muscle, taxi, van, police, buggy, motorcycle]
@@ -935,6 +939,8 @@ enum VehiclePhysics {
             var accel: Float = 0.0
             if effects.engineDead {
                 // A wrecked or burning engine is dead: the car only rolls to a stop.
+                // Keep the brake flag on so a stopped wreck holds its place.
+                braking = true
                 if speedAbs > 0.05 {
                     let dir: Float = vLongBefore > 0.0 ? -1.0 : 1.0
                     accel = dir * brakePower * 0.9

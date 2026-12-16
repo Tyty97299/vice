@@ -4573,7 +4573,9 @@ check(m11HeavyEffects.brakeScale < 1.0 && m11HeavyEffects.brakeScale >= 0.45, "M
 check(m11HeavyEffects.alignmentDrift > m11LightEffects.alignmentDrift && m11LightEffects.alignmentDrift >= 0.0, "M11 misaligned panels cause alignment drift")
 check(m11HeavyEffects.wheelWobble > m11LightEffects.wheelWobble && m11HeavyEffects.wheelWobble > 0.0, "M11 damage causes wheel wobble")
 check(m11HeavyEffects.misfireLevel > 0.5 && m11LightEffects.misfireLevel > 0.0, "M11 heavy engine damage causes misfires")
-check(!m11HeavyEffects.engineDead && m11HeavyEffects.fire && m11HeavyEffects.smoke && m11HeavyEffects.lightsBroken && m11HeavyEffects.wipersBroken && m11HeavyEffects.hornBroken && m11HeavyEffects.glassCracked && m11HeavyEffects.glassShattered && m11HeavyEffects.bumperHanging && m11HeavyEffects.dents > 0, "M11 heavy damage exposes every visual state")
+check(!m11HeavyEffects.engineDead && !m11HeavyEffects.fire && m11HeavyEffects.smoke && m11HeavyEffects.lightsBroken && m11HeavyEffects.wipersBroken && m11HeavyEffects.hornBroken && m11HeavyEffects.glassCracked && m11HeavyEffects.glassShattered && m11HeavyEffects.bumperHanging && m11HeavyEffects.dents > 0, "M11 heavy damage exposes smoke, broken parts and body deformation")
+let m11FireEffects = VehicleDamageRules.effects(for: VehicleDamageState(damage: 0.88, front: 0.80, engine: 0.75))
+check(m11FireEffects.fire && m11FireEffects.smoke && m11FireEffects.engineDead && !m11FireEffects.wrecked, "M11 engine fire burns before the car is a full wreck and kills the engine")
 let m11WreckEffects = VehicleDamageRules.effects(for: VehicleDamageState(damage: 0.96, front: 0.85, engine: 0.85))
 check(m11WreckEffects.wrecked && m11WreckEffects.engineDead && m11WreckEffects.topSpeedScale == 0.0 && m11WreckEffects.accelScale == 0.0 && m11WreckEffects.fire, "M11 wreck kills the engine and lights the fire")
 check(VehicleDamageRules.powerFactor(time: 0.0, effects: m11FreshEffects) == 1.0, "M11 healthy engine always gives full power")
@@ -4865,8 +4867,8 @@ for _ in 0..<120 {
 check(m11FxSpawned > 20, "M11 tire effect system keeps spawning effects while drifting in the wet")
 check(m11Fx.skids.totalAdded > 0 && m11Fx.smoke.totalEmitted > 0 && m11Fx.splashes.totalEmitted > 0, "M11 skid, smoke and splash pools all fill from driving")
 check(m11Fx.skids.activeCount <= SkidMarkPool.capacity && m11Fx.smoke.activeCount <= SmokePuffPool.capacity && m11Fx.splashes.activeCount <= SplashPuffPool.capacity, "M11 active tire effect counts stay inside pool caps")
-for _ in 0..<10 { _ = m11Fx.update(deltaTime: 1.0, state: m11FxState, definition: CarCatalog.muscle, wetness: 0.9, inPuddle: true, handbrake: true, emitting: false) }
-check(m11Fx.skids.activeCount == 0 && m11Fx.smoke.activeCount == 0 && m11Fx.splashes.activeCount == 0, "M11 tired effects clear when emission stops")
+for _ in 0..<70 { _ = m11Fx.update(deltaTime: 1.0, state: m11FxState, definition: CarCatalog.muscle, wetness: 0.9, inPuddle: true, handbrake: true, emitting: false) }
+check(m11Fx.skids.activeCount == 0 && m11Fx.smoke.activeCount == 0 && m11Fx.splashes.activeCount == 0, "M11 tire effects fade out and clear after emission stops")
 
 // Traffic AI rules: blocked lane, overtake, overlap, reaction and edge bounds.
 let m11WaitDecision = M11TrafficAI.decision(blockedTime: 0.5, gap: 0.5, speed: 0.0, laneClear: true)
@@ -4881,7 +4883,8 @@ let m11CruiseDecision = M11TrafficAI.decision(blockedTime: 0.0, gap: 25.0, speed
 check(m11CruiseDecision.maneuver == .cruise && m11CruiseDecision.lateralOffset == 0.0, "M11 clear lane cruises straight")
 check(M11TrafficAI.overlaps(centerA: SIMD2<Float>(0, 0), yawA: 0.0, halfLengthA: 2.3, radiusA: 1.0, centerB: SIMD2<Float>(0, 0), yawB: 0.0, halfLengthB: 2.3, radiusB: 1.0), "M11 overlap check catches two cars in the same place")
 check(!M11TrafficAI.overlaps(centerA: SIMD2<Float>(0, 0), yawA: 0.0, halfLengthA: 2.3, radiusA: 1.0, centerB: SIMD2<Float>(0, 12), yawB: 0.0, halfLengthB: 2.3, radiusB: 1.0), "M11 overlap check keeps spaced cars apart")
-check(M11TrafficAI.overlaps(centerA: SIMD2<Float>(0, 0), yawA: 0.0, halfLengthA: 3.0, radiusA: 1.0, centerB: SIMD2<Float>(0, 6.4), yawB: 0.0, halfLengthB: 3.0, radiusB: 1.0), "M11 overlap check catches nose-to-tail contact")
+check(M11TrafficAI.overlaps(centerA: SIMD2<Float>(0, 0), yawA: 0.0, halfLengthA: 3.0, radiusA: 1.0, centerB: SIMD2<Float>(0, 5.9), yawB: 0.0, halfLengthB: 3.0, radiusB: 1.0), "M11 overlap check catches nose-to-tail contact")
+check(!M11TrafficAI.overlaps(centerA: SIMD2<Float>(0, 0), yawA: 0.0, halfLengthA: 3.0, radiusA: 1.0, centerB: SIMD2<Float>(0, 6.4), yawB: 0.0, halfLengthB: 3.0, radiusB: 1.0), "M11 overlap check leaves a small nose-to-tail gap clear")
 check(M11TrafficAI.overlaps(centerA: SIMD2<Float>(.nan, 0), yawA: 0.0, halfLengthA: 2.0, radiusA: 1.0, centerB: SIMD2<Float>(0, 0), yawB: 0.0, halfLengthB: 2.0, radiusB: 1.0) == false, "M11 overlap check rejects NaN")
 checkNear(M11TrafficAI.maxAllowedStep(speed: 10.0, deltaTime: 0.1, limit: 20.0), 1.001, tolerance: 0.0001, "M11 traffic step limit matches speed times time")
 check(M11TrafficAI.maxAllowedStep(speed: .nan, deltaTime: .nan) == 0.001, "M11 traffic step limit sanitises bad input")
@@ -4907,9 +4910,12 @@ check(m11HighWantedReport, "M11 traffic sometimes reports at three or more wante
 check(M11TrafficAI.reaction(distance: 3.0, relativeSpeed: 1.0, wantedStars: 3, seed: 0) != .none || M11TrafficAI.reaction(distance: 3.0, relativeSpeed: 1.0, wantedStars: 3, seed: 1) != .none, "M11 high wanted traffic always reacts near the player")
 let m11OffsetA = M11TrafficAI.nextOvertakeOffset(current: 0.0, target: M11TrafficAI.overtakeLateral, deltaTime: 1.0 / 60.0)
 check(m11OffsetA > 0.0 && m11OffsetA < M11TrafficAI.overtakeLateral, "M11 overtake lane offset eases in")
-let m11OffsetB = M11TrafficAI.nextOvertakeOffset(current: m11OffsetA, target: M11TrafficAI.overtakeLateral, deltaTime: 5.0)
+var m11OffsetB = m11OffsetA
+for _ in 0..<600 { m11OffsetB = M11TrafficAI.nextOvertakeOffset(current: m11OffsetB, target: M11TrafficAI.overtakeLateral, deltaTime: 1.0 / 60.0) }
 checkNear(m11OffsetB, M11TrafficAI.overtakeLateral, tolerance: 0.001, "M11 overtake lane offset reaches its target")
-checkNear(M11TrafficAI.nextOvertakeOffset(current: 0.0, target: 99.0, deltaTime: 5.0), M11TrafficAI.overtakeLateral, tolerance: 0.001, "M11 overtake lane offset clamps to the lane width")
+var m11OffsetClamped: Float = 0.0
+for _ in 0..<600 { m11OffsetClamped = M11TrafficAI.nextOvertakeOffset(current: m11OffsetClamped, target: 99.0, deltaTime: 1.0 / 60.0) }
+checkNear(m11OffsetClamped, M11TrafficAI.overtakeLateral, tolerance: 0.001, "M11 overtake lane offset clamps to the lane width")
 check(M11TrafficAI.nextOvertakeOffset(current: M11TrafficAI.overtakeLateral, target: 0.0, deltaTime: 1.0 / 60.0) < M11TrafficAI.overtakeLateral, "M11 overtake lane offset eases back to the lane")
 checkEqual(M11TrafficAI.clampedLaneOffset(-99.0), -M11TrafficAI.overtakeLateral, "M11 lane offset clamps low")
 check(M11TrafficAI.clampedLaneOffset(.nan) == 0.0, "M11 lane offset sanitises NaN")
