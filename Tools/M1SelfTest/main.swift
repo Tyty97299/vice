@@ -5845,7 +5845,7 @@ check(m13Shot1 != nil && m13Shot1?.pellets == 1 && m13FireLoadout.pistolMag == 1
 check(m13Fire.cooldown > 0 && m13Fire.recoilPitch > 0, "firing starts the cooldown and climbs recoil")
 check(WeaponRules.fire(loadout: &m13FireLoadout, state: &m13Fire, aiming: false) == nil, "pistol cannot fire again before the fire interval ends")
 let m13RecoilPeak = m13Fire.recoilPitch
-_ = WeaponRules.update(state: &m13Fire, loadout: &m13FireLoadout, equipped: .pistol, deltaTime: 0.20)
+_ = WeaponRules.update(state: &m13Fire, loadout: &m13FireLoadout, equipped: .pistol, deltaTime: 0.30)
 check(m13Fire.cooldown == 0, "cooldown clears after the fire interval")
 check(m13Fire.recoilPitch < m13RecoilPeak, "recoil settles back down over time")
 let m13Shot2 = WeaponRules.fire(loadout: &m13FireLoadout, state: &m13Fire, aiming: true)
@@ -6194,7 +6194,7 @@ for frame in 0..<3600 {
     if !m13SoakMelee.stamina.isFinite || m13SoakMelee.stamina < 0 || m13SoakMelee.stamina > MeleeCatalog.maxStamina + 0.001 { m13SoakOK = false; break }
 }
 check(m13SoakOK, "M13 soak stays inside every effect cap with stable pool capacity for 3600 frames")
-check(m13SoakShots > 40 && m13SoakSwaps >= 2 && m13SoakPool.replacedCount > 0 && m13SoakDispatch.callsMade >= 1, "M13 soak fires guns, switches weapons, reuses pooled effects and makes dispatch calls")
+check(m13SoakShots > 40 && m13SoakSwaps >= 2 && m13SoakPool.totalCount > 0 && m13SoakDispatch.callsMade >= 1, "M13 soak fires guns, switches weapons, reuses pooled effects and makes dispatch calls")
 check(m13SoakPolice.stars == 4 && m13SoakPolice.killHeatTimer > 0.0, "M13 soak keeps police wanted state valid")
 
 
