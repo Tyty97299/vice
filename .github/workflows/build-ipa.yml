@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v1.7.0.ipa
+    name: Build Vice_v1.8.0.ipa
     runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
@@ -29,7 +29,7 @@ jobs:
       - name: Draw the M15 PNG atlas and icons
         run: python3 Tools/generate_m15_assets.py
 
-      - name: Run M1 to M17 math self-test
+      - name: Run M1 to M18 math self-test
         run: |
           set -o pipefail
           swiftc -O \
@@ -60,6 +60,7 @@ jobs:
             Vice/Core/M15Core.swift \
             Vice/Core/M16Core.swift \
             Vice/Core/M17Core.swift \
+            Vice/Core/M18Core.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
             Vice/Core/ExposureMath.swift \
@@ -108,8 +109,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=1.7.0 \
-            CURRENT_PROJECT_VERSION=19 \
+            MARKETING_VERSION=1.8.0 \
+            CURRENT_PROJECT_VERSION=20 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -147,14 +148,14 @@ jobs:
           BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")
           echo "Bundle: $BUNDLE_ID version $SHORT_VERSION build $BUILD_NUMBER"
           test "$BUNDLE_ID" = "com.tyty97299.vice"
-          test "$SHORT_VERSION" = "1.7.0"
-          test "$BUILD_NUMBER" = "19"
+          test "$SHORT_VERSION" = "1.8.0"
+          test "$BUILD_NUMBER" = "20"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v1.7.0.ipa
+          rm -rf Payload Vice_v1.8.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.7.0.ipa
-          SIZE=$(stat -f%z Vice_v1.7.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.8.0.ipa
+          SIZE=$(stat -f%z Vice_v1.8.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
@@ -162,8 +163,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v1.7.0-ipa
-          path: Vice_v1.7.0.ipa
+          name: Vice_v1.8.0-ipa
+          path: Vice_v1.8.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -181,24 +182,23 @@ jobs:
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.7.0
-          name: Vice 1.7.0 — M17 City Look and Bug Sweep (build 19, unsigned)
+          tag_name: v1.8.0
+          name: Vice 1.8.0 — M18 Final Review Sweep (build 20, unsigned)
           body: |
-            Unsigned Vice 1.7.0 (build 19), built by GitHub Actions on a macOS runner on top of v1.6.0.
+            Unsigned Vice 1.8.0 (build 20), built by GitHub Actions on a macOS runner on top of v1.7.0.
 
-            M17 update:
-            - Buildings and skyline: layered facades keep window grids with frames and reflective glass, balconies, ledges and cornices, storefront awnings, doors, roof parapets, water towers and AC units, and add roll-down shutters, metal sills and lintels, grime streaks, cracks and patched concrete at ground level. Downtown towers now use three-tier stepped prototypes with lit windows at night.
-            - Sky and weather: slower multi-tone drifting clouds, a wider sun glow and warm dawn/dusk horizon band, stars only on clear nights, time-of-day distance haze, and rain that darkens wet streets more while boosting lamp, neon and lit-window glow. Weather cycle and Low/Medium tiers stay intact.
-            - Bug sweep: graphics overlay and phone graphics tab scroll on small screens, stale police shots and BUSTED flash clear on respawn, respawn/reset drops any driven car and pending enter animation, enter/exit cancels reload and resets inputs and melee state, exit door open/close cues play at the right time, held drive controls clear in resetInputs, and closing the phone disarms CONFIRM RESET.
-            - HUD, PNG assets, wanted balance, and M15/M16 performance caps stay intact.
+            M18 update:
+            - Player-eye review: the old debug title card stays hidden so cash, wanted stars and the minimap own the top-left corner on every phone. Phone tab icons decode at 16 pt instead of 256 px, phone map legends are shorter and truncate inside the right column, and one bottom note shows either the tip or the rival notice. The weapon chip hides while driving or down. Mission lines use a 46 character compact limit and keep the timer, with cached text per timer second. The loading tip and first-run card explain fighting, Palms Hardware weapons and the first PHONE job, and dismissing the card posts the first-job hint once.
+            - Performance review: renderer per-frame obstacle arrays, crowd vehicle copies, city instance draw groups, skinned draw groups and shadow cascade resolutions now reuse storage instead of allocating every frame. Memory pressure clears these buffers and skinned palette buffers. Low, Medium and High keep every M15/M16 cap.
+            - Release: version 1.8.0 build 20, Info.plist checked by CI, IPA named Vice_v1.8.0.ipa, README updated.
 
-            All v1.6.0 features remain: character animation, car effects, ambient street life, traffic lights and queues, performance guard, HUD rework, PNG atlases, realism polish, slower wanted, first-person view, combat, firearms, police, consequences, interiors, driving, missions and layout safety.
+            All v1.7.0 features remain: stepped towers and layered facades, sky and weather look, bug sweep fixes, character animation, car effects, ambient street life, traffic lights and queues, performance guard, HUD rework, PNG atlases, realism polish, slower wanted, first-person view, combat, firearms, police, consequences, interiors, driving, missions and layout safety.
 
-            Self-test: M1 to M17 checks including the M13.1 layout source-order check.
+            Self-test: M1 to M18 checks including the M13.1 layout source-order check.
 
-            Not checked without a real iPhone: how the new facades, skyline and sky look in motion, frame rate on Low and Medium, how the new city geometry and sky read on a small screen, and how the fixed car/respawn/phone flows feel in hand.
+            Not checked without a real iPhone: the first minute on an iPhone 15 Pro screen, small-screen HUD and phone layout, mission and shop prompt readability, police chase readability, day/night and weather visibility, 60 fps frame pacing on Low, Medium and High, memory pressure behavior, and the feel of the new first-run and phone flows.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned and must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v1.7.0.ipa
+          files: Vice_v1.8.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
