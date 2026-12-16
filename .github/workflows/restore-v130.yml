@@ -1,0 +1,23 @@
+name: Restore v1.3.0 asset
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/Tyty97299/vice/actions/artifacts/16995575571/zip" -o /tmp/v130.zip
+          unzip -o /tmp/v130.zip -d /tmp/v130
+          test -f /tmp/v130/Vice_v1.3.0.ipa
+          gh release upload v1.3.0 /tmp/v130/Vice_v1.3.0.ipa --clobber --repo Tyty97299/vice
