@@ -90,7 +90,9 @@ enum CharacterRig {
         next.lastYaw = state.yaw
         let yawRate = dt > 0.0001 ? yawDelta / dt : 0.0
         let movingWeight = min(max(speed / 3.0, 0.0), 1.0)
-        let leanTarget = clamp(-yawRate * 0.30, min: -0.35, max: 0.35) * movingWeight
+        let rawLean: Float = -yawRate * 0.30
+        let clampedLean: Float = clamp(rawLean, min: -0.35, max: 0.35)
+        let leanTarget: Float = clampedLean * movingWeight
         next.turnLean = approach(current.turnLean, leanTarget, dt: dt, rate: 6.0)
 
         // M9 fall/get-up: only a hard fall (faster than a normal jump) uses
@@ -129,6 +131,10 @@ enum CharacterRig {
         next.lookYaw = M9JointLimits.clamp(next.lookYaw, -yawLimit, yawLimit)
         next.lookPitch = M9JointLimits.clamp(next.lookPitch, -pitchLimit, pitchLimit)
         return next
+    }
+
+    private static func clamp(_ value: Float, min low: Float, max high: Float) -> Float {
+        Swift.min(Swift.max(value, low), high)
     }
 
     private static func approach(_ value: Float, _ target: Float, dt: Float, rate: Float) -> Float {
