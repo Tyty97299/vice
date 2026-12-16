@@ -12,7 +12,7 @@ jobs:
         uses: actions/checkout@v4
       - name: Run self-test
         run: |
-          set -o pipefail
+          set +e
           swiftc -O \
             Vice/Renderer/Math.swift \
             Vice/Renderer/PassTimestampRecorder.swift \
@@ -54,5 +54,18 @@ jobs:
             Vice/Core/PedestrianWorld.swift \
             Vice/Core/PoliceWorld.swift \
             Tools/M1SelfTest/main.swift \
-            -o /tmp/vice-m12-selftest
-          /tmp/vice-m12-selftest
+            -o /tmp/vice-m12-selftest > /tmp/selftest.log 2>&1
+          STATUS=$?
+          if [ "$STATUS" -eq 0 ]; then
+            /tmp/vice-m12-selftest >> /tmp/selftest.log 2>&1
+            STATUS=$?
+          fi
+          tail -n 40 /tmp/selftest.log
+          exit $STATUS
+      - name: Upload self-test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: checklog
+          path: /tmp/selftest.log
+          if-no-files-found: ignore
