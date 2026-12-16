@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v1.0.0.ipa
+    name: Build Vice_v1.1.0.ipa
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -26,7 +26,7 @@ jobs:
       - name: Draw the app icon
         run: python3 Tools/make_icon.py
 
-      - name: Run M1 to M10 math self-test
+      - name: Run M1 to M11 math self-test
         run: |
           set -o pipefail
           swiftc -O \
@@ -35,6 +35,7 @@ jobs:
             Vice/Renderer/ProceduralMesh.swift \
             Vice/Renderer/CityMeshes.swift \
             Vice/Renderer/CityMeshesM5.swift \
+            Vice/Renderer/CityMeshesM11.swift \
             Vice/Renderer/CityMeshesM6.swift \
             Vice/Renderer/CityMeshesM7.swift \
             Vice/Renderer/CityMeshesM9.swift \
@@ -46,6 +47,7 @@ jobs:
             Vice/Core/M9Core.swift \
             Vice/Core/M9Skinning.swift \
             Vice/Core/M10Core.swift \
+            Vice/Core/M11Core.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
             Vice/Core/ExposureMath.swift \
@@ -67,14 +69,14 @@ jobs:
             Vice/Core/PedestrianWorld.swift \
             Vice/Core/PoliceWorld.swift \
             Tools/M1SelfTest/main.swift \
-            -o /tmp/vice-m10-selftest
+            -o /tmp/vice-m11-selftest
           set +e
-          /tmp/vice-m10-selftest > /tmp/m10-selftest.log 2>&1
+          /tmp/vice-m11-selftest > /tmp/m11-selftest.log 2>&1
           STATUS=$?
-          tail -n 12 /tmp/m10-selftest.log
+          tail -n 12 /tmp/m11-selftest.log
           if [ "$STATUS" -ne 0 ]; then
-            LINES=$(grep -E "FAIL:|self-test FAILED|Fatal|error" /tmp/m10-selftest.log | head -12 | sed 's/%/%25/g')
-            if [ -z "$LINES" ]; then LINES=$(tail -n 6 /tmp/m10-selftest.log | sed 's/%/%25/g'); fi
+            LINES=$(grep -E "FAIL:|self-test FAILED|Fatal|error" /tmp/m11-selftest.log | head -12 | sed 's/%/%25/g')
+            if [ -z "$LINES" ]; then LINES=$(tail -n 6 /tmp/m11-selftest.log | sed 's/%/%25/g'); fi
             printf '%s\n' "$LINES" | while IFS= read -r line; do
               echo "::error title=SelfTest::$line"
             done
@@ -94,8 +96,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=1.0.0 \
-            CURRENT_PROJECT_VERSION=11 \
+            MARKETING_VERSION=1.1.0 \
+            CURRENT_PROJECT_VERSION=12 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -132,11 +134,11 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v1.0.0.ipa
+          rm -rf Payload Vice_v1.1.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.0.0.ipa
-          SIZE=$(stat -f%z Vice_v1.0.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.1.0.ipa
+          SIZE=$(stat -f%z Vice_v1.1.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
@@ -144,8 +146,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v1.0.0-ipa
-          path: Vice_v1.0.0.ipa
+          name: Vice_v1.1.0-ipa
+          path: Vice_v1.1.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -156,34 +158,33 @@ jobs:
           name: xcodebuild-log
           path: |
             /tmp/xcodebuild.log
-            /tmp/m10-selftest.log
+            /tmp/m11-selftest.log
           if-no-files-found: ignore
 
       - name: Attach the IPA to a release
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: Vice 1.0.0 — Performance & Stability Pass (M10, unsigned)
+          tag_name: v1.1.0
+          name: Vice 1.1.0 — Vehicle Depth, Handling & Traffic AI (M11, unsigned)
           body: |
-            Unsigned Vice 1.0.0 (M10 performance, stability and first-run pass), built by GitHub Actions on a macOS runner on top of v0.9.0. Version 1.0.0, build 11.
+            Unsigned Vice 1.1.0 (M11 vehicle depth, handling and traffic pass), built by GitHub Actions on a macOS runner on top of v1.0.0. Version 1.1.0, build 12.
 
-            M10 adds:
-            - Performance overlay behind a Graphics toggle: frame time, FPS, draw calls, triangle count and memory, plus a compact live HUD readout.
-            - Adaptive quality with slow hysteresis: sustained slow frames step High/Ultra down to Medium and Low; long headroom steps back up toward the chosen quality. The saved setting is never overwritten by automatic steps.
-            - Real per-frame draw call and triangle accounting, transient GPU buffer release on memory warnings, and a shorter startup path with the city streaming behind a simple loading screen.
-            - Stability: version 2 save format with automatic migration from v0.9.0 saves, one-slot corrupt backup and clean-new-game fallback for corrupt, missing or future saves. Saves flush on background and termination. Lifecycle handling pauses cleanly for calls, backgrounding and memory warnings. Missions start safely in any state, including a car in deep water, on foot at the shore or with non-finite input. Crowd, traffic, pickup, police, audio cue and render pools stay capped over a 20-minute soak.
-            - First run and controls: a quick controls card shown once (drag to look, stick to move, USE, CAR, PHONE, HORN and HANDBRAKE) and re-openable from PHONE → SETTINGS → HOW TO PLAY. Settings adds invert look, look sensitivity, left-handed touch layout and HUD scale.
-            - Touch layout rebuilt for 6.1 inch screens: 44 pt minimum targets, no control under the notch, no overlap on foot or in a car, and a clear ring around the steering thumb rest. Left-handed mode mirrors the stick and action clusters.
-            - Polish: dark-backing glass panels, consistent type scale, clearer mission HUD and prompts, version labels updated to 1.0.0, and a compact Settings page.
+            M11 adds:
+            - Vehicle damage and deformation: dents and crumples on panels, cracked and shattered glass, broken headlights, hanging bumper, engine smoke, fire and a wreck state at fatal damage. Damage causes alignment drift, lower top speed, worse steering, misfire or stall and wheel wobble. Wipers, lights and horn break if the front is crushed. Marisol Garage ($150) fully restores the car with a small repair animation.
+            - More vehicles with distinct feel: pickup, sedan, sports coupe, muscle car, taxi, van, police cruiser, beach buggy and a motorbike with rider lean and its own handling model. Per-car mass, top speed, acceleration, gears, brake force, grip, suspension travel, body roll, steering lock and drift tendency. New V8 and motorcycle engine loops, plus four-cylinder cars, on the existing audio graph.
+            - Handling detail: suspension travel on bumps, curbs and hills, body pitch under braking and acceleration, tyre smoke and pooled skid marks on hard braking and drifting, puddle splashes, headlights, brake lights, reverse lights, hazard flash when wrecked and turn signals. Handbrake drift holds and recovers the slide. Proper reverse gear with the chase camera staying behind the car.
+            - Traffic and theft: stop beside traffic, the driver panics, honks and sometimes speeds off. Pull out and drive off to raise wanted stars. Traffic brakes, swerves and honks, and reports you at high wanted levels. Parked cars around downtown and the beach with colour and wear variety.
+            - Traffic AI quality: no teleport, overlap or corner stacking. A blocked lane waits, then makes a slow overtake when clear. Traffic stays on the road network at streamed-area edges.
+            - Performance and safety: damage uses pooled meshes, a per-car damage budget and skips fine damage on distant cars. Existing draw, memory, crowd, traffic and effect caps stay. No per-frame allocation.
 
-            All v0.9.0 features remain: walking, driving, traffic, pedestrians, police and 6 stars, day/night, weather, minimap, money, shops, missions, phone menu, audio, radio, haptics and save.
+            All v1.0.0 features remain: walking, driving, traffic, pedestrians, police and 6 stars, day/night, weather, minimap, money, shops, missions, phone menu, audio, radio, haptics, save, controls and graphics tiers.
 
-            Self-test: M1 to M10 now checks frame budget accounting, performance overlay formatting, adaptive quality hysteresis and cooldown, save v2 migration and corrupt-save recovery, a 36000-frame long-session soak, completion and stated payout for all four missions, strange mission starts, economy prices and busted loss, touch layout and HUD bounds on two 6.1 inch screens, loading-screen timing, control and graphics settings stores, and version/build numbers.
+            Self-test: M1 to M11 now checks vehicle damage thresholds and states, repair restore, per-car stats bounds and gear logic, motorcycle handling, traffic anti-overlap and blocked-lane logic, stolen car wanted gain, skid mark and smoke pooling, and draw and memory caps over a heavy frame run.
 
-            Not checked without a real iPhone: measured FPS and frame time on iPhone 15 Pro and A14/A16 class devices, real Low/Medium playability, touch comfort in the hand, visual look of the polish pass, audio route and phone-call behavior on a real call, memory use on a low-memory device and save persistence across reinstalls.
+            Not checked without a real iPhone: measured FPS and frame time on device, how the new cars, damage, smoke, fire and skid marks look in motion, how the handling and handbrake drift feel with real touches, audio output for the new engine loops, and memory use on a low-memory device.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned and must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v1.0.0.ipa
+          files: Vice_v1.1.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
