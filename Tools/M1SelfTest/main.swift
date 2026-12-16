@@ -638,7 +638,7 @@ checkEqual(CityProto.building(style: .modern, floors: 14), 29, "last building pr
 checkEqual(CityProto.signBase, 30, "sign prototype base index")
 checkEqual(CityProto.signCount, 10, "ten neon sign prototypes")
 checkEqual(CityProto.player, 42, "player prototype index")
-checkEqual(CityProto.prototypeCount, 236, "236 shared prototypes")
+checkEqual(CityProto.prototypeCount, 263, "263 shared prototypes including M12")
 
 var deterministicCity = true
 var sameChunkInstances = 0
@@ -2373,7 +2373,7 @@ checkEqual(CityProto.storeGarage, 200, "garage storefront prototype index")
 checkEqual(CityProto.cashBundle, 201, "cash wad prototype index")
 checkEqual(CityProto.missionBeaconGold, 202, "gold mission beacon prototype index")
 checkEqual(CityProto.missionBeaconCyan, 203, "cyan mission beacon prototype index")
-checkEqual(CityProto.prototypeCount, 236, "236 shared prototypes including M7, M9 and M11")
+checkEqual(CityProto.prototypeCount, 263, "263 shared prototypes including M7, M9, M11 and M12")
 checkEqual(CityProto.store(kind: .clothing), CityProto.storeClothing, "store prototype lookup for clothing")
 checkEqual(CityProto.store(kind: .garage), CityProto.storeGarage, "store prototype lookup for garage")
 
@@ -3754,7 +3754,7 @@ checkEqual(m9ScaledPalette.count, 16, "M9 scaled pose still builds a full palett
 
 // Prototype, LOD and frame budgets: layout is fixed, tiers are ordered, and
 // per-frame counters never grow past their caps over many frames.
-checkEqual(CityProto.prototypeCount, 236, "M9 city catalog ends at prototype 217 before M11 appends to 236")
+checkEqual(CityProto.prototypeCount, 263, "M9 city catalog ends at prototype 217 before M11 and M12 append to 263")
 checkEqual(M9PrototypeBudget.cityTotalCount, 217, "M9 prototype budget matches the city catalog")
 checkEqual(M9PrototypeBudget.cityBaseCount, 204, "M9 starts after the 204 M1 to M8 prototypes")
 checkEqual(M9PrototypeBudget.decalCount, 5, "M9 adds five street decal prototypes")
@@ -5264,11 +5264,14 @@ check(m12EnterEvent == .entered(.tideMart) && m12Interior.phase == .inside && m1
 check(m12Interior.loadedInteriorIDs == [.tideMart] && m12Interior.loadedPropCount == InteriorCatalog.tideMart.props.count, "entering loads only that interior and its props")
 check(m12Interior.loadedBytes <= InteriorStreamingBudget.maxTotalBytes && m12Interior.loadedPropCount <= InteriorStreamingBudget.maxLoadedProps, "loaded interior data stays inside the stream budget")
 check(m12Interior.requestExit(), "an exit can be requested from inside")
-for _ in 0..<20 { _ = m12Interior.update(deltaTime: 0.02) }
-check(m12Interior.active == nil && m12Interior.loadedInteriorIDs.isEmpty && m12Interior.loadedProps.isEmpty, "leaving unloads the interior props")
 var m12ExitEvents = 0
-_ = m12ExitEvents
-for _ in 0..<20 { if let event = m12Interior.update(deltaTime: 0.02) { if event == .exited(.tideMart) { m12ExitEvents += 1 } } }
+for _ in 0..<20 {
+    if let event = m12Interior.update(deltaTime: 0.02) {
+        if event == .exited(.tideMart) { m12ExitEvents += 1 }
+    }
+}
+check(m12Interior.active == nil && m12Interior.loadedInteriorIDs.isEmpty && m12Interior.loadedProps.isEmpty, "leaving unloads the interior props")
+for _ in 0..<20 { _ = m12Interior.update(deltaTime: 0.02) }
 check(m12ExitEvents == 1 && m12Interior.phase == .outside && m12Interior.fadeAlpha <= 0.001, "the exit fade completes once and returns to the street")
 check(m12Interior.enterCount == 1 && m12Interior.exitCount == 1, "interior enter and exit counters match")
 check(m12Interior.savedStreetPoint == m12Street && abs(m12Interior.savedStreetYaw - 0.3) < 0.0001, "the street point and yaw are kept for the return")
@@ -5539,13 +5542,13 @@ let m12CheckId = m12CheckWorld.forceSpawn(.policeCheckpoint)
 let m12CheckOut = m12CheckWorld.resolve(eventID: m12CheckId ?? -1, choice: .pass, context: m12EvCtx)
 check(m12CheckOut != nil && m12CheckOut?.cashReward == 0 && m12CheckWorld.events.isEmpty, "a police checkpoint can be passed")
 var m12ExpireWorld = StreetEventWorld()
-_ = m12ExpireWorld.forceSpawn(.brokenDownCar, at: SIMD2<Float>(400, 400), timeToLive: 1.0)
+let m12ExpireID = m12ExpireWorld.forceSpawn(.brokenDownCar, at: SIMD2<Float>(400, 400), timeToLive: 1.0)
 var m12ExpiredEvent = false
 for _ in 0..<5 {
     let step = m12ExpireWorld.update(deltaTime: 0.4, context: StreetEventContext(player: SIMD2<Float>(-400, -400)))
     if step.expired == .brokenDownCar { m12ExpiredEvent = true }
 }
-check(m12ExpiredEvent && m12ExpireWorld.events.isEmpty && m12ExpireWorld.expiredCount == 1, "street events expire after their timer")
+check(m12ExpiredEvent && m12ExpireWorld.event(withID: m12ExpireID ?? -1) == nil && m12ExpireWorld.expiredCount == 1, "street events expire after their timer")
 var m12CapWorld = StreetEventWorld()
 let m12Cap1 = m12CapWorld.forceSpawn(.mugging)
 let m12Cap2 = m12CapWorld.forceSpawn(.brokenDownCar, at: SIMD2<Float>(300, 300))

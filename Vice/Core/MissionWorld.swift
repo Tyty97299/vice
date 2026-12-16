@@ -461,16 +461,14 @@ struct MissionWorld {
             }
             return nil
         case .courier:
-            updateCourier(pos: pos, inCar: context.inCar)
-            return nil
+            return updateCourier(pos: pos, inCar: context.inCar)
         case .bounty:
-            updateBounty(pos: pos, inCar: context.inCar, dt: dt)
-            return nil
+            return updateBounty(pos: pos, inCar: context.inCar, dt: dt)
         }
     }
 
-    private mutating func updateCourier(pos: SIMD2<Float>, inCar: Bool) {
-        guard inCar, courierLegIndex >= 0, courierLegIndex < MissionWorld.courierLegs.count else { return }
+    private mutating func updateCourier(pos: SIMD2<Float>, inCar: Bool) -> MissionResult? {
+        guard inCar, courierLegIndex >= 0, courierLegIndex < MissionWorld.courierLegs.count else { return nil }
         let leg = MissionWorld.courierLegs[courierLegIndex]
         let legNumber = courierLegIndex + 1
         if stage == 0 {
@@ -483,17 +481,16 @@ struct MissionWorld {
                 )
                 objective = "Courier \(legNumber)/3: deliver the package · $\(leg.reward)"
             }
-            return
+            return nil
         }
-        guard stage == 1, simd_distance(pos, leg.dropoff) <= MissionWorld.courierRadius else { return }
+        guard stage == 1, simd_distance(pos, leg.dropoff) <= MissionWorld.courierRadius else { return nil }
         courierParcelsDelivered += 1
         if legNumber >= MissionWorld.courierLegs.count {
-            _ = finish(
+            return finish(
                 kind: .courier, success: true, reward: leg.reward,
                 headline: "COURIER CHAIN COMPLETE",
                 detail: "Three parcels delivered. Final leg paid $\(leg.reward)."
             )
-            return
         }
         pendingPayout += leg.reward
         courierLegIndex += 1
@@ -508,16 +505,16 @@ struct MissionWorld {
         )
         objective = "Courier \(courierLegIndex + 1)/3: collect the next package · $\(next.reward)"
         briefTimer = max(briefTimer, 2.0)
+        return nil
     }
 
-    private mutating func updateBounty(pos: SIMD2<Float>, inCar: Bool, dt: Float) {
+    private mutating func updateBounty(pos: SIMD2<Float>, inCar: Bool, dt: Float) -> MissionResult? {
         let dist = simd_distance(pos, bountyTargetPosition)
         if !inCar && dist <= MissionWorld.bountyCatchRadius {
-            _ = finish(
+            return finish(
                 kind: .bounty, success: true, reward: MissionKind.bounty.baseReward,
                 headline: "BOUNTY CAUGHT", detail: "Target caught on foot. Reward $\(MissionKind.bounty.baseReward)."
             )
-            return
         }
         if dist <= MissionWorld.bountySightRange {
             bountyFleeing = true
@@ -544,6 +541,7 @@ struct MissionWorld {
             )
             objective = "The target is running! Catch him on foot"
         }
+        return nil
     }
 
     private mutating func updateDelivery(pos: SIMD2<Float>, inCar: Bool) {

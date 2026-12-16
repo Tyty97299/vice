@@ -203,7 +203,7 @@ enum InteriorCatalog {
             InteriorProp(.shelf, x: 2.35, z: 0.4, width: 1.0, depth: 2.6, height: 1.6),
             InteriorProp(.counter, x: -1.4, z: -2.0, width: 3.4, depth: 0.8, height: 1.05),
             InteriorProp(.register, x: -1.4, z: -2.0, width: 0.5, depth: 0.42, height: 0.38, baseY: 1.05, solid: false),
-            InteriorProp(.fridge, x: 3.55, z: -2.95, width: 3.0, depth: 0.8, height: 2.05),
+            InteriorProp(.fridge, x: 3.45, z: -2.95, width: 2.9, depth: 0.8, height: 2.05),
             InteriorProp(.clerk, x: -1.4, z: -3.05, width: 0.55, depth: 0.45, height: 1.75, solid: false, style: 0),
             InteriorProp(.crate, x: -4.1, z: -2.7, width: 0.9, depth: 0.9, height: 0.8)
         ],
@@ -721,9 +721,68 @@ struct InteriorPoliceTracker {
                 continue
             }
             let dir = dist > 0.0001 ? toPlayer / dist : SIMD2<Float>(0.0, 1.0)
-            officer.yaw = atan2f(dir.x, dir.y)
-            let step = min(InteriorPoliceTracker.chaseSpeed * dt, max(dist - InteriorPoliceTracker.arrestRange * 0.8, 0.0))
-            let target = officer.position + dir * step
+            // If a counter or shelf blocks the straight line to the player, steer
+            // to the nearest clear corner of the blocking prop first. Small
+            // deterministic room navigation with no allocation.
+            let clearance: Float = 0.3 + 0.10
+            func blocks(_ box: CityCollisionBox, from a: SIMD2<Float>, to b: SIMD2<Float>) -> Bool {
+                let loX = box.minX - clearance
+                let hiX = box.maxX + clearance
+                let loZ = box.minZ - clearance
+                let hiZ = box.maxZ + clearance
+                var t0: Float = 0.0
+                var t1: Float = 1.0
+                let dx = b.x - a.x
+                let dz = b.y - a.y
+                if abs(dx) < 0.000001 {
+                    if a.x < loX || a.x > hiX { return false }
+                } else {
+                    var ta = (loX - a.x) / dx
+                    var tb = (hiX - a.x) / dx
+                    if ta > tb { let tmp = ta; ta = tb; tb = tmp }
+                    t0 = max(t0, ta)
+                    t1 = min(t1, tb)
+                    if t0 > t1 { return false }
+                }
+                if abs(dz) < 0.000001 {
+                    if a.y < loZ || a.y > hiZ { return false }
+                } else {
+                    var ta = (loZ - a.y) / dz
+                    var tb = (hiZ - a.y) / dz
+                    if ta > tb { let tmp = ta; ta = tb; tb = tmp }
+                    t0 = max(t0, ta)
+                    t1 = min(t1, tb)
+                    if t0 > t1 { return false }
+                }
+                return t0 <= t1
+            }
+            var steer = dir
+            if let blocker = boxes.first(where: { blocks($0, from: officer.position, to: playerLocal) }) {
+                let cMinX = min(max(blocker.minX - clearance - 0.06, -def.width * 0.5 + margin), def.width * 0.5 - margin)
+                let cMaxX = min(max(blocker.maxX + clearance + 0.06, -def.width * 0.5 + margin), def.width * 0.5 - margin)
+                let cMinZ = min(max(blocker.minZ - clearance - 0.06, -def.depth * 0.5 + margin), def.depth * 0.5 - margin)
+                let cMaxZ = min(max(blocker.maxZ + clearance + 0.06, -def.depth * 0.5 + margin), def.depth * 0.5 - margin)
+                let centerX = (blocker.minX + blocker.maxX) * 0.5
+                let centerZ = (blocker.minZ + blocker.maxZ) * 0.5
+                // Walk around the side of the prop nearest the player: first
+                // line up with that side on the officer's current end, then
+                // move past the prop and let the straight line take over.
+                let sideX = playerLocal.x >= centerX ? cMaxX : cMinX
+                let exitZ = playerLocal.y <= blocker.minZ ? cMinZ : cMaxZ
+                let officerOnX = abs(officer.position.x - sideX) < 0.14
+                let officerZ = officer.position.y >= centerZ ? cMaxZ : cMinZ
+                let waypoint = officerOnX
+                    ? SIMD2<Float>(sideX, exitZ)
+                    : SIMD2<Float>(sideX, officerZ)
+                let toCorner = waypoint - officer.position
+                let cornerLen = simd_length(toCorner)
+                if cornerLen > 0.001 {
+                    steer = toCorner / cornerLen
+                }
+            }
+            officer.yaw = atan2f(steer.x, steer.y)
+            let step = InteriorPoliceTracker.chaseSpeed * dt
+            let target = officer.position + steer * step
             var resolved = PlayerController.resolveHorizontal(
                 origin: officer.position, target: target, feetY: 0.0,
                 radius: 0.3, height: 1.72, boxes: boxes
@@ -1547,6 +1606,16 @@ enum M12SoakSimulation {
                 + (events.events.count * 2)
                 + interiors.loadedInteriorIDs.count * 4
             maxDraw = max(maxDraw, draw)
+        }
+        // Leave the last room cleanly so the report reflects the settled
+        // outside state after the soak, not a fade caught mid-transition.
+        if interiors.phase == .entering {
+            for _ in 0..<20 { _ = interiors.update(deltaTime: dt) }
+        }
+        if interiors.phase == .inside { _ = interiors.requestExit() }
+        for _ in 0..<60 { _ = interiors.update(deltaTime: dt) }
+        if maxLoadedInteriors < interiors.loadedInteriorIDs.count {
+            maxLoadedInteriors = interiors.loadedInteriorIDs.count
         }
         let memory = m11.memoryBytesEstimate
             + InteriorStreamingBudget.memoryEstimate(
