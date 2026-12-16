@@ -8,14 +8,48 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.7.0 (build 19) — M17 City Look and Bug Sweep
+## Status: v1.8.0 (build 20) — M18 Final Review Sweep
 
-Vice 1.7.0 is the current release. It builds on v1.6.0 (M16 animation and
-street life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14 look
-pass), v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13 combat,
-firearms and consequences), and keeps every earlier feature.
+Vice 1.8.0 is the current release. It builds on v1.7.0 (M17 city look and bug
+sweep), v1.6.0 (M16 animation and street life), v1.5.0 (M15 HUD, art polish
+and slower wanted), v1.4.0 (M14 look pass), v1.3.1 (launch crash hotfix,
+LayoutSafety) and v1.3.0 (M13 combat, firearms and consequences), and keeps
+every earlier feature.
 
-### M17 update
+### M18 update
+
+- **Player-eye review**: the old debug title card stays hidden, so the cash
+  block, wanted stars and minimap own the top-left corner on every phone; the
+  hidden panel also skips its per-frame string work. Phone tab icons are
+  thumbnailed to 16 pt instead of decoding full 256 px PNGs on 30 pt buttons.
+  Phone map legends are shorter (`SAFEHOUSE · OWNED`, `GARAGE · OWNED · N
+  STORED`) and draw in a clipped rect with tail truncation. One bottom note
+  shows either the map tip or the rival coupe notice, never both on top of
+  each other. The weapon chip hides while driving or down and drops its
+  hidden state label and per-frame array. Mission lines use a 46 character
+  compact limit below 340 pt and keep the timer, and the panel caches its
+  line per title, objective and timer second. The loading tip and first-run
+  card now explain fighting, Palms Hardware weapons and the PHONE, and
+  dismissing the card posts the first-job hint once.
+- **Performance review**: `Renderer` reuses per-frame storage for driver and
+  police obstacles (`CarWorld.appendObstacles` and
+  `PoliceWorld.appendObstacles`), crowd vehicle copies, city instance draw
+  groups and their inner matrix arrays, skinned draw groups, and shadow
+  cascade resolutions. Memory pressure clears these buffers and the skinned
+  palette buffers. Low, Medium and High keep every M15/M16 atlas, crowd,
+  effect and post-processing cap.
+- **Size and release**: `M18Core.swift` defines version 1.8.0 build 20,
+  release name and size rules, the review rules and the performance cap
+  checks. `Info.plist` reads 1.8.0 build 20, the workflow checks both values,
+  packages `Vice_v1.8.0.ipa` and publishes it under tag `v1.8.0`.
+- **Self-test and CI**: new M18 checks cover the version and release rules,
+  historical M17 constants, compact mission text and timer, weapon chip
+  visibility, phone legends and bottom note, first-minute copy, M16 tier
+  budgets, reusable obstacle and renderer buffers, memory pressure clearing,
+  Info.plist, project and workflow metadata, and the README release names,
+  plus all 3,192 earlier checks and the M13.1 layout source-order check.
+
+### M17 update (kept)
 
 - **Buildings and skyline**: `M17Core.swift` defines the M17 facade catalog,
   sky look rules, small-screen layout thresholds and bug-fix invariants.
@@ -255,12 +289,12 @@ xcodebuild -project Vice.xcodeproj -scheme Vice \
 `.github/workflows/build-ipa.yml` runs on every push and on manual dispatch. It
 draws the app icon with `Tools/make_icon.py` and regenerates the M15 atlas and
 icon PNGs with `Tools/generate_m15_assets.py`, builds an unsigned app, packs
-`Payload/Vice.app` into `Vice_v1.7.0.ipa`, checks that the bundle contains
-`Info.plist` (bundle `com.tyty97299.vice`, version `1.7.0`, build `19`),
+`Payload/Vice.app` into `Vice_v1.8.0.ipa`, checks that the bundle contains
+`Info.plist` (bundle `com.tyty97299.vice`, version `1.8.0`, build `20`),
 `default.metallib`, and `Assets.car`, uploads the IPA as the
-`Vice_v1.7.0-ipa` artifact, and attaches it to the release tagged `v1.7.0`.
+`Vice_v1.8.0-ipa` artifact, and attaches it to the release tagged `v1.8.0`.
 Before building, it compiles and runs `Tools/M1SelfTest/main.swift` on macOS to
-check the M1 to M17 math and gameplay checks plus the layout source-order
+check the M1 to M18 math and gameplay checks plus the layout source-order
 check.
 
 Install the unsigned IPA with Sideloadly or AltStore from a computer, signed
@@ -287,7 +321,8 @@ Vice.xcodeproj/       Xcode project and shared scheme
 - GitHub Actions on macOS compiles the app, packages the unsigned IPA, and runs
   the M1 math self-test (see the latest workflow run).
 - The packaged IPA is inspected after download: the Mach-O is arm64, the bundle
-  version is 0.1.1, and `default.metallib` contains the M1 shader functions.
+  version is 1.8.0 build 20, and `default.metallib` contains the shader
+  functions.
 - The renderer has not been run on a physical iPhone yet. On-device visuals,
   the 60 fps target, EDR headroom, GPU timestamp support, and thermal behavior
   must be confirmed on an iPhone 15 Pro or newer.

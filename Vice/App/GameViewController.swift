@@ -112,6 +112,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private var weaponBottomConstraint: NSLayoutConstraint!
     private var lastPhoneRefresh: CFTimeInterval = 0.0
     private var lastAdaptiveTimestamp: CFTimeInterval = 0.0
+    private var hasShownFirstJobHint = false
     private var loadingStartTime: CFTimeInterval = 0.0
     private var loadingDismissed = false
     private var systemSuspended = false
@@ -1114,6 +1115,10 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         controlSettings = controlStore.markFirstRunSeen()
         updatePauseState()
         audio.playCue(.uiClick)
+        if !hasShownFirstJobHint {
+            hasShownFirstJobHint = true
+            renderer?.postMessage(M18ReviewRules.firstRunHint())
+        }
     }
 
     // MARK: - App lifecycle and memory safety
@@ -1874,8 +1879,10 @@ final class GameHUDView: UIView {
     }
 
     func update(_ model: HUDModel) {
-        // The compact performance overlay is the default debug view. The
-        // large legacy stats panel stays hidden, so skip its string work.
+        // M18: the legacy title card is hidden so the cash, wanted stars and
+        // minimap own the top-left corner on every phone. Skip all string
+        // work while both legacy panels stay hidden.
+        if titlePanel.isHidden && statsPanel.isHidden { return }
         let outputText = model.edrActive ? String(format: "EDR %.1fx", model.edrHeadroom) : "SDR"
         modeLabel.text = "\(model.qualityTitle.uppercased())  ·  \(model.skyTitle.uppercased())  ·  \(outputText)  ·  REFL \(model.reflectionTitle)"
         if statsPanel.isHidden { return }
@@ -1911,9 +1918,6 @@ final class GameHUDView: UIView {
         let memMB = Double(model.memoryBytes) / 1_048_576.0
         let staminaPct = Int((model.stamina / PlayerPhysicsConstants.maxStamina * 100.0).rounded())
         worldLabel.text = "CHUNKS \(model.chunksLoaded)/\(model.chunksTotal)  ·  MEM \(String(format: "%.0f MB", memMB))  ·  STAMINA \(staminaPct)%  ·  PEDS \(model.pedestrians)  ·  WANTED \(model.wantedStars)/6  ·  \(model.clockText)"
-
-        let output = model.edrActive ? String(format: "EDR %.1fx", model.edrHeadroom) : "SDR"
-        modeLabel.text = "\(model.qualityTitle.uppercased())  ·  \(model.skyTitle.uppercased())  ·  \(output)  ·  REFL \(model.reflectionTitle)"
     }
 
     func setHardwareRayTracing(_ available: Bool) {
@@ -2049,6 +2053,7 @@ final class GameHUDView: UIView {
             statsPanel.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 12)
         ])
         statsPanel.isHidden = true
+        titlePanel.isHidden = M18ReviewRules.legacyTitleHidden
     }
 
     private static func makePanel() -> UIVisualEffectView {

@@ -520,6 +520,22 @@ struct PoliceWorld {
     func obstacles(excludingUnit excludedID: Int? = nil) -> [VehicleObstacle] {
         var result: [VehicleObstacle] = []
         result.reserveCapacity(units.count * 3)
+        appendObstacles(excludingUnit: excludedID, to: &result)
+        return result
+    }
+
+    func obstacles(excludingUnitIndex excludedIndex: Int?) -> [VehicleObstacle] {
+        var result: [VehicleObstacle] = []
+        result.reserveCapacity(units.count * 3)
+        appendObstacles(excludingUnitIndex: excludedIndex, to: &result)
+        return result
+    }
+
+    /// Append form used by the renderer's reusable per-frame obstacle buffer.
+    func appendObstacles(excludingUnit excludedID: Int? = nil, to result: inout [VehicleObstacle]) {
+        if result.capacity < units.count * 3 {
+            result.reserveCapacity(units.count * 3)
+        }
         for unit in units where unit.active {
             if let excluded = excludedID, unit.id == excluded { continue }
             let def = PoliceWorld.definition(for: unit.role)
@@ -529,12 +545,12 @@ struct PoliceWorld {
                 result.append(VehicleObstacle(center: center + offset, radius: radius + 0.04))
             }
         }
-        return result
     }
 
-    func obstacles(excludingUnitIndex excludedIndex: Int?) -> [VehicleObstacle] {
-        var result: [VehicleObstacle] = []
-        result.reserveCapacity(units.count * 3)
+    func appendObstacles(excludingUnitIndex excludedIndex: Int?, to result: inout [VehicleObstacle]) {
+        if result.capacity < units.count * 3 {
+            result.reserveCapacity(units.count * 3)
+        }
         for (index, unit) in units.enumerated() where unit.active {
             if let excluded = excludedIndex, index == excluded { continue }
             let def = PoliceWorld.definition(for: unit.role)
@@ -544,7 +560,6 @@ struct PoliceWorld {
                 result.append(VehicleObstacle(center: center + offset, radius: radius + 0.04))
             }
         }
-        return result
     }
 
     // MARK: - Spike strips

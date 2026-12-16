@@ -69,11 +69,14 @@ enum M15HUDPolicy {
         return min(1.0, t / missionFadeSeconds)
     }
 
-    static func missionLineText(title: String, objective: String, timer: String) -> String {
+    static func missionLineText(
+        title: String, objective: String, timer: String, maxCharacters: Int = 64
+    ) -> String {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let cleanObjective = objective.trimmingCharacters(in: .whitespacesAndNewlines)
         let suffix = timer.isEmpty ? "" : "  " + timer
-        let maxBody = max(12, 64 - suffix.count)
+        let limit = max(maxCharacters, 24)
+        let maxBody = max(12, limit - suffix.count)
         var body = cleanTitle
         if !cleanObjective.isEmpty {
             body += body.isEmpty ? cleanObjective : " · " + cleanObjective

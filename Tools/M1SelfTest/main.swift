@@ -5757,12 +5757,12 @@ check(m12Soak.frames == 3600 && m12Soak.interiorArrests >= 0 && m12Soak.eventsEx
 
 // MARK: - M13 combat, firearms, consequences and pooling self-test
 
-checkEqual(M13Version.marketing, "1.7.0", "M17 marketing version is 1.7.0")
-checkEqual(M13Version.build, "19", "M17 build number is 19")
-checkEqual(M13Version.buildNumber, 19, "M17 numeric build number is 19")
-checkEqual(M13Version.releaseTag, "v1.7.0", "M17 release tag is v1.7.0")
-checkEqual(M13Version.ipaName, "Vice_v1.7.0.ipa", "M17 IPA name matches the release")
-check(M13Version.label.contains("1.7.0") && M13Version.settingsLabel.contains("BUILD 19"), "M17 UI labels show 1.7.0 and build 19")
+checkEqual(M13Version.marketing, "1.8.0", "M18 marketing version is 1.8.0")
+checkEqual(M13Version.build, "20", "M18 build number is 20")
+checkEqual(M13Version.buildNumber, 20, "M18 numeric build number is 20")
+checkEqual(M13Version.releaseTag, "v1.8.0", "M18 release tag is v1.8.0")
+checkEqual(M13Version.ipaName, "Vice_v1.8.0.ipa", "M18 IPA name matches the release")
+check(M13Version.label.contains("1.8.0") && M13Version.settingsLabel.contains("BUILD 20"), "M18 UI labels show 1.8.0 and build 20")
 checkEqual(M14Version.marketing, "1.4.0", "M14 version constants remain intact for old checks")
 checkEqual(M14Version.build, 16, "M14 build constant remains intact for old checks")
 checkEqual(M12Version.marketing, "1.2.0", "M12 version constants remain intact for old checks")
@@ -7623,6 +7623,256 @@ if let m17ShaderSource = try? String(contentsOfFile: m17Root + "/Vice/Renderer/S
     check(false, "Shaders.metal is readable for the M17 sky and rain checks")
 }
 
+// MARK: - M18 final review sweep self-test
+
+let m18Root = FileManager.default.currentDirectoryPath
+
+// Version, historical M17 and release rules.
+checkEqual(M18Version.marketing, "1.8.0", "M18 version constant is 1.8.0")
+checkEqual(M18Version.build, 20, "M18 build constant is 20")
+checkEqual(M18Version.tag, "v1.8.0", "M18 release tag is v1.8.0")
+checkEqual(M18Version.ipaName, "Vice_v1.8.0.ipa", "M18 IPA name is exact")
+check(M18Version.label.contains("1.8.0") && M18Version.label.contains("M18")
+      && M18Version.settingsLabel == "VICE 1.8.0 · BUILD 20",
+      "M18 labels show 1.8.0, M18 and build 20")
+checkEqual(M17Version.marketing, "1.7.0", "M17 version constants stay historical at 1.7.0")
+checkEqual(M17Version.build, 19, "M17 build constant stays historical at 19")
+checkEqual(M18ReleaseRules.expectedBundleID, "com.tyty97299.vice", "M18 bundle id check is exact")
+check(M18ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.8.0", build: "20"),
+      "M18 bundle check accepts 1.8.0 build 20")
+check(!M18ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.7.0", build: "19")
+      && !M18ReleaseRules.bundleIsCurrent(identifier: "com.other", marketing: "1.8.0", build: "20"),
+      "M18 bundle check rejects old versions and wrong bundle ids")
+check(M18ReleaseRules.ipaNameMatches("Vice_v1.8.0.ipa", marketing: "1.8.0")
+      && !M18ReleaseRules.ipaNameMatches("Vice_v1.7.0.ipa", marketing: "1.8.0"),
+      "M18 IPA name rule requires Vice_v1.8.0.ipa")
+check(M18ReleaseRules.ipaSizeIsHealthy(9_897_992) && M18ReleaseRules.ipaSizeIsHealthy(12_000_000),
+      "M18 healthy IPA size accepts release-sized builds")
+check(!M18ReleaseRules.ipaSizeIsHealthy(1_000) && !M18ReleaseRules.ipaSizeIsHealthy(80 * 1024 * 1024),
+      "M18 healthy IPA size rejects tiny and oversized builds")
+checkEqual(M18ReleaseRules.maximumAppBytes, 1_000_000_000, "M18 keeps the M16 1 GB app memory cap")
+
+// Player-eye small-screen rules.
+checkEqual(M18ReviewRules.tabIconPointSize, 16, "M18 phone tab icons decode at 16 points")
+checkEqual(M18ReviewRules.missionLineMaxCharacters(panelWidth: 300), 46, "M18 compact mission limit is 46 characters")
+checkEqual(M18ReviewRules.missionLineMaxCharacters(panelWidth: 339), 46, "M18 compact mission limit applies below 340 points")
+checkEqual(M18ReviewRules.missionLineMaxCharacters(panelWidth: 340), 60, "M18 wide mission limit starts at 340 points")
+checkEqual(M18ReviewRules.missionLineMaxCharacters(panelWidth: 420), 60, "M18 wide mission limit is 60 characters")
+checkEqual(M18ReviewRules.missionLineMaxCharacters(panelWidth: .nan), 46, "M18 mission limit treats NaN as compact")
+let m18LongTitle = "THE LONGEST NIGHT COURIER RUN IN MARISOL"
+let m18LongObjective = "Recover the stolen courier parcel from the marina warehouse before dawn"
+let m18CompactLine = M15HUDPolicy.missionLineText(
+    title: m18LongTitle, objective: m18LongObjective, timer: "01:23", maxCharacters: 46
+)
+let m18WideLine = M15HUDPolicy.missionLineText(
+    title: m18LongTitle, objective: m18LongObjective, timer: "01:23", maxCharacters: 60
+)
+let m18DefaultLine = M15HUDPolicy.missionLineText(
+    title: m18LongTitle, objective: m18LongObjective, timer: "01:23"
+)
+check(m18CompactLine.count <= 46 && m18CompactLine.hasSuffix("01:23"),
+      "M18 compact mission line keeps the timer and stays within 46 characters")
+check(m18CompactLine.count < m18WideLine.count && m18WideLine.count <= 60 && m18WideLine.hasSuffix("01:23"),
+      "M18 wide mission line keeps the timer and stays within 60 characters")
+check(m18DefaultLine.count <= 64 && m18DefaultLine.hasSuffix("01:23"),
+      "M18 default mission line keeps the old 64 character M15 behavior")
+check(M18ReviewRules.shouldShowWeaponChip(inCar: false, playerDown: false)
+      && !M18ReviewRules.shouldShowWeaponChip(inCar: true, playerDown: false)
+      && !M18ReviewRules.shouldShowWeaponChip(inCar: false, playerDown: true),
+      "M18 weapon chip hides in a car and while the player is down")
+check(M18ReviewRules.loadingTip().contains("weapons") && M18ReviewRules.loadingTip().contains("USE")
+      && M18ReviewRules.firstRunPhoneDetail().contains("weapons")
+      && M18ReviewRules.firstRunFightDetail().contains("Palms Hardware")
+      && M18ReviewRules.firstRunHint().contains("MISSIONS"),
+      "M18 first-minute tips cover weapons, fighting at Palms Hardware and the first job")
+let m18SafeOwned = M18ReviewRules.phoneLegendSafehouse(owned: true)
+let m18SafeForSale = M18ReviewRules.phoneLegendSafehouse(owned: false)
+check(m18SafeOwned == "SAFEHOUSE · OWNED" && m18SafeForSale.contains("$12,000")
+      && !m18SafeOwned.contains("SPAWN"),
+      "M18 phone safehouse legend is short and keeps the price when for sale")
+let m18GarageOwned = M18ReviewRules.phoneLegendGarage(owned: true, storedCars: 2)
+let m18GarageEmpty = M18ReviewRules.phoneLegendGarage(owned: true, storedCars: -3)
+let m18GarageSale = M18ReviewRules.phoneLegendGarage(owned: false, storedCars: 0)
+check(m18GarageOwned.contains("2 STORED") && m18GarageEmpty.contains("0 STORED")
+      && m18GarageSale.contains("$6,000") && m18GarageOwned.count <= 27,
+      "M18 phone garage legend fits the narrow column and clamps stored cars")
+let m18NoteRival = M18ReviewRules.phoneMapBottomNote(rivalActive: true)
+let m18NoteTip = M18ReviewRules.phoneMapBottomNote(rivalActive: false)
+check(m18NoteRival.contains("RIVAL") && !m18NoteRival.contains("USE")
+      && m18NoteTip.contains("USE") && !m18NoteTip.contains("RIVAL"),
+      "M18 phone map draws one bottom note: rival notice replaces the tip")
+
+// Performance caps and reusable buffer rules.
+checkEqual(M18PerformanceRules.targetFramesPerSecond, 60, "M18 keeps the 60 fps target")
+checkEqual(M18PerformanceRules.audioCueQueueCap, 64, "M18 keeps the bounded audio cue queue")
+check(M18PerformanceRules.allTiersKeepM16Budgets(),
+      "M18 keeps every M16 atlas, crowd and effect cap within budget")
+check(M18PerformanceRules.lowAndMediumStayLighterThanHigh(),
+      "M18 Low and Medium stay lighter than High in atlas, crowd, effects and post")
+check(M18PerformanceRules.capacityIsReused(previousCapacity: 32, currentCapacity: 32)
+      && M18PerformanceRules.capacityIsReused(previousCapacity: 32, currentCapacity: 48)
+      && !M18PerformanceRules.capacityIsReused(previousCapacity: 0, currentCapacity: 16),
+      "M18 reusable buffer capacity helper detects retained capacity")
+
+// Source checks for the M18 visual and flow fixes.
+if let m18GVC = try? String(contentsOfFile: m18Root + "/Vice/App/GameViewController.swift", encoding: .utf8) {
+    check(m18GVC.contains("titlePanel.isHidden = M18ReviewRules.legacyTitleHidden")
+          && m18GVC.contains("if titlePanel.isHidden && statsPanel.isHidden { return }"),
+          "M18 legacy title card is hidden and skips string work when both panels are hidden")
+    if let hiddenRange = m18GVC.range(of: "if titlePanel.isHidden && statsPanel.isHidden { return }"),
+       let outputRange = m18GVC.range(of: "let outputText = model.edrActive") {
+        check(hiddenRange.lowerBound < outputRange.lowerBound,
+              "M18 HUD early return runs before mode label string building")
+    } else {
+        check(false, "M18 HUD early return and mode label string work are readable")
+    }
+    check(m18GVC.contains("hasShownFirstJobHint") && m18GVC.contains("renderer?.postMessage(M18ReviewRules.firstRunHint())"),
+          "M18 dismissing the first-run card posts the first-job hint once")
+} else {
+    check(false, "GameViewController.swift is readable for the M18 review check")
+}
+if let m18Weapon = try? String(contentsOfFile: m18Root + "/Vice/App/M13Views.swift", encoding: .utf8) {
+    check(m18Weapon.contains("M18ReviewRules.shouldShowWeaponChip(inCar: stats.inCar, playerDown: stats.playerDownActive)")
+          && !m18Weapon.contains("stateLabel") && !m18Weapon.contains("var parts: [String] ="),
+          "M18 weapon chip hides in a car and builds accessibility text without hidden labels or arrays")
+} else {
+    check(false, "M13Views.swift is readable for the M18 weapon chip check")
+}
+if let m18HUD = try? String(contentsOfFile: m18Root + "/Vice/App/M7HUDViews.swift", encoding: .utf8) {
+    check(m18HUD.contains("M18ReviewRules.loadingTip()")
+          && m18HUD.contains("M18ReviewRules.firstRunPhoneDetail()")
+          && m18HUD.contains("M18ReviewRules.firstRunFightDetail()"),
+          "M18 loading tip and first-run card use the review copy")
+    check(m18HUD.contains("M18ReviewRules.missionLineMaxCharacters(panelWidth: lineMaxWidth)")
+          && m18HUD.contains("if key != lastLineKey || timerSecond != lastLineTimerSecond"),
+          "M18 mission panel uses the compact limit and caches its line per title, objective and timer second")
+} else {
+    check(false, "M7HUDViews.swift is readable for the M18 HUD check")
+}
+if let m18Phone = try? String(contentsOfFile: m18Root + "/Vice/App/PhoneMenuView.swift", encoding: .utf8) {
+    check(m18Phone.contains("M18ReviewRules.phoneLegendSafehouse")
+          && m18Phone.contains("M18ReviewRules.phoneLegendGarage")
+          && m18Phone.contains("M18ReviewRules.phoneMapBottomNote")
+          && !m18Phone.contains("RIVAL COUPE IS ON THE COAST ROAD")
+          && m18Phone.contains("byTruncatingTail"),
+          "M18 phone map uses short legends, truncating rows and one bottom note")
+    check(m18Phone.contains("preparingThumbnail(of: CGSize(width: iconSize, height: iconSize))")
+          && m18Phone.contains("let iconSize = CGFloat(M18ReviewRules.tabIconPointSize)"),
+          "M18 phone tab icons are thumbnailed to the tab point size")
+} else {
+    check(false, "PhoneMenuView.swift is readable for the M18 phone check")
+}
+
+// Source checks for the renderer and world buffer reuse.
+if let m18Renderer = try? String(contentsOfFile: m18Root + "/Vice/Renderer/Renderer.swift", encoding: .utf8) {
+    let pedDecls = m18Renderer.components(separatedBy: "var pedVehicles: [PedestrianVehicle] = []").count - 1
+    check(pedDecls == 1 && m18Renderer.contains("pedVehicles.removeAll(keepingCapacity: true)")
+          && m18Renderer.contains("if pedVehicles.capacity < carWorld.count + policeWorld.activeUnitCount"),
+          "M18 crowd vehicle copies reuse one growable array")
+    let policeObstacleCalls = m18Renderer.components(separatedBy: "policeWorld.obstacles()").count - 1
+    let carObstacleCalls = m18Renderer.components(separatedBy: "carWorld.obstacles(excluding:").count - 1
+    check(policeObstacleCalls == 0 && carObstacleCalls == 0
+          && m18Renderer.contains("carWorld.appendObstacles(excluding: index, to: &driverObstacles)")
+          && m18Renderer.contains("policeWorld.appendObstacles(to: &policeObstacles)")
+          && m18Renderer.contains("extraObstacles: policeObstacles")
+          && m18Renderer.contains("driverObstacles.append(contentsOf: policeObstacles)")
+          && m18Renderer.contains("var driverObstacles: [VehicleObstacle] = []")
+          && m18Renderer.contains("var policeObstacles: [VehicleObstacle] = []"),
+          "M18 renderer fills reusable obstacle buffers instead of allocating obstacle arrays each frame")
+    let driverAppends = m18Renderer.components(separatedBy: "carWorld.appendObstacles(excluding: index, to: &driverObstacles)").count - 1
+    check(driverAppends == 2 && m18Renderer.contains("driverObstacles.removeAll(keepingCapacity: true)")
+          && m18Renderer.contains("policeObstacles.removeAll(keepingCapacity: true)"),
+          "M18 driver physics and car collision probes both reuse the obstacle buffers")
+    let groupSwaps = m18Renderer.components(separatedBy: "swap(&grouped, &instanceGroups)").count - 1
+    check(groupSwaps == 2 && m18Renderer.contains("for key in instanceGroupKeys")
+          && m18Renderer.contains("instanceGroupKeys = orderedKeys")
+          && m18Renderer.contains("draws.removeAll(keepingCapacity: true)")
+          && m18Renderer.contains("into draws: inout [InstanceDraw]")
+          && m18Renderer.contains("instanceDrawsBuffer")
+          && m18Renderer.contains("private var instanceGroups: [Int: [simd_float4x4]] = [:]"),
+          "M18 city instance draws reuse the draw array, prototype groups and inner arrays")
+    check(m18Renderer.contains("prepareSkinnedDrawGroups(into groups: inout [SkinnedDrawGroup])")
+          && m18Renderer.contains("groups.removeAll(keepingCapacity: true)")
+          && m18Renderer.contains("prepareSkinnedDrawGroups(into: &skinnedGroupsBuffer)")
+          && m18Renderer.contains("private var skinnedGroupsBuffer: [SkinnedDrawGroup] = []")
+          && !m18Renderer.contains("let skinnedGroups = prepareSkinnedDrawGroups()"),
+          "M18 skinned character draw groups reuse one growable array")
+    check(m18Renderer.contains("resolutions: cascadeResolutions")
+          && m18Renderer.contains("self.cascadeResolutions = Array(initialSettings.quality.shadowResolutions.prefix")
+          && m18Renderer.contains("cascadeResolutions = Array(clamped.quality.shadowResolutions.prefix")
+          && !m18Renderer.contains("Array(settings.quality.shadowResolutions.prefix"),
+          "M18 shadow cascade resolutions are cached per quality instead of allocated each frame")
+    check(m18Renderer.contains("instanceGroups.removeAll(keepingCapacity: false)")
+          && m18Renderer.contains("instanceDrawsBuffer.removeAll(keepingCapacity: false)")
+          && m18Renderer.contains("skinnedGroupsBuffer.removeAll(keepingCapacity: false)")
+          && m18Renderer.contains("pedVehicles.removeAll(keepingCapacity: false)")
+          && m18Renderer.contains("driverObstacles.removeAll(keepingCapacity: false)")
+          && m18Renderer.contains("policeObstacles.removeAll(keepingCapacity: false)")
+          && m18Renderer.contains("skinnedPaletteBuffers[index] = nil"),
+          "M18 memory pressure clearing releases renderer buffers and palette caches")
+} else {
+    check(false, "Renderer.swift is readable for the M18 performance check")
+}
+if let m18CarWorld = try? String(contentsOfFile: m18Root + "/Vice/Core/CarWorld.swift", encoding: .utf8) {
+    check(m18CarWorld.contains("func appendObstacles(excluding excludedIndex: Int?, to result: inout [VehicleObstacle])")
+          && m18CarWorld.contains("if result.capacity < cars.count * 3")
+          && m18CarWorld.contains("appendObstacles(excluding: excludedIndex, to: &result)"),
+          "M18 CarWorld appends obstacles into a reusable buffer and keeps obstacles(excluding:) equal")
+} else {
+    check(false, "CarWorld.swift is readable for the M18 obstacle check")
+}
+if let m18PoliceWorld = try? String(contentsOfFile: m18Root + "/Vice/Core/PoliceWorld.swift", encoding: .utf8) {
+    check(m18PoliceWorld.contains("func appendObstacles(excludingUnit excludedID: Int? = nil, to result: inout [VehicleObstacle])")
+          && m18PoliceWorld.contains("func appendObstacles(excludingUnitIndex excludedIndex: Int?, to result: inout [VehicleObstacle])")
+          && m18PoliceWorld.contains("appendObstacles(excludingUnit: excludedID, to: &result)")
+          && m18PoliceWorld.contains("appendObstacles(excludingUnitIndex: excludedIndex, to: &result)")
+          && m18PoliceWorld.contains("if result.capacity < units.count * 3"),
+          "M18 PoliceWorld appends obstacles into a reusable buffer and keeps both obstacle helpers equal")
+} else {
+    check(false, "PoliceWorld.swift is readable for the M18 obstacle check")
+}
+
+// Release metadata checks.
+if let m18Plist = try? String(contentsOfFile: m18Root + "/Config/Vice-Info.plist", encoding: .utf8) {
+    check(m18Plist.contains("$(MARKETING_VERSION)") && m18Plist.contains("$(CURRENT_PROJECT_VERSION)"),
+          "M18 Info.plist reads the marketing version and build number from the project")
+} else {
+    check(false, "Vice-Info.plist is readable for the M18 release check")
+}
+if let m18Project = try? String(contentsOfFile: m18Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
+    let marketingCount = m18Project.components(separatedBy: "MARKETING_VERSION = 1.8.0;").count - 1
+    let buildCount = m18Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 20;").count - 1
+    check(marketingCount == 2 && buildCount == 2
+          && m18Project.contains("M18Core.swift in Sources")
+          && m18Project.contains("M18Core.swift */"),
+          "M18 Xcode project compiles M18Core and sets 1.8.0 build 20 for Debug and Release")
+} else {
+    check(false, "project.pbxproj is readable for the M18 release check")
+}
+if let m18Workflow = try? String(contentsOfFile: m18Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
+    check(m18Workflow.contains("Vice/Core/M18Core.swift")
+          && m18Workflow.contains("Run M1 to M18 math self-test")
+          && m18Workflow.contains("MARKETING_VERSION=1.8.0")
+          && m18Workflow.contains("CURRENT_PROJECT_VERSION=20")
+          && m18Workflow.contains("test \"$SHORT_VERSION\" = \"1.8.0\"")
+          && m18Workflow.contains("test \"$BUILD_NUMBER\" = \"20\""),
+          "M18 workflow compiles M18Core, runs the M18 self-test and checks Info.plist 1.8.0 build 20")
+    check(m18Workflow.contains("Vice_v1.8.0.ipa") && m18Workflow.contains("Vice_v1.8.0-ipa")
+          && m18Workflow.contains("tag_name: v1.8.0") && !m18Workflow.contains("Vice_v1.7.0.ipa"),
+          "M18 workflow packages and releases Vice_v1.8.0.ipa under tag v1.8.0")
+} else {
+    check(false, "build-ipa.yml is readable for the M18 release check")
+}
+if let m18Readme = try? String(contentsOfFile: m18Root + "/README.md", encoding: .utf8) {
+    check(m18Readme.contains("Status: v1.8.0 (build 20)")
+          && m18Readme.contains("### M18 update")
+          && m18Readme.contains("Vice_v1.8.0.ipa")
+          && !m18Readme.contains("0.1.1"),
+          "M18 README names v1.8.0 build 20, the M18 update and the release IPA")
+} else {
+    check(false, "README.md is readable for the M18 release check")
+}
+
 // MARK: - M13.1 layout source-order self-test
 
 let layoutRoot = FileManager.default.currentDirectoryPath
@@ -7717,9 +7967,9 @@ if let safetySource = try? String(contentsOfFile: layoutSafetyPath, encoding: .u
 
 
 if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17 self-test passed: \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18 self-test passed: \(totalChecks) checks")
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }

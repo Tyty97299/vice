@@ -379,15 +379,23 @@ final class PhoneMapView: UIView {
                 color.setFill()
                 dot.fill()
             }
-            (text as NSString).draw(at: CGPoint(x: rightX + 12.0, y: placeY), withAttributes: placeAttrs)
+            // M18: constrain the row and truncate the tail so long labels
+            // never spill past the right card edge on small phones.
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineBreakMode = .byTruncatingTail
+            var rowAttrs = placeAttrs
+            rowAttrs[.paragraphStyle] = paragraph
+            (text as NSString).draw(
+                in: CGRect(x: rightX + 12.0, y: placeY, width: max(rightColumnW - 12.0, 40.0), height: 13.0),
+                withAttributes: rowAttrs
+            )
             placeY += 14.0
         }
         if let safehouse = s.m12MapMarkers.first(where: { $0.kind == .safehouse }) {
-            drawPlaceRow(safehouse.owned ? "SAFEHOUSE · OWNED · SPAWN & SAVE" : "SAFEHOUSE · FOR SALE $12,000", color: safehouse.owned ? M7Style.mint : M7Style.gold, hollow: safehouse.locked)
+            drawPlaceRow(M18ReviewRules.phoneLegendSafehouse(owned: safehouse.owned), color: safehouse.owned ? M7Style.mint : M7Style.gold, hollow: safehouse.locked)
         }
         if let slot = s.m12MapMarkers.first(where: { $0.kind == .garageSlot }) {
-            let stored = s.storedCars.count
-            drawPlaceRow(slot.owned ? "GARAGE SLOT · OWNED · \(stored) STORED" : "GARAGE SLOT · $6,000 AT MARISOL", color: slot.owned ? M7Style.mint : M7Style.gold, hollow: slot.locked)
+            drawPlaceRow(M18ReviewRules.phoneLegendGarage(owned: slot.owned, storedCars: s.storedCars.count), color: slot.owned ? M7Style.mint : M7Style.gold, hollow: slot.locked)
         }
         let walkIns = s.m12MapMarkers.filter { $0.kind == .shop }.map { $0.title }.joined(separator: " · ")
         if !walkIns.isEmpty {
@@ -408,25 +416,24 @@ final class PhoneMapView: UIView {
         if let inside = s.m12MapMarkers.first(where: { $0.kind == .interior }) {
             drawPlaceRow(inside.title, color: M7Style.cyan, hollow: true)
         }
-        let tipAttrs: [NSAttributedString.Key: Any] = [
+        // M18: one bottom note only. The rival notice replaces the tip so the
+        // two never draw on top of each other when a race is live.
+        let noteParagraph = NSMutableParagraphStyle()
+        noteParagraph.lineBreakMode = .byWordWrapping
+        var noteAttrs: [NSAttributedString.Key: Any] = [
             .font: UIFont.systemFont(ofSize: 8.0, weight: .medium),
-            .foregroundColor: UIColor.white.withAlphaComponent(0.60)
+            .foregroundColor: UIColor.white.withAlphaComponent(0.60),
+            .paragraphStyle: noteParagraph
         ]
-        let tipText = "Walk into a door and tap USE. Doors match the storefronts.\nUpkeep and property buying live in the MONEY tab."
-        (tipText as NSString).draw(
-            in: CGRect(x: rightX, y: bounds.maxY - 34.0, width: rightColumnW, height: 28.0),
-            withAttributes: tipAttrs
-        )
         if s.missionRivalActive {
-            let rivalAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 8.5, weight: .heavy),
-                .foregroundColor: M7Style.violet
-            ]
-            ("RIVAL COUPE IS ON THE COAST ROAD" as NSString).draw(
-                in: CGRect(x: rightX, y: bounds.maxY - 21.0, width: rightColumnW, height: 14.0),
-                withAttributes: rivalAttrs
-            )
+            noteAttrs[.font] = UIFont.systemFont(ofSize: 8.5, weight: .heavy)
+            noteAttrs[.foregroundColor] = M7Style.violet
         }
+        let noteText = M18ReviewRules.phoneMapBottomNote(rivalActive: s.missionRivalActive)
+        (noteText as NSString).draw(
+            in: CGRect(x: rightX, y: bounds.maxY - 34.0, width: rightColumnW, height: 28.0),
+            withAttributes: noteAttrs
+        )
 
         ctx.restoreGState()
         UIColor(white: 1.0, alpha: 0.16).setStroke()
@@ -1447,7 +1454,9 @@ final class PhoneMenuView: UIView {
             let button = UIButton(type: .system)
             button.translatesAutoresizingMaskIntoConstraints = false
             button.setTitle(title, for: .normal)
-            button.setImage(UIImage(named: tabIcons[index])?.withRenderingMode(.alwaysOriginal), for: .normal)
+            let iconSize = CGFloat(M18ReviewRules.tabIconPointSize)
+            let tabIcon = UIImage(named: tabIcons[index])?.preparingThumbnail(of: CGSize(width: iconSize, height: iconSize))?.withRenderingMode(.alwaysOriginal)
+            button.setImage(tabIcon, for: .normal)
             button.imageView?.contentMode = .scaleAspectFit
             button.titleLabel?.font = UIFont.systemFont(ofSize: 9, weight: .heavy)
             button.titleLabel?.adjustsFontSizeToFitWidth = true

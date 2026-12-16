@@ -591,10 +591,19 @@ struct CarWorld {
     }
 
     /// Collision circles for every car except `excluding`, three probes per
-    /// car (front, centre, rear) with the car's collision radius.
+    /// car (front, centre, rear) with the car's collision radius. The append
+    /// form lets the renderer fill one reusable buffer each frame.
     func obstacles(excluding excludedIndex: Int?) -> [VehicleObstacle] {
         var result: [VehicleObstacle] = []
         result.reserveCapacity(cars.count * 3)
+        appendObstacles(excluding: excludedIndex, to: &result)
+        return result
+    }
+
+    func appendObstacles(excluding excludedIndex: Int?, to result: inout [VehicleObstacle]) {
+        if result.capacity < cars.count * 3 {
+            result.reserveCapacity(cars.count * 3)
+        }
         for (index, car) in cars.enumerated() {
             if let excluded = excludedIndex, index == excluded { continue }
             let def = car.definition
@@ -604,7 +613,6 @@ struct CarWorld {
                 result.append(VehicleObstacle(center: center + offset, radius: radius))
             }
         }
-        return result
     }
 
     /// True when a point with `radius` is outside every car except `excluding`.

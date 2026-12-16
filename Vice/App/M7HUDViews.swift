@@ -344,6 +344,9 @@ final class MissionHUDView: UIView {
     private var lastBannerSerial = 0
     private var bannerToken = 0
     private var lastLineText = ""
+    private var lastLineKey = ""
+    private var lastLineTimerSecond = Int.min
+    private var lineMaxWidth: Float = 310
     private var lastFadeKey = ""
     private var fadeToken = 0
     private var panelTopConstraint: NSLayoutConstraint!
@@ -413,21 +416,28 @@ final class MissionHUDView: UIView {
         guard panelTopConstraint != nil, panelMaxWidthConstraint != nil else { return }
         panelTopConstraint.constant = CGFloat(max(topOffset, 8))
         panelMaxWidthConstraint.constant = CGFloat(max(maxWidth, 180))
+        lineMaxWidth = max(maxWidth, 180)
     }
 
     func update(stats: WorldStats) {
         if let kind = stats.missionActiveKind {
             let accent = M7Style.color(for: kind.accent)
             let key = kind.title + "|" + stats.missionObjective
-            let timerText = M7Style.timeText(stats.missionTimeRemaining)
-            let line = M15HUDPolicy.missionLineText(
-                title: kind.title,
-                objective: stats.missionObjective,
-                timer: timerText
-            )
-            if line != lastLineText {
-                lastLineText = line
-                lineLabel.text = line
+            let timerSecond = max(Int(stats.missionTimeRemaining.rounded(.up)), 0)
+            if key != lastLineKey || timerSecond != lastLineTimerSecond {
+                lastLineKey = key
+                lastLineTimerSecond = timerSecond
+                let timerText = M7Style.timeText(stats.missionTimeRemaining)
+                let line = M15HUDPolicy.missionLineText(
+                    title: kind.title,
+                    objective: stats.missionObjective,
+                    timer: timerText,
+                    maxCharacters: M18ReviewRules.missionLineMaxCharacters(panelWidth: lineMaxWidth)
+                )
+                if line != lastLineText {
+                    lastLineText = line
+                    lineLabel.text = line
+                }
             }
             lineLabel.textColor = accent
             if key != lastFadeKey {
@@ -449,6 +459,8 @@ final class MissionHUDView: UIView {
         } else if !lastFadeKey.isEmpty {
             lastFadeKey = ""
             lastLineText = ""
+            lastLineKey = ""
+            lastLineTimerSecond = Int.min
             let token = fadeToken + 1
             fadeToken = token
             UIView.animate(withDuration: Double(M15HUDPolicy.missionFadeSeconds), delay: 0.0,
@@ -610,7 +622,7 @@ final class LoadingOverlayView: UIView {
         progressBar.fillView.backgroundColor = M7Style.cyan
         progressBar.heightAnchor.constraint(equalToConstant: 4).isActive = true
         let tipLabel = M7Style.label(
-            "Drag the view to look around. PHONE opens jobs, money and settings.",
+            M18ReviewRules.loadingTip(),
             size: 10, weight: .medium, color: UIColor(white: 1.0, alpha: 0.76),
             lines: 2, alignment: .center
         )
@@ -715,20 +727,21 @@ final class FirstRunCardView: UIView {
         let leftColumn = UIStackView(arrangedSubviews: [
             makeRow("DRAG TO LOOK", "Swipe the view to look around. Pinch to zoom."),
             makeRow(moveTitleLabel, moveDetailLabel),
-            makeRow("USE", "Tap USE near shops and counters.")
+            makeRow("USE", "Tap USE near shops and counters."),
+            makeRow("FIGHT", M18ReviewRules.firstRunFightDetail())
         ])
         leftColumn.axis = .vertical
         leftColumn.alignment = .fill
-        leftColumn.spacing = 12
+        leftColumn.spacing = 8
 
         let rightColumn = UIStackView(arrangedSubviews: [
             makeRow("CAR", "Tap GET IN / GET OUT to enter or leave a car."),
-            makeRow("PHONE", "Tap PHONE for map, missions, money, outfits, audio and settings."),
+            makeRow("PHONE", M18ReviewRules.firstRunPhoneDetail()),
             makeRow("IN A CAR", "Hold HORN to beep. Hold HANDBRAKE to slow down or drift.")
         ])
         rightColumn.axis = .vertical
         rightColumn.alignment = .fill
-        rightColumn.spacing = 12
+        rightColumn.spacing = 8
 
         let columns = UIStackView(arrangedSubviews: [leftColumn, rightColumn])
         columns.axis = .horizontal
@@ -751,7 +764,7 @@ final class FirstRunCardView: UIView {
         content.translatesAutoresizingMaskIntoConstraints = false
         content.axis = .vertical
         content.alignment = .fill
-        content.spacing = 12
+        content.spacing = 10
         card.addSubview(content)
 
         viceActivateConstraints([

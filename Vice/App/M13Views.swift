@@ -92,7 +92,6 @@ final class M13WeaponHUDView: UIView {
     private let titleLabel = M7Style.label("FISTS", size: 7.5, weight: .heavy, color: M7Style.secondaryText)
     private let ammoLabel = M7Style.label("1/3", size: 12.5, weight: .black, color: M7Style.gold, mono: true)
     private let reloadBar = UIProgressView(progressViewStyle: .bar)
-    private let stateLabel = M7Style.label("", size: 1, weight: .regular, color: .clear)
     private var lastIconName = "M15IconWeaponFists"
 
     override init(frame: CGRect) {
@@ -124,9 +123,6 @@ final class M13WeaponHUDView: UIView {
         reloadBar.clipsToBounds = true
         reloadBar.isHidden = true
         card.addSubview(reloadBar)
-        stateLabel.translatesAutoresizingMaskIntoConstraints = false
-        stateLabel.isHidden = true
-        card.addSubview(stateLabel)
 
         viceActivateConstraints([
             iconView.widthAnchor.constraint(equalToConstant: 24),
@@ -152,7 +148,7 @@ final class M13WeaponHUDView: UIView {
     }
 
     func update(stats: WorldStats) {
-        guard !stats.playerDownActive else {
+        guard M18ReviewRules.shouldShowWeaponChip(inCar: stats.inCar, playerDown: stats.playerDownActive) else {
             isHidden = true
             return
         }
@@ -186,16 +182,19 @@ final class M13WeaponHUDView: UIView {
         }
         reloadBar.isHidden = stats.m13ReloadProgress <= 0.0
         reloadBar.progress = stats.m13ReloadProgress
-        var parts: [String] = []
-        if stats.m13ReloadProgress > 0.0 { parts.append("RELOADING") }
-        if stats.m13AimActive { parts.append("AIM") }
-        if stats.m13LayLow { parts.append("LAYING LOW") }
-        if stats.m13KillHeat { parts.append("HEAT") }
-        if parts.isEmpty {
-            parts.append(stats.inCar ? "DRIVING" : "TAP FIRE / PUNCH")
+        let stateText: String
+        if stats.m13ReloadProgress > 0.0 {
+            stateText = "RELOADING"
+        } else if stats.m13AimActive {
+            stateText = "AIM"
+        } else if stats.m13LayLow {
+            stateText = "LAYING LOW"
+        } else if stats.m13KillHeat {
+            stateText = "HEAT"
+        } else {
+            stateText = "TAP FIRE / PUNCH"
         }
-        stateLabel.text = parts.joined(separator: " · ")
-        accessibilityLabel = "\(titleLabel.text ?? "FISTS"), \(ammoLabel.text ?? ""), \(parts.joined(separator: ", "))"
+        accessibilityLabel = "\(titleLabel.text ?? "FISTS"), \(ammoLabel.text ?? ""), \(stateText)"
     }
 }
 
