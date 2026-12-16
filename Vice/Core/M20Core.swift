@@ -115,3 +115,192 @@ enum M20CrowdRules {
         value.isFinite
     }
 }
+
+// MARK: - Personal space, lane bounds, props and car avoidance
+
+struct M20Prop: Equatable {
+    let center: SIMD2<Float>
+    let radius: Float
+}
+
+extension M20CrowdRules {
+    static let personalRadius: Float = 0.58
+    static let bodyRadius: Float = 0.32
+    static let maxSeparationStep: Float = 0.12
+    static let carBodyRadius: Float = 0.36
+
+    /// Half of the overlap correction for person `a` against person `b`.
+    /// Both people apply their half, so a pair separates by the full overlap.
+    static func separationPush(
+        a: SIMD2<Float>,
+        b: SIMD2<Float>,
+        radius: Float = personalRadius
+    ) -> SIMD2<Float> {
+        guard a.x.isFinite, a.y.isFinite, b.x.isFinite, b.y.isFinite,
+              radius.isFinite, radius > 0.0 else { return SIMD2<Float>(0, 0) }
+        let delta = a - b
+        let dist = simd_length(delta)
+        guard dist < radius else { return SIMD2<Float>(0, 0) }
+        let dir: SIMD2<Float> = dist > 0.001 ? delta / dist : SIMD2<Float>(1, 0)
+        return dir * ((radius - dist) * 0.5)
+    }
+
+    /// Push that moves `point` out of a circle around `center`.
+    static func circlePush(
+        point: SIMD2<Float>,
+        center: SIMD2<Float>,
+        minDistance: Float
+    ) -> SIMD2<Float> {
+        guard point.x.isFinite, point.y.isFinite, center.x.isFinite, center.y.isFinite,
+              minDistance.isFinite, minDistance > 0.0 else { return SIMD2<Float>(0, 0) }
+        let delta = point - center
+        let dist = simd_length(delta)
+        guard dist < minDistance else { return SIMD2<Float>(0, 0) }
+        let dir: SIMD2<Float> = dist > 0.001 ? delta / dist : SIMD2<Float>(1, 0)
+        return dir * (minDistance - dist)
+    }
+
+    static func propPush(
+        position: SIMD2<Float>,
+        obstacles: [M20Prop],
+        pedRadius: Float = 0.32
+    ) -> SIMD2<Float> {
+        guard position.x.isFinite, position.y.isFinite else { return SIMD2<Float>(0, 0) }
+        var push = SIMD2<Float>(0, 0)
+        for obstacle in obstacles {
+            push += circlePush(
+                point: position, center: obstacle.center,
+                minDistance: obstacle.radius + pedRadius
+            )
+        }
+        return push
+    }
+
+    /// Lane half width for each role. Promenade lanes are tighter than city
+    /// sidewalks; crosswalks keep a narrow strip.
+    static func corridorHalfWidth(role: PedestrianRole, isPromenade: Bool) -> Float {
+        switch role {
+        case .crossing: return 1.10
+        case .footPatrol: return 2.00
+        case .busWaiter: return 1.50
+        case .benchSitter: return 0.0
+        case .stroller: return isPromenade ? 1.15 : 2.20
+        }
+    }
+
+    static func nearestPointOnPath(
+        point: SIMD2<Float>,
+        path: [SIMD2<Float>]
+    ) -> (point: SIMD2<Float>, distance: Float) {
+        guard point.x.isFinite, point.y.isFinite, !path.isEmpty else { return (point, 0.0) }
+        if path.count == 1 {
+            return (path[0], simd_length(point - path[0]))
+        }
+        var best = path[0]
+        var bestDistSq = Float.greatestFiniteMagnitude
+        for index in 0..<(path.count - 1) {
+            let a = path[index]
+            let b = path[index + 1]
+            let ab = b - a
+            let lengthSq = simd_dot(ab, ab)
+            let t: Float = lengthSq > 1.0e-6
+                ? min(max(simd_dot(point - a, ab) / lengthSq, 0.0), 1.0)
+                : 0.0
+            let q = a + ab * t
+            let delta = point - q
+            let distSq = simd_dot(delta, delta)
+            if distSq < bestDistSq {
+                bestDistSq = distSq
+                best = q
+            }
+        }
+        return (best, sqrtf(max(bestDistSq, 0.0)))
+    }
+
+    static func distanceToPath(point: SIMD2<Float>, path: [SIMD2<Float>]) -> Float {
+        nearestPointOnPath(point: point, path: path).distance
+    }
+
+    static func clampToCorridor(
+        point: SIMD2<Float>,
+        path: [SIMD2<Float>],
+        maxLateral: Float
+    ) -> SIMD2<Float> {
+        guard point.x.isFinite, point.y.isFinite, maxLateral.isFinite,
+              maxLateral > 0.0, !path.isEmpty else { return point }
+        let nearest = nearestPointOnPath(point: point, path: path)
+        guard nearest.distance > maxLateral, nearest.distance > 0.001 else { return point }
+        let delta = point - nearest.point
+        return nearest.point + delta / nearest.distance * maxLateral
+    }
+
+    /// Street furniture footprints for one chunk. Matches the props placed by
+    /// CityPlan so walkers steer around benches, bins, hydrants, signs, bus
+    /// stops and traffic lights.
+    static func props(col: Int, row: Int) -> [M20Prop] {
+        guard col >= 0, col < CityPlan.chunkCount, row >= 0, row < CityPlan.chunkCount else {
+            return []
+        }
+        let center = CityPlan.chunkCenter(col: col, row: row)
+        let cx = center.x
+        let cz = center.y
+        var out: [M20Prop] = []
+        if row == 0 {
+            for k in 0..<6 {
+                out.append(M20Prop(
+                    center: SIMD2<Float>(cx - 57.0 + Float(k) * 22.5, -482.6), radius: 0.85
+                ))
+            }
+            for k in 0..<3 {
+                out.append(M20Prop(
+                    center: SIMD2<Float>(cx - 60.0 + Float(k) * 58.0, -482.2), radius: 0.36
+                ))
+            }
+            for x in [Float(-38.0), Float(35.0)] {
+                out.append(M20Prop(center: SIMD2<Float>(cx + x, -462.1), radius: 0.26))
+            }
+            for k in 0..<3 {
+                out.append(M20Prop(
+                    center: SIMD2<Float>(cx - 42.0 + Float(k) * 39.0, -462.6), radius: 0.24
+                ))
+            }
+            for x in [Float(-43.0), Float(44.0)] {
+                out.append(M20Prop(center: SIMD2<Float>(cx + x, -461.7), radius: 0.55))
+            }
+            for x in [Float(-69.0), Float(69.0)] {
+                out.append(M20Prop(center: SIMD2<Float>(cx + x, -462.0), radius: 0.32))
+            }
+        } else {
+            let benchSpots: [(Float, Float)] = [
+                (-28.0, -66.0), (30.0, 66.0), (66.0, -18.0), (-66.0, 24.0)
+            ]
+            for spot in benchSpots {
+                out.append(M20Prop(center: SIMD2<Float>(cx + spot.0, cz + spot.1), radius: 0.85))
+            }
+            let binSpots: [(Float, Float)] = [(-32.4, -65.6), (34.4, 65.6), (65.4, 31.0)]
+            for spot in binSpots {
+                out.append(M20Prop(center: SIMD2<Float>(cx + spot.0, cz + spot.1), radius: 0.36))
+            }
+            let hydrantSpots: [(Float, Float)] = [(-66.2, -34.0), (66.2, 36.0), (-18.0, 66.2)]
+            for spot in hydrantSpots {
+                out.append(M20Prop(center: SIMD2<Float>(cx + spot.0, cz + spot.1), radius: 0.26))
+            }
+            let signSpots: [(Float, Float)] = [(-64.2, -64.2), (64.2, 64.2), (64.2, -16.0)]
+            for spot in signSpots {
+                out.append(M20Prop(center: SIMD2<Float>(cx + spot.0, cz + spot.1), radius: 0.24))
+            }
+            if let stop = PedestrianWorld.blockBusStop(col: col, row: row) {
+                out.append(M20Prop(center: stop, radius: 0.55))
+            }
+            for sx in [Float(-1.0), Float(1.0)] {
+                for sz in [Float(-1.0), Float(1.0)] {
+                    out.append(M20Prop(
+                        center: SIMD2<Float>(cx + sx * 66.3, cz + sz * 66.3), radius: 0.32
+                    ))
+                }
+            }
+        }
+        return out
+    }
+}
+

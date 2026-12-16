@@ -8539,6 +8539,118 @@ for _ in 0..<40 {
 check(m20SmoothAnim.jogBlend > 0.95 && m20SmoothAnim.noticeBlend > 0.9,
       "M20 run and notice blends settle smoothly")
 
+// M20 personal space, lane bounds, props and cars.
+let m20SepPush = M20CrowdRules.separationPush(a: SIMD2<Float>(0.0, 0.0), b: SIMD2<Float>(0.30, 0.0))
+checkNear(simd_length(m20SepPush), (M20CrowdRules.personalRadius - 0.30) * 0.5, tolerance: 0.0001,
+          "M20 personal space push splits the overlap in half")
+check(m20SepPush.x < -0.1 && abs(m20SepPush.y) < 0.0001,
+      "M20 personal space pushes a person away from their neighbour")
+check(M20CrowdRules.separationPush(a: SIMD2<Float>(0, 0), b: SIMD2<Float>(2, 0)) == SIMD2<Float>(0, 0),
+      "M20 personal space ignores people outside the radius")
+let m20SepSame = M20CrowdRules.separationPush(a: SIMD2<Float>(1, 1), b: SIMD2<Float>(1, 1))
+check(m20SepSame.x.isFinite && m20SepSame.y.isFinite && simd_length(m20SepSame) > 0.2,
+      "M20 personal space handles two people at the same point")
+check(M20CrowdRules.separationPush(a: SIMD2<Float>(Float.nan, 0), b: SIMD2<Float>(0, 0)) == SIMD2<Float>(0, 0),
+      "M20 personal space rejects bad numbers")
+let m20Circle = M20CrowdRules.circlePush(point: SIMD2<Float>(0.2, 0), center: SIMD2<Float>(0, 0), minDistance: 1.0)
+checkNear(m20Circle.x, 0.8, tolerance: 0.0001, "M20 circle push moves a point to the circle edge")
+check(M20CrowdRules.circlePush(point: SIMD2<Float>(2, 0), center: SIMD2<Float>(0, 0), minDistance: 1.0) == SIMD2<Float>(0, 0),
+      "M20 circle push ignores points outside the circle")
+let m20CorridorPath = [SIMD2<Float>(0, 0), SIMD2<Float>(10, 0)]
+let m20Clamped = M20CrowdRules.clampToCorridor(point: SIMD2<Float>(5, 3), path: m20CorridorPath, maxLateral: 1.2)
+checkNear(m20Clamped.x, 5.0, tolerance: 0.001, "M20 corridor clamp keeps progress along the path")
+checkNear(m20Clamped.y, 1.2, tolerance: 0.001, "M20 corridor clamp pulls a walker back to the lane edge")
+check(M20CrowdRules.clampToCorridor(point: SIMD2<Float>(5, 0.5), path: m20CorridorPath, maxLateral: 1.2) == SIMD2<Float>(5, 0.5),
+      "M20 corridor clamp leaves a walker inside the lane alone")
+let m20SingleClamp = M20CrowdRules.clampToCorridor(point: SIMD2<Float>(3, 4), path: [SIMD2<Float>(0, 0)], maxLateral: 1.0)
+checkNear(simd_length(m20SingleClamp), 1.0, tolerance: 0.001, "M20 corridor clamp bounds a single-point path")
+checkNear(M20CrowdRules.distanceToPath(point: SIMD2<Float>(5, 2), path: m20CorridorPath), 2.0, tolerance: 0.001,
+          "M20 path distance measures the nearest lane point")
+checkEqual(M20CrowdRules.corridorHalfWidth(role: .crossing, isPromenade: false), 1.10, "M20 crossing corridor is narrow")
+check(M20CrowdRules.corridorHalfWidth(role: .stroller, isPromenade: false) > M20CrowdRules.corridorHalfWidth(role: .stroller, isPromenade: true),
+      "M20 city sidewalks are wider than promenade lanes")
+let m20Props = M20CrowdRules.props(col: 0, row: 0)
+check(m20Props.count >= 15 && M20CrowdRules.props(col: -1, row: 0).isEmpty,
+      "M20 prop list covers the promenade and rejects bad chunks")
+let m20BenchProp = m20Props.first ?? M20Prop(center: SIMD2<Float>(0, 0), radius: 0.85)
+let m20PropPush = M20CrowdRules.propPush(position: m20BenchProp.center, obstacles: [m20BenchProp], pedRadius: 0.32)
+checkNear(simd_length(m20PropPush), m20BenchProp.radius + 0.32, tolerance: 0.001,
+          "M20 prop push moves a walker out of a bench footprint")
+check(M20CrowdRules.propPush(position: m20BenchProp.center + SIMD2<Float>(5, 0), obstacles: [m20BenchProp], pedRadius: 0.32) == SIMD2<Float>(0, 0),
+      "M20 prop push ignores walkers clear of the prop")
+
+var m20SteerPeds = PedestrianWorld(world: m6World)
+for _ in 0..<600 {
+    m20SteerPeds.update(deltaTime: 1.0 / 60.0, focus: m6Start, playerInCar: false, vehicles: [], world: m6World)
+}
+var m20SteerFinite = true
+var m20SteerSafe = true
+for ped in m20SteerPeds.peds {
+    if !ped.position.x.isFinite || !ped.position.y.isFinite || !ped.position.z.isFinite { m20SteerFinite = false }
+    if ped.position.z < PedestrianWorld.promenadeMinZ - 0.01 { m20SteerSafe = false }
+    if m6World.isPointBlocked(x: ped.position.x, y: ped.position.y + 0.9, z: ped.position.z, margin: 0.0) { m20SteerSafe = false }
+}
+check(m20SteerFinite && m20SteerSafe, "M20 steering keeps every pedestrian finite, on land and out of walls")
+var m20MinPair: Float = Float.greatestFiniteMagnitude
+let m20SteerList = m20SteerPeds.peds.filter { $0.role != .benchSitter }
+for i in 0..<m20SteerList.count {
+    for j in (i + 1)..<m20SteerList.count {
+        let a = SIMD2<Float>(m20SteerList[i].position.x, m20SteerList[i].position.z)
+        let b = SIMD2<Float>(m20SteerList[j].position.x, m20SteerList[j].position.z)
+        m20MinPair = min(m20MinPair, simd_distance(a, b))
+    }
+}
+check(m20MinPair >= 0.45, "M20 personal space keeps people from clumping (closest pair \(m20MinPair) m)")
+var m20LaneOK = true
+for ped in m20SteerPeds.peds where ped.role == .stroller || ped.role == .crossing || ped.role == .footPatrol {
+    guard ped.groupIndex >= 0, ped.groupIndex < m20SteerPeds.groups.count else { continue }
+    let group = m20SteerPeds.groups[ped.groupIndex]
+    guard group.path.count >= 2 else { continue }
+    let half = M20CrowdRules.corridorHalfWidth(role: ped.role, isPromenade: group.anchor.y < -457.0)
+    let point = SIMD2<Float>(ped.position.x, ped.position.z)
+    if M20CrowdRules.distanceToPath(point: point, path: group.path) > half + 0.20 { m20LaneOK = false }
+}
+check(m20LaneOK, "M20 walkers stay inside their sidewalk, promenade or crosswalk lane")
+var m20PropClipOK = true
+for ped in m20SteerPeds.peds where ped.role != .benchSitter && ped.role != .busWaiter && !ped.combatDead {
+    let point = SIMD2<Float>(ped.position.x, ped.position.z)
+    let center = CityPlan.chunkCoord(for: point)
+    for dr in -1...1 {
+        for dc in -1...1 {
+            let col = center.col + dc
+            let row = center.row + dr
+            guard col >= 0, col < CityPlan.chunkCount, row >= 0, row < CityPlan.chunkCount else { continue }
+            for prop in M20CrowdRules.props(col: col, row: row) {
+                let gap = simd_distance(point, prop.center) - (prop.radius + 0.32)
+                if gap < -0.20 { m20PropClipOK = false }
+            }
+        }
+    }
+}
+check(m20PropClipOK, "M20 walkers stay out of bench, bin, hydrant, sign, bus stop and traffic light footprints")
+
+var m20CarPeds = PedestrianWorld(world: m6World)
+let m20CarPedIndex = 5
+let m20CarPedStart = m20CarPeds.peds[m20CarPedIndex].position
+var m20ParkedState = VehiclePhysics.initialState(
+    definition: CarCatalog.sedan,
+    position: SIMD2<Float>(m20CarPedStart.x, m20CarPedStart.z + 1.8),
+    yaw: 0.0,
+    world: m6World
+)
+m20ParkedState.speed = 0.0
+m20ParkedState.velocity = SIMD2<Float>(0, 0)
+let m20ParkedVehicle = PedestrianVehicle(state: m20ParkedState, definition: CarCatalog.sedan, isDriven: false)
+let m20ParkedCenter = SIMD2<Float>(m20ParkedState.position.x, m20ParkedState.position.z)
+let m20ParkedBefore = simd_distance(SIMD2<Float>(m20CarPedStart.x, m20CarPedStart.z), m20ParkedCenter)
+for _ in 0..<30 {
+    m20CarPeds.update(deltaTime: 1.0 / 60.0, focus: m6Start, playerInCar: false, vehicles: [m20ParkedVehicle], world: m6World)
+}
+let m20CarPed = m20CarPeds.peds[m20CarPedIndex]
+let m20ParkedAfter = simd_distance(SIMD2<Float>(m20CarPed.position.x, m20CarPed.position.z), m20ParkedCenter)
+check(m20ParkedAfter > m20ParkedBefore + 0.15,
+      "M20 a parked car makes a walker step clear (\(m20ParkedBefore) to \(m20ParkedAfter) m)")
+
 if failures.isEmpty {
     print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20 self-test passed: \(totalChecks) checks")
 } else {

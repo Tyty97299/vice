@@ -101,6 +101,9 @@ struct PedestrianWorld {
 
     private var rngState: UInt64 = 0x4D36504544455354
     private var zoneBeach = true
+    /// M20 steering: prop footprints per chunk and a reused per-frame push buffer.
+    private var propGrid: [[M20Prop]] = []
+    private var steeringPush: [SIMD2<Float>] = []
 
     private struct GroupSpec {
         let memberCount: Int
@@ -229,7 +232,41 @@ struct PedestrianWorld {
         self.simulationTime = 0.0
         self.zoneBeach = true
         self.populationAnchor = SIMD2<Float>(CityPlan.playerStart.x, CityPlan.playerStart.y)
+        self.propGrid = PedestrianWorld.buildPropGrid()
+        self.steeringPush = []
         rebuildPopulation(around: SIMD2<Float>(CityPlan.playerStart.x, CityPlan.playerStart.y), world: world)
+    }
+
+    private static func buildPropGrid() -> [[M20Prop]] {
+        var grid = [[M20Prop]](repeating: [], count: CityPlan.totalChunkCount)
+        for row in 0..<CityPlan.chunkCount {
+            for col in 0..<CityPlan.chunkCount {
+                grid[row * CityPlan.chunkCount + col] = M20CrowdRules.props(col: col, row: row)
+            }
+        }
+        return grid
+    }
+
+    private func propPushNear(_ point: SIMD2<Float>, pedRadius: Float) -> SIMD2<Float> {
+        guard point.x.isFinite, point.y.isFinite else { return SIMD2<Float>(0, 0) }
+        let center = CityPlan.chunkCoord(for: point)
+        var push = SIMD2<Float>(0, 0)
+        for dr in -1...1 {
+            for dc in -1...1 {
+                let col = center.col + dc
+                let row = center.row + dr
+                guard col >= 0, col < CityPlan.chunkCount, row >= 0, row < CityPlan.chunkCount else { continue }
+                let index = row * CityPlan.chunkCount + col
+                guard index >= 0, index < propGrid.count else { continue }
+                for obstacle in propGrid[index] {
+                    push += M20CrowdRules.circlePush(
+                        point: point, center: obstacle.center,
+                        minDistance: obstacle.radius + pedRadius
+                    )
+                }
+            }
+        }
+        return push
     }
 
     // MARK: - Population layout
@@ -1081,6 +1118,92 @@ struct PedestrianWorld {
                 flinchTriggered: m16FlinchNow,
                 noticeTarget: noticeTarget
             )
+            peds[pedIndex] = ped
+        }
+
+        // M20 steering pass: personal space, lane bounds, cars and props.
+        // Seated people and bus waiters hold their spots.
+        steeringPush.removeAll(keepingCapacity: true)
+        for _ in peds.indices { steeringPush.append(SIMD2<Float>(0, 0)) }
+        for i in peds.indices {
+            let a = peds[i]
+            guard a.role != .benchSitter, !a.combatDead else { continue }
+            let aSteer = a.role != .busWaiter
+            let pa = SIMD2<Float>(a.position.x, a.position.z)
+            for j in (i + 1)..<peds.count {
+                let b = peds[j]
+                guard b.role != .benchSitter, !b.combatDead else { continue }
+                let bSteer = b.role != .busWaiter
+                if !aSteer && !bSteer { continue }
+                let pb = SIMD2<Float>(b.position.x, b.position.z)
+                let dx = pa.x - pb.x
+                let dz = pa.y - pb.y
+                if abs(dx) > M20CrowdRules.personalRadius || abs(dz) > M20CrowdRules.personalRadius { continue }
+                let push = M20CrowdRules.separationPush(a: pa, b: pb)
+                if push.x != 0.0 || push.y != 0.0 {
+                    if aSteer { steeringPush[i] += push }
+                    if bSteer { steeringPush[j] -= push }
+                }
+            }
+        }
+        for pedIndex in peds.indices {
+            var ped = peds[pedIndex]
+            guard ped.role != .benchSitter, ped.role != .busWaiter, !ped.combatDead else { continue }
+            let origin = SIMD2<Float>(ped.position.x, ped.position.z)
+            var next = origin + steeringPush[pedIndex]
+            let sepLen = simd_length(steeringPush[pedIndex])
+            if sepLen > M20CrowdRules.maxSeparationStep {
+                next = origin + steeringPush[pedIndex] / sepLen * M20CrowdRules.maxSeparationStep
+            }
+            if ped.groupIndex >= 0, ped.groupIndex < groups.count {
+                let group = groups[ped.groupIndex]
+                if group.path.count >= 2 {
+                    let isPromenade = group.anchor.y < -457.0
+                    let halfWidth = M20CrowdRules.corridorHalfWidth(role: ped.role, isPromenade: isPromenade)
+                    if halfWidth > 0.0 {
+                        next = M20CrowdRules.clampToCorridor(point: next, path: group.path, maxLateral: halfWidth)
+                    }
+                }
+            }
+            for vehicle in vehicles {
+                let carCenter = SIMD2<Float>(vehicle.state.position.x, vehicle.state.position.z)
+                let carForward = VehiclePhysics.forward(yaw: vehicle.state.yaw)
+                let reach = max(vehicle.definition.halfLength - vehicle.definition.collisionRadius, 0.0)
+                let carRadius = max(vehicle.definition.collisionRadius, 0.3)
+                let probes = [carCenter + carForward * reach, carCenter, carCenter - carForward * reach]
+                for probe in probes {
+                    let push = M20CrowdRules.circlePush(
+                        point: next, center: probe,
+                        minDistance: carRadius + M20CrowdRules.carBodyRadius
+                    )
+                    if push.x != 0.0 || push.y != 0.0 {
+                        let len = simd_length(push)
+                        next += len > 0.30 ? push / len * 0.30 : push
+                    }
+                }
+            }
+            let propPush = propPushNear(next, pedRadius: M20CrowdRules.bodyRadius)
+            if propPush.x != 0.0 || propPush.y != 0.0 {
+                let len = simd_length(propPush)
+                next += len > 0.25 ? propPush / len * 0.25 : propPush
+            }
+            next.x = min(max(next.x, -CityPlan.worldLimit + 1.0), CityPlan.worldLimit - 1.0)
+            next.y = min(max(next.y, PedestrianWorld.promenadeMinZ), CityPlan.worldLimit - 1.0)
+            let targetGround = world.groundHeight(x: next.x, z: next.y)
+            let boxes = world.colliders(near: next)
+            let resolved = PlayerController.resolveHorizontal(
+                origin: origin, target: next, feetY: targetGround, radius: 0.32, height: 1.70, boxes: boxes
+            )
+            var finalPoint = SIMD2<Float>(
+                min(max(resolved.x, -CityPlan.worldLimit + 0.8), CityPlan.worldLimit - 0.8),
+                min(max(resolved.y, PedestrianWorld.promenadeMinZ), CityPlan.worldLimit - 0.8)
+            )
+            var finalGround = world.groundHeight(x: finalPoint.x, z: finalPoint.y)
+            if world.isPointBlocked(x: finalPoint.x, y: finalGround + 0.9, z: finalPoint.y, margin: 0.04) {
+                finalPoint = origin
+                finalGround = world.groundHeight(x: finalPoint.x, z: finalPoint.y)
+            }
+            ped.position = SIMD3<Float>(finalPoint.x, finalGround, finalPoint.y)
             peds[pedIndex] = ped
         }
     }
