@@ -74,6 +74,11 @@ struct WorldStats {
     let timeOfDay: Float
     let nightFactor: Float
     let clockText: String
+    let inCar: Bool
+    let carName: String
+    let carSpeedKmh: Float
+    let nearCarName: String?
+    let carMarkers: [CarMarker]
 }
 
 /// M3 renderer frame graph, in encoder order:
@@ -141,6 +146,13 @@ final class Renderer {
     private var instanceBuffers: [MTLBuffer?] = []
     private let collisionWorld = CityCollisionWorld()
     private let cityStreamer = CityStreamer()
+    private lazy var carWorld = CarWorld(world: collisionWorld)
+    private var drivenCarIndex: Int? = nil
+    private var pendingExit = false
+    private var nearCarIndex: Int? = nil
+    private var carToggleRequested = false
+    private var chaseCamera = ChaseCameraState(yaw: 0.0, pitch: ChaseCamera.defaultPitch, distance: ChaseCamera.defaultDistance)
+    private var lastCameraDragTime: CFTimeInterval = -10.0
     private var playerState = PlayerController.startState()
     private var orbitYaw: Float = 0.0
     private var orbitPitch: Float = ThirdPersonCamera.defaultPitch
@@ -648,8 +660,19 @@ final class Renderer {
         jumpRequested = true
     }
 
+    /// GET IN / GET OUT button. Entering uses the nearest stopped car. Getting
+    /// out brakes the car to a stop first, then places the player on a safe side.
+    func requestCarToggle() {
+        carToggleRequested = true
+    }
+
     func addCameraOrbit(deltaX: Float, deltaY: Float) {
         guard deltaX.isFinite, deltaY.isFinite else { return }
+        if drivenCarIndex != nil {
+            chaseCamera = ChaseCamera.rotated(chaseCamera, dragX: deltaX, dragY: deltaY)
+            lastCameraDragTime = CACurrentMediaTime()
+            return
+        }
         orbitYaw = PlayerController.wrapAngle(orbitYaw - deltaX * 0.0052)
         orbitPitch = min(
             max(orbitPitch - deltaY * 0.0040, ThirdPersonCamera.minPitch),
@@ -659,6 +682,10 @@ final class Renderer {
 
     func adjustCameraZoom(byScale scale: Float) {
         guard scale.isFinite, scale > 0.05 else { return }
+        if drivenCarIndex != nil {
+            chaseCamera = ChaseCamera.zoomed(chaseCamera, scale: scale)
+            return
+        }
         cameraDistance = ThirdPersonCamera.clampedDistance(cameraDistance / scale)
     }
 
@@ -674,21 +701,53 @@ final class Renderer {
         let gpuBytes = max(device.currentAllocatedSize, 0)
         let totalBytes = UInt64(gpuBytes) &+ UInt64(max(streamBytes, 0))
         let time = DayNightCycle.timeOfDay(at: lastElapsed)
+        var playerX = playerState.position.x
+        var playerY = playerState.position.y
+        var playerZ = playerState.position.z
+        var playerYaw = playerState.yaw
+        var inCar = false
+        var carName = ""
+        var carSpeedKmh: Float = 0.0
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            let car = carWorld.cars[index]
+            playerX = car.state.position.x
+            playerY = car.state.position.y + 1.0
+            playerZ = car.state.position.z
+            playerYaw = car.state.yaw
+            inCar = true
+            carName = car.definition.name
+            carSpeedKmh = VehiclePhysics.speedKmh(car.state.speed)
+        }
+        var nearCarName: String? = nil
+        if !inCar {
+            if let near = carWorld.nearestCar(
+                to: SIMD2<Float>(playerState.position.x, playerState.position.z),
+                excluding: nil,
+                requireStopped: true
+            ) {
+                nearCarName = carWorld.cars[near].definition.name
+            }
+        }
         return WorldStats(
             chunkCount: cityStreamer.loadedCount,
             totalChunks: cityStreamer.totalChunkCount,
             streamedBytes: streamBytes,
             memoryBytes: totalBytes,
-            playerX: playerState.position.x,
-            playerY: playerState.position.y,
-            playerZ: playerState.position.z,
-            playerYaw: playerState.yaw,
+            playerX: playerX,
+            playerY: playerY,
+            playerZ: playerZ,
+            playerYaw: playerYaw,
             stamina: playerState.stamina,
             speed: playerState.speed,
             isSprinting: playerState.isSprinting,
             timeOfDay: time,
             nightFactor: effectiveNightFactor(at: time),
-            clockText: DayNightCycle.clockText(at: lastElapsed)
+            clockText: DayNightCycle.clockText(at: lastElapsed),
+            inCar: inCar,
+            carName: carName,
+            carSpeedKmh: carSpeedKmh,
+            nearCarName: nearCarName,
+            carMarkers: carWorld.markers(drivenCarIndex: drivenCarIndex)
         )
     }
 
@@ -701,15 +760,16 @@ final class Renderer {
         return settings.sky.staticLightsOnFactor
     }
 
-    private func buildInstanceDraws() -> [InstanceDraw] {
+    private func buildInstanceDraws(nightFactor: Float) -> [InstanceDraw] {
         var grouped: [Int: [simd_float4x4]] = [:]
         for spec in cityStreamer.instances() {
             guard spec.prototype >= 0, spec.prototype < prototypeMeshes.count,
                   prototypeMeshes[spec.prototype] != nil else { continue }
             grouped[spec.prototype, default: []].append(spec.transform)
         }
-        // Player humanoid: one extra instance of the shared player prototype.
-        if CityProto.player >= 0, CityProto.player < prototypeMeshes.count,
+        // Player humanoid: hidden while the player is inside a car.
+        if drivenCarIndex == nil,
+           CityProto.player >= 0, CityProto.player < prototypeMeshes.count,
            prototypeMeshes[CityProto.player] != nil {
             var bob: Float = 0.0
             if playerState.grounded && playerState.speed > 0.2 {
@@ -723,6 +783,7 @@ final class Renderer {
             let playerMatrix = CityPlan.yawTransform(position: position, yaw: playerState.yaw)
             grouped[CityProto.player, default: []].append(playerMatrix)
         }
+        appendCarDraws(into: &grouped, nightFactor: nightFactor)
         var draws: [InstanceDraw] = []
         for proto in grouped.keys.sorted() {
             guard proto >= 0, proto < prototypeMeshes.count, proto < instanceBuffers.count,
@@ -746,6 +807,161 @@ final class Renderer {
             draws.append(InstanceDraw(prototype: proto, count: matrices.count, buffer: buffer))
         }
         return draws
+    }
+
+    /// Adds every car body, four wheels, lamps, brake lights and night beams
+    /// to the instance batch. Parked cars keep their lights off.
+    private func appendCarDraws(into grouped: inout [Int: [simd_float4x4]], nightFactor: Float) {
+        let lightsOn = nightFactor > 0.35
+        for (index, car) in carWorld.cars.enumerated() {
+            let def = car.definition
+            let state = car.state
+            let bodyProto = CityProto.car(kindIndex: car.kind.rawValue)
+            let body = VehiclePhysics.bodyTransform(state: state, definition: def)
+            grouped[bodyProto, default: []].append(body)
+
+            let bodyHalfW = def.halfWidth * 0.86
+            let wheelWidth: Float = car.kind == .pickup ? 0.30 : 0.24
+            let wheelX = bodyHalfW + 0.10 - wheelWidth * 0.5
+            let axleZ = def.wheelbase * 0.5
+            for sx in [Float(-1.0), Float(1.0)] {
+                for sz in [Float(-1.0), Float(1.0)] {
+                    let wheel = VehiclePhysics.wheelMatrix(
+                        x: sx * wheelX, y: def.wheelRadius, z: sz * axleZ,
+                        width: wheelWidth, radius: def.wheelRadius, spin: state.wheelSpin
+                    )
+                    grouped[CityProto.carWheel, default: []].append(body * wheel)
+                }
+            }
+
+            // Lamps: driven car and moving traffic only.
+            let isLit = (drivenCarIndex != nil && drivenCarIndex == index) || !car.parked
+            guard isLit else { continue }
+            let lampX = bodyHalfW * 0.66
+            let lampZ = def.halfLength - 0.20
+            for sx in [Float(-1.0), Float(1.0)] {
+                let headLocal = VehiclePhysics.localMatrix(
+                    x: sx * lampX, y: def.headlightY, z: lampZ,
+                    scaleX: 0.36, scaleY: 0.16, scaleZ: 0.10
+                )
+                grouped[CityProto.headlight, default: []].append(body * headLocal)
+                let tailLocal = VehiclePhysics.localMatrix(
+                    x: sx * lampX, y: def.taillightY, z: -lampZ,
+                    scaleX: 0.42, scaleY: 0.14, scaleZ: 0.09
+                )
+                grouped[CityProto.taillight, default: []].append(body * tailLocal)
+                if state.braking {
+                    let brakeLocal = VehiclePhysics.localMatrix(
+                        x: sx * lampX, y: def.taillightY, z: -(lampZ + 0.015),
+                        scaleX: 0.47, scaleY: 0.17, scaleZ: 0.10
+                    )
+                    grouped[CityProto.brakeLight, default: []].append(body * brakeLocal)
+                }
+            }
+            if lightsOn {
+                let beamBase = CityPlan.yawTransform(
+                    position: SIMD3<Float>(state.position.x, state.position.y + 0.022, state.position.z),
+                    yaw: state.yaw
+                )
+                for sx in [Float(-1.0), Float(1.0)] {
+                    let beamLocal = VehiclePhysics.localMatrix(
+                        x: sx * bodyHalfW * 0.56, y: 0.0, z: def.halfLength + 0.04,
+                        scaleX: 1.0, scaleY: 1.0, scaleZ: 1.0
+                    )
+                    grouped[CityProto.headlightBeam, default: []].append(beamBase * beamLocal)
+                }
+            }
+        }
+    }
+
+    // MARK: - Car enter, exit and toggle
+
+    private func handleCarToggle() {
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            // First press brakes to a stop; the car leaves once it is slow.
+            pendingExit = true
+            return
+        }
+        let point = SIMD2<Float>(playerState.position.x, playerState.position.z)
+        guard let index = carWorld.nearestCar(to: point, excluding: nil, requireStopped: true) else {
+            return
+        }
+        enterCar(at: index)
+    }
+
+    private func enterCar(at index: Int) {
+        guard index >= 0, index < carWorld.count, let state = carWorld.enterCar(index) else { return }
+        drivenCarIndex = index
+        pendingExit = false
+        nearCarIndex = nil
+        moveInput = SIMD2<Float>(0, 0)
+        runHeld = false
+        sprintHeld = false
+        jumpRequested = false
+        chaseCamera = ChaseCamera.initialState(carYaw: state.yaw)
+        lastCameraDragTime = -10.0
+    }
+
+    /// Safe standing spot beside the car: left side, right side, wider side
+    /// offsets, then rear and front. Falls back to the car side clamped inside
+    /// the city bounds when every candidate is blocked.
+    private func findExitPosition(carIndex: Int) -> SIMD2<Float> {
+        let car = carWorld.cars[carIndex]
+        let def = car.definition
+        let center = SIMD2<Float>(car.state.position.x, car.state.position.z)
+        let right = VehiclePhysics.right(yaw: car.state.yaw)
+        let forward = VehiclePhysics.forward(yaw: car.state.yaw)
+        let side = def.halfWidth + PlayerPhysicsConstants.radius + 0.55
+        let end = def.halfLength + PlayerPhysicsConstants.radius + 0.75
+        let candidates: [SIMD2<Float>] = [
+            center + right * side,
+            center - right * side,
+            center + right * (side + 0.55),
+            center - right * (side + 0.55),
+            center - forward * end,
+            center + forward * end
+        ]
+        for candidate in candidates {
+            if PlayerController.isPositionClear(x: candidate.x, z: candidate.y, world: collisionWorld)
+                && carWorld.isPointClear(point: candidate, radius: PlayerPhysicsConstants.radius, excluding: carIndex) {
+                return candidate
+            }
+        }
+        let fallback = center - right * side
+        return SIMD2<Float>(
+            min(max(fallback.x, -CityPlan.worldLimit + 0.6), CityPlan.worldLimit - 0.6),
+            min(max(fallback.y, CityPlan.shoreMinZ + 0.6), CityPlan.worldLimit - 0.6)
+        )
+    }
+
+    private func exitCar(at index: Int) {
+        guard index >= 0, index < carWorld.count else {
+            drivenCarIndex = nil
+            pendingExit = false
+            return
+        }
+        let car = carWorld.cars[index]
+        let target = findExitPosition(carIndex: index)
+        let ground = collisionWorld.groundHeight(x: target.x, z: target.y)
+        carWorld.leaveCar(index, state: car.state)
+        drivenCarIndex = nil
+        pendingExit = false
+        nearCarIndex = nil
+        playerState.position = SIMD3<Float>(target.x, ground, target.y)
+        playerState.yaw = car.state.yaw
+        playerState.verticalVelocity = 0.0
+        playerState.grounded = true
+        playerState.horizontalVelocity = SIMD2<Float>(0, 0)
+        playerState.speed = 0.0
+        playerState.isSprinting = false
+        playerState.stridePhase = 0.0
+        moveInput = SIMD2<Float>(0, 0)
+        runHeld = false
+        sprintHeld = false
+        jumpRequested = false
+        orbitYaw = car.state.yaw
+        orbitPitch = ThirdPersonCamera.defaultPitch
+        cameraDistance = ThirdPersonCamera.defaultDistance
     }
 
     // MARK: - Draw
@@ -785,19 +1001,81 @@ final class Renderer {
         let frameID = frameCounter
         lastElapsed = elapsed
 
-        // M3 simulation: on-foot player, chunk streaming and frame instance list.
+        // M4 simulation: driving or on-foot player, traffic, chunk streaming.
         let jumpNow = jumpRequested
         jumpRequested = false
-        let playerInput = PlayerInput(move: moveInput, run: runHeld, sprint: sprintHeld, jump: jumpNow)
-        playerState = PlayerController.update(
-            state: playerState,
-            input: playerInput,
+        if carToggleRequested {
+            carToggleRequested = false
+            handleCarToggle()
+        }
+        let timeOfDay = DayNightCycle.timeOfDay(at: elapsed)
+        let nightFactor = effectiveNightFactor(at: timeOfDay)
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            let car = carWorld.cars[index]
+            let def = car.definition
+            let input = VehicleInput(throttle: moveInput.y, steering: moveInput.x, brake: pendingExit)
+            let updated = VehiclePhysics.update(
+                state: car.state,
+                input: input,
+                deltaTime: deltaTime,
+                definition: def,
+                world: collisionWorld,
+                obstacles: carWorld.obstacles(excluding: index),
+                raining: true
+            )
+            carWorld.setDrivenState(index, state: updated)
+            if pendingExit && abs(updated.speed) < 0.7 {
+                exitCar(at: index)
+            }
+        } else {
+            let playerInput = PlayerInput(move: moveInput, run: runHeld, sprint: sprintHeld, jump: jumpNow)
+            playerState = PlayerController.update(
+                state: playerState,
+                input: playerInput,
+                deltaTime: deltaTime,
+                cameraYaw: orbitYaw,
+                world: collisionWorld
+            )
+        }
+        let playerPoint = SIMD2<Float>(playerState.position.x, playerState.position.z)
+        carWorld.updateTraffic(
+            drivenCarIndex: drivenCarIndex,
             deltaTime: deltaTime,
-            cameraYaw: orbitYaw,
-            world: collisionWorld
+            world: collisionWorld,
+            raining: true,
+            playerPosition: drivenCarIndex == nil ? playerPoint : nil
         )
-        cityStreamer.update(focus: SIMD2<Float>(playerState.position.x, playerState.position.z))
-        let instanceDraws = buildInstanceDraws()
+        if drivenCarIndex == nil {
+            nearCarIndex = carWorld.nearestCar(to: playerPoint, excluding: nil, requireStopped: true)
+        } else {
+            nearCarIndex = nil
+        }
+        // Chase camera stays behind the car when moving; drag can orbit it at
+        // any time and auto-align resumes after a short pause.
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            let car = carWorld.cars[index]
+            let dragging = CACurrentMediaTime() - lastCameraDragTime < 1.1
+            if !dragging && car.state.speed > 1.0 {
+                let rate = 0.7 + min(car.state.speed / 26.0, 1.0) * 1.1
+                chaseCamera.yaw = ChaseCamera.alignedYaw(
+                    current: chaseCamera.yaw,
+                    target: car.state.yaw,
+                    deltaTime: deltaTime,
+                    rate: rate
+                )
+            }
+            chaseCamera.pitch = ChaseCamera.clampedPitch(chaseCamera.pitch)
+            chaseCamera.distance = ChaseCamera.clampedDistance(chaseCamera.distance)
+        }
+        let focusPoint: SIMD2<Float>
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            let carPos = carWorld.cars[index].state.position
+            focusPoint = SIMD2<Float>(carPos.x, carPos.z)
+        } else {
+            focusPoint = playerPoint
+        }
+        cityStreamer.update(focus: focusPoint)
+        let instanceDraws = buildInstanceDraws(nightFactor: nightFactor)
 
         let timestampSlot = timestampRecorder.acquire()
         let stampBuffer = timestampSlot?.buffer
@@ -809,8 +1087,6 @@ final class Renderer {
             }
         }
 
-        let timeOfDay = DayNightCycle.timeOfDay(at: elapsed)
-        let nightFactor = effectiveNightFactor(at: timeOfDay)
         let sky = settings.sky == .cycle ? DayNightCycle.state(atTime: timeOfDay) : settings.sky.state
         let aspect = Float(outputWidth) / Float(max(outputHeight, 1))
         let camera = makeCamera()
@@ -1505,7 +1781,25 @@ final class Renderer {
     // MARK: - Camera
 
     private func makeCamera() -> CameraState {
-        // M3: third-person camera behind the player's shoulder, orbit and zoom.
+        // M4: chase camera while driving, shoulder camera on foot.
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            let car = carWorld.cars[index]
+            let pose = ChaseCamera.pose(
+                carPosition: car.state.position,
+                carYaw: car.state.yaw,
+                carSpeed: car.state.speed,
+                camera: chaseCamera,
+                world: collisionWorld
+            )
+            return CameraState(
+                eye: pose.eye,
+                target: pose.target,
+                forward: pose.forward,
+                right: pose.right,
+                up: pose.up,
+                fovY: pose.fovY
+            )
+        }
         let pose = ThirdPersonCamera.pose(
             playerPosition: playerState.position,
             yaw: orbitYaw,

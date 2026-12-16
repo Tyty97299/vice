@@ -47,7 +47,20 @@ enum CityProto {
     static let palm = signBase + signCount
     static let lamp = palm + 1
     static let player = lamp + 1
-    static let prototypeCount = player + 1
+
+    // M4 car prototypes: four car bodies in CarKind order, then lamps and beams.
+    static let carBase = player + 1
+    static let carCount = 4
+    static let headlight = carBase + carCount
+    static let taillight = headlight + 1
+    static let brakeLight = taillight + 1
+    static let headlightBeam = brakeLight + 1
+    static let carWheel = headlightBeam + 1
+    static let prototypeCount = carWheel + 1
+
+    static func car(kindIndex: Int) -> Int {
+        carBase + min(max(kindIndex, 0), carCount - 1)
+    }
 
     static func building(style: BuildingStyle, floors: Int) -> Int {
         let clamped = min(max(floors, buildingFloorMin), buildingFloorMax)

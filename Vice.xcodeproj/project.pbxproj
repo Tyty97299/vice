@@ -34,6 +34,9 @@
 		C1C0DE000000000000000019 /* DayNightCycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000001A /* DayNightCycle.swift */; };
 		C1C0DE00000000000000001A /* MinimapMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000001B /* MinimapMath.swift */; };
 		C1C0DE00000000000000001B /* CityMeshes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000001C /* CityMeshes.swift */; };
+		C1C0DE00000000000000001C /* VehiclePhysics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000001D /* VehiclePhysics.swift */; };
+		C1C0DE00000000000000001D /* CarWorld.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000001E /* CarWorld.swift */; };
+		C1C0DE00000000000000001E /* ChaseCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000001F /* ChaseCamera.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -66,6 +69,9 @@
 		B1C0DE00000000000000001A /* DayNightCycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayNightCycle.swift; sourceTree = "<group>"; };
 		B1C0DE00000000000000001B /* MinimapMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapMath.swift; sourceTree = "<group>"; };
 		B1C0DE00000000000000001C /* CityMeshes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CityMeshes.swift; sourceTree = "<group>"; };
+		B1C0DE00000000000000001D /* VehiclePhysics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehiclePhysics.swift; sourceTree = "<group>"; };
+		B1C0DE00000000000000001E /* CarWorld.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarWorld.swift; sourceTree = "<group>"; };
+		B1C0DE00000000000000001F /* ChaseCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChaseCamera.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -150,6 +156,9 @@
 				B1C0DE000000000000000019 /* ThirdPersonCamera.swift */,
 				B1C0DE00000000000000001A /* DayNightCycle.swift */,
 				B1C0DE00000000000000001B /* MinimapMath.swift */,
+				B1C0DE00000000000000001D /* VehiclePhysics.swift */,
+				B1C0DE00000000000000001E /* CarWorld.swift */,
+				B1C0DE00000000000000001F /* ChaseCamera.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -257,6 +266,9 @@
 				C1C0DE000000000000000019 /* DayNightCycle.swift in Sources */,
 				C1C0DE00000000000000001A /* MinimapMath.swift in Sources */,
 				C1C0DE00000000000000001B /* CityMeshes.swift in Sources */,
+				C1C0DE00000000000000001C /* VehiclePhysics.swift in Sources */,
+				C1C0DE00000000000000001D /* CarWorld.swift in Sources */,
+				C1C0DE00000000000000001E /* ChaseCamera.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -325,7 +337,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/Vice-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -333,7 +345,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.0;
+				MARKETING_VERSION = 0.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tyty97299.vice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -349,7 +361,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/Vice-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -357,7 +369,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.0;
+				MARKETING_VERSION = 0.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tyty97299.vice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

@@ -630,7 +630,7 @@ checkEqual(CityProto.building(style: .modern, floors: 14), 29, "last building pr
 checkEqual(CityProto.signBase, 30, "sign prototype base index")
 checkEqual(CityProto.signCount, 10, "ten neon sign prototypes")
 checkEqual(CityProto.player, 42, "player prototype index")
-checkEqual(CityProto.prototypeCount, 43, "43 shared prototypes")
+checkEqual(CityProto.prototypeCount, 52, "52 shared prototypes")
 
 var deterministicCity = true
 var sameChunkInstances = 0
@@ -1176,10 +1176,435 @@ for index in proxy.indices where Int(index) >= proxy.vertices.count {
 check(proxyValid, "reflection proxy geometry is finite with valid indices")
 check(proxyNeonVertices > 0, "reflection proxy includes neon sign surfaces")
 
-if failures.isEmpty {
-    print("M1+M2+M3 self-test passed: \(totalChecks) checks")
+// MARK: - M4 cars, traffic, chase camera
+
+func m4Advance(
+    _ state: VehicleState,
+    input: VehicleInput,
+    seconds: Float,
+    definition: CarDefinition,
+    world: CityCollisionWorld,
+    obstacles: [VehicleObstacle] = [],
+    raining: Bool = true,
+    inspect: ((VehicleState) -> Void)? = nil
+) -> VehicleState {
+    let steps = max(1, Int((seconds * 60.0).rounded()))
+    let dt = seconds / Float(steps)
+    var current = state
+    for _ in 0..<steps {
+        current = VehiclePhysics.update(
+            state: current,
+            input: input,
+            deltaTime: dt,
+            definition: definition,
+            world: world,
+            obstacles: obstacles,
+            raining: raining
+        )
+        inspect?(current)
+    }
+    return current
+}
+
+let m4World = CityCollisionWorld()
+let m4Coupe = CarCatalog.coupe
+let m4Sedan = CarCatalog.sedan
+let m4Pickup = CarCatalog.pickup
+let m4Convertible = CarCatalog.convertible
+
+// Car catalog and distinct feel.
+checkEqual(CarKind.allCases.count, 4, "four car kinds")
+checkEqual(CarCatalog.all.count, 4, "car catalog has four cars")
+checkEqual(Set(CarCatalog.all.map { $0.name }).count, 4, "car names are unique")
+check(m4Coupe.maxSpeed > m4Sedan.maxSpeed && m4Coupe.maxSpeed > m4Pickup.maxSpeed && m4Coupe.maxSpeed > m4Convertible.maxSpeed, "coupe is the fastest car")
+check(m4Coupe.maxSteerAngle > m4Sedan.maxSteerAngle && m4Coupe.maxSteerAngle > m4Pickup.maxSteerAngle, "coupe has the sharpest steering lock")
+check(m4Coupe.lateralGripInRain < m4Sedan.lateralGripInRain && m4Coupe.wetGripMultiplier < m4Sedan.wetGripMultiplier, "coupe has less grip in rain")
+check(m4Sedan.dryLateralGrip > m4Coupe.dryLateralGrip && m4Sedan.wetGripMultiplier > m4Convertible.wetGripMultiplier, "sedan is stable in the wet")
+check(m4Pickup.mass > m4Sedan.mass && m4Pickup.mass > m4Coupe.mass, "pickup is the heaviest car")
+check(m4Pickup.engineAccel > m4Sedan.engineAccel && m4Pickup.steerRate < m4Sedan.steerRate && m4Pickup.maxSteerAngle < m4Coupe.maxSteerAngle, "pickup is strong but heavy to steer")
+check(m4Convertible.openTop && !m4Coupe.openTop && !m4Sedan.openTop && !m4Pickup.openTop, "convertible is the open-top car")
+check(m4Convertible.mass < m4Sedan.mass && m4Convertible.mass < m4Pickup.mass, "convertible is light")
+checkEqual(CarCatalog.definition(for: .pickup).name, m4Pickup.name, "catalog lookup returns the pickup")
+
+// Acceleration, brakes and reverse in open road space.
+let m4Start = VehiclePhysics.initialState(
+    definition: m4Coupe, position: SIMD2<Float>(-75.0, -146.0), yaw: Float.pi * 0.5, world: m4World
+)
+let m4StartX = m4Start.position.x
+let m4Accel = m4Advance(m4Start, input: VehicleInput(throttle: 1.0, steering: 0.0, brake: false), seconds: 2.5, definition: m4Coupe, world: m4World)
+check(m4Accel.speed > 18.0, "coupe accelerates under engine force (speed \(m4Accel.speed))") 
+check(m4Accel.position.x > m4StartX + 20.0, "coupe drives forward under throttle")
+checkNear(m4Accel.position.y, 0.0, tolerance: 0.03, "car follows road height")
+check(abs(m4Accel.speed) <= m4Coupe.maxSpeed + 0.05, "car speed stays under its top speed")
+check(m4Accel.wheelSpin > 1.0, "wheels spin while driving")
+check(m4Accel.bodyPitch > 0.002 || m4Accel.bodyPitch < -0.002, "acceleration produces weight-transfer pitch")
+
+var m4SawPedalBrake = false
+let m4Pedal = m4Advance(
+    m4Accel, input: VehicleInput(throttle: -1.0, steering: 0.0, brake: false), seconds: 0.5,
+    definition: m4Coupe, world: m4World, inspect: { if $0.braking { m4SawPedalBrake = true } }
+)
+check(m4SawPedalBrake, "pulling reverse while moving sets the brake flag")
+check(m4Pedal.speed < m4Accel.speed - 3.0, "brakes slow the car down")
+
+var m4SawBrakeFlag = false
+let m4Brake = m4Advance(
+    m4Accel, input: VehicleInput(throttle: 0.0, steering: 0.0, brake: true), seconds: 2.0,
+    definition: m4Coupe, world: m4World, inspect: { if $0.braking { m4SawBrakeFlag = true } }
+)
+check(m4SawBrakeFlag, "brake input sets the brake light flag")
+check(abs(m4Brake.speed) < 0.4, "brakes bring the car to a stop (speed \(m4Brake.speed))")
+let m4BrakeX = m4Brake.position.x
+let m4Reverse = m4Advance(m4Brake, input: VehicleInput(throttle: -1.0, steering: 0.0, brake: false), seconds: 1.6, definition: m4Coupe, world: m4World)
+check(m4Reverse.speed < -2.0, "holding reverse backs the car up (speed \(m4Reverse.speed))")
+check(m4Reverse.position.x < m4BrakeX - 1.0, "reverse moves the car backward")
+
+// Speed-based steering, tyre grip and cornering weight transfer.
+let m4SteerBase = VehiclePhysics.initialState(
+    definition: m4Coupe, position: SIMD2<Float>(-200.0, -449.0), yaw: Float.pi * 0.5, world: m4World
+)
+let m4SteerRun = m4Advance(m4SteerBase, input: VehicleInput(throttle: 1.0, steering: 0.0, brake: false), seconds: 2.0, definition: m4Coupe, world: m4World)
+check(m4SteerRun.bodyPitch > 0.002, "accelerating lifts the nose (pitch \(m4SteerRun.bodyPitch))")
+let m4YawBeforeTurn = m4SteerRun.yaw
+var m4SawCornerRoll = false
+let m4Turn = m4Advance(
+    m4SteerRun, input: VehicleInput(throttle: 0.6, steering: -1.0, brake: false), seconds: 0.7,
+    definition: m4Coupe, world: m4World,
+    inspect: { if $0.bodyRoll > 0.004 { m4SawCornerRoll = true } }
+)
+let m4YawDelta = VehiclePhysics.wrapAngle(m4Turn.yaw - m4YawBeforeTurn)
+check(m4YawDelta > 0.08, "steering left turns the car left (yaw delta \(m4YawDelta))")
+check(m4Turn.steering < -0.05, "steering angle builds toward lock")
+check(m4SawCornerRoll, "cornering rolls the body outward")
+let m4SpeedLimitLow = VehiclePhysics.steeringAngleLimit(definition: m4Coupe, speed: 0.0)
+let m4SpeedLimitHigh = VehiclePhysics.steeringAngleLimit(definition: m4Coupe, speed: 35.0)
+check(m4SpeedLimitHigh < m4SpeedLimitLow * 0.6 && m4SpeedLimitHigh > 0.05, "steering lock shrinks as speed rises")
+check(abs(m4Turn.steering) <= VehiclePhysics.steeringAngleLimit(definition: m4Coupe, speed: m4Turn.speed) + 0.06, "actual steering respects the speed limit")
+
+let m4SlipCoupe = VehicleState(
+    position: SIMD3<Float>(-200.0, CityPlan.promenadeGroundY, -470.0),
+    yaw: Float.pi * 0.5,
+    velocity: SIMD2<Float>(15.0, 6.0),
+    speed: 15.0, steering: 0.0, bodyPitch: 0.0, bodyRoll: 0.0,
+    suspension: 0.0, suspensionVelocity: 0.0, wheelSpin: 0.0,
+    braking: false, throttle: 0.0, collided: false, onKerb: false
+)
+let m4CoastCoupeWet = VehiclePhysics.update(state: m4SlipCoupe, input: VehicleInput(), deltaTime: 0.1, definition: m4Coupe, world: m4World, raining: true)
+let m4CoastCoupeDry = VehiclePhysics.update(state: m4SlipCoupe, input: VehicleInput(), deltaTime: 0.1, definition: m4Coupe, world: m4World, raining: false)
+let m4CoastSedanWet = VehiclePhysics.update(state: m4SlipCoupe, input: VehicleInput(), deltaTime: 0.1, definition: m4Sedan, world: m4World, raining: true)
+let m4LatCoupeWet = abs(simd_dot(m4CoastCoupeWet.velocity, VehiclePhysics.right(yaw: m4CoastCoupeWet.yaw)))
+let m4LatCoupeDry = abs(simd_dot(m4CoastCoupeDry.velocity, VehiclePhysics.right(yaw: m4CoastCoupeDry.yaw)))
+let m4LatSedanWet = abs(simd_dot(m4CoastSedanWet.velocity, VehiclePhysics.right(yaw: m4CoastSedanWet.yaw)))
+check(m4LatCoupeWet < 6.0 && m4LatCoupeWet > 0.5, "tyre grip damps sideways slip")
+check(m4LatSedanWet < m4LatCoupeWet - 0.2, "sedan holds more wet grip than the coupe")
+check(m4LatCoupeWet > m4LatCoupeDry + 0.1, "coupe slides more in rain than in the dry")
+check(VehiclePhysics.lateralGrip(definition: m4Coupe, raining: true) < VehiclePhysics.lateralGrip(definition: m4Coupe, raining: false), "rain lowers lateral grip")
+
+// Kerb climb: raised promenade edge scrubs speed and lifts the car.
+let m4KerbStart = VehiclePhysics.initialState(
+    definition: m4Coupe, position: SIMD2<Float>(150.0, -453.0), yaw: Float.pi, world: m4World
+)
+var m4KerbInputState = m4KerbStart
+m4KerbInputState.velocity = VehiclePhysics.forward(yaw: Float.pi) * 9.0
+m4KerbInputState.speed = 9.0
+var m4KerbSeen = false
+let m4KerbState = m4Advance(
+    m4KerbInputState, input: VehicleInput(throttle: 0.15, steering: 0.0, brake: false), seconds: 0.8,
+    definition: m4Coupe, world: m4World, inspect: { if $0.onKerb { m4KerbSeen = true } }
+)
+var m4KerbControl = VehiclePhysics.initialState(
+    definition: m4Coupe, position: SIMD2<Float>(150.0, -461.0), yaw: Float.pi, world: m4World
+)
+m4KerbControl.velocity = VehiclePhysics.forward(yaw: Float.pi) * 9.0
+m4KerbControl.speed = 9.0
+let m4KerbControlEnd = m4Advance(m4KerbControl, input: VehicleInput(throttle: 0.15, steering: 0.0, brake: false), seconds: 0.8, definition: m4Coupe, world: m4World)
+check(m4KerbSeen, "kerb crossing is detected at the axle probes")
+check(m4KerbState.position.z < CityPlan.promenadeNorthZ, "car climbs from the road onto the promenade")
+check(m4KerbState.position.y > 0.12, "car body height rises onto the raised promenade (\(m4KerbState.position.y))")
+check(m4KerbControlEnd.speed - m4KerbState.speed > 0.5, "kerb climb scrubs speed (kerb \(m4KerbState.speed), flat \(m4KerbControlEnd.speed))")
+
+// Building collision: drive at the southernmost building of a block.
+let m4ChunkBoxes = m4World.colliders(inChunk: 1, row: 1)
+let m4SouthernBox = m4ChunkBoxes.min(by: { $0.minZ < $1.minZ })
+check(m4SouthernBox != nil, "test chunk has a southern building box")
+if let m4Box = m4SouthernBox {
+    let m4BoxMidX = (m4Box.minX + m4Box.maxX) * 0.5
+    let m4WallStart = VehiclePhysics.initialState(
+        definition: m4Coupe, position: SIMD2<Float>(m4BoxMidX, m4Box.minZ - 7.5), yaw: 0.0, world: m4World
+    )
+    var m4WallState = m4WallStart
+    var m4WallCollided = false
+    var m4WallPenetrated = false
+    for _ in 0..<200 {
+        m4WallState = VehiclePhysics.update(
+            state: m4WallState, input: VehicleInput(throttle: 1.0, steering: 0.0, brake: false),
+            deltaTime: 1.0 / 60.0, definition: m4Coupe, world: m4World, obstacles: [], raining: true
+        )
+        if m4WallState.collided { m4WallCollided = true }
+        if VehiclePhysics.hasBuildingCollision(state: m4WallState, definition: m4Coupe, world: m4World) {
+            m4WallPenetrated = true
+        }
+    }
+    check(m4WallCollided, "car collides with a building wall")
+    check(!m4WallPenetrated, "car never penetrates the building wall")
+    check(m4WallState.position.z < m4Box.minZ, "car stops in front of the building face")
+    check(m4WallState.position.x.isFinite && m4WallState.position.y.isFinite && m4WallState.position.z.isFinite, "wall collision state is finite")
+    check(abs(m4WallState.speed) < 4.0, "wall stops the car (speed \(m4WallState.speed))")
+
+    // Chase camera pull-in against the same building.
+    let m4BlockedCam = ChaseCameraState(yaw: Float.pi, pitch: ChaseCamera.defaultPitch, distance: ChaseCamera.defaultDistance)
+    let m4BlockedPose = ChaseCamera.pose(
+        carPosition: SIMD3<Float>(m4BoxMidX, 0.16, m4Box.minZ - 3.2),
+        carYaw: Float.pi, carSpeed: 0.0, camera: m4BlockedCam, world: m4World
+    )
+    check(m4BlockedPose.eye.z < m4Box.minZ, "chase camera pulls in before a building behind the car")
+    check(m4BlockedPose.eye.x.isFinite && m4BlockedPose.eye.y.isFinite && m4BlockedPose.eye.z.isFinite, "blocked chase camera stays finite")
+}
+
+// Shoreline and world bounds collisions.
+var m4ShoreState = VehiclePhysics.initialState(definition: m4Coupe, position: SIMD2<Float>(0.0, -538.0), yaw: Float.pi, world: m4World)
+m4ShoreState.velocity = SIMD2<Float>(0.0, -14.0)
+var m4ShoreCollided = false
+for _ in 0..<150 {
+    m4ShoreState = VehiclePhysics.update(
+        state: m4ShoreState, input: VehicleInput(throttle: 0.4, steering: 0.0, brake: false),
+        deltaTime: 1.0 / 60.0, definition: m4Coupe, world: m4World, obstacles: [], raining: true
+    )
+    if m4ShoreState.collided { m4ShoreCollided = true }
+}
+let m4MinShoreZ = CityPlan.shoreMinZ + m4Coupe.collisionRadius
+check(m4ShoreCollided, "car collides with the shoreline")
+check(m4ShoreState.position.z >= m4MinShoreZ - 0.02, "shoreline keeps the car on land (z \(m4ShoreState.position.z))")
+check(m4ShoreState.position.z.isFinite && m4ShoreState.position.y.isFinite, "shore collision state is finite")
+
+var m4BoundsState = VehiclePhysics.initialState(definition: m4Coupe, position: SIMD2<Float>(584.0, -470.0), yaw: Float.pi * 0.5, world: m4World)
+m4BoundsState.velocity = SIMD2<Float>(16.0, 0.0)
+var m4BoundsCollided = false
+for _ in 0..<150 {
+    m4BoundsState = VehiclePhysics.update(
+        state: m4BoundsState, input: VehicleInput(throttle: 0.3, steering: 0.0, brake: false),
+        deltaTime: 1.0 / 60.0, definition: m4Coupe, world: m4World, obstacles: [], raining: true
+    )
+    if m4BoundsState.collided { m4BoundsCollided = true }
+}
+let m4MaxX = CityPlan.worldLimit - m4Coupe.collisionRadius
+check(m4BoundsCollided && m4BoundsState.position.x <= m4MaxX + 0.02, "city bounds stop the car")
+check(m4BoundsState.position.x.isFinite, "bounds collision state is finite")
+
+// Car-vs-car obstacle collision on the promenade.
+var m4CarHit = VehiclePhysics.initialState(definition: m4Coupe, position: SIMD2<Float>(-5.0, -470.0), yaw: Float.pi * 0.5, world: m4World)
+let m4OtherCar = [VehicleObstacle(center: SIMD2<Float>(5.0, -470.0), radius: 0.94)]
+var m4ObstacleCollided = false
+for _ in 0..<90 {
+    m4CarHit = VehiclePhysics.update(
+        state: m4CarHit, input: VehicleInput(throttle: 1.0, steering: 0.0, brake: false),
+        deltaTime: 1.0 / 60.0, definition: m4Coupe, world: m4World, obstacles: m4OtherCar, raining: true
+    )
+    if m4CarHit.collided { m4ObstacleCollided = true }
+}
+let m4OtherCenter = SIMD2<Float>(5.0, -470.0)
+let m4OtherGap = simd_length(SIMD2<Float>(m4CarHit.position.x, m4CarHit.position.z) - m4OtherCenter)
+check(m4ObstacleCollided, "car collides with another car obstacle")
+check(m4OtherGap >= m4Coupe.collisionRadius + 0.94 - 0.05 && m4CarHit.position.x < 4.0, "car stops against another car without overlap")
+
+// NaN safety.
+let m4NanState = VehiclePhysics.initialState(
+    definition: m4Coupe, position: SIMD2<Float>(.nan, .infinity), yaw: .nan, world: m4World
+)
+let m4NanUpdate = VehiclePhysics.update(
+    state: m4NanState, input: VehicleInput(throttle: .nan, steering: .infinity, brake: false),
+    deltaTime: .nan, definition: m4Coupe, world: m4World
+)
+check(m4NanState.position.x.isFinite && m4NanState.position.y.isFinite && m4NanState.position.z.isFinite, "car initial state handles non-finite input")
+check(m4NanUpdate.position.x.isFinite && m4NanUpdate.position.y.isFinite && m4NanUpdate.position.z.isFinite && m4NanUpdate.speed.isFinite, "car update stays finite")
+
+// Car body, wheel and lamp transforms.
+var m4BodyState = VehiclePhysics.initialState(
+    definition: m4Coupe, position: SIMD2<Float>(10.0, -450.0), yaw: Float.pi * 0.5, world: m4World
+)
+let m4ForwardMat = VehiclePhysics.bodyTransform(state: m4BodyState, definition: m4Coupe)
+let m4FrontPoint = m4ForwardMat * SIMD4<Float>(0.0, 0.0, 1.0, 1.0)
+checkNear(m4FrontPoint.x, 11.0, tolerance: 0.02, "body transform maps local forward along yaw")
+checkNear(m4FrontPoint.z, -450.0, tolerance: 0.02, "body transform keeps lateral axis")
+m4BodyState.bodyPitch = 0.1
+let m4PitchMat = VehiclePhysics.bodyTransform(state: m4BodyState, definition: m4Coupe)
+let m4NosePoint = m4PitchMat * SIMD4<Float>(0.0, 0.0, 2.0, 1.0)
+check(m4NosePoint.y > m4BodyState.position.y + 0.1, "positive body pitch lifts the nose")
+m4BodyState.bodyPitch = 0.0
+m4BodyState.bodyRoll = 0.1
+let m4RollMat = VehiclePhysics.bodyTransform(state: m4BodyState, definition: m4Coupe)
+let m4SidePoint = m4RollMat * SIMD4<Float>(1.0, 0.0, 0.0, 1.0)
+check(m4SidePoint.y > m4BodyState.position.y + 0.05, "positive body roll lifts one side")
+let m4WheelMat = VehiclePhysics.wheelMatrix(x: 1.0, y: 0.4, z: 2.0, width: 0.24, radius: 0.35, spin: 0.6)
+let m4WheelOrigin = m4WheelMat * SIMD4<Float>(0.0, 0.0, 0.0, 1.0)
+let m4WheelTop = m4WheelMat * SIMD4<Float>(0.0, 1.0, 0.0, 1.0)
+checkNear(m4WheelOrigin.x, 1.0, tolerance: 0.001, "wheel matrix translates to hub x")
+checkNear(m4WheelOrigin.y, 0.4, tolerance: 0.001, "wheel matrix translates to hub y")
+checkNear(m4WheelOrigin.z, 2.0, tolerance: 0.001, "wheel matrix translates to hub z")
+let m4WheelDy = m4WheelTop.y - 0.4
+let m4WheelDz = m4WheelTop.z - 2.0
+checkNear(sqrtf(m4WheelDy * m4WheelDy + m4WheelDz * m4WheelDz), 0.35, tolerance: 0.001, "wheel matrix scales wheel radius")
+check(m4WheelDz > 0.05, "positive wheel spin rolls the wheel top forward")
+
+// Safe exit spot helper.
+check(PlayerController.isPositionClear(x: CityPlan.playerStart.x, z: CityPlan.playerStart.y, world: m4World), "player start is a clear standing spot")
+check(!PlayerController.isPositionClear(x: 0.0, z: -560.0, world: m4World), "the ocean is not a clear standing spot")
+check(!PlayerController.isPositionClear(x: 700.0, z: 0.0, world: m4World), "outside the city is not a clear standing spot")
+if let m4Box = m4SouthernBox {
+    check(!PlayerController.isPositionClear(x: (m4Box.minX + m4Box.maxX) * 0.5, z: (m4Box.minZ + m4Box.maxZ) * 0.5, world: m4World), "a building interior is not a clear standing spot")
+    check(PlayerController.isPositionClear(x: (m4Box.minX + m4Box.maxX) * 0.5, z: m4Box.minZ - 1.0, world: m4World), "the pavement in front of a building is clear")
+}
+
+// Car world: parked cars, traffic and nearest-car prompt.
+let m4CarWorld = CarWorld(world: m4World)
+checkEqual(m4CarWorld.parkedCount, CarWorld.parkedSpots.count, "parked car count matches parking spots")
+checkEqual(m4CarWorld.trafficCount, CarWorld.trafficEntries.count, "traffic car count matches entries")
+check(m4CarWorld.parkedCount >= 20 && m4CarWorld.trafficCount >= 4, "city has parked cars and moving traffic")
+let m4PromenadeCars = m4CarWorld.cars.filter { $0.parked && $0.state.position.z < -458.0 && $0.state.position.z > -486.0 }
+check(m4PromenadeCars.count >= 4, "at least four parked cars sit near the promenade")
+let m4StreetCars = m4CarWorld.cars.filter { $0.parked && $0.state.position.z > -400.0 }
+check(m4StreetCars.count >= 10, "parked cars line the city streets")
+var m4KindsPresent = Set<CarKind>()
+for m4Car in m4CarWorld.cars { m4KindsPresent.insert(m4Car.kind) }
+checkEqual(m4KindsPresent.count, 4, "all four car kinds appear in the city")
+let m4NearIndex = m4CarWorld.nearestCar(to: CityPlan.playerStart)
+checkEqual(m4NearIndex, 0, "the coupe sits beside the player start")
+checkEqual(m4CarWorld.cars[0].kind, .coupe, "the nearest car is the light sports coupe")
+check(m4CarWorld.nearestCar(to: SIMD2<Float>(500.0, 500.0)) == nil, "no car prompt far from cars")
+let m4EntryGap = simd_length(SIMD2<Float>(m4CarWorld.cars[0].state.position.x, m4CarWorld.cars[0].state.position.z) - CityPlan.playerStart)
+check(m4EntryGap <= m4Coupe.entryRange, "coupe is inside the GET IN entry range")
+
+var m4TrafficWorld = m4CarWorld
+let m4TrafficIdx = m4TrafficWorld.cars.firstIndex(where: { !$0.parked }) ?? 0
+let m4TrafficStart = SIMD2<Float>(m4TrafficWorld.cars[m4TrafficIdx].state.position.x, m4TrafficWorld.cars[m4TrafficIdx].state.position.z)
+for _ in 0..<300 {
+    m4TrafficWorld.updateTraffic(drivenCarIndex: nil, deltaTime: 1.0 / 60.0, world: m4World, raining: true, playerPosition: nil)
+}
+let m4TrafficAfter = m4TrafficWorld.cars[m4TrafficIdx]
+let m4TrafficMoved = simd_length(SIMD2<Float>(m4TrafficAfter.state.position.x, m4TrafficAfter.state.position.z) - m4TrafficStart)
+check(m4TrafficMoved > 8.0, "traffic cars drive along their route (\(m4TrafficMoved) m)")
+check(m4TrafficAfter.state.speed > 1.0, "traffic reaches road speed")
+var m4TrafficFinite = true
+var m4TrafficOnRoad = true
+var m4TrafficClearOfBuildings = true
+for m4Car in m4TrafficWorld.cars where !m4Car.parked {
+    if !m4Car.state.position.x.isFinite || !m4Car.state.position.z.isFinite || !m4Car.state.speed.isFinite { m4TrafficFinite = false }
+    if abs(m4World.groundHeight(x: m4Car.state.position.x, z: m4Car.state.position.z)) > 0.01 { m4TrafficOnRoad = false }
+    if VehiclePhysics.hasBuildingCollision(state: m4Car.state, definition: m4Car.definition, world: m4World) { m4TrafficClearOfBuildings = false }
+}
+check(m4TrafficFinite, "traffic states are finite")
+check(m4TrafficOnRoad, "traffic stays on the road grid, not on raised sidewalks")
+check(m4TrafficClearOfBuildings, "traffic never enters a building")
+
+// Traffic slows and stops for the player standing in its lane.
+var m4StopWorld = m4CarWorld
+let m4StopIdx = m4StopWorld.cars.firstIndex(where: { !$0.parked }) ?? 0
+let m4StopCar = m4StopWorld.cars[m4StopIdx]
+let m4StopForward = VehiclePhysics.forward(yaw: m4StopCar.state.yaw)
+let m4StopCenter = SIMD2<Float>(m4StopCar.state.position.x, m4StopCar.state.position.z)
+let m4PlayerAhead = m4StopCenter + m4StopForward * 18.0
+for _ in 0..<300 {
+    m4StopWorld.updateTraffic(drivenCarIndex: nil, deltaTime: 1.0 / 60.0, world: m4World, raining: true, playerPosition: m4PlayerAhead)
+}
+let m4StopAfter = m4StopWorld.cars[m4StopIdx]
+let m4StopAfterCenter = SIMD2<Float>(m4StopAfter.state.position.x, m4StopAfter.state.position.z)
+check(abs(m4StopAfter.state.speed) < 0.9, "traffic brakes for the player on foot (speed \(m4StopAfter.state.speed))")
+check(simd_dot(m4PlayerAhead - m4StopAfterCenter, m4StopForward) > 4.0, "traffic stops before the player")
+
+// Enter and leave transitions.
+var m4EditableWorld = m4CarWorld
+if let m4Entered = m4EditableWorld.enterCar(0) {
+    checkNear(m4Entered.speed, 0.0, tolerance: 0.0001, "entering a car starts at rest")
+    check(m4EditableWorld.cars[0].parked && m4EditableWorld.cars[0].routeIndex == -1, "entered car is marked parked")
 } else {
-    print("M1+M2+M3 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    check(false, "enterCar returns a state")
+}
+let m4Markers = m4EditableWorld.markers(drivenCarIndex: 0)
+checkEqual(m4Markers.count, m4EditableWorld.count, "minimap gets a marker for every car")
+check(m4Markers[0].isDriven && !m4Markers[1].isDriven, "minimap flags the driven car")
+checkEqual(m4Markers.filter { $0.isTraffic }.count, m4EditableWorld.trafficCount, "minimap flags moving traffic cars")
+m4EditableWorld.leaveCar(0, state: m4EditableWorld.cars[0].state)
+checkNear(m4EditableWorld.cars[0].state.speed, 0.0, tolerance: 0.0001, "leaving a car clears its speed")
+check(m4EditableWorld.cars[0].parked, "left car stays parked")
+let m4Route = CarWorld.routeWaypoints(blockMinX: -300.0, blockMaxX: -150.0, blockMinZ: -300.0, blockMaxZ: -150.0)
+checkEqual(m4Route.count, 4, "block route has four waypoints")
+checkNear(m4Route[0].x, -300.0 + CarWorld.routeInset, tolerance: 0.001, "route inset keeps traffic off the kerb")
+check(m4Route[1].x - m4Route[0].x > 100.0 && m4Route[3].y - m4Route[0].y > 100.0, "route loops around a full city block")
+
+// Chase camera: orbit, clamps, smoothing, pose and basis.
+let m4ChaseInitial = ChaseCamera.initialState(carYaw: Float.pi * 0.5)
+checkNear(m4ChaseInitial.yaw, Float.pi * 0.5, tolerance: 0.001, "chase camera starts behind the car heading")
+let m4ChaseDrag = ChaseCamera.rotated(m4ChaseInitial, dragX: 120.0, dragY: 30.0)
+check(m4ChaseDrag.yaw < m4ChaseInitial.yaw - 0.1, "dragging right orbits the chase camera")
+check(m4ChaseDrag.pitch < m4ChaseInitial.pitch, "dragging down lifts the chase camera view")
+let m4ChasePitchMin = ChaseCamera.rotated(m4ChaseInitial, dragX: 0.0, dragY: 5000.0)
+let m4ChasePitchMax = ChaseCamera.rotated(m4ChaseInitial, dragX: 0.0, dragY: -5000.0)
+checkNear(m4ChasePitchMin.pitch, ChaseCamera.minPitch, tolerance: 0.0001, "chase pitch clamps low")
+checkNear(m4ChasePitchMax.pitch, ChaseCamera.maxPitch, tolerance: 0.0001, "chase pitch clamps high")
+checkNear(ChaseCamera.zoomed(m4ChaseInitial, scale: 0.01).distance, ChaseCamera.minDistance, tolerance: 0.0001, "chase zoom clamps near")
+checkNear(ChaseCamera.zoomed(m4ChaseInitial, scale: 100.0).distance, ChaseCamera.maxDistance, tolerance: 0.0001, "chase zoom clamps far")
+checkNear(ChaseCamera.clampedDistance(.nan), ChaseCamera.defaultDistance, tolerance: 0.0001, "chase zoom NaN falls back to default")
+checkNear(ChaseCamera.clampedPitch(.nan), ChaseCamera.defaultPitch, tolerance: 0.0001, "chase pitch NaN falls back to default")
+let m4Aligned = ChaseCamera.alignedYaw(current: 0.0, target: 1.0, deltaTime: 0.1, rate: 1.0)
+checkNear(m4Aligned, 0.1, tolerance: 0.001, "chase camera aligns yaw at the limited rate")
+let m4WrapAligned = ChaseCamera.alignedYaw(current: Float.pi - 0.05, target: -Float.pi + 0.05, deltaTime: 0.1, rate: 2.0)
+check(abs(VehiclePhysics.wrapAngle(m4WrapAligned - (-Float.pi + 0.05))) < 0.001, "chase yaw alignment wraps across pi")
+let m4ChaseOpen = ChaseCamera.pose(
+    carPosition: SIMD3<Float>(0.0, 0.0, -450.0), carYaw: 0.0, carSpeed: 12.0,
+    camera: ChaseCameraState(yaw: 0.0, pitch: ChaseCamera.defaultPitch, distance: ChaseCamera.defaultDistance),
+    world: m4World
+)
+check(m4ChaseOpen.eye.x.isFinite && m4ChaseOpen.eye.y.isFinite && m4ChaseOpen.eye.z.isFinite, "chase camera pose is finite")
+check(m4ChaseOpen.eye.z < -450.0, "chase camera sits behind the car")
+check(m4ChaseOpen.eye.y > m4World.groundHeight(x: m4ChaseOpen.eye.x, z: m4ChaseOpen.eye.z) + 0.3, "chase camera stays above the ground")
+check(simd_distance(m4ChaseOpen.forward, simd_normalize(m4ChaseOpen.target - m4ChaseOpen.eye)) < 0.001, "chase camera forward points at its target")
+check(abs(simd_length(m4ChaseOpen.forward) - 1.0) < 0.001 && abs(simd_length(m4ChaseOpen.right) - 1.0) < 0.001 && abs(simd_length(m4ChaseOpen.up) - 1.0) < 0.001, "chase camera basis vectors are unit length")
+let m4ChaseOrbit = ChaseCamera.pose(
+    carPosition: SIMD3<Float>(0.0, 0.0, -450.0), carYaw: 0.0, carSpeed: 12.0,
+    camera: ChaseCameraState(yaw: 0.6, pitch: ChaseCamera.defaultPitch, distance: ChaseCamera.defaultDistance),
+    world: m4World
+)
+check(simd_distance(m4ChaseOrbit.eye, m4ChaseOpen.eye) > 1.0, "orbit yaw swings the chase camera around the car")
+let m4ChaseNan = ChaseCamera.pose(
+    carPosition: SIMD3<Float>(.nan, .nan, .nan), carYaw: .nan, carSpeed: .nan,
+    camera: ChaseCameraState(yaw: .nan, pitch: .nan, distance: .nan), world: m4World
+)
+check(m4ChaseNan.eye.x.isFinite && m4ChaseNan.eye.y.isFinite && m4ChaseNan.eye.z.isFinite && m4ChaseNan.forward.x.isFinite, "chase camera handles NaN input")
+
+// M4 car prototypes.
+for (m4KindIndex, m4Kind) in CarKind.allCases.enumerated() {
+    let m4Mesh = prototypes[CityProto.car(kindIndex: m4KindIndex)]
+    let m4Def = CarCatalog.definition(for: m4Kind)
+    let m4MinY = m4Mesh.vertices.map { $0.position.y }.min() ?? -99.0
+    let m4MaxY = m4Mesh.vertices.map { $0.position.y }.max() ?? -99.0
+    let m4MaxX = m4Mesh.vertices.map { abs($0.position.x) }.max() ?? 0.0
+    let m4MaxZ = m4Mesh.vertices.map { abs($0.position.z) }.max() ?? 0.0
+    check(m4MinY >= -0.02 && m4MinY < 0.45, "\(m4Kind.title) body sits at wheel clearance")
+    checkNear(m4MaxY, m4Def.bodyHeight, tolerance: 0.12, "\(m4Kind.title) mesh height matches its body height")
+    check(m4MaxX > 0.7 && m4MaxX < 1.15, "\(m4Kind.title) mesh width fits its collision size")
+    check(m4MaxZ <= m4Def.halfLength + 0.01 && m4MaxZ > m4Def.halfLength - 0.25, "\(m4Kind.title) mesh length fits its collision size")
+}
+checkEqual(CityProto.car(kindIndex: 0), CityProto.carBase, "car prototype base index matches CarKind order")
+let m4HeadProto = prototypes[CityProto.headlight]
+check(!m4HeadProto.vertices.isEmpty && m4HeadProto.vertices.allSatisfy { $0.params.z > 5.0 && $0.params.w == 0.0 }, "headlight prototype is night-gated emissive")
+let m4TailProto = prototypes[CityProto.taillight]
+check(!m4TailProto.vertices.isEmpty && m4TailProto.vertices.allSatisfy { $0.params.z > 3.0 && $0.params.w == 0.0 }, "taillight prototype is night-gated emissive")
+let m4BrakeProto = prototypes[CityProto.brakeLight]
+check(!m4BrakeProto.vertices.isEmpty && m4BrakeProto.vertices.allSatisfy { $0.params.z > 10.0 && $0.params.w == 3.0 }, "brake light prototype is always emissive")
+let m4BeamProto = prototypes[CityProto.headlightBeam]
+let m4BeamMaxZ = m4BeamProto.vertices.map { $0.position.z }.max() ?? 0.0
+let m4BeamMinZ = m4BeamProto.vertices.map { $0.position.z }.min() ?? 0.0
+check(!m4BeamProto.vertices.isEmpty && m4BeamProto.vertices.allSatisfy { $0.params.w == 3.0 } && m4BeamMaxZ > 8.0 && m4BeamMinZ >= 0.2, "headlight beam fans forward with always-emissive strips")
+let m4WheelProto = prototypes[CityProto.carWheel]
+let m4WheelProtoMaxX = m4WheelProto.vertices.map { abs($0.position.x) }.max() ?? 0.0
+let m4WheelProtoMaxR = m4WheelProto.vertices.map { sqrtf($0.position.y * $0.position.y + $0.position.z * $0.position.z) }.max() ?? 0.0
+check(m4WheelProtoMaxR > 0.98 && m4WheelProtoMaxR <= 1.001, "wheel prototype has unit radius")
+check(abs(m4WheelProtoMaxX - 0.55) < 0.05, "wheel prototype axle runs along local X")
+
+if failures.isEmpty {
+    print("M1+M2+M3+M4 self-test passed: \(totalChecks) checks")
+} else {
+    print("M1+M2+M3+M4 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }

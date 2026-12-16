@@ -143,6 +143,27 @@ enum PlayerController {
         return point
     }
 
+    /// True when a standing player at (x, z) fits inside the world and does
+    /// not overlap a building. Used to pick a safe place to get out of a car.
+    static func isPositionClear(x: Float, z: Float, world: CityCollisionWorld) -> Bool {
+        guard x.isFinite, z.isFinite else { return false }
+        let margin = PlayerPhysicsConstants.radius + 0.05
+        if x < -CityPlan.worldLimit + margin || x > CityPlan.worldLimit - margin { return false }
+        if z < CityPlan.shoreMinZ + margin || z > CityPlan.worldLimit - margin { return false }
+        let feet = world.groundHeight(x: x, z: z)
+        let boxes = world.colliders(near: SIMD2<Float>(x, z))
+        for box in boxes where feet + PlayerPhysicsConstants.height > box.minY && feet < box.maxY {
+            let closestX = min(max(x, box.minX), box.maxX)
+            let closestZ = min(max(z, box.minZ), box.maxZ)
+            let dx = x - closestX
+            let dz = z - closestZ
+            if dx * dx + dz * dz < margin * margin {
+                return false
+            }
+        }
+        return true
+    }
+
     static func update(
         state: PlayerState,
         input: PlayerInput,

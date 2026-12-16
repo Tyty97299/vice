@@ -39,6 +39,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private let jumpButton = UIButton(type: .custom)
     private let runButton = UIButton(type: .custom)
     private let sprintButton = UIButton(type: .custom)
+    private let carButton = UIButton(type: .custom)
+    private let vehiclePanel = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
+    private let vehicleLabel = UILabel()
     private let minimapView = MinimapView(frame: .zero)
     private let metrics = FrameMetrics(reportInterval: 1.0)
     private let settingsStore: GraphicsSettingsStore
@@ -148,13 +151,17 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         configureActionButton(jumpButton, title: "JUMP", accessibility: "Jump")
         configureActionButton(runButton, title: "RUN", accessibility: "Hold to run")
         configureActionButton(sprintButton, title: "SPRINT", accessibility: "Hold to sprint")
+        configureCarButton()
         configureButtonActions()
+        configureVehiclePanel()
         view.addSubview(moveStick)
         view.addSubview(jumpButton)
         view.addSubview(runButton)
         view.addSubview(sprintButton)
+        view.addSubview(carButton)
 
         configureSettingsButton()
+        view.addSubview(vehiclePanel)
         view.addSubview(settingsButton)
         view.addSubview(overlay)
 
@@ -202,8 +209,14 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             moveStick.heightAnchor.constraint(equalToConstant: 142),
 
             // Action buttons: bottom-right row above the bottom safe edge.
-            jumpButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -20),
-            jumpButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -22),
+            // GET IN / GET OUT sits at the far right, with JUMP to its left.
+            carButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -20),
+            carButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -22),
+            carButton.widthAnchor.constraint(equalToConstant: 96),
+            carButton.heightAnchor.constraint(equalToConstant: 64),
+
+            jumpButton.trailingAnchor.constraint(equalTo: carButton.leadingAnchor, constant: -10),
+            jumpButton.bottomAnchor.constraint(equalTo: carButton.bottomAnchor),
             jumpButton.widthAnchor.constraint(equalToConstant: 64),
             jumpButton.heightAnchor.constraint(equalToConstant: 64),
 
@@ -221,7 +234,12 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             settingsButton.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
             settingsButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -8),
             settingsButton.heightAnchor.constraint(equalToConstant: 40),
-            settingsButton.widthAnchor.constraint(equalToConstant: 108)
+            settingsButton.widthAnchor.constraint(equalToConstant: 108),
+
+            // Car name and speed panel: bottom centre above GRAPHICS.
+            vehiclePanel.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            vehiclePanel.bottomAnchor.constraint(equalTo: settingsButton.topAnchor, constant: -8),
+            vehiclePanel.heightAnchor.constraint(equalToConstant: 34)
         ])
 
         if let renderer = renderer {
@@ -266,6 +284,37 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         button.isMultipleTouchEnabled = false
     }
 
+    private func configureCarButton() {
+        configureActionButton(carButton, title: "GET IN", accessibility: "Get in or out of car")
+        carButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .heavy)
+        carButton.layer.cornerRadius = 22
+        carButton.addTarget(self, action: #selector(carToggle), for: .touchUpInside)
+    }
+
+    private func configureVehiclePanel() {
+        vehiclePanel.translatesAutoresizingMaskIntoConstraints = false
+        vehiclePanel.layer.cornerRadius = 17
+        vehiclePanel.layer.cornerCurve = .continuous
+        vehiclePanel.clipsToBounds = true
+        vehiclePanel.layer.borderWidth = 0.5
+        vehiclePanel.layer.borderColor = UIColor.white.withAlphaComponent(0.24).cgColor
+        vehiclePanel.isUserInteractionEnabled = false
+        vehiclePanel.isHidden = true
+
+        vehicleLabel.translatesAutoresizingMaskIntoConstraints = false
+        vehicleLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 12, weight: .heavy)
+        vehicleLabel.textColor = .white
+        vehicleLabel.textAlignment = .center
+        vehicleLabel.lineBreakMode = .byClipping
+        vehicleLabel.accessibilityLabel = "Vehicle status"
+        vehiclePanel.contentView.addSubview(vehicleLabel)
+        NSLayoutConstraint.activate([
+            vehicleLabel.leadingAnchor.constraint(equalTo: vehiclePanel.contentView.leadingAnchor, constant: 14),
+            vehicleLabel.trailingAnchor.constraint(equalTo: vehiclePanel.contentView.trailingAnchor, constant: -14),
+            vehicleLabel.centerYAnchor.constraint(equalTo: vehiclePanel.contentView.centerYAnchor)
+        ])
+    }
+
     private func configureButtonActions() {
         jumpButton.addTarget(self, action: #selector(jumpDown), for: .touchDown)
         jumpButton.addTarget(self, action: #selector(buttonUpVisual(_:)), for: [.touchUpInside, .touchUpOutside, .touchCancel])
@@ -300,6 +349,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         jumpButton.isHidden = true
         runButton.isHidden = true
         sprintButton.isHidden = true
+        carButton.isHidden = true
+        vehiclePanel.isHidden = true
         minimapView.isHidden = true
 
         let label = UILabel()
@@ -344,6 +395,11 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     @objc private func jumpDown() {
         jumpButton.alpha = 0.7
         renderer?.requestJump()
+    }
+
+    @objc private func carToggle() {
+        carButton.alpha = 0.7
+        renderer?.requestCarToggle()
     }
 
     @objc private func buttonUpVisual(_ sender: UIButton) {
@@ -474,9 +530,15 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         let rtText = renderer.capabilities.supportsRayTracing ? "HW RT capable" : "no HW RT"
         let stats = renderer.worldSnapshot()
         let memMB = Double(stats.memoryBytes) / 1_048_576.0
+        let modeText: String
+        if stats.inCar {
+            modeText = String(format: "%@: %.0f km/h", stats.carName, stats.carSpeedKmh)
+        } else {
+            modeText = String(format: "On foot: %.1f m/s", stats.speed)
+        }
         let streamText = String(
-            format: "On foot: %.1f m/s · %d/%d chunks · %.0f MB · %@",
-            stats.speed, stats.chunkCount, stats.totalChunks, memMB, stats.clockText
+            format: "%@ · %d/%d chunks · %.0f MB · %@",
+            modeText, stats.chunkCount, stats.totalChunks, memMB, stats.clockText
         )
         return "\(streamText) · \(reflectionText) · \(edrText) · \(timingText) · \(rtText)"
     }
@@ -504,8 +566,14 @@ final class GameViewController: UIViewController, MTKViewDelegate {
 
         if timestamp - lastMinimapRefresh >= 0.05 {
             lastMinimapRefresh = timestamp
-            minimapView.update(x: stats.playerX, z: stats.playerZ, yaw: stats.playerYaw)
-            sprintButton.alpha = stats.stamina < 1.0 ? 0.45 : (sprintButton.isHighlighted ? 0.7 : 1.0)
+            minimapView.update(
+                x: stats.playerX,
+                z: stats.playerZ,
+                yaw: stats.playerYaw,
+                markers: stats.carMarkers,
+                inCar: stats.inCar
+            )
+            refreshVehicleUI(stats)
         }
 
         if let sample = sample {
@@ -535,6 +603,43 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             hud.update(model)
             log(sample: sample, timing: timing, stats: stats)
             updateOverlayStatus()
+        }
+    }
+
+    /// Refreshes the GET IN / GET OUT button, the car name and speed panel,
+    /// and hides the on-foot buttons while driving.
+    private func refreshVehicleUI(_ stats: WorldStats) {
+        if stats.inCar {
+            carButton.alpha = 1.0
+            carButton.isEnabled = true
+            carButton.setTitle("GET OUT", for: .normal)
+            carButton.layer.borderColor = UIColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 0.92).cgColor
+            jumpButton.isHidden = true
+            runButton.isHidden = true
+            sprintButton.isHidden = true
+            vehicleLabel.text = "\(stats.carName.uppercased()) · \(Int(stats.carSpeedKmh.rounded())) km/h"
+            vehicleLabel.textColor = .white
+            vehiclePanel.isHidden = false
+            return
+        }
+        jumpButton.isHidden = false
+        runButton.isHidden = false
+        sprintButton.isHidden = false
+        sprintButton.alpha = stats.stamina < 1.0 ? 0.45 : (sprintButton.isHighlighted ? 0.7 : 1.0)
+        if let near = stats.nearCarName {
+            carButton.alpha = 1.0
+            carButton.isEnabled = true
+            carButton.setTitle("GET IN", for: .normal)
+            carButton.layer.borderColor = UIColor(red: 0.35, green: 0.95, blue: 1.0, alpha: 0.92).cgColor
+            vehicleLabel.text = "GET IN · \(near.uppercased())"
+            vehicleLabel.textColor = UIColor(red: 0.78, green: 0.96, blue: 1.0, alpha: 1.0)
+            vehiclePanel.isHidden = false
+        } else {
+            carButton.alpha = 0.5
+            carButton.isEnabled = false
+            carButton.setTitle("CAR", for: .normal)
+            carButton.layer.borderColor = UIColor.white.withAlphaComponent(0.20).cgColor
+            vehiclePanel.isHidden = true
         }
     }
 
@@ -588,6 +693,10 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             + "player_x=\(String(format: "%.2f", stats.playerX)) player_y=\(String(format: "%.2f", stats.playerY)) "
             + "player_z=\(String(format: "%.2f", stats.playerZ)) player_speed=\(speedText) stamina=\(String(format: "%.1f", stats.stamina)) "
             + "time_of_day=\(String(format: "%.3f", stats.timeOfDay)) clock=\(stats.clockText) night_factor=\(nightText) "
+            + "in_car=\(stats.inCar ? 1 : 0) car_name=\(stats.carName.replacingOccurrences(of: " ", with: "_")) "
+            + "car_speed_kmh=\(String(format: "%.1f", stats.carSpeedKmh)) "
+            + "near_car=\((stats.nearCarName ?? "none").replacingOccurrences(of: " ", with: "_")) "
+            + "car_markers=\(stats.carMarkers.count) "
             + "frames=\(String(sample.frameCount))"
         frameLogger.info("\(message, privacy: .public)")
     }
@@ -711,9 +820,9 @@ final class GameHUDView: UIView {
         )
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        titleLabel.accessibilityLabel = "Vice, M3 Marisol on-foot build"
+        titleLabel.accessibilityLabel = "Vice, M4 Marisol drive build"
 
-        editionLabel.text = "M3"
+        editionLabel.text = "M4"
         editionLabel.font = UIFont.systemFont(ofSize: 9, weight: .bold)
         editionLabel.textColor = UIColor(white: 1.0, alpha: 0.78)
         editionLabel.backgroundColor = UIColor.white.withAlphaComponent(0.12)
@@ -726,7 +835,7 @@ final class GameHUDView: UIView {
             editionLabel.heightAnchor.constraint(equalToConstant: 20)
         ])
 
-        subtitleLabel.text = "MARISOL · ON FOOT"
+        subtitleLabel.text = "MARISOL · DRIVE"
         subtitleLabel.font = UIFont.systemFont(ofSize: 9, weight: .medium)
         subtitleLabel.textColor = UIColor(white: 1.0, alpha: 0.62)
 
@@ -987,12 +1096,14 @@ final class MoveStickView: UIView {
     }
 }
 
-/// Corner minimap: ocean/beach strip, the 8 x 8 city block grid and a player
-/// arrow. Whole district is shown with north up.
+/// Corner minimap: ocean/beach strip, the 8 x 8 city blocks, the road grid,
+/// parked and moving cars, and your arrow or car arrow. North is up.
 final class MinimapView: UIView {
     private var playerX: Float = CityPlan.playerStart.x
     private var playerZ: Float = CityPlan.playerStart.y
     private var playerYaw: Float = 0.0
+    private var carMarkers: [CarMarker] = []
+    private var inCar = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1013,11 +1124,16 @@ final class MinimapView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func update(x: Float, z: Float, yaw: Float) {
+    func update(x: Float, z: Float, yaw: Float, markers: [CarMarker] = [], inCar: Bool = false) {
         guard x.isFinite, z.isFinite, yaw.isFinite else { return }
         playerX = x
         playerZ = z
         playerYaw = yaw
+        carMarkers = markers
+        self.inCar = inCar
+        accessibilityLabel = inCar
+            ? "Minimap with your car and the road grid"
+            : "Minimap with cars and the road grid"
         setNeedsDisplay()
     }
 
@@ -1084,23 +1200,76 @@ final class MinimapView: UIView {
             }
         }
 
+        // Explicit road grid: coast road and city streets at 150 m spacing.
+        let gridTop = point(0, CityPlan.halfExtent).y
+        let gridBottom = point(0, CityPlan.promenadeNorthZ).y
+        let roadWidth: CGFloat = 1.6
+        ctx.setFillColor(UIColor(red: 0.36, green: 0.41, blue: 0.50, alpha: 0.95).cgColor)
+        var roadLine: Float = -450.0
+        while roadLine <= 450.01 {
+            let lineX = point(roadLine, 0).x
+            ctx.fill(CGRect(
+                x: lineX - roadWidth * 0.5,
+                y: gridTop,
+                width: roadWidth,
+                height: max(gridBottom - gridTop, 1)
+            ))
+            let lineY = point(0, roadLine).y
+            ctx.fill(CGRect(
+                x: mapX,
+                y: lineY - roadWidth * 0.5,
+                width: mapW,
+                height: roadWidth
+            ))
+            roadLine += 150.0
+        }
+
+        // Car markers: parked cars pale, moving traffic orange, driven car
+        // uses the large arrow below.
+        for marker in carMarkers where !marker.isDriven {
+            let mp = point(marker.position.x, marker.position.y)
+            let radius: CGSize = marker.isTraffic
+                ? CGSize(width: 4.2, height: 4.2)
+                : CGSize(width: 4.6, height: 4.6)
+            let color = marker.isTraffic
+                ? UIColor(red: 1.0, green: 0.54, blue: 0.22, alpha: 1.0)
+                : UIColor(red: 0.88, green: 0.92, blue: 0.97, alpha: 0.95)
+            ctx.setFillColor(color.cgColor)
+            ctx.fillEllipse(in: CGRect(
+                x: mp.x - radius.width * 0.5,
+                y: mp.y - radius.height * 0.5,
+                width: radius.width,
+                height: radius.height
+            ))
+        }
+
         // Thin inner frame.
         let mapRect = CGRect(x: mapX, y: mapY, width: mapW, height: mapH)
         ctx.setStrokeColor(UIColor.white.withAlphaComponent(0.16).cgColor)
         ctx.setLineWidth(1.0)
         ctx.stroke(mapRect)
 
-        // Player arrow.
+        // Your arrow: yellow and larger in a car, cyan on foot.
         let p = point(playerX, playerZ)
         let dir = MinimapMath.arrowDirection(yaw: playerYaw)
         let dx = CGFloat(dir.x)
         let dy = CGFloat(dir.y)
         let px = -dy
         let py = dx
-        let tip = CGPoint(x: p.x + dx * 7.0, y: p.y + dy * 7.0)
-        let left = CGPoint(x: p.x - dx * 3.5 + px * 4.0, y: p.y - dy * 3.5 + py * 4.0)
-        let right = CGPoint(x: p.x - dx * 3.5 - px * 4.0, y: p.y - dy * 3.5 - py * 4.0)
-        ctx.setFillColor(UIColor(red: 0.35, green: 0.95, blue: 1.0, alpha: 1.0).cgColor)
+        let arrowScale: CGFloat = inCar ? 1.25 : 1.0
+        let tip = CGPoint(x: p.x + dx * 7.0 * arrowScale, y: p.y + dy * 7.0 * arrowScale)
+        let left = CGPoint(
+            x: p.x - dx * 3.5 * arrowScale + px * 4.0 * arrowScale,
+            y: p.y - dy * 3.5 * arrowScale + py * 4.0 * arrowScale
+        )
+        let right = CGPoint(
+            x: p.x - dx * 3.5 * arrowScale - px * 4.0 * arrowScale,
+            y: p.y - dy * 3.5 * arrowScale - py * 4.0 * arrowScale
+        )
+        let arrowColor = inCar
+            ? UIColor(red: 1.0, green: 0.82, blue: 0.22, alpha: 1.0)
+            : UIColor(red: 0.35, green: 0.95, blue: 1.0, alpha: 1.0)
+        ctx.setFillColor(arrowColor.cgColor)
         ctx.beginPath()
         ctx.move(to: tip)
         ctx.addLine(to: left)

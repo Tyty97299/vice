@@ -525,7 +525,8 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
 
     // Wet street (flag 1) and ocean water (flag 2): procedural puddles,
     // roughness variation, darkening, and animated rain ripples.
-    if (materialFlag > 0.5) {
+    // Flags 3+ are lamps and beams, never wet surfaces.
+    if (materialFlag > 0.5 && materialFlag < 2.5) {
         float time = frame.misc.x;
         bool isWater = materialFlag > 1.5;
         float puddle = isWater ? 1.0 : puddleMask(in.worldPosition.xz);
@@ -601,7 +602,7 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
 
     // Neon belts, lamp lanterns, lit windows, and other emissive surfaces.
     // City lights and neon switch on at night and off in daylight.
-    float emissiveGate = smoothstep(0.12, 0.55, frame.cycleParams.x);
+    float emissiveGate = materialFlag > 2.5 ? 1.0 : smoothstep(0.12, 0.55, frame.cycleParams.x);
     color += baseColor * emissiveStrength * emissiveGate;
 
     // Exponential height fog. Colours and density come from the sky preset.
@@ -954,7 +955,7 @@ kernel void reflectionRTKernel(texture2d<float, access::sample> sceneTex [[textu
         float hemi = n.y * 0.5 + 0.5;
         float3 ambient = mix(frame.groundAmbient.rgb, frame.skyAmbient.rgb, hemi);
         float3 diffuse = baseColor * (1.0 - metallic);
-        float emissiveGate = smoothstep(0.12, 0.55, frame.cycleParams.x);
+        float emissiveGate = params.w > 2.5 ? 1.0 : smoothstep(0.12, 0.55, frame.cycleParams.x);
         color = diffuse * (ambient + frame.keyLightColor.rgb * NdotL * 0.55) + baseColor * emissive * emissiveGate;
 
         float3 toEye = -r.direction;
