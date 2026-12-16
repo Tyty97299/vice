@@ -8,15 +8,50 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.8.0 (build 20) — M18 Final Review Sweep
+## Status: v1.9.0 (build 21) — M19 Phase 1 Engine, Reflections and HUD
 
-Vice 1.8.0 is the current release. It builds on v1.7.0 (M17 city look and bug
-sweep), v1.6.0 (M16 animation and street life), v1.5.0 (M15 HUD, art polish
-and slower wanted), v1.4.0 (M14 look pass), v1.3.1 (launch crash hotfix,
-LayoutSafety) and v1.3.0 (M13 combat, firearms and consequences), and keeps
-every earlier feature.
+Vice 1.9.0 is the current release. It builds on v1.8.0 (M18 final review
+sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16 animation and street
+life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14 look pass),
+v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13 combat, firearms
+and consequences), and keeps every earlier feature.
 
-### M18 update
+### M19 update
+
+- **Engine map and hook locks**: `docs/ARCHITECTURE_MAP.md` maps all 64 Swift
+  files, 23 shader functions, 9 passes, uniform strides, material flags and 29
+  UIView classes. `M19Core.swift` locks six gameplay hooks (driving, enter and
+  exit, on-foot, combat, minimap, wanted) with real Core rules.
+- **Masked quarter-res reflections**: the scene pass writes a second R8 mask
+  attachment for wet road and puddles, ocean, car clearcoat, glass and key
+  storefronts. High and Ultra trace only masked pixels at quarter resolution
+  with one ray per masked pixel, cheap environment on misses and atomic ray
+  counters logged once per second. Low runs a real cubemap fallback at quarter
+  resolution with a 2x2 box denoise and 0.55 frame strength. Medium and the
+  SSR fallback stay at half resolution.
+- **Zero shader stalls**: both SDR and EDR tone-map pipelines compile at init
+  and only swap on format change. Shadow maps and atlases are cached for all
+  four tiers at init; target sets are cached per quality and size on the first
+  frame. The first frame warms the reflection pipelines before the loading
+  overlay can dismiss. Memory pressure keeps only the active tier.
+- **Debug toggle and HUD cleanup**: raw renderer text (SDR, REFL, EDR
+  headroom, timings, HW RT, chunks, memory) sits behind a DEBUG INFO switch
+  that defaults off in both graphics screens. The normal HUD and status line
+  show plain text only, and quality summaries are plain by default. The
+  hidden legacy stats panel becomes the opt-in debug panel; the performance
+  overlay needs both switches on. `M19HUDTokens` applies 4/8 pt spacing,
+  stronger borders and text contrast to touch controls, glass cards, overlays
+  and the minimap (1.8 pt border, 1.2 arrow scale, 10 pt north marker).
+- **Size and release**: `M19Core.swift` defines version 1.9.0 build 21,
+  release rules and the M19 reflection, debug and HUD rules. `Info.plist`
+  reads 1.9.0 build 21, the workflow checks both values, packages
+  `Vice_v1.9.0.ipa` and publishes it under tag `v1.9.0`.
+- **Self-test and CI**: new M19 checks cover the engine map, gameplay hooks,
+  reflection rules, shader and renderer source, debug toggle, plain text,
+  HUD tokens, project and workflow metadata and the README release names,
+  plus all 3,247 earlier checks and the M13.1 layout source-order check.
+
+### M18 update (kept)
 
 - **Player-eye review**: the old debug title card stays hidden, so the cash
   block, wanted stars and minimap own the top-left corner on every phone; the
@@ -289,12 +324,12 @@ xcodebuild -project Vice.xcodeproj -scheme Vice \
 `.github/workflows/build-ipa.yml` runs on every push and on manual dispatch. It
 draws the app icon with `Tools/make_icon.py` and regenerates the M15 atlas and
 icon PNGs with `Tools/generate_m15_assets.py`, builds an unsigned app, packs
-`Payload/Vice.app` into `Vice_v1.8.0.ipa`, checks that the bundle contains
-`Info.plist` (bundle `com.tyty97299.vice`, version `1.8.0`, build `20`),
+`Payload/Vice.app` into `Vice_v1.9.0.ipa`, checks that the bundle contains
+`Info.plist` (bundle `com.tyty97299.vice`, version `1.9.0`, build `21`),
 `default.metallib`, and `Assets.car`, uploads the IPA as the
-`Vice_v1.8.0-ipa` artifact, and attaches it to the release tagged `v1.8.0`.
+`Vice_v1.9.0-ipa` artifact, and attaches it to the release tagged `v1.9.0`.
 Before building, it compiles and runs `Tools/M1SelfTest/main.swift` on macOS to
-check the M1 to M18 math and gameplay checks plus the layout source-order
+check the M1 to M19 math and gameplay checks plus the layout source-order
 check.
 
 Install the unsigned IPA with Sideloadly or AltStore from a computer, signed
@@ -321,7 +356,7 @@ Vice.xcodeproj/       Xcode project and shared scheme
 - GitHub Actions on macOS compiles the app, packages the unsigned IPA, and runs
   the M1 math self-test (see the latest workflow run).
 - The packaged IPA is inspected after download: the Mach-O is arm64, the bundle
-  version is 1.8.0 build 20, and `default.metallib` contains the shader
+  version is 1.9.0 build 21, and `default.metallib` contains the shader
   functions.
 - The renderer has not been run on a physical iPhone yet. On-device visuals,
   the 60 fps target, EDR headroom, GPU timestamp support, and thermal behavior
