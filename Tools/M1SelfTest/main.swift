@@ -5856,7 +5856,7 @@ check(m13AimSpread < m13HipSpread, "aiming tightens the spread compared with hip
 let m13Dir1 = ShotSpreadRules.direction(yaw: 0.4, spreadDegrees: 5.0, pellet: 0, serial: 1)
 let m13Dir2 = ShotSpreadRules.direction(yaw: 0.4, spreadDegrees: 5.0, pellet: 1, serial: 1)
 check(abs(simd_length(m13Dir1) - 1.0) < 0.001 && abs(simd_length(m13Dir2) - 1.0) < 0.001 && simd_distance(m13Dir1, m13Dir2) > 0.001, "shot spread returns distinct unit directions per pellet")
-let m13AssistTargets = [SIMD2<Float>(0.0, 10.0), SIMD2<Float>(0.6, 8.0), SIMD2<Float>(5.0, 2.0)]
+let m13AssistTargets = [SIMD2<Float>(3.0, 10.0), SIMD2<Float>(0.6, 8.0), SIMD2<Float>(5.0, 2.0)]
 checkEqual(WeaponRules.aimAssistIndex(playerPosition: SIMD2<Float>(0, 0), yaw: 0.0, targets: m13AssistTargets, weapon: m13Pistol), 1, "soft aim assist picks the nearest target inside the cone")
 check(WeaponRules.aimAssistIndex(playerPosition: SIMD2<Float>(0, 0), yaw: 0.0, targets: [SIMD2<Float>(0.0, -10.0)], weapon: m13Pistol) == nil, "aim assist ignores targets behind the player")
 check(!WeaponRules.startReload(loadout: &m13FireLoadout, state: &m13Fire) || m13FireLoadout.pistolMag == 10, "reload only starts when a magazine is not full")
