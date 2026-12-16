@@ -175,6 +175,9 @@ struct WorldStats {
     let m13HitMarker: Float
     let m13LayLow: Bool
     let m13KillHeat: Bool
+    // M14 viewmodel, shoulder swap and look-pass state.
+    let m14PlayerView: M14ViewModelState
+    let m14ShoulderLeft: Bool
 }
 
 /// M3 renderer frame graph, in encoder order:
@@ -341,6 +344,17 @@ final class Renderer {
     private var characterAnimation = CharacterAnimationState()
     private var nearCarIndex: Int? = nil
     private var carToggleRequested = false
+    // M14 first-person viewmodel, shoulder camera and contact-shadow budget.
+    private var m14ViewModelAnimator = M14ViewModelAnimator()
+    private var m14ViewModelState = M14ViewModelState()
+    private var m14ShotSerial = 0
+    private var m14LastOrbitYaw: Float = 0.0
+    private var m14LastOrbitPitch: Float = ThirdPersonCamera.defaultPitch
+    private var cameraShoulderLeft = false
+    private var cameraSmoothShoulderSide: Float = 1.0
+    private var cameraSmoothDistance: Float = ThirdPersonCamera.defaultDistance
+    private var cameraSmoothEye: SIMD3<Float>? = nil
+    private var m14ContactShadowCount = 0
     private var chaseCamera = ChaseCameraState(yaw: 0.0, pitch: ChaseCamera.defaultPitch, distance: ChaseCamera.defaultDistance)
     private var lastCameraDragTime: CFTimeInterval = -10.0
     private var playerState = PlayerController.startState()
@@ -1767,6 +1781,12 @@ final class Renderer {
         weaponFire.aimHeld = held && economy.equippedWeapon.isFirearm
     }
 
+    /// M14 shoulder swap: moves the third-person camera to the other shoulder.
+    func toggleShoulder() {
+        cameraShoulderLeft.toggle()
+        m14ViewModelState.shoulderLeft = cameraShoulderLeft
+    }
+
     /// GET IN / GET OUT button. Entering uses the nearest stopped car. Getting
     /// out brakes the car to a stop first, then places the player on a safe side.
     func requestCarToggle() {
@@ -2024,7 +2044,9 @@ final class Renderer {
             m13MeleeStamina: meleeState.stamina,
             m13HitMarker: hitMarkerTimer,
             m13LayLow: layLowActive,
-            m13KillHeat: policeWorld.killHeatTimer > 0.0
+            m13KillHeat: policeWorld.killHeatTimer > 0.0,
+            m14PlayerView: m14ViewModelState,
+            m14ShoulderLeft: cameraShoulderLeft
         )
     }
 
@@ -2040,6 +2062,7 @@ final class Renderer {
     private func buildInstanceDraws(nightFactor: Float, focus: SIMD2<Float>, weather: WeatherSnapshot) -> [InstanceDraw] {
         frameBudget.resetFrame()
         frameDamagePieces = 0
+        m14ContactShadowCount = 0
         skinnedBudgetCount = 0
         for style in 0..<M9ArchetypeCatalog.styleCount {
             skinnedPalettes[style].removeAll(keepingCapacity: true)
@@ -2062,15 +2085,38 @@ final class Renderer {
             let decalEnd = CityProto.decalStain
             let fineStart = CityProto.propACUnit
             let fineEnd = CityProto.propNeonTube
+            let m14Start = CityProto.m14PropBase
+            let m14End = CityProto.m14PropBase + CityProto.m14PropCount - 1
             var decalCount = 0
             var finePropCount = 0
+            var m14PropCount = 0
+            var m14PerKind = [Int](repeating: 0, count: M14PropCatalog.count)
             for spec in cityStreamer.instances() {
                 guard spec.prototype >= 0, spec.prototype < prototypeMeshes.count,
                       prototypeMeshes[spec.prototype] != nil else { continue }
                 let isDecal = spec.prototype >= decalStart && spec.prototype <= decalEnd
                 let isFineProp = spec.prototype >= fineStart && spec.prototype <= fineEnd
+                let isM14Prop = spec.prototype >= m14Start && spec.prototype <= m14End
                 if isDecal && (!quality.supportsDecals || decalCount >= M9PrototypeBudget.maxDecalInstancesPerFrame) { continue }
                 if isFineProp && (!quality.supportsFineProps || finePropCount >= M9PrototypeBudget.maxFinePropInstancesPerFrame) { continue }
+                if isM14Prop {
+                    let kindIndex = spec.prototype - m14Start
+                    guard kindIndex >= 0, kindIndex < M14PropCatalog.specs.count else { continue }
+                    let propSpec = M14PropCatalog.specs[kindIndex]
+                    if propSpec.kind == .contactShadow { continue }
+                    if quality.tier == .low && propSpec.isSmallDetail { continue }
+                    let origin = spec.transform.columns.3
+                    let dx = origin.x - focus.x
+                    let dz = origin.z - focus.y
+                    let range = propSpec.cullDistance * (quality.tier == .high ? 1.0 : 0.82)
+                    if dx * dx + dz * dz > range * range { continue }
+                    if m14PropCount >= M14PropCatalog.maxNewPropInstancesPerFrame { continue }
+                    if m14PerKind[kindIndex] >= propSpec.maxPerFrame { continue }
+                    m14PerKind[kindIndex] += 1
+                    m14PropCount += 1
+                    grouped[spec.prototype, default: []].append(spec.transform)
+                    continue
+                }
                 if CityProto.isSmallDetail(spec.prototype) {
                     let origin = spec.transform.columns.3
                     let dx = origin.x - focus.x
@@ -2139,6 +2185,11 @@ final class Renderer {
             let bodyProto = CityProto.car(kindIndex: car.kind.rawValue)
             let body = VehiclePhysics.bodyTransform(state: state, definition: def)
             grouped[bodyProto, default: []].append(body)
+            addM14ContactShadow(
+                into: &grouped, x: state.position.x, z: state.position.z,
+                groundY: collisionWorld.groundHeight(x: state.position.x, z: state.position.z),
+                yaw: state.yaw, width: def.halfWidth * 2.15, length: def.halfLength * 2.05, focus: focus
+            )
 
             let bodyHalfW = def.halfWidth * 0.86
             let wheelWidth: Float = def.isMotorcycle ? 0.15 : ((car.kind == .pickup || car.kind == .van || car.kind == .buggy) ? 0.30 : 0.24)
@@ -2440,6 +2491,29 @@ final class Renderer {
 
     // MARK: - M9 skinned characters
 
+    /// M14 contact shadow: one soft dark ground quad under a car or character,
+    /// distance culled and capped per frame.
+    private func addM14ContactShadow(
+        into grouped: inout [Int: [simd_float4x4]],
+        x: Float, z: Float, groundY: Float, yaw: Float,
+        width: Float, length: Float, focus: SIMD2<Float>
+    ) {
+        guard x.isFinite, z.isFinite, groundY.isFinite else { return }
+        guard m14ContactShadowCount < M14PropCatalog.maxContactShadowsPerFrame else { return }
+        let dx = x - focus.x
+        let dz = z - focus.y
+        let cull = M14PropCatalog.highDetailCullDistance * 0.82
+        if dx * dx + dz * dz > cull * cull { return }
+        m14ContactShadowCount += 1
+        let w = max(width.isFinite ? width : 1.0, 0.4)
+        let l = max(length.isFinite ? length : 1.0, 0.4)
+        let matrix = CityPlan.yawTransform(
+            position: SIMD3<Float>(x, groundY + 0.014, z),
+            yaw: yaw, scale: SIMD3<Float>(w, 1.0, l)
+        )
+        grouped[M14PropKind.contactShadow.prototypeIndex, default: []].append(matrix)
+    }
+
     /// Adds one skinned character to its style bucket. Returns false when the
     /// hard per-frame skinned instance budget is full.
     private func addSkinnedCharacter(style: Int, pose: CharacterPoseResult) {
@@ -2583,6 +2657,10 @@ final class Renderer {
                 footGroundOffsets: SIMD2<Float>(leftOffset, rightOffset)
             )
             addSkinnedCharacter(style: playerStyle, pose: pose)
+            addM14ContactShadow(
+                into: &grouped, x: playerState.position.x, z: playerState.position.z,
+                groundY: baseGround, yaw: playerState.yaw, width: 0.95, length: 1.05, focus: focus
+            )
         }
 
         // Nearest pooled pedestrians, capped by the graphics tier.
@@ -2614,6 +2692,11 @@ final class Renderer {
             let before = skinnedBudgetCount
             addSkinnedCharacter(style: ped.style, pose: pose)
             if skinnedBudgetCount == before { break }
+            addM14ContactShadow(
+                into: &grouped, x: ped.position.x, z: ped.position.z,
+                groundY: collisionWorld.groundHeight(x: ped.position.x, z: ped.position.z),
+                yaw: ped.yaw, width: 0.88, length: 0.98, focus: focus
+            )
             drawnPeds += 1
             if ped.hasBag {
                 grouped[CityProto.bag, default: []].append(pose.leftHandTransform * bagLocal)
@@ -2637,6 +2720,11 @@ final class Renderer {
             let angle = fallAngle(dead: officer.combatDead, reaction: officer.combatReaction.kind)
             let pose = tiltedPose(basePose, base: officer.position, yaw: officer.yaw, angle: angle)
             addSkinnedCharacter(style: M9ArchetypeCatalog.policeIndex, pose: pose)
+            addM14ContactShadow(
+                into: &grouped, x: officer.position.x, z: officer.position.z,
+                groundY: collisionWorld.groundHeight(x: officer.position.x, z: officer.position.z),
+                yaw: officer.yaw, width: 0.92, length: 1.02, focus: focus
+            )
         }
 
         // Mission taxi pickup actor.
@@ -2872,6 +2960,11 @@ final class Renderer {
             let bodyProto = unit.kind == .coupe ? CityProto.interceptorCar : CityProto.policeCar
             let body = VehiclePhysics.bodyTransform(state: state, definition: def)
             grouped[bodyProto, default: []].append(body)
+            addM14ContactShadow(
+                into: &grouped, x: state.position.x, z: state.position.z,
+                groundY: collisionWorld.groundHeight(x: state.position.x, z: state.position.z),
+                yaw: state.yaw, width: def.halfWidth * 2.15, length: def.halfLength * 2.05, focus: focus
+            )
 
             let bodyHalfW = def.halfWidth * 0.86
             let wheelWidth: Float = 0.24
@@ -3342,6 +3435,43 @@ final class Renderer {
     }
 
 
+    // MARK: - M14 first-person viewmodel
+
+    private func updateM14ViewModel(deltaTime dt: Float, onFoot: Bool, equipped: WeaponID) {
+        let held = onFoot ? M14HeldWeapon.from(equipped) : .none
+        let yawDelta = PlayerController.wrapAngle(orbitYaw - m14LastOrbitYaw)
+        let pitchDelta = orbitPitch - m14LastOrbitPitch
+        m14LastOrbitYaw = orbitYaw
+        m14LastOrbitPitch = orbitPitch
+        let look = SIMD2<Float>(
+            yawDelta.isFinite ? min(max(yawDelta, -0.25), 0.25) : 0.0,
+            pitchDelta.isFinite ? min(max(pitchDelta, -0.25), 0.25) : 0.0
+        )
+        let shotFired = weaponFire.shotSerial != m14ShotSerial
+        m14ShotSerial = weaponFire.shotSerial
+        let reloadFraction: Float
+        if weaponFire.reloadTimer > 0.0, let reloadWeapon = weaponFire.reloadWeapon {
+            let total = max(WeaponCatalog.definition(for: reloadWeapon).reloadTime, 0.01)
+            reloadFraction = 1.0 - min(max(weaponFire.reloadTimer / total, 0.0), 1.0)
+        } else {
+            reloadFraction = 0.0
+        }
+        var next = m14ViewModelAnimator.update(
+            deltaTime: dt,
+            weapon: held,
+            onFoot: onFoot,
+            speed: playerState.speed,
+            sprinting: playerState.isSprinting,
+            grounded: playerState.grounded,
+            aiming: weaponFire.aimHeld && equipped.isFirearm && onFoot,
+            reloadFraction: reloadFraction,
+            lookDelta: look,
+            shotFired: shotFired
+        )
+        next.shoulderLeft = cameraShoulderLeft
+        m14ViewModelState = next
+    }
+
     // MARK: - M13 combat simulation
 
     private func updateM13Simulation(deltaTime dt: Float, playerPoint: SIMD2<Float>, focusPoint: SIMD2<Float>) {
@@ -3389,11 +3519,13 @@ final class Renderer {
             pendingReload = false
             pendingDodge = false
             weaponFire.aimHeld = false
+            updateM14ViewModel(deltaTime: dt, onFoot: false, equipped: economy.equippedWeapon)
             return
         }
         let equipped = economy.equippedWeapon
         let onFoot = drivenCarIndex == nil && pendingEnterCarIndex == nil
             && interiorWorld.phase == .outside && interiorWorld.active == nil
+        updateM14ViewModel(deltaTime: dt, onFoot: onFoot, equipped: equipped)
         if let contact = meleeState.update(deltaTime: dt), onFoot {
             resolveMeleeContact(contact, playerPoint: playerPoint)
         }
@@ -4212,8 +4344,12 @@ final class Renderer {
                 world: collisionWorld
             )
             let landed = wasAirborne && playerState.grounded && fallSpeed > 1.2
+            let holdingFirearm = economy.equippedWeapon.isFirearm && !downActive
+            let gunTarget: Float = holdingFirearm ? 1.0 : 0.0
+            let crouchTarget: Float = (holdingFirearm && weaponFire.aimHeld && playerState.grounded) ? 0.85 : 0.0
             characterAnimation = CharacterRig.updatedAnimation(
-                characterAnimation, state: playerState, deltaTime: deltaTime, landed: landed
+                characterAnimation, state: playerState, deltaTime: deltaTime, landed: landed,
+                gunHoldTarget: gunTarget, crouchTarget: crouchTarget
             )
             characterAnimation.enterCarBlend = 0.0
             if jumpNow && wasGrounded && !playerState.grounded && !downActive {
@@ -4599,6 +4735,12 @@ final class Renderer {
             fogDensity = sky.fogDensity * (1.0 + ws.fogBoost * 1.25)
         }
 
+        let m14SunElevation = DayNightCycle.sunElevation(atTime: timeOfDay)
+        let m14Grade = M14LookGrade.grade(
+            timeOfDay: timeOfDay,
+            nightFactor: nightFactor,
+            sunset: max(0.0, 1.0 - abs(m14SunElevation) * 2.2)
+        )
         var frameUniforms = FrameUniforms()
         frameUniforms.viewProjection = viewProjection
         frameUniforms.view = viewMatrix
@@ -4620,8 +4762,13 @@ final class Renderer {
         frameUniforms.skyAmbient = SIMD4<Float>(skyAmbLit, 1.0)
         frameUniforms.groundAmbient = SIMD4<Float>(groundAmbLit, 1.0)
         frameUniforms.misc = SIMD4<Float>(elapsed, tanf(camera.fovY * 0.5), aspect, deltaTime)
-        frameUniforms.fogColor = SIMD4<Float>(fogLit, fogDensity)
-        frameUniforms.fogParams = SIMD4<Float>(sky.fogHeightFalloff, 0.0, Float(settings.debugView.rawValue), 0.9)
+        frameUniforms.fogColor = SIMD4<Float>(fogLit, fogDensity * (1.0 + 0.10 * m14Grade.haze))
+        frameUniforms.fogParams = SIMD4<Float>(
+            sky.fogHeightFalloff,
+            settings.quality.tier == .high ? m14Grade.reflectionBoost : 0.0,
+            Float(settings.debugView.rawValue),
+            0.9
+        )
         frameUniforms.skyHorizonColor = SIMD4<Float>(sky.horizonColor, 1.0)
         frameUniforms.skyMiddleColor = SIMD4<Float>(sky.middleColor, 1.0)
         frameUniforms.skyZenithColor = SIMD4<Float>(sky.zenithColor, 1.0)
@@ -4634,7 +4781,9 @@ final class Renderer {
         frameUniforms.cascadeSplits = cascadeSetup.splits
         frameUniforms.cascadeTexelSizes = cascadeSetup.texelSizes
         frameUniforms.shadowParams = SIMD4<Float>(0.00035, 1.6, 1.0, 0.0)
-        frameUniforms.bloomParams = SIMD4<Float>(sky.bloomIntensity, settings.bloomThreshold, 0.0, 0.0)
+        frameUniforms.bloomParams = SIMD4<Float>(
+            sky.bloomIntensity, settings.bloomThreshold, m14Grade.warmth, m14Grade.filmic
+        )
         frameUniforms.exposureParams = SIMD4<Float>(
             sky.exposureBias,
             edrHeadroom,
@@ -4661,7 +4810,7 @@ final class Renderer {
             ws.lightningFlash
         )
         frameUniforms.postParams = SIMD4<Float>(
-            settings.filmGrainEnabled ? postStrength.x : 0.0,
+            settings.filmGrainEnabled ? postStrength.x * 1.08 : 0.0,
             postStrength.y * speedNorm,
             postStrength.z,
             settings.quality.supportsWetReflections ? postStrength.w : 0.0
@@ -5449,47 +5598,64 @@ final class Renderer {
                 fovY: pose.fovY
             )
         }
-        // M13 shoulder aim: tighter camera, kick from recoil, narrow FOV.
+        // M14 over-the-shoulder rig: wide offset, shoulder swap, collision,
+        // distance and eye smoothing, plus a small speed-driven FOV widening.
         let aimingFirearm = weaponFire.aimHeld && economy.equippedWeapon.isFirearm && drivenCarIndex == nil
             && interiorWorld.active == nil
+        let camDt = lastSimulationDeltaTime > 0.0 ? lastSimulationDeltaTime : (1.0 / 60.0)
+        cameraSmoothShoulderSide = M14CameraRig.smoothedShoulderSide(
+            current: cameraSmoothShoulderSide, left: cameraShoulderLeft, deltaTime: camDt
+        )
         var aimYaw = orbitYaw
         var aimPitch = orbitPitch
-        var aimDistance = cameraDistance
-        var aimFovScale: Float = 1.0
         if aimingFirearm {
             aimYaw = PlayerController.wrapAngle(orbitYaw + weaponFire.recoilYaw * 0.008)
             aimPitch = min(
                 max(orbitPitch + weaponFire.recoilPitch * Float.pi / 180.0 * 0.55, ThirdPersonCamera.minPitch),
                 ThirdPersonCamera.maxPitch
             )
-            aimDistance = min(cameraDistance, 2.1)
-            aimFovScale = 0.86
         }
+        let wantedDistance = aimingFirearm
+            ? min(cameraDistance, M14CameraRig.aimDistance)
+            : cameraDistance
+        let distanceBlend = 1.0 - expf(-10.0 * min(max(camDt, 0.0), 0.1))
+        cameraSmoothDistance += (wantedDistance - cameraSmoothDistance) * distanceBlend
+        if !cameraSmoothDistance.isFinite {
+            cameraSmoothDistance = wantedDistance
+        }
+        let poseDistance = max(cameraSmoothDistance, ThirdPersonCamera.minDistance)
+        let shoulderMagnitude = M14CameraRig.shoulderOffset(aiming: aimingFirearm)
+            + (aimingFirearm ? M14CameraRig.aimShift : 0.0)
         let pose = ThirdPersonCamera.pose(
             playerPosition: playerState.position,
             yaw: aimYaw,
             pitch: aimPitch,
-            distance: aimDistance,
-            world: collisionWorld
+            distance: poseDistance,
+            world: collisionWorld,
+            shoulderOffset: cameraSmoothShoulderSide * shoulderMagnitude
         )
-        if aimingFirearm {
-            let shift = pose.right * 0.42
-            return CameraState(
-                eye: pose.eye + shift,
-                target: pose.target + shift,
-                forward: pose.forward,
-                right: pose.right,
-                up: pose.up,
-                fovY: pose.fovY * aimFovScale
-            )
+        var eye = pose.eye
+        if let previous = cameraSmoothEye, simd_distance(previous, pose.eye) <= 3.0 {
+            let candidate = M14CameraRig.smoothVector(current: previous, target: pose.eye, deltaTime: camDt)
+            if !collisionWorld.isPointBlocked(x: candidate.x, y: candidate.y, z: candidate.z, margin: 0.20) {
+                eye = candidate
+            }
         }
+        cameraSmoothEye = eye
+        let speedNorm = min(max(playerState.speed / 8.0, 0.0), 1.0)
+        let fov = M14CameraRig.fovRadians(
+            aiming: aimingFirearm,
+            speedNorm: speedNorm,
+            sprintScale: playerState.isSprinting ? 1.0 : 0.55
+        )
+        let target = eye + pose.forward * ThirdPersonCamera.lookAhead
         return CameraState(
-            eye: pose.eye,
-            target: pose.target,
+            eye: eye,
+            target: target,
             forward: pose.forward,
             right: pose.right,
             up: pose.up,
-            fovY: pose.fovY
+            fovY: fov
         )
     }
 

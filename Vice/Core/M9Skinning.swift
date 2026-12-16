@@ -341,17 +341,53 @@ private struct SkinMeshBuilder {
         )
         switch arch.hairStyle {
         case 1:
-            // Short brim / visor.
+            // Worker cap crown, short brim and a darker band.
+            addEllipsoid(
+                bone: 3, center: SIMD3<Float>(0, 0.190, -0.004),
+                radii: SIMD3<Float>(0.108 * hs, 0.050 * hs, 0.112 * hs),
+                lonCount: 10, latCount: 4, color: arch.accent, params: cloth
+            )
             addEllipsoid(
                 bone: 3, center: SIMD3<Float>(0, 0.112, 0.085), radii: SIMD3<Float>(0.105, 0.018, 0.075),
                 lonCount: 8, latCount: 3, color: arch.accent, params: cloth
             )
+            addEllipsoid(
+                bone: 3, center: SIMD3<Float>(0, 0.160, -0.002),
+                radii: SIMD3<Float>(0.110 * hs, 0.012 * hs, 0.114 * hs),
+                lonCount: 10, latCount: 2, color: arch.top * 0.62, params: cloth
+            )
         case 2:
-            // Long hair down the back of the neck.
+            // Tourist wide-brim sun hat above long hair.
             addEllipsoid(
                 bone: 3, center: SIMD3<Float>(0, 0.005, -0.080),
                 radii: SIMD3<Float>(0.092 * hs, 0.145 * hs, 0.048 * hs),
                 lonCount: 8, latCount: 4, color: arch.hair, params: hair
+            )
+            addEllipsoid(
+                bone: 3, center: SIMD3<Float>(0, 0.152, 0.0),
+                radii: SIMD3<Float>(0.188 * hs, 0.018 * hs, 0.188 * hs),
+                lonCount: 12, latCount: 3, color: arch.accent, params: cloth
+            )
+            addEllipsoid(
+                bone: 3, center: SIMD3<Float>(0, 0.208, 0.0),
+                radii: SIMD3<Float>(0.094 * hs, 0.062 * hs, 0.094 * hs),
+                lonCount: 10, latCount: 4, color: arch.accent, params: cloth
+            )
+            addEllipsoid(
+                bone: 3, center: SIMD3<Float>(0, 0.176, 0.0),
+                radii: SIMD3<Float>(0.098 * hs, 0.013 * hs, 0.098 * hs),
+                lonCount: 10, latCount: 2, color: arch.bottom * 0.70, params: cloth
+            )
+        case 4:
+            // Athlete cap with a forward peak.
+            addEllipsoid(
+                bone: 3, center: SIMD3<Float>(0, 0.178, -0.006),
+                radii: SIMD3<Float>(0.104 * hs, 0.050 * hs, 0.108 * hs),
+                lonCount: 10, latCount: 4, color: arch.top * 0.72, params: cloth
+            )
+            addEllipsoid(
+                bone: 3, center: SIMD3<Float>(0, 0.142, 0.102), radii: SIMD3<Float>(0.090, 0.015, 0.062),
+                lonCount: 8, latCount: 3, color: arch.top * 0.72, params: cloth
             )
         case 3:
             // Bun.
@@ -451,6 +487,42 @@ private struct SkinMeshBuilder {
             lonCount: 10, latCount: 5, color: arch.shoes, params: shoe,
             otherJoint: 14, otherWeight: 0.16
         )
+
+        // M14 cloth seams: collar, front placket, waist, sleeve cuffs and
+        // trouser cuffs give the clothing readable construction lines.
+        let seamTop = arch.top * 0.68
+        let seamBottom = arch.bottom * 0.70
+        let seamAccent = arch.accent * 0.82
+        addEllipsoid(
+            bone: 1, center: SIMD3<Float>(0, 0.452, 0.0),
+            radii: SIMD3<Float>(shoulderW * 0.46, 0.024, depth * 0.60),
+            lonCount: 12, latCount: 2, color: seamAccent, params: cloth,
+            otherJoint: 2, otherWeight: 0.15
+        )
+        addEllipsoid(
+            bone: 1, center: SIMD3<Float>(0, -0.150, depth * 0.60),
+            radii: SIMD3<Float>(0.014, 0.250, 0.022),
+            lonCount: 6, latCount: 3, color: seamAccent, params: cloth
+        )
+        addEllipsoid(
+            bone: 1, center: SIMD3<Float>(0, -0.315, 0.0),
+            radii: SIMD3<Float>(hipW * 0.98, 0.011, depth * 0.78),
+            lonCount: 12, latCount: 2, color: seamTop, params: cloth
+        )
+        for joint in [5, 8] {
+            addEllipsoid(
+                bone: joint, center: SIMD3<Float>(0, -0.232, 0.0),
+                radii: SIMD3<Float>(armR * 0.92, 0.012, armR * 0.90 * 0.95),
+                lonCount: 8, latCount: 2, color: seamTop, params: cloth
+            )
+        }
+        for joint in [11, 14] {
+            addEllipsoid(
+                bone: joint, center: SIMD3<Float>(0, -0.412, 0.0),
+                radii: SIMD3<Float>(legR * 0.82, 0.013, legR * 0.82),
+                lonCount: 10, latCount: 2, color: seamBottom, params: cloth
+            )
+        }
 
         if arch.hasSkirt {
             addTube(

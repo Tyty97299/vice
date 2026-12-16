@@ -219,6 +219,13 @@ static float3 evaluateSky(float3 dir, float time, constant FrameUniforms &frame)
     // Scene-linear HDR sky gradient.
     float3 color = mix(frame.skyHorizonColor.rgb, frame.skyMiddleColor.rgb, smoothstep(0.0, 0.19, y));
     color = mix(color, frame.skyZenithColor.rgb, smoothstep(0.12, 0.64, y));
+    // M14: warmer horizon band at dusk, cooler midday dome.
+    float m14SkyWarm = clamp(frame.bloomParams.z * 4.0, -1.0, 1.0);
+    color = mix(color, color * float3(1.0 + 0.10 * m14SkyWarm, 1.0 + 0.03 * m14SkyWarm, 1.0 - 0.08 * m14SkyWarm),
+                0.40 * smoothstep(0.55, 0.0, y) * abs(m14SkyWarm));
+    // M14 distant haze layer hugging the horizon.
+    float m14HazeBand = 0.12 * exp(-abs(y - 0.018) * 20.0);
+    color = mix(color, mix(frame.hazeColor.rgb, color, 0.40), m14HazeBand);
 
     float rainAmt = saturate(frame.weatherParams.x);
     float cloudCover = saturate(frame.weatherParams.z);
@@ -702,6 +709,38 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
             baseColor += float3(0.085, 0.040, 0.105) * night * puddle * (0.5 + 0.5 * weatherWet);
         }
         // Recompute view-dependent values with the rippled normal.
+        NdotV = saturate(dot(normal, viewDir));
+        NdotVClamped = max(NdotV, 1.0e-4);
+    }
+
+    // M14 character materials: skin (13), cloth (14), hair (15), shoe (16).
+    if (materialFlag > 12.5 && materialFlag < 16.5) {
+        float3 wp = in.worldPosition;
+        float fres = pow(1.0 - NdotV, 2.4);
+        if (materialFlag < 13.5) {
+            // Skin: soft top-light wrap and a warm rim instead of flat plastic.
+            baseColor *= 0.93 + 0.11 * saturate(normal.y * 0.5 + 0.5);
+            roughness = clamp(roughness * 0.86 + 0.04, 0.28, 0.72);
+            baseColor += float3(0.11, 0.060, 0.045) * fres * 0.24;
+        } else if (materialFlag < 14.5) {
+            // Cloth: woven micro-pattern and darker stitched seams.
+            float weave = 0.5 + 0.5 * sin(wp.x * 190.0 + wp.y * 60.0) * sin(wp.z * 190.0 + wp.y * 60.0);
+            float seamLine = smoothstep(0.060, 0.0, abs(fract(wp.y * 5.2 + wp.x * 0.15) - 0.5) - 0.012);
+            baseColor *= 0.90 + 0.13 * weave;
+            baseColor *= 1.0 - 0.16 * seamLine;
+            roughness = clamp(roughness + (weave - 0.5) * 0.10, 0.55, 1.0);
+        } else if (materialFlag < 15.5) {
+            // Hair: strand striations and a soft specular sheen.
+            float strand = 0.5 + 0.5 * sin((wp.x + wp.z) * 130.0 + wp.y * 40.0);
+            baseColor *= 0.86 + 0.18 * strand;
+            baseColor += float3(0.08, 0.07, 0.06) * fres * 0.18;
+            roughness = clamp(roughness - 0.06, 0.34, 0.85);
+        } else {
+            // Shoe leather: slightly polished with a restrained rim.
+            baseColor *= 0.94 + 0.08 * saturate(normal.y);
+            roughness = clamp(roughness * 0.88, 0.28, 0.80);
+            baseColor += float3(0.06, 0.06, 0.07) * fres * 0.12;
+        }
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
     }
@@ -1691,7 +1730,9 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     float puddle = saturate(wetMask);
     float reflectionRoughness = mix(0.42, 0.035, puddle);
     float roughnessFactor = saturate(1.0 - reflectionRoughness * 0.65);
-    float reflectionWeight = saturate(puddle * 1.15) * fresnel * roughnessFactor * 1.35 * postReflection;
+    // M14: High tier raises the ocean and wet-street reflection weight.
+    float m14ReflectBoost = 1.0 + saturate(frame.fogParams.y) * 0.35;
+    float reflectionWeight = saturate(puddle * 1.15) * fresnel * roughnessFactor * 1.35 * postReflection * m14ReflectBoost;
 
     // Multiply ambient occlusion into the lit scene, add wet reflections and
     // HDR bloom, then apply auto exposure. AO never touches the sky because
@@ -1711,6 +1752,15 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     // M9 sunset colour grade: a gentle warm lift when the sun is low.
     float sunset = saturate(1.0 - abs(frame.cycleParams.z) * 2.2) * (1.0 - night * 0.45);
     mapped = mix(mapped, mapped * float3(1.08, 0.965, 0.88), 0.32 * sunset);
+
+    // M14 time-of-day colour grade and film-camera tone curve.
+    float m14Warmth = clamp(frame.bloomParams.z * 4.0, -1.0, 1.0);
+    float m14Filmic = saturate(frame.bloomParams.w);
+    mapped = mix(mapped, mapped * float3(1.0 + 0.085 * m14Warmth, 1.0 + 0.025 * m14Warmth, 1.0 - 0.070 * m14Warmth),
+                 abs(m14Warmth) * 0.55);
+    float3 m14Clamped = saturate(mapped);
+    float3 m14Curve = m14Clamped * m14Clamped * (3.0 - 2.0 * m14Clamped);
+    mapped = mix(mapped, m14Curve, 0.22 * m14Filmic);
 
     // M9 vignette: soft corner falloff, always subtle.
     float2 centered = uv * 2.0 - 1.0;

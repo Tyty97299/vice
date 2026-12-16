@@ -8,27 +8,57 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.3.1 (build 15) — Launch Crash Hotfix
+## Status: v1.4.0 (build 16) — M14 Look Pass
 
-Vice 1.3.1 is the current release. It builds on v1.3.0 (M13 combat, firearms
-and consequences) and keeps every earlier feature.
+Vice 1.4.0 is the current release. It builds on v1.3.1 (launch crash hotfix,
+LayoutSafety) and v1.3.0 (M13 combat, firearms and consequences), and keeps
+every earlier feature.
 
-### v1.3.1 launch crash fix
+### M14 look pass
 
-- Fixed the launch crash `"Unable to activate constraint with anchors
-  UIButton.trailing and UIViewSafeAreaLayoutGuide.trailing because they have no
-  common ancestor"` thrown from `GameViewController.configureM13Controls()`.
-  `configureHierarchy()` now adds every subview to `view` before any configure
-  step activates constraints.
-- Added `Vice/App/LayoutSafety.swift`: `viceActivateConstraints` checks that
-  both constraint items share a common ancestor before activation. A bad
-  constraint is logged to the `Layout` diagnostics category and skipped so the
-  game still starts.
-- Routed every constraint activation in the app through the safe helper and
-  audited subview order and `translatesAutoresizingMaskIntoConstraints`.
-- Added a self-test source-order check that parses
-  `Vice/App/GameViewController.swift` and fails if a view is constrained before
-  its `addSubview` appears.
+- **Player view and hands**: `M14PlayerView` draws first-person leather gloves,
+  jacket sleeves and the held pistol or shotgun, driven by `M14ViewModelAnimator`.
+  It has sway, walk/sprint bob, recoil kick, reload motion (magazine drop / pump
+  slide) and lowers the weapon while sprinting. `M14CameraRig` widens the
+  over-the-shoulder offset, adds shoulder swap (`SWAP` button), wall collision,
+  eye and distance smoothing, and FOV that widens slightly with speed and narrows
+  while aiming.
+- **Character quality**: `CharacterAnimationState` adds gun-hold and crouch
+  blends driven from weapon and aim state; worker, tourist and athlete hats, a
+  front placket, collar, waist, sleeve and trouser cuffs add cloth seams. The
+  shader now gives skin a soft wrap and warm rim, cloth a woven pattern and seam
+  lines, hair strand sheen and shoes a light polish.
+- **World density and materials**: new appended prototypes (269...279) add
+  parking meters, trash bags, newspaper boxes, planters, traffic cones, road
+  work signs, beach umbrellas, beach chairs, satellite dishes and rooftop HVAC
+  units, plus a contact-shadow quad. They are placed per chunk with caps and
+  distance culling. Shop signs now read full names in the original block font:
+  LUNA BOUTIQUE, PALMS HARDWARE, TIDE MART and MARISOL GARAGE. Existing palms
+  keep their wind-swaying fronds; road decals, drains, manholes, patches, tar
+  seams and parked cars stay in place.
+- **Light and colour**: graded sky with a warm horizon band, time-of-day colour
+  grade, film-camera tone curve, stronger wet-street and ocean reflection
+  weight on High, a distant horizon haze band, warm pools under every street
+  lamp and in front of the shops, contact shadows under cars and people, and
+  slightly stronger subtle bloom and film grain. Low and Medium still run.
+- **Performance guard**: `M14PropCatalog` caps every prop kind per frame
+  (192 new props and 48 contact shadows per frame, 64 per prototype), limits
+  street placements to 34 and rooftop placements to 10 per chunk, culls by
+  distance and keeps the IPA far below 1 GB. The self-test checks the new prop,
+  material and camera systems and their caps.
+
+The v1.3.1 layout rule still applies: every new view is added to its parent
+before any constraint mentions it, and all constraint activation goes through
+`viceActivateConstraints` in `Vice/App/LayoutSafety.swift`.
+
+### v1.3.1 launch crash fix (kept)
+
+- `GameViewController.configureHierarchy()` adds every subview to `view` before
+  any configure step activates constraints.
+- `viceActivateConstraints` checks that both constraint items share a common
+  ancestor; a bad constraint is logged to the `Layout` category and skipped.
+- The self-test parses `GameViewController.swift` and fails if a view is
+  constrained before its `addSubview` appears.
 
 The sections below describe the original M1 renderer showcase and are kept for
 history.
@@ -99,11 +129,11 @@ xcodebuild -project Vice.xcodeproj -scheme Vice \
 
 `.github/workflows/build-ipa.yml` runs on every push and on manual dispatch. It
 draws the app icon with `Tools/make_icon.py`, builds an unsigned app, packs
-`Payload/Vice.app` into `Vice_v1.3.1.ipa`, checks that the bundle contains
+`Payload/Vice.app` into `Vice_v1.4.0.ipa`, checks that the bundle contains
 `Info.plist`, `default.metallib`, and `Assets.car`, uploads the IPA as the
-`Vice_v1.3.1-ipa` artifact, and attaches it to the release tagged `v1.3.1`.
+`Vice_v1.4.0-ipa` artifact, and attaches it to the release tagged `v1.4.0`.
 Before building, it compiles and runs `Tools/M1SelfTest/main.swift` on macOS to
-check the M1 to M13.1 math and gameplay checks plus the layout source-order
+check the M1 to M14 math and gameplay checks plus the layout source-order
 check.
 
 Install the unsigned IPA with Sideloadly or AltStore from a computer, signed

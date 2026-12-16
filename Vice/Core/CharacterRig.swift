@@ -34,6 +34,9 @@ struct CharacterAnimationState: Equatable {
     var sitBlend: Float = 0.0
     /// M9: previous yaw for turn-rate lean estimation.
     var lastYaw: Float = 0.0
+    /// M14: firearm hold and crouched aiming blends.
+    var gunHoldBlend: Float = 0.0
+    var crouchBlend: Float = 0.0
 }
 
 struct CharacterPartInstance {
@@ -67,7 +70,9 @@ enum CharacterRig {
         _ current: CharacterAnimationState,
         state: PlayerState,
         deltaTime: Float,
-        landed: Bool
+        landed: Bool,
+        gunHoldTarget: Float = 0.0,
+        crouchTarget: Float = 0.0
     ) -> CharacterAnimationState {
         let dt = min(max(deltaTime.isFinite ? deltaTime : 0.0, 0.0), 0.1)
         var next = current
@@ -105,6 +110,8 @@ enum CharacterRig {
             next.getUpTimer = max(0.0, current.getUpTimer - dt)
         }
         next.exitCarBlend = approach(current.exitCarBlend, 0.0, dt: dt, rate: 3.2)
+        next.gunHoldBlend = approach(current.gunHoldBlend, clamp01(gunHoldTarget), dt: dt, rate: 7.5)
+        next.crouchBlend = approach(current.crouchBlend, clamp01(crouchTarget), dt: dt, rate: 7.0)
         if landed && state.grounded {
             next.landingTimer = landingDuration
         } else {
@@ -182,6 +189,8 @@ enum CharacterRig {
         next.enterCarBlend = 0.0
         next.exitCarBlend = 0.0
         next.landingTimer = max(0.0, current.landingTimer - dt)
+        next.gunHoldBlend = approach(current.gunHoldBlend, 0.0, dt: dt, rate: 6.0)
+        next.crouchBlend = approach(current.crouchBlend, 0.0, dt: dt, rate: 6.0)
         next.fallBlend = approach(current.fallBlend, 0.0, dt: dt, rate: 6.0)
         next.getUpTimer = max(0.0, current.getUpTimer - dt)
         next.turnLean = approach(current.turnLean, clamp(turnRate, min: -0.35, max: 0.35), dt: dt, rate: 5.0)
@@ -281,6 +290,8 @@ enum CharacterRig {
         let enter = smooth(max(animation.enterCarBlend, animation.exitCarBlend))
         let sit = clamp01(animation.sitBlend) * (1.0 - enter)
         let fall = clamp01(animation.fallBlend)
+        let crouch = clamp01(animation.crouchBlend) * (1.0 - enter) * (1.0 - sit)
+        let gun = clamp01(animation.gunHoldBlend) * (1.0 - enter) * (1.0 - sit)
         let getUp = clamp01(animation.getUpTimer / 0.72) * (1.0 - enter) * (1.0 - sit)
         let air = clamp01(animation.airBlend) * (1.0 - 0.65 * fall)
         let move = clamp01(animation.moveBlend) * (1.0 - enter)
@@ -480,6 +491,29 @@ enum CharacterRig {
             elbowBendL = mix(elbowBendL, 0.78, e)
             elbowBendR = mix(elbowBendR, 0.68, e)
             legOutExtra = mix(legOutExtra, 0.10, e)
+        }
+
+        // M14 crouched aiming: knees bend, hips drop and the torso leans in.
+        if crouch > 0.0001 {
+            let c = crouch
+            hipsOffsetY -= 0.20 * c
+            torsoPitch = mix(torsoPitch, 0.26, c)
+            headPitch = mix(headPitch, -0.10, c)
+            thighForwardL += 0.34 * c
+            thighForwardR += 0.34 * c
+            kneeBendL += 0.52 * c
+            kneeBendR += 0.52 * c
+        }
+        // M14 gun-holding pose: both arms forward, elbows bent, torso turned.
+        if gun > 0.0001 {
+            let g = gun
+            torsoYaw = mix(torsoYaw, -0.10, g)
+            armForwardL = mix(armForwardL, 0.78, g)
+            armForwardR = mix(armForwardR, 0.86, g)
+            elbowBendL = mix(elbowBendL, 1.05, g)
+            elbowBendR = mix(elbowBendR, 1.18, g)
+            armOut = mix(armOut, 0.18, g)
+            headPitch = mix(headPitch, -0.04, g)
         }
 
         // M9 joint limits: every joint stays inside its authored range so

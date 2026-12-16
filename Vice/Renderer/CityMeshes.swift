@@ -175,6 +175,18 @@ extension ProceduralMesh {
         result.append(makeCityPrototype { $0.addM13Dust() })
         result.append(makeCityPrototype { $0.addM13Blood() })
         result.append(makeCityPrototype { $0.addM13Casing() })
+        // M14 street, rooftop and contact-shadow props.
+        result.append(makeCityPrototype { $0.addM14ParkingMeter() })
+        result.append(makeCityPrototype { $0.addM14TrashBag() })
+        result.append(makeCityPrototype { $0.addM14NewspaperBox() })
+        result.append(makeCityPrototype { $0.addM14Planter() })
+        result.append(makeCityPrototype { $0.addM14TrafficCone() })
+        result.append(makeCityPrototype { $0.addM14RoadWorkSign() })
+        result.append(makeCityPrototype { $0.addM14Umbrella() })
+        result.append(makeCityPrototype { $0.addM14BeachChair() })
+        result.append(makeCityPrototype { $0.addM14SatelliteDish() })
+        result.append(makeCityPrototype { $0.addM14RooftopUnit() })
+        result.append(makeCityPrototype { $0.addM14ContactShadow() })
         return result
     }
 

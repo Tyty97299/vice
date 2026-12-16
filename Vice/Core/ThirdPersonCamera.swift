@@ -46,7 +46,8 @@ enum ThirdPersonCamera {
         yaw: Float,
         pitch: Float,
         distance: Float,
-        world: CityCollisionWorld
+        world: CityCollisionWorld,
+        shoulderOffset: Float = ThirdPersonCamera.shoulderOffset
     ) -> CameraPose {
         let safeYaw = yaw.isFinite ? yaw : 0.0
         let safePitch = min(max(pitch.isFinite ? pitch : defaultPitch, minPitch), maxPitch)
@@ -60,15 +61,16 @@ enum ThirdPersonCamera {
         )
 
         // Pull the camera in when a building blocks the line behind the shoulder.
+        let safeShoulder = shoulderOffset.isFinite ? shoulderOffset : ThirdPersonCamera.shoulderOffset
         var chosen = wantedDistance
         var step = wantedDistance
         while step >= minDistance {
-            let candidate = baseTarget - dir * step + rightVector * shoulderOffset
+            let candidate = baseTarget - dir * step + rightVector * safeShoulder
             if !world.isPointBlocked(
                 x: candidate.x,
                 y: candidate.y,
                 z: candidate.z,
-                margin: 0.28
+                margin: M14CameraRig.collisionMargin
             ) {
                 chosen = step
                 break
@@ -76,7 +78,7 @@ enum ThirdPersonCamera {
             chosen = minDistance
             step -= 0.3
         }
-        var eye = baseTarget - dir * chosen + rightVector * shoulderOffset
+        var eye = baseTarget - dir * chosen + rightVector * safeShoulder
         let ground = world.groundHeight(x: eye.x, z: eye.z)
         if eye.y < ground + 0.35 {
             eye.y = ground + 0.35

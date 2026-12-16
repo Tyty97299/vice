@@ -647,11 +647,12 @@ final class FirstRunCardView: UIView {
                 .kern: 2.4
             ]
         )
+        let quickControls = "\(M14Version.marketing) · QUICK CONTROLS"
         let subtitleLabel = M7Style.label(
-            "1.3.1 · QUICK CONTROLS", size: 9, weight: .heavy, color: M7Style.cyan
+            quickControls, size: 9, weight: .heavy, color: M7Style.cyan
         )
         subtitleLabel.attributedText = NSAttributedString(
-            string: "1.3.1 · QUICK CONTROLS",
+            string: quickControls,
             attributes: [
                 .font: UIFont.systemFont(ofSize: 9, weight: .heavy),
                 .foregroundColor: M7Style.cyan,

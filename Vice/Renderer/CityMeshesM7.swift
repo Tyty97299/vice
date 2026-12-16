@@ -308,14 +308,14 @@ extension MeshBuilder {
             )
         }
 
-        // Sign band and LUNA neon letters.
+        // Sign band and full LUNA BOUTIQUE neon letters.
         addRoundedBox(
             center: SIMD3<Float>(0.0, 3.14, fz - 0.07),
-            size: SIMD3<Float>(5.10, 0.58, 0.12), roundness: 0.3,
+            size: SIMD3<Float>(5.68, 0.58, 0.12), roundness: 0.3,
             color: dark, params: darkParams
         )
         addM7SignText(
-            "LUNA", centerX: 0.0, centerY: 3.14, z: fz - 0.15, cell: 0.17,
+            "LUNA BOUTIQUE", centerX: 0.0, centerY: 3.14, z: fz - 0.15, cell: 0.069,
             color: SIMD3<Float>(1.0, 0.62, 0.60), params: SIMD4<Float>(0.0, 0.28, 3.4, 3.0)
         )
         for side in [Float(-1.0), Float(1.0)] {
@@ -602,14 +602,14 @@ extension MeshBuilder {
             color: SIMD3<Float>(0.92, 0.68, 0.10), params: orangeParams
         )
 
-        // Sign band: HARDWARE in warm white and orange.
+        // Sign band: PALMS HARDWARE in warm white and orange.
         addRoundedBox(
             center: SIMD3<Float>(0.0, 3.20, fz - 0.08),
-            size: SIMD3<Float>(5.75, 0.60, 0.13), roundness: 0.25,
+            size: SIMD3<Float>(6.15, 0.60, 0.13), roundness: 0.25,
             color: dark, params: darkParams
         )
         addM7SignText(
-            "HARDWARE", centerX: 0.0, centerY: 3.20, z: fz - 0.165, cell: 0.090,
+            "PALMS HARDWARE", centerX: 0.0, centerY: 3.20, z: fz - 0.165, cell: 0.070,
             color: SIMD3<Float>(1.0, 0.74, 0.30), params: SIMD4<Float>(0.0, 0.28, 3.2, 3.0)
         )
 
@@ -742,19 +742,19 @@ extension MeshBuilder {
             )
         }
 
-        // Sign band: GARAGE in white with a red underline.
+        // Sign band: MARISOL GARAGE in white with a red underline.
         addRoundedBox(
             center: SIMD3<Float>(0.0, 3.48, fz - 0.08),
             size: SIMD3<Float>(6.90, 0.56, 0.13), roundness: 0.25,
             color: navy, params: navyParams
         )
         addM7SignText(
-            "GARAGE", centerX: 0.0, centerY: 3.48, z: fz - 0.165, cell: 0.120,
+            "MARISOL GARAGE", centerX: 0.0, centerY: 3.48, z: fz - 0.165, cell: 0.078,
             color: SIMD3<Float>(0.98, 0.98, 1.0), params: SIMD4<Float>(0.0, 0.25, 3.0, 3.0)
         )
         addBox(
             center: SIMD3<Float>(0.0, 3.255, fz - 0.15),
-            size: SIMD3<Float>(4.70, 0.045, 0.055),
+            size: SIMD3<Float>(5.90, 0.045, 0.055),
             color: red, params: SIMD4<Float>(0.0, 0.3, 2.2, 3.0)
         )
 

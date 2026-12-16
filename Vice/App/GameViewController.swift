@@ -52,6 +52,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private let aimButton = UIButton(type: .custom)
     private let dodgeButton = UIButton(type: .custom)
     private let reloadButton = UIButton(type: .custom)
+    // M14 shoulder swap and first-person player view.
+    private let shoulderButton = UIButton(type: .custom)
+    private let playerView = M14PlayerView(frame: .zero)
     private let crosshairView = M13CrosshairView(frame: .zero)
     private let weaponHUDView = M13WeaponHUDView(frame: .zero)
     private let vehiclePanel = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
@@ -207,6 +210,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         cameraInputView.isMultipleTouchEnabled = true
         view.addSubview(cameraInputView)
         configureCameraGestures()
+        playerView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(playerView)
 
         view.addSubview(hud)
         minimapView.translatesAutoresizingMaskIntoConstraints = false
@@ -239,6 +244,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         view.addSubview(aimButton)
         view.addSubview(dodgeButton)
         view.addSubview(reloadButton)
+        view.addSubview(shoulderButton)
         view.addSubview(cashHUD)
         view.addSubview(missionHUD)
         view.addSubview(performanceOverlay)
@@ -657,12 +663,14 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         configureActionButton(aimButton, title: "AIM", accessibility: "Toggle shoulder aim")
         configureActionButton(dodgeButton, title: "DODGE", accessibility: "Dodge with brief invulnerability")
         configureActionButton(reloadButton, title: "RELOAD", accessibility: "Reload equipped firearm")
+        configureActionButton(shoulderButton, title: "SWAP", accessibility: "Swap camera shoulder")
         let style: [(UIButton, UIColor, CGFloat)] = [
             (punchButton, M7Style.coral, 31),
             (heavyButton, M7Style.gold, 27),
             (aimButton, M7Style.cyan, 26),
             (dodgeButton, .white, 26),
-            (reloadButton, M7Style.mint, 26)
+            (reloadButton, M7Style.mint, 26),
+            (shoulderButton, M7Style.cyan, 26)
         ]
         for (button, accent, radius) in style {
             button.layer.cornerRadius = radius
@@ -676,7 +684,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         aimButton.addTarget(self, action: #selector(aimTapped), for: .touchUpInside)
         dodgeButton.addTarget(self, action: #selector(dodgeDown), for: .touchDown)
         reloadButton.addTarget(self, action: #selector(reloadTapped), for: .touchUpInside)
-        for button in [punchButton, heavyButton, aimButton, dodgeButton, reloadButton] {
+        shoulderButton.addTarget(self, action: #selector(shoulderTapped), for: .touchUpInside)
+        for button in [punchButton, heavyButton, aimButton, dodgeButton, reloadButton, shoulderButton] {
             button.addTarget(self, action: #selector(buttonUpVisual(_:)), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
         }
         let action = CGFloat(TouchLayout.actionSize)
@@ -709,6 +718,16 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             reloadButton.bottomAnchor.constraint(equalTo: aimButton.topAnchor, constant: -gap),
             reloadButton.widthAnchor.constraint(equalToConstant: medium),
             reloadButton.heightAnchor.constraint(equalToConstant: medium),
+
+            shoulderButton.trailingAnchor.constraint(equalTo: reloadButton.trailingAnchor),
+            shoulderButton.bottomAnchor.constraint(equalTo: reloadButton.topAnchor, constant: -gap),
+            shoulderButton.widthAnchor.constraint(equalToConstant: medium),
+            shoulderButton.heightAnchor.constraint(equalToConstant: medium),
+
+            playerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            playerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            playerView.topAnchor.constraint(equalTo: view.topAnchor),
+            playerView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             crosshairView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             crosshairView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
@@ -1149,6 +1168,14 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         renderer?.requestReload()
     }
 
+    @objc private func shoulderTapped() {
+        renderer?.toggleShoulder()
+        audio.playCue(.uiClick)
+        if let renderer = renderer {
+            refreshVehicleUI(renderer.worldSnapshot())
+        }
+    }
+
     @objc private func hornDown() {
         hornButton.alpha = 0.7
         renderer?.setHornHeld(true)
@@ -1496,6 +1523,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         m12HUD.update(stats: stats)
         crosshairView.update(stats: stats)
         weaponHUDView.update(stats: stats)
+        playerView.update(stats: stats)
         downOverlay.update(stats: stats)
         if stats.playerDownActive { view.bringSubviewToFront(downOverlay) }
         if eventPicker.isShowing, stats.readyEventID == nil { dismissEventPicker() }
@@ -1571,7 +1599,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         } else {
             interactButton.isHidden = true
         }
-        let combatButtons = [punchButton, heavyButton, aimButton, dodgeButton, reloadButton]
+        let combatButtons = [punchButton, heavyButton, aimButton, dodgeButton, reloadButton, shoulderButton]
         if stats.inCar || stats.playerDownActive {
             for button in combatButtons { button.isHidden = true }
         }
@@ -1611,6 +1639,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         reloadButton.isHidden = !firearm
         reloadButton.alpha = firearm ? (stats.m13ReloadProgress > 0.0 ? 0.45 : 1.0) : 0.0
         reloadButton.setTitle(stats.m13ReloadProgress > 0.0 ? "RELOADING" : "RELOAD", for: .normal)
+        shoulderButton.isHidden = false
+        shoulderButton.alpha = 0.9
+        shoulderButton.setTitle(stats.m14ShoulderLeft ? "SWAP L" : "SWAP R", for: .normal)
         jumpButton.isHidden = false
         runButton.isHidden = false
         sprintButton.isHidden = false
@@ -1820,9 +1851,9 @@ final class GameHUDView: UIView {
         )
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        titleLabel.accessibilityLabel = "Vice 1.3.1 build 15"
+        titleLabel.accessibilityLabel = "Vice \(M14Version.marketing) build \(M14Version.build)"
 
-        editionLabel.text = "1.3.1"
+        editionLabel.text = M14Version.marketing
         editionLabel.font = UIFont.systemFont(ofSize: 9, weight: .heavy)
         editionLabel.textColor = UIColor(white: 1.0, alpha: 0.86)
         editionLabel.backgroundColor = M7Style.cyan.withAlphaComponent(0.22)
@@ -1835,7 +1866,7 @@ final class GameHUDView: UIView {
             editionLabel.heightAnchor.constraint(equalToConstant: 20)
         ])
 
-        subtitleLabel.text = "MARISOL · WANTED · 1.3.1"
+        subtitleLabel.text = "MARISOL · WANTED · \(M14Version.marketing)"
         subtitleLabel.font = UIFont.systemFont(ofSize: 9, weight: .medium)
         subtitleLabel.textColor = UIColor(white: 1.0, alpha: 0.68)
 

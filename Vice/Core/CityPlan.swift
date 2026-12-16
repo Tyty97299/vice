@@ -186,7 +186,11 @@ enum CityProto {
     static let m13Blood = m13Dust + 1
     static let m13Casing = m13Blood + 1
     static let m13EffectCount = 6
-    static let prototypeCount = m13EffectBase + m13EffectCount
+    // M14 street, rooftop and contact-shadow props appended after M13 so
+    // every existing prototype index stays stable.
+    static let m14PropBase = m13EffectBase + m13EffectCount
+    static let m14PropCount = M14PropCatalog.count
+    static let prototypeCount = m14PropBase + m14PropCount
     /// Helicopter rotor hub offset in helicopter body local space.
     static let heliRotorLocalY: Float = 1.32
     static let heliRotorLocalZ: Float = 0.15
@@ -280,7 +284,9 @@ enum CityProto {
         switch prototype {
         case bench, bin, hydrant, roadSign, busStop, spikeStrip, roadblockBarrier, cashBundle,
              decalCrosswalk, decalManhole, decalDrain, decalPatch, decalStain,
-             propACUnit, propBalcony, propLaundry, propUtilityPole, propTrash, propWiper, propSpray, propNeonTube:
+             propACUnit, propBalcony, propLaundry, propUtilityPole, propTrash, propWiper, propSpray, propNeonTube,
+             m14PropBase, m14PropBase + 1, m14PropBase + 2, m14PropBase + 3, m14PropBase + 4,
+             m14PropBase + 5, m14PropBase + 6, m14PropBase + 7, m14PropBase + 10:
             return true
         default:
             return false
@@ -505,6 +511,128 @@ enum CityPlan {
         return blockChunk(coord: coord, center: center)
     }
 
+    struct M14Placement {
+        let kind: M14PropKind
+        let x: Float
+        let y: Float
+        let z: Float
+        let yaw: Float
+        let scale: Float
+    }
+
+    /// Deterministic M14 prop placement. Each chunk gets a fixed list that
+    /// fits inside `M14PropCatalog.maxPlantedPerChunk`; the renderer culls and
+    /// caps the list again per frame.
+    static func m14Placements(cx: Float, cz: Float, col: Int, row: Int, isBeach: Bool) -> [M14Placement] {
+        var out: [M14Placement] = []
+        func jitter(_ salt: UInt64) -> Float {
+            (random(col: col, row: row, salt: salt) - 0.5) * 1.6
+        }
+        if isBeach {
+            let gy = promenadeGroundY
+            for k in 0..<5 {
+                out.append(M14Placement(
+                    kind: .parkingMeter, x: cx - 60.0 + Float(k) * 29.0 + jitter(UInt64(700 + k)),
+                    y: gy, z: -460.2 + jitter(UInt64(720 + k)) * 0.3,
+                    yaw: 0.15 + Float(k) * 0.3, scale: 1.0
+                ))
+            }
+            for (k, dx) in [Float(-48.0), Float(-6.0), Float(36.0)].enumerated() {
+                out.append(M14Placement(
+                    kind: .trashBag, x: cx + dx + jitter(UInt64(730 + k)), y: gy,
+                    z: -481.2 + jitter(UInt64(740 + k)) * 0.4, yaw: Float(k) * 1.3, scale: 1.0
+                ))
+            }
+            for (k, dx) in [Float(-30.0), Float(18.0), Float(55.0)].enumerated() {
+                out.append(M14Placement(
+                    kind: .newspaperBox, x: cx + dx, y: gy, z: -461.8,
+                    yaw: 0.08 * Float(k), scale: 1.0
+                ))
+            }
+            for (k, dx) in [Float(-52.0), Float(-14.0), Float(24.0), Float(58.0)].enumerated() {
+                out.append(M14Placement(
+                    kind: .planter, x: cx + dx + jitter(UInt64(750 + k)), y: gy,
+                    z: -468.2 + (k % 2 == 0 ? -0.6 : 0.8), yaw: Float(k) * 0.5, scale: 1.0
+                ))
+            }
+            for (k, dx) in [Float(-47.5), Float(-43.0), Float(35.0), Float(38.5), Float(42.0), Float(45.5)].enumerated() {
+                out.append(M14Placement(
+                    kind: .trafficCone, x: cx + dx, y: gy,
+                    z: -458.4 - Float(k % 2) * 0.5, yaw: Float(k) * 0.7, scale: 1.0
+                ))
+            }
+            for (k, dx) in [Float(-49.5), Float(47.0)].enumerated() {
+                out.append(M14Placement(
+                    kind: .roadWorkSign, x: cx + dx, y: gy, z: -459.3,
+                    yaw: k == 0 ? 0.18 : -0.22, scale: 1.0
+                ))
+            }
+            for (k, dx) in [Float(-48.0), Float(-22.0), Float(10.0), Float(40.0), Float(62.0)].enumerated() {
+                let ux = cx + dx + jitter(UInt64(760 + k)) * 0.6
+                let uz = -500.0 + Float(k % 3) * 2.2 - Float(k % 2) * 1.5
+                out.append(M14Placement(
+                    kind: .umbrella, x: ux, y: sandGroundY, z: uz,
+                    yaw: Float(k) * 0.9, scale: 1.0
+                ))
+                out.append(M14Placement(
+                    kind: .beachChair, x: ux + 1.3, y: sandGroundY, z: uz + 0.8,
+                    yaw: 0.45 * Float(k % 3) - 0.2, scale: 1.0
+                ))
+            }
+        } else {
+            let gy = blockGroundY
+            let edge: Float = 62.0
+            for (k, dz) in [Float(-44.0), Float(-16.0), Float(14.0), Float(42.0)].enumerated() {
+                let zj = (random(col: col, row: row, salt: UInt64(800 + k)) - 0.5) * 4.0
+                out.append(M14Placement(
+                    kind: .parkingMeter, x: cx - edge, y: gy, z: cz + dz + zj,
+                    yaw: -Float.pi * 0.5, scale: 1.0
+                ))
+                out.append(M14Placement(
+                    kind: .parkingMeter, x: cx + edge, y: gy, z: cz + dz - zj,
+                    yaw: Float.pi * 0.5, scale: 1.0
+                ))
+            }
+            for (k, dz) in [Float(-56.0), Float(8.0), Float(58.0)].enumerated() {
+                let side: Float = k % 2 == 0 ? -1.0 : 1.0
+                out.append(M14Placement(
+                    kind: .trashBag, x: cx + side * 59.0, y: gy, z: cz + dz + jitter(UInt64(810 + k)) * 0.4,
+                    yaw: Float(k) * 1.1, scale: 1.0
+                ))
+            }
+            for (k, dz) in [Float(-34.0), Float(30.0)].enumerated() {
+                let side: Float = k == 0 ? -1.0 : 1.0
+                out.append(M14Placement(
+                    kind: .newspaperBox, x: cx + side * 60.5, y: gy, z: cz + dz,
+                    yaw: side > 0 ? Float.pi * 0.5 : -Float.pi * 0.5, scale: 1.0
+                ))
+            }
+            for (k, dz) in [Float(-54.0), Float(-26.0), Float(24.0), Float(54.0)].enumerated() {
+                let side: Float = k % 2 == 0 ? 1.0 : -1.0
+                out.append(M14Placement(
+                    kind: .planter, x: cx + side * 60.0, y: gy, z: cz + dz,
+                    yaw: Float(k) * 0.4, scale: 1.0
+                ))
+            }
+            for (k, corner) in [SIMD2<Float>(-65.0, -64.0), SIMD2<Float>(65.0, -63.0), SIMD2<Float>(-64.0, 65.0), SIMD2<Float>(65.0, 64.0)].enumerated() {
+                out.append(M14Placement(
+                    kind: .trafficCone, x: cx + corner.x + Float(k % 2) * 1.6, y: gy,
+                    z: cz + corner.y, yaw: Float(k) * 0.6, scale: 1.0
+                ))
+            }
+            for (k, corner) in [SIMD2<Float>(-61.5, -59.0), SIMD2<Float>(61.5, 60.0)].enumerated() {
+                out.append(M14Placement(
+                    kind: .roadWorkSign, x: cx + corner.x, y: gy, z: cz + corner.y,
+                    yaw: corner.x < 0 ? -Float.pi * 0.5 : Float.pi * 0.5, scale: 1.0
+                ))
+            }
+        }
+        if out.count > M14PropCatalog.maxPlantedPerChunk {
+            out.removeLast(out.count - M14PropCatalog.maxPlantedPerChunk)
+        }
+        return out
+    }
+
     private static func beachChunk(coord: CityChunkCoord, center: SIMD2<Float>) -> CityChunkSpec {
         let cx = center.x
         var instances: [CityInstanceSpec] = []
@@ -727,6 +855,40 @@ enum CityPlan {
                     position: SIMD3<Float>(cx + tubeX, promenadeGroundY + 2.42, -461.55),
                     yaw: 0.0,
                     scale: SIMD3<Float>(1.1, 1.0, 1.0)
+                )
+            ))
+        }
+        // M14: warm pools under every lamp and in front of the shops.
+        for k in 0..<5 {
+            let lampX = cx - 56.0 + Float(k) * 28.0
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.pool(wordIndex: 2),
+                transform: yawTransform(
+                    position: SIMD3<Float>(lampX, promenadeGroundY + 0.016, -461.5),
+                    yaw: 0.0,
+                    scale: SIMD3<Float>(3.1, 1.0, 2.2)
+                )
+            ))
+        }
+        let shopPoolXs: [Float] = coord.col == 3 ? [-66.0, -10.0, 56.0] : (coord.col == 4 ? [94.0] : [])
+        for shopX in shopPoolXs {
+            instances.append(CityInstanceSpec(
+                prototype: CityProto.pool(wordIndex: 2),
+                transform: yawTransform(
+                    position: SIMD3<Float>(shopX, promenadeGroundY + 0.018, -464.6),
+                    yaw: 0.0,
+                    scale: SIMD3<Float>(4.0, 1.0, 2.4)
+                )
+            ))
+        }
+        // M14 street props on the promenade and sand.
+        for placement in m14Placements(cx: cx, cz: cz, col: coord.col, row: coord.row, isBeach: true).prefix(M14PropCatalog.maxPlantedPerChunk) {
+            instances.append(CityInstanceSpec(
+                prototype: placement.kind.prototypeIndex,
+                transform: yawTransform(
+                    position: SIMD3<Float>(placement.x, placement.y, placement.z),
+                    yaw: placement.yaw,
+                    scale: SIMD3<Float>(repeating: placement.scale)
                 )
             ))
         }
@@ -1222,6 +1384,45 @@ enum CityPlan {
                 yaw: 0.0
             )
         ))
+        // M14 street props along the block sidewalks.
+        for placement in m14Placements(cx: cx, cz: cz, col: col, row: row, isBeach: false).prefix(M14PropCatalog.maxPlantedPerChunk) {
+            instances.append(CityInstanceSpec(
+                prototype: placement.kind.prototypeIndex,
+                transform: yawTransform(
+                    position: SIMD3<Float>(placement.x, placement.y, placement.z),
+                    yaw: placement.yaw,
+                    scale: SIMD3<Float>(repeating: placement.scale)
+                )
+            ))
+        }
+        // M14 rooftop units and satellite dishes sit clear of the roof crown.
+        var rooftopCount = 0
+        for (index, building) in buildings.enumerated() {
+            let roofY = blockGroundY + Float(building.floors) * floorHeight + 0.06
+            let side: Float = index % 2 == 0 ? 1.0 : -1.0
+            if index % 2 == 0, rooftopCount < M14PropCatalog.maxRooftopPerChunk {
+                instances.append(CityInstanceSpec(
+                    prototype: M14PropKind.rooftopUnit.prototypeIndex,
+                    transform: yawTransform(
+                        position: SIMD3<Float>(building.centerX + side * 3.8, roofY, building.centerZ - 2.6),
+                        yaw: 0.2 * Float(index % 4),
+                        scale: SIMD3<Float>(repeating: 1.0)
+                    )
+                ))
+                rooftopCount += 1
+            }
+            if index % 3 == 1, rooftopCount < M14PropCatalog.maxRooftopPerChunk {
+                instances.append(CityInstanceSpec(
+                    prototype: M14PropKind.satelliteDish.prototypeIndex,
+                    transform: yawTransform(
+                        position: SIMD3<Float>(building.centerX - side * 4.2, roofY, building.centerZ + 3.4),
+                        yaw: 0.6 * Float(index % 5),
+                        scale: SIMD3<Float>(repeating: 1.0)
+                    )
+                ))
+                rooftopCount += 1
+            }
+        }
 
         return CityChunkSpec(
             coord: coord,

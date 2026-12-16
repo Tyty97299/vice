@@ -638,7 +638,7 @@ checkEqual(CityProto.building(style: .modern, floors: 14), 29, "last building pr
 checkEqual(CityProto.signBase, 30, "sign prototype base index")
 checkEqual(CityProto.signCount, 10, "ten neon sign prototypes")
 checkEqual(CityProto.player, 42, "player prototype index")
-checkEqual(CityProto.prototypeCount, 269, "269 shared prototypes including M12 and M13")
+checkEqual(CityProto.prototypeCount, 280, "280 shared prototypes including M12, M13 and M14")
 
 var deterministicCity = true
 var sameChunkInstances = 0
@@ -2373,7 +2373,7 @@ checkEqual(CityProto.storeGarage, 200, "garage storefront prototype index")
 checkEqual(CityProto.cashBundle, 201, "cash wad prototype index")
 checkEqual(CityProto.missionBeaconGold, 202, "gold mission beacon prototype index")
 checkEqual(CityProto.missionBeaconCyan, 203, "cyan mission beacon prototype index")
-checkEqual(CityProto.prototypeCount, 269, "269 shared prototypes including M7, M9, M11, M12 and M13")
+checkEqual(CityProto.prototypeCount, 280, "280 shared prototypes including M7, M9, M11, M12, M13 and M14")
 checkEqual(CityProto.store(kind: .clothing), CityProto.storeClothing, "store prototype lookup for clothing")
 checkEqual(CityProto.store(kind: .garage), CityProto.storeGarage, "store prototype lookup for garage")
 
@@ -3754,7 +3754,7 @@ checkEqual(m9ScaledPalette.count, 16, "M9 scaled pose still builds a full palett
 
 // Prototype, LOD and frame budgets: layout is fixed, tiers are ordered, and
 // per-frame counters never grow past their caps over many frames.
-checkEqual(CityProto.prototypeCount, 269, "M9 city catalog ends at prototype 217 before M11, M12 and M13 append to 269")
+checkEqual(CityProto.prototypeCount, 280, "M9 city catalog ends at prototype 217 before M11, M12, M13 and M14 append to 280")
 checkEqual(M9PrototypeBudget.cityTotalCount, 217, "M9 prototype budget matches the city catalog")
 checkEqual(M9PrototypeBudget.cityBaseCount, 204, "M9 starts after the 204 M1 to M8 prototypes")
 checkEqual(M9PrototypeBudget.decalCount, 5, "M9 adds five street decal prototypes")
@@ -5158,7 +5158,7 @@ check(EngineClass.v8.audioRateScale < EngineClass.fourCylinder.audioRateScale &&
 // Prototype additions and mesh sanity.
 checkEqual(CityProto.m11CarBase, 217, "M11 prototypes append after the M9 catalog")
 checkEqual(CityProto.m12InteriorBase, 236, "M12 interior prototypes append after the M11 catalog")
-checkEqual(CityProto.prototypeCount, 269, "M12 interior and M13 effect prototypes end at 269")
+checkEqual(CityProto.prototypeCount, 280, "M12 interior, M13 effect and M14 prop prototypes end at 280")
 checkEqual(CityProto.car(kindIndex: 0), CityProto.carBase, "M11 legacy coupe prototype index is unchanged")
 checkEqual(CityProto.car(kindIndex: 3), CityProto.carBase + 3, "M11 legacy convertible prototype index is unchanged")
 checkEqual(CityProto.car(kindIndex: CarKind.muscle.rawValue), CityProto.m11CarBase, "M11 muscle prototype follows the M9 catalog")
@@ -5724,7 +5724,7 @@ check(GameSaveStore.sanitized(m12NoSlot).storedCars.isEmpty, "stored cars requir
 checkEqual(CityProto.m12InteriorBase, 236, "M12 prototype base is 236")
 checkEqual(CityProto.m12LampBase, 258, "M12 lamp prototypes start after 22 room props")
 checkEqual(CityProto.m13EffectBase, 263, "M13 effect prototypes start after M12 lamps")
-checkEqual(CityProto.prototypeCount, 269, "M12 adds 27 interior prototypes and M13 adds 6 effects")
+checkEqual(CityProto.prototypeCount, 280, "M12 adds 27 interior prototypes, M13 adds 6 effects and M14 adds 11 props")
 var m12ProtoOK = true
 for proto in CityProto.m12InteriorBase..<CityProto.m13EffectBase {
     let mesh = prototypes[proto]
@@ -5757,11 +5757,14 @@ check(m12Soak.frames == 3600 && m12Soak.interiorArrests >= 0 && m12Soak.eventsEx
 
 // MARK: - M13 combat, firearms, consequences and pooling self-test
 
-checkEqual(M13Version.marketing, "1.3.1", "M13.1 marketing version is 1.3.1")
-checkEqual(M13Version.build, "15", "M13.1 build number is 15")
-checkEqual(M13Version.releaseTag, "v1.3.1", "M13.1 release tag is v1.3.1")
-checkEqual(M13Version.ipaName, "Vice_v1.3.1.ipa", "M13.1 IPA name matches the release")
-check(M13Version.label.contains("1.3.1") && M13Version.settingsLabel.contains("BUILD 15"), "M13.1 UI labels show 1.3.1 and build 15")
+checkEqual(M13Version.marketing, "1.4.0", "M14 marketing version is 1.4.0")
+checkEqual(M13Version.build, "16", "M14 build number is 16")
+checkEqual(M13Version.buildNumber, 16, "M14 numeric build number is 16")
+checkEqual(M13Version.releaseTag, "v1.4.0", "M14 release tag is v1.4.0")
+checkEqual(M13Version.ipaName, "Vice_v1.4.0.ipa", "M14 IPA name matches the release")
+check(M13Version.label.contains("1.4.0") && M13Version.settingsLabel.contains("BUILD 16"), "M14 UI labels show 1.4.0 and build 16")
+checkEqual(M14Version.marketing, M13Version.marketing, "M14 and M13 version aliases agree")
+checkEqual(M14Version.build, M13Version.buildNumber, "M14 build aliases agree")
 checkEqual(M12Version.marketing, "1.2.0", "M12 version constants remain intact for old checks")
 
 // Weapon catalog, purchasing, ammo boxes, loadout and save.
@@ -6129,7 +6132,7 @@ checkEqual(SynthesizedAudioBank.maxBuffers, 58, "audio bank budget fits all 58 M
 // M13 prototype geometry.
 checkEqual(CityProto.m13EffectCount, 6, "M13 adds six effect prototypes")
 var m13ProtoOK = true
-for proto in CityProto.m13EffectBase..<CityProto.prototypeCount {
+for proto in CityProto.m13EffectBase..<CityProto.m14PropBase {
     let mesh = prototypes[proto]
     if mesh.vertices.count < 20 || mesh.indices.isEmpty { m13ProtoOK = false }
     for v in mesh.vertices {
@@ -6198,6 +6201,187 @@ check(m13SoakShots > 40 && m13SoakSwaps >= 2 && m13SoakPool.totalCount > 0 && m1
 check(m13SoakPolice.stars == 4 && m13SoakPolice.killHeatTimer > 0.0, "M13 soak keeps police wanted state valid")
 
 
+// MARK: - M14 look pass self-test
+
+checkEqual(CityProto.m14PropBase, 269, "M14 props start right after the six M13 effects at 269")
+checkEqual(CityProto.m14PropCount, M14PropKind.allCases.count, "M14 prop count matches the prop kind enum")
+checkEqual(CityProto.prototypeCount, M14PropCatalog.prototypeCount, "M14 prototype count matches the prop catalog")
+check(M14PropCatalog.isValid(prototypeCount: CityProto.prototypeCount), "M14 prop catalog is valid and stayed append-only")
+checkEqual(M14PropKind.contactShadow.prototypeIndex, CityProto.m14PropBase + 10, "M14 contact shadow prototype is the last appended prototype")
+
+var m14ProtoOK = true
+for kind in M14PropKind.allCases {
+    let mesh = prototypes[kind.prototypeIndex]
+    if mesh.vertices.count < 20 || mesh.indices.isEmpty { m14ProtoOK = false }
+    for v in mesh.vertices {
+        if !v.position.x.isFinite || !v.position.y.isFinite || !v.position.z.isFinite { m14ProtoOK = false }
+        if abs(v.position.x) > 2.0 || abs(v.position.z) > 2.0 || v.position.y < -0.5 || v.position.y > 3.5 { m14ProtoOK = false }
+    }
+}
+check(m14ProtoOK, "every M14 prop prototype has real geometry inside sane bounds")
+
+var m14ChunkCountsOK = true
+var m14StaticSeen = Set<Int>()
+for row in 0..<CityPlan.chunkCount {
+    for col in 0..<CityPlan.chunkCount {
+        guard let spec = CityPlan.chunk(col: col, row: row) else { continue }
+        var streetCount = 0
+        var roofCount = 0
+        for instance in spec.instances where instance.prototype >= CityProto.m14PropBase && instance.prototype < CityProto.prototypeCount {
+            let kindIndex = instance.prototype - CityProto.m14PropBase
+            m14StaticSeen.insert(kindIndex)
+            if kindIndex == M14PropKind.rooftopUnit.rawValue || kindIndex == M14PropKind.satelliteDish.rawValue {
+                roofCount += 1
+            } else if kindIndex == M14PropKind.contactShadow.rawValue {
+                m14ChunkCountsOK = false
+            } else {
+                streetCount += 1
+            }
+        }
+        if streetCount > M14PropCatalog.maxPlantedPerChunk || roofCount > M14PropCatalog.maxRooftopPerChunk {
+            m14ChunkCountsOK = false
+        }
+    }
+}
+check(m14ChunkCountsOK, "M14 static props stay inside the per-chunk street and rooftop caps")
+let m14RequiredStatic: Set<Int> = [
+    M14PropKind.parkingMeter.rawValue, M14PropKind.trashBag.rawValue,
+    M14PropKind.newspaperBox.rawValue, M14PropKind.planter.rawValue,
+    M14PropKind.trafficCone.rawValue, M14PropKind.roadWorkSign.rawValue,
+    M14PropKind.umbrella.rawValue, M14PropKind.beachChair.rawValue,
+    M14PropKind.satelliteDish.rawValue, M14PropKind.rooftopUnit.rawValue
+]
+check(m14StaticSeen.isSuperset(of: m14RequiredStatic), "every M14 street and rooftop prop is placed in the city")
+
+// M14 performance guard: pooled and capped props, effects, shadows and IPA.
+checkEqual(M14PropCatalog.maxNewPropInstancesPerFrame, 192, "M14 per-frame new prop budget is capped at 192")
+checkEqual(M14PropCatalog.maxContactShadowsPerFrame, 48, "M14 contact shadow budget is capped at 48")
+check(M14PropCatalog.specs.count == M14PropKind.allCases.count, "every M14 prop kind has a budget spec")
+var m14SpecCapsOK = true
+for spec in M14PropCatalog.specs {
+    if spec.maxPerFrame <= 0 || spec.maxPerFrame > 64 || spec.maxPerFrame > M14PropCatalog.maxNewPropInstancesPerFrame + M14PropCatalog.maxContactShadowsPerFrame { m14SpecCapsOK = false }
+    if !(spec.cullDistance > 0.0 && spec.cullDistance <= 110.0) { m14SpecCapsOK = false }
+    if !spec.isPooled || spec.footprintRadius <= 0.0 { m14SpecCapsOK = false }
+}
+check(m14SpecCapsOK, "every M14 prop spec has a positive per-kind cap and distance cull")
+check(M14PerformanceGuard.maxViewModelInstances == 1 && M14PerformanceGuard.maxCameraRigs == 1, "M14 has one viewmodel and one camera rig instance")
+check(M14PerformanceGuard.isWithinPropCap(count: M14PerformanceGuard.maxNewPropInstances)
+      && !M14PerformanceGuard.isWithinPropCap(count: M14PerformanceGuard.maxNewPropInstances + 1)
+      && M14PerformanceGuard.isWithinContactShadowCap(count: M14PerformanceGuard.maxContactShadows)
+      && !M14PerformanceGuard.isWithinContactShadowCap(count: M14PerformanceGuard.maxContactShadows + 1),
+      "M14 prop and contact shadow caps reject overflow")
+check(M14PerformanceGuard.isWithinIPALimit(bytes: 900_000_000)
+      && !M14PerformanceGuard.isWithinIPALimit(bytes: 1_000_000_000)
+      && !M14PerformanceGuard.isWithinIPALimit(bytes: 0),
+      "M14 performance guard keeps the IPA under 1 GB")
+
+// M14 camera rig: over-the-shoulder offset, shoulder swap, smoothing and FOV.
+let m14ShoulderRight = M14CameraRig.shoulderOffset(aiming: false)
+let m14ShoulderAim = M14CameraRig.shoulderOffset(aiming: true)
+check(m14ShoulderRight > ThirdPersonCamera.shoulderOffset && m14ShoulderRight > m14ShoulderAim && m14ShoulderAim > 0.0,
+      "M14 camera has a wider over-the-shoulder offset that tightens while aiming")
+let m14SideStep = M14CameraRig.smoothedShoulderSide(current: 1.0, left: true, deltaTime: 0.016)
+var m14SideValue: Float = 1.0
+for _ in 0..<120 {
+    m14SideValue = M14CameraRig.smoothedShoulderSide(current: m14SideValue, left: true, deltaTime: 1.0 / 60.0)
+}
+check(m14SideStep < 1.0 && m14SideStep > -1.0 && m14SideValue < -0.95,
+      "M14 shoulder swap blends smoothly from right to left")
+let m14FovBase = M14CameraRig.fovRadians(aiming: false, speedNorm: 0.0, sprintScale: 1.0)
+let m14FovRun = M14CameraRig.fovRadians(aiming: false, speedNorm: 1.0, sprintScale: 1.0)
+let m14FovAim = M14CameraRig.fovRadians(aiming: true, speedNorm: 1.0, sprintScale: 1.0)
+check(abs(m14FovBase - 58.0 * Float.pi / 180.0) < 0.001
+      && m14FovRun > m14FovBase
+      && m14FovRun - m14FovBase < 8.0 * Float.pi / 180.0
+      && m14FovAim < m14FovBase,
+      "M14 FOV widens slightly with speed and narrows while aiming")
+let m14StepNear = M14CameraRig.collisionStep(forDistance: 4.4, minDistance: 2.2)
+let m14StepMin = M14CameraRig.collisionStep(forDistance: 1.0, minDistance: 2.2)
+let m14StepFar = M14CameraRig.collisionStep(forDistance: 99.0, minDistance: 2.2)
+check(m14StepNear < 4.4 && m14StepNear >= 2.2 && abs(m14StepMin - 2.2) < 0.001 && m14StepFar <= M14CameraRig.maxDistance,
+      "M14 camera collision pull-in clamps to the zoom range")
+let m14Smooth = M14CameraRig.smoothVector(current: SIMD3<Float>(0, 0, 0), target: SIMD3<Float>(1, 2, 3), deltaTime: 0.016)
+check(m14Smooth.x > 0.0 && m14Smooth.x < 1.0 && m14Smooth.y > 0.0 && m14Smooth.y < 2.0 && m14Smooth.z > 0.0 && m14Smooth.z < 3.0,
+      "M14 camera eye smoothing eases toward its target")
+
+// M14 first-person viewmodel animation.
+var m14ViewAnimator = M14ViewModelAnimator()
+var m14ViewState = m14ViewAnimator.update(
+    deltaTime: 1.0 / 60.0, weapon: .pistol, onFoot: true, speed: 0.0, sprinting: false,
+    grounded: true, aiming: false, reloadFraction: 0.0, lookDelta: SIMD2<Float>(0, 0), shotFired: false
+)
+check(m14ViewState.visible && m14ViewState.weapon == .pistol && m14ViewState.recoil == 0.0 && m14ViewState.reloadProgress == 0.0,
+      "M14 viewmodel shows a pistol on foot with no recoil at rest")
+for _ in 0..<45 {
+    m14ViewState = m14ViewAnimator.update(
+        deltaTime: 1.0 / 60.0, weapon: .shotgun, onFoot: true, speed: 7.0, sprinting: true,
+        grounded: true, aiming: true, reloadFraction: 0.5,
+        lookDelta: SIMD2<Float>(0.2, -0.1), shotFired: true
+    )
+}
+let m14ViewFinite = m14ViewState.swayX.isFinite && m14ViewState.swayY.isFinite && m14ViewState.bobX.isFinite
+    && m14ViewState.bobY.isFinite && m14ViewState.recoil.isFinite && m14ViewState.reloadProgress.isFinite
+    && m14ViewState.sprintLower.isFinite && m14ViewState.aimBlend.isFinite
+let m14ViewBounded = abs(m14ViewState.swayX) <= 1.0 && abs(m14ViewState.swayY) <= 1.0
+    && m14ViewState.recoil >= 0.0 && m14ViewState.recoil <= 1.0
+    && m14ViewState.reloadProgress >= 0.0 && m14ViewState.reloadProgress <= 1.0
+    && m14ViewState.sprintLower >= 0.0 && m14ViewState.sprintLower <= 1.0
+    && m14ViewState.aimBlend >= 0.0 && m14ViewState.aimBlend <= 1.0
+check(m14ViewState.visible && m14ViewState.weapon == .shotgun && m14ViewFinite && m14ViewBounded,
+      "M14 shotgun viewmodel state stays finite and inside normalized bounds")
+check(m14ViewState.sprintLower > 0.6 && m14ViewState.aimBlend > 0.6 && m14ViewState.reloadProgress > 0.3
+      && m14ViewState.recoil > 0.01 && abs(m14ViewState.swayX) > 0.01,
+      "M14 viewmodel reacts to sprinting, aiming, reloading, recoil and sway")
+for _ in 0..<120 {
+    m14ViewState = m14ViewAnimator.update(
+        deltaTime: 1.0 / 60.0, weapon: .pistol, onFoot: false, speed: 0.0, sprinting: false,
+        grounded: true, aiming: false, reloadFraction: 0.0, lookDelta: SIMD2<Float>(0, 0), shotFired: false
+    )
+}
+check(!m14ViewState.visible && m14ViewState.sprintLower < 0.05 && m14ViewState.aimBlend < 0.05 && m14ViewState.recoil < 0.05,
+      "M14 viewmodel hides in a car and blends back to rest without popping")
+
+// M14 character gun hold, crouch blend and seam geometry.
+var m14PoseAnim = CharacterAnimationState()
+m14PoseAnim.idleTime = 0.7
+let m14BasePose = CharacterRig.solve(animation: m14PoseAnim, basePosition: SIMD3<Float>(0.0, 0.16, 0.0), yaw: 0.0)
+m14PoseAnim.gunHoldBlend = 1.0
+let m14GunPose = CharacterRig.solve(animation: m14PoseAnim, basePosition: SIMD3<Float>(0.0, 0.16, 0.0), yaw: 0.0)
+m14PoseAnim.gunHoldBlend = 0.0
+m14PoseAnim.crouchBlend = 1.0
+let m14CrouchPose = CharacterRig.solve(animation: m14PoseAnim, basePosition: SIMD3<Float>(0.0, 0.16, 0.0), yaw: 0.0)
+let m14PoseFinite = m14GunPose.parts.allSatisfy { $0.transform.columns.3.x.isFinite && $0.transform.columns.3.y.isFinite && $0.transform.columns.3.z.isFinite }
+    && m14CrouchPose.parts.allSatisfy { $0.transform.columns.3.x.isFinite && $0.transform.columns.3.y.isFinite && $0.transform.columns.3.z.isFinite }
+let m14GunMoved = simd_distance(m14GunPose.parts[9].transform.columns.3, m14BasePose.parts[9].transform.columns.3) > 0.02
+let m14CrouchMoved = simd_distance(m14CrouchPose.parts[0].transform.columns.3, m14BasePose.parts[0].transform.columns.3) > 0.02
+check(m14PoseFinite && m14GunMoved && m14CrouchMoved, "M14 gun-holding and crouch poses move limbs and stay finite")
+var m14BlendAnim = CharacterAnimationState()
+let m14BlendPlayer = PlayerController.startState()
+for _ in 0..<45 {
+    m14BlendAnim = CharacterRig.updatedAnimation(m14BlendAnim, state: m14BlendPlayer, deltaTime: 1.0 / 60.0, landed: false, gunHoldTarget: 1.0, crouchTarget: 1.0)
+}
+let m14BlendUp = m14BlendAnim.gunHoldBlend > 0.7 && m14BlendAnim.crouchBlend > 0.7
+for _ in 0..<90 {
+    m14BlendAnim = CharacterRig.updatedAnimation(m14BlendAnim, state: m14BlendPlayer, deltaTime: 1.0 / 60.0, landed: false, gunHoldTarget: 0.0, crouchTarget: 0.0)
+}
+check(m14BlendUp && m14BlendAnim.gunHoldBlend < 0.05 && m14BlendAnim.crouchBlend < 0.05,
+      "M14 gun-hold and crouch blends ease in and out without popping")
+
+// M14 materials and time-of-day grade.
+checkEqual(M14MaterialCatalog.specs.count, 7, "M14 defines seven material specs")
+checkEqual(Set(M14MaterialCatalog.specs.map { $0.flag }).count, 7, "M14 material flags are unique")
+check(M14MaterialCatalog.contains(flag: 13) && M14MaterialCatalog.contains(flag: 14)
+      && M14MaterialCatalog.contains(flag: 15) && M14MaterialCatalog.contains(flag: 16)
+      && M14MaterialCatalog.contains(flag: 1) && M14MaterialCatalog.contains(flag: 2)
+      && M14MaterialCatalog.contains(flag: 18),
+      "M14 material catalog covers skin, cloth, hair, shoe, wet street, water and contact shadow")
+let m14GradeMidday = M14LookGrade.grade(timeOfDay: 12.0, nightFactor: 0.0, sunset: 0.0)
+let m14GradeDusk = M14LookGrade.grade(timeOfDay: 18.5, nightFactor: 0.2, sunset: 1.0)
+let m14GradeNight = M14LookGrade.grade(timeOfDay: 23.0, nightFactor: 1.0, sunset: 0.0)
+check(m14GradeDusk.warmth > m14GradeMidday.warmth && m14GradeNight.contrast >= m14GradeMidday.contrast
+      && m14GradeDusk.reflectionBoost > 0.0 && m14GradeDusk.haze > 0.0 && m14GradeDusk.filmic > 0.0,
+      "M14 grade warms at dusk, lifts contrast at night and boosts High reflections")
+
 // MARK: - M13.1 layout source-order self-test
 
 let layoutRoot = FileManager.default.currentDirectoryPath
@@ -6252,7 +6436,14 @@ if let gvcSource = try? String(contentsOfFile: gvcPath, encoding: .utf8) {
         guard let add = addLines[name], add < configureLine else { m13OrderOK = false; continue }
     }
     check(m13OrderOK, "M13.1 all M13 views are added to the hierarchy before configureM13Controls()")
+    let m14Views = ["playerView", "shoulderButton"]
+    var m14OrderOK = true
+    for name in m14Views {
+        guard let add = addLines[name], add < configureLine else { m14OrderOK = false; continue }
+    }
+    check(m14OrderOK, "M14 player view and shoulder button are added before configureM13Controls()")
     check(gvcSource.contains("viceActivateConstraints(") && !gvcSource.contains("NSLayoutConstraint.activate("), "M13.1 GameViewController routes every constraint activation through the safe helper")
+    check(gvcSource.contains("playerView.update(stats: stats)") && gvcSource.contains("renderer?.toggleShoulder()"), "M14 GameViewController updates the player view and swaps shoulders")
 } else {
     check(false, "M13.1 GameViewController.swift is readable for the layout source-order check")
 }
@@ -6265,6 +6456,17 @@ if let m13Source = try? String(contentsOfFile: m13ViewsPath, encoding: .utf8) {
     check(false, "M13.1 M13Views.swift is readable for the layout audit")
 }
 
+let m14PlayerViewPath = layoutRoot + "/Vice/App/M14PlayerView.swift"
+if let m14PlayerSource = try? String(contentsOfFile: m14PlayerViewPath, encoding: .utf8) {
+    check(m14PlayerSource.contains("final class M14PlayerView: UIView")
+          && m14PlayerSource.contains("isUserInteractionEnabled = false")
+          && m14PlayerSource.contains("drawPistol") && m14PlayerSource.contains("drawShotgun")
+          && m14PlayerSource.contains("drawGlove") && m14PlayerSource.contains("drawSleeve"),
+          "M14 player view draws gloves, sleeves, pistol and shotgun without blocking touches")
+} else {
+    check(false, "M14PlayerView.swift is readable for the M14 view audit")
+}
+
 let layoutSafetyPath = layoutRoot + "/Vice/App/LayoutSafety.swift"
 if let safetySource = try? String(contentsOfFile: layoutSafetyPath, encoding: .utf8) {
     check(safetySource.contains("viceActivateConstraints") && safetySource.contains("viceViewsShareHierarchy") && safetySource.contains("viceLayoutLogger.error"), "M13.1 layout safety helper checks common ancestors, logs and skips bad constraints")
@@ -6274,9 +6476,9 @@ if let safetySource = try? String(contentsOfFile: layoutSafetyPath, encoding: .u
 
 
 if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1 self-test passed: \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14 self-test passed: \(totalChecks) checks")
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }
