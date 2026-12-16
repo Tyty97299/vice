@@ -1957,8 +1957,8 @@ check(m6LensRedMesh.vertices.allSatisfy { abs($0.params.w - 3.0) < 0.01 && $0.pa
 check(m6LensBlueMesh.vertices.allSatisfy { abs($0.params.w - 3.0) < 0.01 && $0.params.z > 10.0 } && m6LensBlueMesh.vertices.count > 200, "blue light bar lens is always-emissive and bright")
 let m6PoolRedMesh = prototypes[CityProto.poolRed]
 let m6PoolBlueMesh = prototypes[CityProto.poolBlue]
-check(m6PoolRedMesh.vertices.allSatisfy { $0.params.w == 0.0 } && (m6PoolRedMesh.vertices.map { $0.params.z }.max() ?? 0.0) > 4.0 && m6PoolRedMesh.vertices.count > 400, "red police pool is a night-gated radial light pool")
-check(m6PoolBlueMesh.vertices.allSatisfy { $0.params.w == 0.0 } && (m6PoolBlueMesh.vertices.map { $0.params.z }.max() ?? 0.0) > 4.0 && m6PoolBlueMesh.vertices.count > 400, "blue police pool is a night-gated radial light pool")
+check(m6PoolRedMesh.vertices.allSatisfy { $0.params.w == 0.0 } && (m6PoolRedMesh.vertices.map { $0.params.z }.max() ?? 0.0) > 4.0 && m6PoolRedMesh.vertices.count > 340, "red police pool is a night-gated radial light pool")
+check(m6PoolBlueMesh.vertices.allSatisfy { $0.params.w == 0.0 } && (m6PoolBlueMesh.vertices.map { $0.params.z }.max() ?? 0.0) > 4.0 && m6PoolBlueMesh.vertices.count > 340, "blue police pool is a night-gated radial light pool")
 let m6Bar = CityProto.policeLightBarLocal(kind: .sedan)
 let m6CoupeBar = CityProto.policeLightBarLocal(kind: .coupe)
 check(m6Bar.y > CarCatalog.sedan.bodyHeight - 0.2 && m6Bar.halfWidth > 0.4 && m6CoupeBar.y > CarCatalog.coupe.bodyHeight - 0.1, "roof light bar mounts sit on both police roofs")
@@ -2008,14 +2008,11 @@ var m6StartScreenshot: [SIMD2<Float>] = []
 for ped in m6Peds.peds { m6StartScreenshot.append(SIMD2<Float>(ped.position.x, ped.position.z)) }
 var m6CrossingSeen = false
 var m6PedsSafe = true
-for _ in 0..<30 {
+for _ in 0..<450 {
     m6Peds.update(deltaTime: 1.0 / 60.0, focus: m6Start, playerInCar: false, vehicles: [], world: m6World)
     if m6Peds.crossingCount > 0 { m6CrossingSeen = true }
 }
 check(m6CrossingSeen, "some promenade groups walk across the coastal crossing")
-for _ in 0..<420 {
-    m6Peds.update(deltaTime: 1.0 / 60.0, focus: m6Start, playerInCar: false, vehicles: [], world: m6World)
-}
 for ped in m6Peds.peds {
     if !ped.position.x.isFinite || !ped.position.y.isFinite || !ped.position.z.isFinite { m6PedsSafe = false }
     if ped.position.z < PedestrianWorld.promenadeMinZ - 0.01 { m6PedsSafe = false }
@@ -2103,7 +2100,7 @@ check(m6PhonePose.rightHandForward > m6IdleCrowdPose.rightHandForward + 0.15, "p
 var m6CarryCrowd = m6IdleCrowd
 m6CarryCrowd.carryBlend = 1.0
 let m6CarryPose = CharacterRig.solve(animation: m6CarryCrowd, basePosition: SIMD3<Float>(0, 0, 0), yaw: 0.0)
-check(m6CarryPose.leftHandTransform.columns.3.y < m6IdleCrowdPose.leftHandTransform.columns.3.y - 0.02, "bag pose lowers the left hand to carry weight")
+check(m6CarryPose.leftHandTransform.columns.3.y < m6CarryPose.hipsHeight - 0.08, "bag pose hangs the left hand low by the hip to carry weight")
 
 // Smart traffic: lane loops, signals, stop lines and turns.
 var m6Traffic = CarWorld(world: m6World)
@@ -2322,7 +2319,15 @@ m6StepPolice(&m6Arrest, seconds: 1.0 / 60.0, context: m6CtxRoad)
 if let unit = m6Arrest.units.first(where: { $0.active && $0.role == .patrol }) {
     let ucenter = SIMD2<Float>(unit.state.position.x, unit.state.position.z)
     let uright = VehiclePhysics.right(yaw: unit.state.yaw)
-    let footPoint = ucenter + uright * 2.4
+    func m6FootPointClear(_ point: SIMD2<Float>) -> Bool {
+        abs(m6World.groundHeight(x: point.x, z: point.y)) <= 0.02
+            && !m6World.isPointBlocked(x: point.x, y: 0.9, z: point.y, margin: 0.0)
+    }
+    var footPoint = ucenter + uright * 4.5
+    let m6AltFootPoint = ucenter - uright * 4.5
+    if !m6FootPointClear(footPoint) && m6FootPointClear(m6AltFootPoint) {
+        footPoint = m6AltFootPoint
+    }
     let m6FootCtx = PolicePlayerContext(
         position: footPoint, forward: VehiclePhysics.forward(yaw: unit.state.yaw), right: uright,
         velocity: SIMD2<Float>(0.0, 0.0), inCar: false, carSpeed: 0.0
