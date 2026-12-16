@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v1.5.0.ipa
+    name: Build Vice_v1.6.0.ipa
     runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
@@ -29,7 +29,7 @@ jobs:
       - name: Draw the M15 PNG atlas and icons
         run: python3 Tools/generate_m15_assets.py
 
-      - name: Run M1 to M15 math self-test
+      - name: Run M1 to M16 math self-test
         run: |
           set -o pipefail
           swiftc -O \
@@ -58,6 +58,7 @@ jobs:
             Vice/Core/M13Core.swift \
             Vice/Core/M14Core.swift \
             Vice/Core/M15Core.swift \
+            Vice/Core/M16Core.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
             Vice/Core/ExposureMath.swift \
@@ -106,8 +107,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=1.5.0 \
-            CURRENT_PROJECT_VERSION=17 \
+            MARKETING_VERSION=1.6.0 \
+            CURRENT_PROJECT_VERSION=18 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -145,14 +146,14 @@ jobs:
           BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")
           echo "Bundle: $BUNDLE_ID version $SHORT_VERSION build $BUILD_NUMBER"
           test "$BUNDLE_ID" = "com.tyty97299.vice"
-          test "$SHORT_VERSION" = "1.5.0"
-          test "$BUILD_NUMBER" = "17"
+          test "$SHORT_VERSION" = "1.6.0"
+          test "$BUILD_NUMBER" = "18"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v1.5.0.ipa
+          rm -rf Payload Vice_v1.6.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.5.0.ipa
-          SIZE=$(stat -f%z Vice_v1.5.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.6.0.ipa
+          SIZE=$(stat -f%z Vice_v1.6.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
@@ -160,8 +161,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v1.5.0-ipa
-          path: Vice_v1.5.0.ipa
+          name: Vice_v1.6.0-ipa
+          path: Vice_v1.6.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -179,24 +180,25 @@ jobs:
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5.0
-          name: Vice 1.5.0 — M15 HUD, Art Polish and Slower Wanted (build 17, unsigned)
+          tag_name: v1.6.0
+          name: Vice 1.6.0 — M16 Animation and Life Pass (build 18, unsigned)
           body: |
-            Unsigned Vice 1.5.0 (build 17), built by GitHub Actions on a macOS runner on top of v1.4.0.
+            Unsigned Vice 1.6.0 (build 18), built by GitHub Actions on a macOS runner on top of v1.5.0.
 
-            M15 update:
-            - HUD rework: money and bank in one block, slim health and armour bars that brighten on change, compact weapon and ammo chip near the fire buttons, crisp vector wanted stars with a gain/loss pulse, a bigger minimap with road edges, blips, a clear player arrow and a north marker, one fading mission line, safe-area scaling, touch-control clearance on small phones, plus HUD opacity and minimal HUD settings in the phone menu.
-            - PNG assets: a 2048x2048 world atlas of 24 detailed cells (signs, billboards, posters, street signs, road markings, plates, vending and ATM fronts) with High, Medium and Low sizes, mipmaps on, 15 new HUD and phone icons, strict per-tier texture memory caps, and eight new atlas-textured prop kinds.
-            - More realism: stronger skin, cloth, car paint, glass and tyre shading, two-layer contact shadows, natural sky and sun colour by time of day, night lamp bloom, bounded camera shake and motion blur at speed, calmer walking and viewmodel bobbing.
-            - Slower wanted level: higher heat thresholds per star, a 6 second star cooldown, much lower heat for minor crimes, and heat decay that starts after 1.8 seconds out of sight and runs faster, while six stars and the high-star helicopter, roadblocks and shooters stay.
+            M16 update:
+            - Character animation: idle weight shifts and looking around, walk, jog, sprint with arm swing, strafe left and right, pistol and shotgun aim stances, recoil, hit flinch, fall and get up, sitting and leaning, crouch, phone-call and idle-on-phone poses, plus crowd reactions: stepping back from speeding cars, head turns toward the player, dodging a fight and fleeing gunfire.
+            - Cars and driving feel: front wheel steering angle and wheel spin, body roll and pitch under braking and turning, brake lights, reverse lights, blinking indicators, exhaust puff on start, door-open animation on enter and exit, and a small engine shake at idle.
+            - Street life: pooled and capped ambient bench and beach sitters, street performers, traffic that stops at lights and queues, district-varied parked cars.
+            - Performance guard: mipmaps on, smaller texture atlases on Low and Medium, per-tier atlas byte caps and a memory cap self-test, switchable motion blur, bloom and camera shake with lighter Low settings.
+            - HUD and M15 assets stay intact.
 
-            All v1.4.0 features remain: look pass, first-person view, combat, firearms, police, consequences, interiors, driving, missions and layout safety.
+            All v1.5.0 features remain: HUD rework, PNG atlases, realism polish, slower wanted, first-person view, combat, firearms, police, consequences, interiors, driving, missions and layout safety.
 
-            Self-test: M1 to M15 checks including the M13.1 layout source-order check.
+            Self-test: M1 to M16 checks including the M13.1 layout source-order check.
 
-            Not checked without a real iPhone: HUD readability on a small screen, wanted speed in a real chase, FPS, and how the new textures look.
+            Not checked without a real iPhone: how the new animations and driving effects feel, ambient set pieces, frame rate on Low and Medium, and HUD readability on a small screen.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned and must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v1.5.0.ipa
+          files: Vice_v1.6.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
