@@ -619,7 +619,7 @@ struct EconomyWorld {
         lastUpkeepAmount = paid
         lastUpkeepMissed = missed
         upkeepPaidTotal = min(EconomyWorld.maxBalance, upkeepPaidTotal + paid)
-        let clock = elapsed.map { PropertyCatalog.clockText($0) } ?? "00:00"
+        let clock = elapsed.map { PropertyCatalog.clockText(elapsed: $0) } ?? "00:00"
         lastUpkeepClock = clock
         return UpkeepCharge(
             week: upkeepChargeCount, gameDay: gameDay, clockText: clock,

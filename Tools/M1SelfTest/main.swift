@@ -5384,7 +5384,7 @@ check(m12PropEcon.processUpkeep(gameDay: 6, elapsed: 6 * DayNightCycle.cycleDura
 let m12Upkeep = m12PropEcon.processUpkeep(gameDay: 7, elapsed: 7 * DayNightCycle.cycleDuration)
 check(m12Upkeep?.due == 200 && m12Upkeep?.paid == 200 && m12Upkeep?.missed == false && m12Upkeep?.week == 1, "weekly upkeep takes $200 on week one")
 check(m12PropEcon.cash == 1300 && m12PropEcon.lastUpkeepDay == 7 && m12PropEcon.lastUpkeepAmount == 200 && !m12PropEcon.lastUpkeepMissed && m12PropEcon.upkeepPaidTotal == 200, "upkeep ledger records what was taken and when")
-check(m12PropEcon.lastUpkeepClock == PropertyCatalog.clockText(7 * DayNightCycle.cycleDuration) && !m12PropEcon.lastUpkeepClock.isEmpty, "upkeep ledger stores the game clock")
+check(m12PropEcon.lastUpkeepClock == PropertyCatalog.clockText(elapsed: 7 * DayNightCycle.cycleDuration) && !m12PropEcon.lastUpkeepClock.isEmpty, "upkeep ledger stores the game clock")
 check(m12PropEcon.nextUpkeepDay == 14 && m12PropEcon.processUpkeep(gameDay: 7, elapsed: 0) == nil, "upkeep is charged once per week")
 let m12BustLost = m12PropEcon.registerBust()
 check(m12BustLost == 1300 && m12PropEcon.cash == 0 && m12PropEcon.safehouseStash == 1500 && m12PropEcon.bank == 0, "busted takes cash but leaves the safehouse stash")
