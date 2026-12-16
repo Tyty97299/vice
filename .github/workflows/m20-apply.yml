@@ -1,0 +1,120 @@
+name: M20 apply patch and self-test
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch_url:
+        description: Raw base64 xz patch URL
+        required: true
+      message:
+        description: Commit message
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    name: Apply patch and run self-test
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply patch
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 --retry-delay 2 "${{ inputs.patch_url }}" -o /tmp/m20.b64
+          python3 -c "import base64, lzma; open('/tmp/m20.patch', 'wb').write(lzma.decompress(base64.b64decode(open('/tmp/m20.b64', 'rb').read())))"
+          git apply --check /tmp/m20.patch
+          git apply /tmp/m20.patch
+          git status --short
+
+      - name: Generate M15 assets
+        run: |
+          python3 Tools/make_icon.py
+          python3 Tools/generate_m15_assets.py
+
+      - name: Run M1 to M20 math self-test
+        run: |
+          set -o pipefail
+          swiftc -O \
+            Vice/Renderer/Math.swift \
+            Vice/Renderer/PassTimestampRecorder.swift \
+            Vice/Renderer/ProceduralMesh.swift \
+            Vice/Renderer/CityMeshes.swift \
+            Vice/Renderer/CityMeshesM5.swift \
+            Vice/Renderer/CityMeshesM6.swift \
+            Vice/Renderer/CityMeshesM7.swift \
+            Vice/Renderer/CityMeshesM9.swift \
+            Vice/Renderer/CityMeshesM11.swift \
+            Vice/Renderer/CityMeshesM12.swift \
+            Vice/Renderer/CityMeshesM14.swift \
+            Vice/Renderer/CityMeshesM15.swift \
+            Vice/Core/EconomyWorld.swift \
+            Vice/Core/MissionWorld.swift \
+            Vice/Core/CashPickupWorld.swift \
+            Vice/Core/RenderSettings.swift \
+            Vice/Core/AudioCore.swift \
+            Vice/Core/M9Core.swift \
+            Vice/Core/M9Skinning.swift \
+            Vice/Core/M10Core.swift \
+            Vice/Core/M11Core.swift \
+            Vice/Core/M12Core.swift \
+            Vice/Core/M13Core.swift \
+            Vice/Core/M14Core.swift \
+            Vice/Core/M15Core.swift \
+            Vice/Core/M16Core.swift \
+            Vice/Core/M17Core.swift \
+            Vice/Core/M18Core.swift \
+            Vice/Core/M19Core.swift \
+            Vice/Core/M20Core.swift \
+            Vice/Core/SkyPresets.swift \
+            Vice/Core/CascadeMath.swift \
+            Vice/Core/ExposureMath.swift \
+            Vice/Core/RenderTypes.swift \
+            Vice/Core/ReflectionMath.swift \
+            Vice/Core/NightDriveCamera.swift \
+            Vice/Core/WetStreetMath.swift \
+            Vice/Core/ProceduralText.swift \
+            Vice/Core/CityPlan.swift \
+            Vice/Core/CityStreamer.swift \
+            Vice/Core/PlayerController.swift \
+            Vice/Core/ThirdPersonCamera.swift \
+            Vice/Core/DayNightCycle.swift \
+            Vice/Core/MinimapMath.swift \
+            Vice/Core/VehiclePhysics.swift \
+            Vice/Core/CarWorld.swift \
+            Vice/Core/ChaseCamera.swift \
+            Vice/Core/CharacterRig.swift \
+            Vice/Core/PedestrianWorld.swift \
+            Vice/Core/PoliceWorld.swift \
+            Tools/M1SelfTest/main.swift \
+            -o /tmp/vice-m20-selftest
+          /tmp/vice-m20-selftest | tee /tmp/m20-selftest.log
+
+      - name: Report self-test failures
+        if: failure()
+        run: |
+          set +e
+          if [ -f /tmp/m20-selftest.log ]; then
+            LINES=$(grep -E "FAIL:|self-test FAILED|Fatal|error:" /tmp/m20-selftest.log | head -12 | sed 's/%/%25/g')
+            if [ -z "$LINES" ]; then LINES=$(tail -n 8 /tmp/m20-selftest.log | sed 's/%/%25/g'); fi
+            printf '%s\n' "$LINES" | while IFS= read -r line; do
+              echo "::error title=SelfTest::$line"
+            done
+          fi
+
+      - name: Commit and push
+        env:
+          COMMIT_MESSAGE: ${{ inputs.message }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "$COMMIT_MESSAGE [skip ci]"
+          git push
