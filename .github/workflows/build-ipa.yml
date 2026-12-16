@@ -37,6 +37,7 @@ jobs:
             Vice/Renderer/CityMeshesM5.swift \
             Vice/Renderer/CityMeshesM6.swift \
             Vice/Renderer/CityMeshesM7.swift \
+            Vice/Renderer/CityMeshesM9.swift \
             Vice/Core/EconomyWorld.swift \
             Vice/Core/MissionWorld.swift \
             Vice/Core/CashPickupWorld.swift \
@@ -153,25 +154,24 @@ jobs:
           tag_name: v0.9.0
           name: Vice 0.9.0 — Realism Pass (M9, unsigned)
           body: |
-            Unsigned Vice 0.9.0 build (M9 Realism pass), made by GitHub Actions on a macOS runner. This release builds on v0.8.0 and makes the city and its people look and move like a real place on a phone screen.
+            Unsigned Vice 0.9.0 (M9 Realism pass), built by GitHub Actions on a macOS runner on top of v0.8.0.
 
             M9 adds:
-            - Characters and animation: full skinned rendering with a hand-authored 16-joint rig and joint limits. Walk, jog, sprint, turn, idle breathing, enter and exit car, fall and get up. Foot placement scales with speed, legs solve to the ground height on steps and slopes, the torso leans into turns and the player's head looks at nearby threats.
-            - Materials: detail maps generated at load time add normal, roughness and grime variation to asphalt, concrete, stucco, glass, metal and car paint. Glass gets reflection, transparency and grime. Car paint gets a clearcoat highlight and reflections.
-            - Street detail: lane markings, crosswalks, manholes, drains, patches and stains as decals; bevelled kerbs and sidewalks; signs, awnings, neon tubes with bloom, AC units, balconies, laundry, utility poles with wires, trash and palms.
-            - People: six civilian pedestrian archetypes with different builds, heights, clothes, hair and gaits, plus foot-patrol police near downtown. People pause to check phones, wait at crosswalks, sit on benches and walk in pairs.
-            - Weather and sky: a weather state machine cycles sun, cloud, rain showers and storms. Rain ramps wetness, puddle reflections, rain streaks, tyre spray, wipers on driven cars, a darker sky and distant lightning. The tropical sky has sun haze, sun bloom, drifting clouds and a sunset colour grade. Neon lights the street more at night.
-            - Post chain: bloom, exposure and tonemap, vignette, speed motion blur and subtle film grain with a Film Grain toggle in Graphics settings.
-            - Traffic: cars keep distance, use turn signals, slow for corners, queue at lights and park along the beachfront.
-            - Performance: shared prototypes, instancing, LOD and distance culling, a hard per-frame budget, and a Graphics tier setting. Low drops rain, decals and reflections for older iPhones. Medium and High scale them up for iPhone 15 Pro at 60 fps.
+            - Skinned characters: a hand-authored 16-joint rig with joint limits, full skinned body meshes and palettes. Walk, jog, sprint, turn, idle, enter/exit car, fall/get up, foot placement matched to speed, leg IK on steps and slopes, torso lean into turns and head look-at.
+            - Materials: load-time detail maps (normal, roughness, grime) on streets, walls, glass, metal and car paint. Reflective dirty glass, clearcoat car paint, street decals, facade and street props, wires, neon tubes and bloom.
+            - Life: six civilian pedestrian archetypes plus foot-patrol police, phone stops, crosswalk waits, bench sitting and pairs.
+            - Weather and sky: a weather state machine with rain ramps, wet streets, puddles, rain streaks, tyre spray, wipers, darker sky and distant lightning. Sun haze, sun bloom, cloud drift and sunset grade.
+            - Post chain: bloom, exposure/tonemap, vignette, speed motion blur and film grain with a Graphics toggle.
+            - Traffic: distance keeping, turn signals, corner slowing, queueing at lights and beachfront parking.
+            - Performance: shared prototypes, instancing, LOD/distance culling, hard per-frame budget, and Low / Medium / High graphics tiers. Low drops rain, decals and reflections for older iPhones.
 
             All v0.8.0 features remain: walking, driving, traffic, pedestrians, police and 6 stars, day/night, minimap, money, shops, missions, phone menu, audio, radio, haptics and save.
 
-            Self-test: M1 to M9 checks cover weather state machine transitions, ramps and tier gating, animation clip coverage, joint limits, foot placement and IK, archetype variety, detail texture output, skinned mesh vertex/index/weight/joint budgets and palette layout, prototype, LOD and per-frame budgets with no growth, traffic turn signals, corner speed, queuing, pedestrian behaviours, Graphics tier limits, film grain save and load, and beachfront parking.
+            Self-test: M1 to M9 checks cover weather state machine, animation clip coverage, joint limits, foot IK, archetypes, detail texture, skinned mesh and palette budgets, prototype/LOD/frame budgets, graphics tiers, traffic rules, pedestrian behaviours and setting saves.
 
-            On-device checks still needed on a real iPhone: frame rate on iPhone 15 Pro and older devices at Low, real look of rain, reflections, neon and skinned motion, touch layout of the updated Graphics pages, audio mix, haptics, and real device save persistence.
+            On-device checks still needed on a real iPhone: frame rate on iPhone 15 Pro and older devices at Low, real look of rain, reflections, neon and skinned motion, touch layout of the updated Graphics pages, audio mix, haptics and save persistence.
 
-            Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned, so it cannot go on the App Store, and it must be re-signed every 7 days with a free Apple ID.
+            Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned and must be re-signed every 7 days with a free Apple ID.
           files: Vice_v0.9.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
