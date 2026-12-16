@@ -684,7 +684,14 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
                              depth2d<float, access::sample> shadow1 [[texture(1)]],
                              depth2d<float, access::sample> shadow2 [[texture(2)]],
                              texture2d<float, access::sample> detailTexture [[texture(3)]],
-                             texture2d<float, access::sample> worldAtlas [[texture(4)]]) {
+                             texture2d<float, access::sample> worldAtlas [[texture(4)]],
+                             texture2d<float, access::sample> m21RoadAlbedo [[texture(5)]],
+                             texture2d<float, access::sample> m21RoadNormalRough [[texture(6)]],
+                             texture2d<float, access::sample> m21SidewalkAlbedo [[texture(7)]],
+                             texture2d<float, access::sample> m21SidewalkNormalRough [[texture(8)]],
+                             texture2d<float, access::sample> m21AtlasNormalRough [[texture(9)]],
+                             texture2d<float, access::sample> m21AtlasEmissive [[texture(10)]],
+                             texture2d<float, access::sample> m21CarPaintNormalRough [[texture(11)]]) {
     float3 normal = normalize(in.worldNormal);
     float3 toCamera = frame.cameraPosition.xyz - in.worldPosition;
     float3 viewDir = toCamera / max(length(toCamera), 1.0e-5);
@@ -702,6 +709,12 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float weatherWet = saturate(frame.weatherParams.y);
     float postReflect = saturate(frame.postParams.w);
     float m17Glow = max(frame.skyParams.w, 1.0);
+    // M21: golden-hour band, fill/bounce strengths and night glow weights.
+    float m21Golden = exp(-pow((frame.cycleParams.z - 0.16) / 0.20, 2.0));
+    float m21Night = saturate(frame.cycleParams.x);
+    float m21Day = 1.0 - m21Night;
+    float m21FillStrength = 0.20 + 0.10 * m21Golden + 0.06 * m21Day;
+    float m21BounceStrength = 0.16 + 0.14 * m21Golden + 0.05 * m21Day;
 
     // M9 load-time detail map: RG normal XY, B roughness variation, A grime.
     constexpr sampler detailSampler(coord::normalized, filter::linear, address::repeat);
@@ -731,6 +744,19 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     if (materialFlag > 0.5 && materialFlag < 2.5) {
         float time = frame.misc.x;
         bool isWater = materialFlag > 1.5;
+        if (!isWater) {
+            // M21 road PBR: worn asphalt albedo, cracks and patches in the
+            // normal map, and roughness/wear from the packed map.
+            constexpr sampler m21RoadSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat);
+            float2 roadUV = in.worldPosition.xz * 0.12;
+            float3 roadAlbedo = m21RoadAlbedo.sample(m21RoadSampler, roadUV).rgb;
+            float4 roadNR = m21RoadNormalRough.sample(m21RoadSampler, roadUV);
+            float3 roadN = roadNR.xyz * 2.0 - 1.0;
+            baseColor = mix(baseColor, roadAlbedo * 1.35, 0.72);
+            baseColor *= 0.90 + 0.20 * roadNR.a;
+            normal = normalize(normal + float3(roadN.x, 0.0, roadN.y) * 0.38);
+            roughness = clamp(mix(roughness, roadNR.b, 0.55), 0.05, 1.0);
+        }
         float baseMask = isWater ? 1.0 : puddleMask(in.worldPosition.xz);
         float puddle = isWater ? 1.0 : saturate(baseMask * smoothstep(0.08, 0.72, weatherWet) + weatherWet * 0.10);
         float rippleStrength = (isWater ? 0.22 : 0.11) * saturate(rainAmt + weatherWet * 0.35);
@@ -810,10 +836,17 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         baseColor *= 1.0 - 0.16 * grime;
         metallic = 0.04;
         roughness = clamp(roughness * 0.90 + 0.12 * grime + (wear - 0.5) * 0.14, 0.18, 0.95);
+        // M21 atlas PBR: normal, roughness and emissive maps share the atlas UVs.
+        float4 atlasNR = m21AtlasNormalRough.sample(atlasSampler, in.uv);
+        float3 atlasN = atlasNR.xyz * 2.0 - 1.0;
+        float3 atlasGlow = m21AtlasEmissive.sample(atlasSampler, in.uv).rgb;
+        normal = normalize(normal + float3(atlasN.x, 0.0, atlasN.y) * 0.28);
+        roughness = clamp(mix(roughness, atlasNR.b, 0.55) + 0.10 * grime, 0.12, 0.95);
         float signEmissive = max(in.params.z, 0.0);
         if (signEmissive > 0.02) {
             float gate = smoothstep(0.08, 0.42, night);
             baseColor += sprite.rgb * signEmissive * (0.14 + 0.86 * gate);
+            baseColor += atlasGlow * signEmissive * (0.20 + 0.80 * gate) * 1.35;
         }
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
@@ -851,8 +884,16 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float2 edge = min(f, 1.0 - f);
             float joint = smoothstep(0.0, 0.045, min(edge.x, edge.y));
             float tone = hash21(cell + float2(3.1, 7.7));
+            // M21 sidewalk PBR: worn slabs, cracks and stains.
+            constexpr sampler m21WalkSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat);
+            float2 walkUV = wp.xz * 0.50;
+            float3 walkAlbedo = m21SidewalkAlbedo.sample(m21WalkSampler, walkUV).rgb;
+            float4 walkNR = m21SidewalkNormalRough.sample(m21WalkSampler, walkUV);
+            float3 walkN = walkNR.xyz * 2.0 - 1.0;
+            baseColor = mix(baseColor, walkAlbedo * 1.05, 0.72);
             baseColor *= (0.86 + 0.22 * tone) * (0.70 + 0.30 * joint);
-            roughness = clamp(roughness + (tone - 0.5) * 0.14, 0.25, 1.0);
+            normal = normalize(normal + float3(walkN.x, 0.0, walkN.y) * 0.30);
+            roughness = clamp(mix(roughness, walkNR.b, 0.55) + (tone - 0.5) * 0.10, 0.20, 1.0);
         } else if (materialFlag > 10.5 && materialFlag < 11.5) {
             float ripplePhase = wp.x * 0.85 + wp.z * 0.45 + fbmNoise(wp.xz * 0.22) * 5.0;
             float ripple = sin(ripplePhase);
@@ -867,9 +908,17 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float2 edge = min(f, 1.0 - f);
             float joint = smoothstep(0.0, 0.05, min(edge.x, edge.y));
             float tone = hash21(cell + float2(11.3, 5.9));
+            // M21 promenade PBR: same worn concrete set at a wider scale.
+            constexpr sampler m21PromSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat);
+            float2 promUV = wp.xz * 0.35;
+            float3 promAlbedo = m21SidewalkAlbedo.sample(m21PromSampler, promUV).rgb;
+            float4 promNR = m21SidewalkNormalRough.sample(m21PromSampler, promUV);
+            float3 promN = promNR.xyz * 2.0 - 1.0;
+            baseColor = mix(baseColor, promAlbedo * float3(1.02, 0.98, 0.94), 0.62);
             baseColor *= (0.86 + 0.20 * tone) * (0.68 + 0.32 * joint);
             baseColor *= 0.92 + 0.12 * fbmNoise(wp.xz * 0.9);
-            roughness = clamp(roughness + (tone - 0.5) * 0.16, 0.22, 0.95);
+            normal = normalize(normal + float3(promN.x, 0.0, promN.y) * 0.26);
+            roughness = clamp(mix(roughness, promNR.b, 0.50) + (tone - 0.5) * 0.12, 0.22, 0.95);
         }
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
@@ -900,10 +949,16 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
 
     // M9 decals (18): road paint and grime that darken and sheen when wet.
     if (materialFlag > 17.5 && materialFlag < 18.5) {
+        // M21 road paint wear: the packed road wear mask breaks up crosswalks
+        // and lane markings so they read as worn paint, not flat decals.
+        constexpr sampler m21PaintWearSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat);
+        float4 paintWear = m21RoadNormalRough.sample(m21PaintWearSampler, in.worldPosition.xz * 0.16);
+        float paintMask = saturate(0.55 + 0.45 * paintWear.a);
         wetness = postReflect * saturate(weatherWet * 0.50 + 0.05);
-        roughness = clamp(mix(roughness, 0.26, saturate(weatherWet * 0.75)) + (detailRough - 0.5) * 0.25, 0.08, 1.0);
+        roughness = clamp(mix(roughness, 0.26, saturate(weatherWet * 0.75)) + (detailRough - 0.5) * 0.25 + (paintWear.b - 0.5) * 0.18, 0.08, 1.0);
         baseColor *= mix(1.0, 0.64, weatherWet);
         baseColor *= 0.84 + 0.26 * detailDirt;
+        baseColor *= mix(0.58, 1.0, paintMask);
         // M15 stronger contact shadows: dark ground patches deepen with distance
         // from their centre using a soft procedural falloff.
         float contact = smoothstep(0.0, 1.0, saturate(1.0 - detailDirt * 0.35));
@@ -928,10 +983,16 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         clearcoat = saturate((metallic - 0.22) * 2.6) * saturate(1.0 - roughness * 2.2);
     }
 
-    // M15 car paint: deeper clearcoat and tighter roughness on metallic panels.
+    // M21 car paint: clearcoat layer plus a flake normal/roughness map.
     if (materialFlag < 0.5 && metallic > 0.25) {
-        clearcoat = min(clearcoat * 1.28 + 0.10, 1.0);
-        roughness = clamp(roughness * 0.90, 0.045, 1.0);
+        constexpr sampler m21PaintSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat);
+        float2 paintUV = float2(in.worldPosition.x + in.worldPosition.z * 0.37,
+                                in.worldPosition.y * 0.65 + in.worldPosition.z * 0.21) * 0.35;
+        float4 paintNR = m21CarPaintNormalRough.sample(m21PaintSampler, paintUV);
+        float3 paintN = paintNR.xyz * 2.0 - 1.0;
+        normal = normalize(normal + float3(paintN.x, 0.0, paintN.y) * 0.16 * metallic);
+        roughness = clamp(mix(roughness, paintNR.b, 0.35), 0.045, 1.0);
+        clearcoat = min(clearcoat * 1.28 + 0.10 + 0.18 * metallic, 1.0);
         baseColor *= 1.035;
     }
     // M15 tyres and dark rubber: visible tread grain and road dust, never flat.
@@ -969,27 +1030,31 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float3 F0 = mix(float3(0.04), baseColor, metallic);
     float3 diffuseColor = baseColor * (1.0 - metallic);
 
+    // M21 golden-hour key warmth and stronger shadow contrast.
+    float3 m21KeyColor = frame.keyLightColor.rgb * mix(float3(1.0), float3(1.14, 1.02, 0.86), m21Golden * 0.55);
+    float m21ShadowContrast = 1.0 + 0.10 * m21Golden;
+
     // Direct key light and sunset rim light are shadowed. Emissive and ambient
     // stay unshadowed so neon still glows at night.
     float3 direct = evaluateDirectLight(
         normal, viewDir, F0, diffuseColor, roughness, NdotVClamped,
-        keyDir, frame.keyLightColor.rgb
+        keyDir, m21KeyColor
     );
     direct += evaluateDirectLight(
         normal, viewDir, F0, diffuseColor, roughness, NdotVClamped,
         sunDir, frame.rimLightColor.rgb
     );
-    float3 color = direct * shadow.visibility;
+    float3 color = direct * shadow.visibility * m21ShadowContrast;
     if (clearcoat > 0.001) {
         float ccRough = 0.075;
         float3 ccF0 = float3(0.04);
         float3 ccDirect = evaluateDirectLight(
-            normal, viewDir, ccF0, float3(0.0), ccRough, NdotVClamped, keyDir, frame.keyLightColor.rgb
+            normal, viewDir, ccF0, float3(0.0), ccRough, NdotVClamped, keyDir, m21KeyColor
         );
         ccDirect += evaluateDirectLight(
             normal, viewDir, ccF0, float3(0.0), ccRough, NdotVClamped, sunDir, frame.rimLightColor.rgb
         );
-        color += ccDirect * shadow.visibility * clearcoat;
+        color += ccDirect * shadow.visibility * clearcoat * m21ShadowContrast;
     }
 
     // Hemisphere ambient.
@@ -1000,6 +1065,12 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float3 fresnel = F0 + (max(float3(1.0 - roughness), F0) - F0) * pow(1.0 - NdotV, 5.0);
     float3 diffuseAmbient = (float3(1.0) - fresnel) * diffuseColor;
     color += diffuseAmbient * ambient;
+    // M21 fill and bounce: cool sky fill on upward faces, warm ground bounce
+    // on downward faces, so shadowed sides are neither black nor flat.
+    float3 m21FillColor = frame.skyAmbient.rgb * m21FillStrength * hemisphere
+                        + frame.groundAmbient.rgb * m21BounceStrength * (1.0 - hemisphere) * float3(1.22, 1.04, 0.84)
+                        + float3(0.055, 0.032, 0.018) * m21Golden * (1.0 - hemisphere);
+    color += diffuseAmbient * m21FillColor * 0.85;
 
     // Compact analytic environment reflection for non-street surfaces.
     float3 reflectionDir = reflect(-viewDir, normal);
@@ -1025,6 +1096,12 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             : smoothstep(0.12, 0.55, frame.cycleParams.x));
     // M17 rain boosts lamps, neon and lit windows, strongest at night.
     float m17EmissiveBoost = 1.0 + max(m17Glow - 1.0, 0.0) * (0.25 + 0.75 * night);
+    // M21 night glow: neon, shop windows, headlights and brake lights punch
+    // through the dark and feed the bloom chain.
+    float m21Glow = 1.0 + 0.35 * m21Night + 0.15 * m21Golden;
+    float m21LampBoost = (materialFlag > 2.5 && materialFlag < 3.5) ? (1.0 + 0.45 * m21Night) : 1.0;
+    float m21HeadlightBoost = (materialFlag < 0.5 && emissiveStrength > 5.0) ? (1.0 + 0.55 * m21Night) : 1.0;
+    emissiveStrength *= m21Glow * m21LampBoost * m21HeadlightBoost;
     color += baseColor * emissiveStrength * emissiveGate * m17EmissiveBoost;
 
     // Exponential height fog. Colours and density come from the sky preset.
@@ -1814,6 +1891,20 @@ static float3 acesToneMap(float3 x) {
     return saturate(numerator / denominator);
 }
 
+// M21 filmic tone map. Keeps deep blacks, adds midtone contrast, protects
+// saturation and rolls highlights off smoothly. Mirrors M21LightingRules.toneMap.
+static float3 m21ToneMap(float3 x) {
+    x = max(x, float3(0.0));
+    float3 base = (x * (float3(2.51) * x + float3(0.03))) / (x * (float3(2.43) * x + float3(0.59)) + float3(0.14));
+    float bp = 0.012;
+    float3 lifted = max(base - float3(bp), float3(0.0)) / (1.0 - bp);
+    float3 contrasted = pow(min(lifted, float3(1.0)), float3(1.08));
+    float luma = dot(contrasted, float3(0.2126, 0.7152, 0.0722));
+    float3 saturated = max(float3(luma) + (contrasted - float3(luma)) * 1.10, float3(0.0));
+    float3 over = max(saturated - float3(0.75), float3(0.0));
+    return min(saturated / (1.0 + 0.92 * over), float3(1.0));
+}
+
 static float readExposure(constant FrameUniforms &frame,
                           texture2d<float, access::sample> exposureTexture) {
     constexpr sampler exposureSampler(coord::normalized,
@@ -1939,7 +2030,7 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     hdr += float3(0.52, 0.58, 0.78) * frame.weatherParams.w * 0.10;
     hdr *= exposure;
 
-    float3 mapped = acesToneMap(hdr);
+    float3 mapped = m21ToneMap(hdr);
 
     // M9 sunset colour grade: a gentle warm lift when the sun is low.
     float sunset = saturate(1.0 - abs(frame.cycleParams.z) * 2.2) * (1.0 - night * 0.45);
@@ -1952,7 +2043,7 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
                  abs(m14Warmth) * 0.55);
     float3 m14Clamped = saturate(mapped);
     float3 m14Curve = m14Clamped * m14Clamped * (3.0 - 2.0 * m14Clamped);
-    mapped = mix(mapped, m14Curve, 0.22 * m14Filmic);
+    mapped = mix(mapped, m14Curve, 0.10 * m14Filmic);
 
     // M9 vignette: soft corner falloff, always subtle.
     float2 centered = uv * 2.0 - 1.0;

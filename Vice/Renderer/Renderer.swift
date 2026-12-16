@@ -254,6 +254,8 @@ final class Renderer {
     private let skinnedShadowPipeline: MTLRenderPipelineState
     private let sprayPipeline: MTLRenderPipelineState
     private let detailTexture: MTLTexture
+    private let m21Library: M21TextureLibrary
+    private var m21Textures: M21TextureSet
     private var worldAtlasTexture: MTLTexture
     private let skinnedMeshes: [SkinnedPrototypeMesh?]
     private var skinnedPaletteBuffers: [MTLBuffer?]
@@ -471,7 +473,13 @@ final class Renderer {
             throw RendererError.targetAllocationFailed("detail texture")
         }
         self.detailTexture = detail
-        // M19: cache the atlas for every tier at init so a quality switch
+        // M21: load the original Marisol atlas and PBR maps through
+        // MTKTextureLoader. Cooked ASTC PVR files win; source PNGs fall back.
+        let m21Library = M21TextureLibrary(device: device)
+        let m21Set = m21Library.loadSet(quality: initialSettings.quality)
+        self.m21Library = m21Library
+        self.m21Textures = m21Set
+        // M19: cache the M15 atlas for every tier at init so a quality switch
         // swaps a texture instead of decoding the PNG again.
         var atlasCache: [GraphicsQuality: MTLTexture] = [:]
         for quality in GraphicsQuality.allCases {
@@ -480,7 +488,7 @@ final class Renderer {
             }
         }
         self.atlasTextureCache = atlasCache
-        self.worldAtlasTexture = atlasCache[initialSettings.quality] ?? detail
+        self.worldAtlasTexture = m21Set.worldAtlas
 
         let shadowPipeline = try Renderer.makeDepthOnlyPipeline(
             device: device, library: library, label: "City Shadow Depth", vertexFunction: "cityShadowVertex"
@@ -1094,6 +1102,9 @@ final class Renderer {
                 atlasTextureCache[clamped.quality] = atlas
                 worldAtlasTexture = atlas
             }
+            // M21: swap the Marisol atlas and PBR maps for the new tier.
+            m21Textures = m21Library.loadSet(quality: clamped.quality)
+            worldAtlasTexture = m21Textures.worldAtlas
             cascadeResolutions = Array(clamped.quality.shadowResolutions.prefix(clamped.quality.shadowCascadeCount))
             targetsDirty = true
         }
@@ -1140,6 +1151,7 @@ final class Renderer {
         let activeQuality = settings.quality
         shadowTextureCache = shadowTextureCache.filter { $0.key == activeQuality }
         atlasTextureCache = atlasTextureCache.filter { $0.key == activeQuality }
+        m21Library.dropCache()
         targetCacheWarmed = true
     }
 
@@ -2473,6 +2485,10 @@ final class Renderer {
             let lampZ = def.halfLength - 0.20
             let reversing = isDriven && M16CarEffects.reverseLightOn(gear: state.gear, speed: state.speed)
             let brakeLit = M16CarEffects.brakeLightOn(braking: state.braking, speed: state.speed)
+            let m21Brake = M21VehicleRules.brakeLightIntensity(
+                braking: state.braking, speed: state.speed, nightFactor: nightFactor
+            )
+            let m21HeadGlow = M21VehicleRules.headlightGlowRadius(nightFactor: nightFactor)
             if isLit {
                 for sx in [Float(-1.0), Float(1.0)] {
                     if !effects.lightsBroken {
@@ -2483,6 +2499,15 @@ final class Renderer {
                             scaleZ: 0.10
                         )
                         grouped[CityProto.headlight, default: []].append(body * headLocal)
+                        if lightsOn {
+                            let haloLocal = VehiclePhysics.localMatrix(
+                                x: sx * lampX, y: def.headlightY, z: lampZ + 0.025,
+                                scaleX: (def.isMotorcycle ? 0.18 : 0.36) * (1.0 + 0.55 * m21HeadGlow),
+                                scaleY: (def.isMotorcycle ? 0.12 : 0.16) * (1.0 + 0.55 * m21HeadGlow),
+                                scaleZ: 0.055
+                            )
+                            grouped[CityProto.headlight, default: []].append(body * haloLocal)
+                        }
                     }
                     if !effects.rearLightsBroken {
                         let tailLocal = VehiclePhysics.localMatrix(
@@ -2500,6 +2525,15 @@ final class Renderer {
                                 scaleZ: 0.10
                             )
                             grouped[CityProto.brakeLight, default: []].append(body * brakeLocal)
+                            if m21Brake > 0.01 {
+                                let haloLocal = VehiclePhysics.localMatrix(
+                                    x: sx * lampX, y: def.taillightY, z: -(lampZ + 0.04),
+                                    scaleX: (def.isMotorcycle ? 0.22 : 0.47) * (1.0 + 0.30 * min(m21Brake, 1.6)),
+                                    scaleY: (def.isMotorcycle ? 0.12 : 0.17) * (1.0 + 0.30 * min(m21Brake, 1.6)),
+                                    scaleZ: 0.06
+                                )
+                                grouped[CityProto.brakeLight, default: []].append(body * haloLocal)
+                            }
                         }
                         if reversing {
                             let reverseLocal = VehiclePhysics.localMatrix(
@@ -2518,7 +2552,8 @@ final class Renderer {
                     for sx in [Float(-1.0), Float(1.0)] {
                         let beamLocal = VehiclePhysics.localMatrix(
                             x: sx * bodyHalfW * 0.56, y: 0.0, z: def.halfLength + 0.04,
-                            scaleX: 1.0, scaleY: 1.0, scaleZ: 1.0
+                            scaleX: 1.0, scaleY: 1.0,
+                            scaleZ: M21VehicleRules.headlightBeamLength(nightFactor: nightFactor) / 9.2
                         )
                         grouped[CityProto.headlightBeam, default: []].append(beamBase * beamLocal)
                     }
@@ -3369,6 +3404,16 @@ final class Renderer {
                         scaleX: 0.47, scaleY: 0.17, scaleZ: 0.10
                     )
                     grouped[CityProto.brakeLight, default: []].append(body * brakeLocal)
+                    let m21Brake = M21VehicleRules.brakeLightIntensity(
+                        braking: true, speed: state.speed, nightFactor: nightFactor
+                    )
+                    let haloLocal = VehiclePhysics.localMatrix(
+                        x: sx * lampX, y: def.taillightY, z: -(lampZ + 0.04),
+                        scaleX: 0.47 * (1.0 + 0.30 * min(m21Brake, 1.6)),
+                        scaleY: 0.17 * (1.0 + 0.30 * min(m21Brake, 1.6)),
+                        scaleZ: 0.06
+                    )
+                    grouped[CityProto.brakeLight, default: []].append(body * haloLocal)
                 }
             }
             if lightsOn {
@@ -3379,7 +3424,8 @@ final class Renderer {
                 for sx in [Float(-1.0), Float(1.0)] {
                     let beamLocal = VehiclePhysics.localMatrix(
                         x: sx * bodyHalfW * 0.56, y: 0.0, z: def.halfLength + 0.04,
-                        scaleX: 1.0, scaleY: 1.0, scaleZ: 1.0
+                        scaleX: 1.0, scaleY: 1.0,
+                        scaleZ: M21VehicleRules.headlightBeamLength(nightFactor: nightFactor) / 9.2
                     )
                     grouped[CityProto.headlightBeam, default: []].append(beamBase * beamLocal)
                 }
@@ -5164,6 +5210,17 @@ final class Renderer {
             sunset: m15Sunset,
             housing: settings.quality
         )
+        let m21Light = M21LightingRules.lighting(
+            timeOfDay: timeOfDay,
+            nightFactor: nightFactor,
+            sunElevation: m14SunElevation,
+            quality: settings.quality
+        )
+        let m21KeyLit = keyLit * SIMD3<Float>(
+            1.0 + 0.16 * m21Light.keyWarmth,
+            1.0 + 0.03 * m21Light.keyWarmth,
+            1.0 - 0.12 * m21Light.keyWarmth
+        )
         var frameUniforms = FrameUniforms()
         frameUniforms.viewProjection = viewProjection
         frameUniforms.view = viewMatrix
@@ -5180,7 +5237,7 @@ final class Renderer {
         frameUniforms.cameraForward = SIMD4<Float>(camera.forward.x, camera.forward.y, camera.forward.z, 0.0)
         frameUniforms.sunDirection = SIMD4<Float>(sunDirection.x, sunDirection.y, sunDirection.z, 0.0)
         frameUniforms.keyLightDirection = SIMD4<Float>(keyDirection.x, keyDirection.y, keyDirection.z, 0.0)
-        frameUniforms.keyLightColor = SIMD4<Float>(keyLit, 1.0)
+        frameUniforms.keyLightColor = SIMD4<Float>(m21KeyLit, 1.0)
         frameUniforms.rimLightColor = SIMD4<Float>(rimLit, 1.0)
         frameUniforms.skyAmbient = SIMD4<Float>(skyAmbLit, 1.0)
         frameUniforms.groundAmbient = SIMD4<Float>(groundAmbLit, 1.0)
@@ -5201,7 +5258,7 @@ final class Renderer {
         frameUniforms.oceanNearColor = SIMD4<Float>(sky.oceanNearColor, 1.0)
         frameUniforms.oceanFarColor = SIMD4<Float>(sky.oceanFarColor, 1.0)
         frameUniforms.hazeColor = SIMD4<Float>(sky.hazeColor * m15MiddleTint, 1.0)
-        frameUniforms.skyParams = SIMD4<Float>(sky.sunRadius, sky.starIntensity, sky.sunIntensity * m15Tint.sunIntensityScale, m17Sky.glowBoost)
+        frameUniforms.skyParams = SIMD4<Float>(sky.sunRadius, sky.starIntensity, sky.sunIntensity * m15Tint.sunIntensityScale, m17Sky.glowBoost * m21Light.glowBoost)
         frameUniforms.cascadeSplits = cascadeSetup.splits
         frameUniforms.cascadeTexelSizes = cascadeSetup.texelSizes
         frameUniforms.shadowParams = SIMD4<Float>(0.00035, 1.6, 1.0, 0.0)
@@ -5209,7 +5266,7 @@ final class Renderer {
             quality: settings.quality, enabled: settings.bloomEnabled
         )
         frameUniforms.bloomParams = SIMD4<Float>(
-            sky.bloomIntensity * m15Tint.bloomBoost * bloomScale,
+            sky.bloomIntensity * m15Tint.bloomBoost * bloomScale * m21Light.bloomScale,
             settings.bloomThreshold,
             m14Grade.warmth,
             m14Grade.filmic
@@ -5377,6 +5434,14 @@ final class Renderer {
         }
         sceneEncoder.setFragmentTexture(detailTexture, index: 3)
         sceneEncoder.setFragmentTexture(worldAtlasTexture, index: 4)
+        // M21 PBR maps: road, sidewalk, atlas normal/roughness/emissive and car paint.
+        sceneEncoder.setFragmentTexture(m21Textures.roadAlbedo, index: 5)
+        sceneEncoder.setFragmentTexture(m21Textures.roadNormalRough, index: 6)
+        sceneEncoder.setFragmentTexture(m21Textures.sidewalkAlbedo, index: 7)
+        sceneEncoder.setFragmentTexture(m21Textures.sidewalkNormalRough, index: 8)
+        sceneEncoder.setFragmentTexture(m21Textures.atlasNormalRough, index: 9)
+        sceneEncoder.setFragmentTexture(m21Textures.atlasEmissive, index: 10)
+        sceneEncoder.setFragmentTexture(m21Textures.carPaintNormalRough, index: 11)
         for draw in instanceDrawsBuffer {
             guard draw.prototype >= 0, draw.prototype < prototypeMeshes.count,
                   let mesh = prototypeMeshes[draw.prototype] else { continue }

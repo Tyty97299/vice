@@ -1,4 +1,4 @@
-# Vice Engine Map (v1.10.0 / M20)
+# Vice Engine Map (v1.11.0 / M21)
 
 This map is the reference for the Phase 1 engine work. It lists every source
 file, the render pass order, the shader functions, the uniform layouts, the
@@ -7,7 +7,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 
 ## 1. Source layout
 
-65 Swift files: 12 App, 38 Core, 15 Renderer. One Metal shader file
+67 Swift files: 12 App, 39 Core, 16 Renderer. One Metal shader file
 (`Vice/Renderer/Shaders.metal`, 23 functions). One self-test
 (`Tools/M1SelfTest/main.swift`).
 
@@ -54,6 +54,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Core/M18Core.swift` | Final review rules, release rules, performance review rules. |
 | `Vice/Core/M19Core.swift` | v1.9.0 version, release rules, gameplay hook locks, reflection/debug/HUD rules. |
 | `Vice/Core/M20Core.swift` | M20Version, crowd states, motion traits, notice blends, personal-space steering, prop footprints, M20BodyProfile and cloth tints. |
+| `Vice/Core/M21Core.swift` | M21Version, lighting and tone-map rules, Marisol asset catalog and budgets, vehicle and street material rules. |
 | `Vice/Core/M9Core.swift` | Weather, archetypes, detail texture, quality tiers, prototype budget. |
 | `Vice/Core/M9Skinning.swift` | Skinned character meshes and palettes. |
 | `Vice/Core/MinimapMath.swift` | Minimap projection and heading arrow. |
@@ -89,6 +90,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Renderer/Math.swift` | Matrix, vector and colour helpers. |
 | `Vice/Renderer/PassTimestampRecorder.swift` | GPU pass timestamp sampling. |
 | `Vice/Renderer/ProceduralMesh.swift` | City prototypes and reflection proxy. |
+| `Vice/Renderer/M21TextureLibrary.swift` | MTKTextureLoader wrapper for Marisol PNG/ASTC textures with sRGB, mipmaps and private storage. |
 | `Vice/Renderer/Renderer.swift` | Metal renderer: pipelines, targets, passes, simulation, HUD snapshot. |
 
 ### Other
@@ -98,6 +100,10 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 - `Config/Vice-Info.plist` — bundle id, version keys from the project.
 - `Vice.xcodeproj/project.pbxproj` — app target, source list, version settings.
 - `.github/workflows/build-ipa.yml` — CI self-test, unsigned IPA build and release.
+- `Vice/M21Assets/` — original Marisol source PNGs, manifest and cooked ASTC PVR files.
+- `Tools/generate_m21_assets.py` — composes the Marisol source art and PBR maps.
+- `Tools/cook_m21_assets.py` — cooks ASTC PVR textures in CI with PNG fallback.
+- `docs/ASSET_PROVENANCE.md` — asset ledger, prompts, hashes and originality rules.
 - `docs/ARCHITECTURE_MAP.md` — this map.
 
 ## 2. Frame graph (encoder order)
@@ -187,8 +193,8 @@ box-denoise flag (1 on Low, 0 elsewhere).
 
 | Flag | Surface | Shader handling |
 | --- | --- | --- |
-| 0 | Generic / car paint / tyres | PBR, rain wetting on up-facing faces, clearcoat on metallic paint, tread on rubber. |
-| 1 | Wet street | Procedural puddles, ripples, darkening, reflection wetness. |
+| 0 | Generic / car paint / tyres | PBR, rain wetting on up-facing faces, M21 clearcoat and flake map on metallic paint, tread on rubber. |
+| 1 | Wet street | M21 worn asphalt albedo/normal/roughness, puddles, ripples, darkening, reflection wetness. |
 | 2 | Ocean water | Full wetness, stronger ripples, shore colour blend. |
 | 3 | Lamp / beam emissive | Always-on emissive gate. |
 | 4 | Reserved | No special branch. |
@@ -197,17 +203,17 @@ box-denoise flag (1 on Low, 0 elsewhere).
 | 7 | Stone | Speckle and courses. |
 | 8 | Glass | Tinted, grimy, reflective wetness mask. |
 | 9 | Foliage | No detail map, vertex sway in `cityVertex`. |
-| 10 | Sidewalk tiles | Tile joints and tone. |
+| 10 | Sidewalk tiles | M21 worn concrete albedo/normal/roughness, tile joints and tone. |
 | 11 | Sand | Ripples and grain. |
-| 12 | Promenade paving | Tile joints and tone. |
+| 12 | Promenade paving | M21 concrete PBR at a wider scale, tile joints and tone. |
 | 13 | Character skin | Pores, wrap light, warm rim. |
 | 14 | Character cloth | Weave and seams. |
 | 15 | Character hair | Strand striations and sheen. |
 | 16 | Character shoe | Polished leather. |
 | 17 | Neon tube | Night and rain emissive boost. |
-| 18 | Decals | Wet sheen and contact shadow. |
+| 18 | Decals | M21 road wear mask, wet sheen and contact shadow. |
 | 19 | Metal | Metallic boost and wet sheen. |
-| 20 | Atlas PNG surface | World atlas sample, wear, grime, night emissive. |
+| 20 | Atlas PNG surface | M21 Marisol atlas sample, normal/roughness/emissive maps, wear, grime, night glow. |
 
 ## 6. M19 reflection mask, Low fallback and pipeline warming
 
@@ -305,3 +311,21 @@ overlay, the phone graphics tab and `MinimapView` (border 1.8 pt, arrow scale
 The M19 self-test section in `Tools/M1SelfTest/main.swift` checks these hooks
 and checks that this map lists every Swift file, shader function and material
 flag.
+
+## 10. M21 lighting, Marisol assets and materials
+
+- **Lighting**: `M21LightingRules` drives golden-hour warmth, cool sky fill,
+  warm ground bounce, shadow contrast, night glow and the filmic tone map.
+  `meshFragment` adds the fill/bounce term and samples the M21 PBR maps;
+  `toneMapFragment` uses `m21ToneMap` for deep blacks and protected colour.
+- **Assets**: `Vice/M21Assets/manifest.json` lists 45 original source PNGs.
+  `M21TextureLibrary` loads them with `MTKTextureLoader` using `.SRGB` for
+  colour/emissive maps, linear for normal/roughness, generated mipmaps and
+  private storage. Cooked ASTC PVR files in `Vice/M21Assets/cooked` win; the
+  source PNG is the fallback.
+- **Budgets**: world textures fit 24 MB on Low, 40 MB on Medium, 64 MB on High
+  and 80 MB on Ultra. The IPA target is 80 MB and the hard cap is 150 MB.
+- **Vehicles and streets**: `M21VehicleRules` and `M21StreetRules` cover
+  clearcoat, wheel spin and steer, brake and headlight glow, road wear, curbs,
+  sidewalks, crosswalks and lane markings. M19 reflection mask bits and High
+  ray-traced reflections are unchanged.

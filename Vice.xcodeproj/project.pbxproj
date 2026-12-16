@@ -69,6 +69,9 @@
 		C1C0DE000000000000000048 /* M18Core.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000048 /* M18Core.swift */; };
 		C1C0DE000000000000000049 /* M19Core.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000049 /* M19Core.swift */; };
 		C1C0DE00000000000000004A /* M20Core.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000004A /* M20Core.swift */; };
+		C1C0DE00000000000000004B /* M21Core.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000004B /* M21Core.swift */; };
+		C1C0DE00000000000000004C /* M21TextureLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000004C /* M21TextureLibrary.swift */; };
+		C1C0DE00000000000000004D /* M21Assets in Resources */ = {isa = PBXBuildFile; fileRef = B1C0DE00000000000000004D /* M21Assets */; };
 		C1C0DE000000000000000045 /* CityMeshesM15.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000045 /* CityMeshesM15.swift */; };
 		C1C0DE000000000000000040 /* LayoutSafety.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000040 /* LayoutSafety.swift */; };
 		C1C0DE000000000000000036 /* CityMeshesM12.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE000000000000000036 /* CityMeshesM12.swift */; };
@@ -144,6 +147,9 @@
 		B1C0DE000000000000000048 /* M18Core.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M18Core.swift; sourceTree = "<group>"; };
 		B1C0DE000000000000000049 /* M19Core.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M19Core.swift; sourceTree = "<group>"; };
 		B1C0DE00000000000000004A /* M20Core.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M20Core.swift; sourceTree = "<group>"; };
+		B1C0DE00000000000000004B /* M21Core.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M21Core.swift; sourceTree = "<group>"; };
+		B1C0DE00000000000000004C /* M21TextureLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M21TextureLibrary.swift; sourceTree = "<group>"; };
+		B1C0DE00000000000000004D /* M21Assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = M21Assets; sourceTree = "<group>"; };
 		B1C0DE000000000000000045 /* CityMeshesM15.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CityMeshesM15.swift; sourceTree = "<group>"; };
 		B1C0DE000000000000000031 /* CityMeshesM9.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CityMeshesM9.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -183,6 +189,7 @@
 				A1C0DE000000000000000008 /* Renderer */,
 				A1C0DE000000000000000013 /* Core */,
 				B1C0DE00000000000000000A /* Assets.xcassets */,
+				B1C0DE00000000000000004D /* M21Assets */,
 			);
 			path = Vice;
 			sourceTree = "<group>";
@@ -210,6 +217,7 @@
 			isa = PBXGroup;
 			children = (
 				B1C0DE000000000000000003 /* Renderer.swift */,
+				B1C0DE00000000000000004C /* M21TextureLibrary.swift */,
 				B1C0DE000000000000000004 /* Shaders.metal */,
 				B1C0DE000000000000000005 /* Math.swift */,
 				B1C0DE000000000000000006 /* ProceduralMesh.swift */,
@@ -270,6 +278,7 @@
 				B1C0DE000000000000000048 /* M18Core.swift */,
 				B1C0DE000000000000000049 /* M19Core.swift */,
 				B1C0DE00000000000000004A /* M20Core.swift */,
+				B1C0DE00000000000000004B /* M21Core.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -341,6 +350,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C1C0DE000000000000000009 /* Assets.xcassets in Resources */,
+				C1C0DE00000000000000004D /* M21Assets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -415,6 +425,8 @@
 				C1C0DE000000000000000048 /* M18Core.swift in Sources */,
 				C1C0DE000000000000000049 /* M19Core.swift in Sources */,
 				C1C0DE00000000000000004A /* M20Core.swift in Sources */,
+				C1C0DE00000000000000004B /* M21Core.swift in Sources */,
+				C1C0DE00000000000000004C /* M21TextureLibrary.swift in Sources */,
 				C1C0DE000000000000000045 /* CityMeshesM15.swift in Sources */,
 				C1C0DE000000000000000031 /* CityMeshesM9.swift in Sources */,
 			);
@@ -485,7 +497,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 23;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/Vice-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -493,7 +505,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.10.0;
+				MARKETING_VERSION = 1.11.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tyty97299.vice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -509,7 +521,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 23;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/Vice-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -517,7 +529,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.10.0;
+				MARKETING_VERSION = 1.11.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tyty97299.vice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

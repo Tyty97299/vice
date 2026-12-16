@@ -8,16 +8,53 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.10.0 (build 22) — M20 Realistic Pedestrians and Crowd Behavior
+## Status: v1.11.0 (build 23) — M21 Lighting, Marisol Art and Street Materials
 
-Vice 1.10.0 is the current release. It builds on v1.9.0 (M19 Phase 1 engine,
-reflections and HUD), v1.8.0 (M18 final review sweep), v1.7.0 (M17 city look
-and bug sweep), v1.6.0 (M16 animation and street life), v1.5.0 (M15 HUD, art
-polish and slower wanted), v1.4.0 (M14 look pass), v1.3.1 (launch crash
-hotfix, LayoutSafety) and v1.3.0 (M13 combat, firearms and consequences), and
-keeps every earlier feature.
+Vice 1.11.0 is the current release. It builds on v1.10.0 (M20 realistic
+pedestrians and crowd behavior), v1.9.0 (M19 Phase 1 engine, reflections and
+HUD), v1.8.0 (M18 final review sweep), v1.7.0 (M17 city look and bug sweep),
+v1.6.0 (M16 animation and street life), v1.5.0 (M15 HUD, art polish and
+slower wanted), v1.4.0 (M14 look pass), v1.3.1 (launch crash hotfix,
+LayoutSafety) and v1.3.0 (M13 combat, firearms and consequences), and keeps
+every earlier feature.
 
-### M20 update
+### M21 update
+
+- **Lighting and colour**: `M21Core.swift` adds golden-hour light rules,
+cool sky fill and warm ground bounce, stronger shadow contrast, night glow
+for neon, shop windows, headlights and brake lights, and a filmic tone map
+with deep blacks and protected saturation. Low and High both use the same
+look; Low keeps lighter shadow maps and bloom, High keeps the M19 ray-traced
+reflections and mask bits.
+- **Original Marisol PNG and PBR assets**: 45 original source PNGs live in
+`Vice/M21Assets/source` with `manifest.json` and
+`docs/ASSET_PROVENANCE.md`. They cover a new 2048 px world atlas, storefronts,
+posters, billboards, licence plates, 15 phone/UI icons, minimap art, a phone
+wallpaper, road and sidewalk PBR sets and a car paint flake map. All names
+are invented Marisol names; no real brands, logos or characters are used.
+- **Texture pipeline**: `M21TextureLibrary.swift` loads textures with
+`MTKTextureLoader`, sRGB for colour and emissive maps, linear for normal and
+roughness maps, generated mipmaps and private GPU storage. `Tools/cook_m21_assets.py`
+cooks ASTC PVR files in CI and keeps the source PNG as fallback. The world
+texture budget is 24 MB on Low, 40 MB on Medium, 64 MB on High and 80 MB on
+Ultra; the IPA target is 80 MB and the hard cap is 150 MB.
+- **Vehicles and street materials**: car paint gains a clearcoat layer and
+flake normal/roughness map. Wheels spin and steer, brake lights and
+headlights gain night glow and longer beams, and worn road, curb, sidewalk,
+crosswalk and lane-marking maps replace flat colour. Wet-road reflection
+mask bit 1 and High ray-traced reflections stay intact.
+- **Size and release**: `M21Version` in `M21Core.swift` defines version 1.11.0
+build 23 and release rules. `Info.plist` reads 1.11.0 build 23, the workflow
+checks both values, packages `Vice_v1.11.0.ipa` and publishes it under tag
+`v1.11.0`.
+- **Self-test and CI**: new M21 checks cover lighting, tone mapping, fill and
+bounce, asset names, manifest and provenance, PNG headers, sRGB and mipmap
+rules, texture budgets, loader source hooks, shader and renderer wiring,
+vehicle clearcoat, wheel spin and steer, brake and headlight glow, street
+materials, project and workflow metadata and the README release names, plus
+every earlier check and the M13.1 layout source-order check (67 Swift files).
+
+### M20 update (kept)
 
 - **Crowd states and motion traits**: `M20Core.swift` adds six crowd states
   (ambient stroll, idle street life, notice, avoid dodge, panic flee, hit

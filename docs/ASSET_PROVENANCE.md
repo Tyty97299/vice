@@ -1,0 +1,70 @@
+# M21 Asset Provenance
+
+All M21 art is original work made for Vice. It uses invented Marisol names only.
+No real logos, brands, characters or copyrighted art are used.
+
+Generator: Freebuff generate_image (original art) + Tools/generate_m21_assets.py (Pillow composition and PBR derivation)
+
+| Asset | Kind | Size | sRGB | Source art | SHA-256 (first 16) |
+| --- | --- | --- | --- | --- | --- |
+| `M21WorldAtlasHigh` | worldAtlas | 2048x2048 | yes | M15WorldAtlasHigh | `813384e913ee99be` |
+| `M21WorldAtlasMedium` | worldAtlas | 1024x1024 | yes | M15WorldAtlasMedium | `b29e20f62c970ec6` |
+| `M21WorldAtlasLow` | worldAtlas | 512x512 | yes | M15WorldAtlasLow | `9899988dcd1f2ca2` |
+| `M21AtlasNormalRough` | atlasNormalRough | 1024x1024 | no | M21WorldAtlasHigh | `8de3412199e860a3` |
+| `M21AtlasNormalRoughLow` | atlasNormalRough | 512x512 | no | M21WorldAtlasLow | `a89ce2155dd1e9d2` |
+| `M21AtlasEmissive` | atlasEmissive | 1024x1024 | yes | M21WorldAtlasHigh | `2d7c9fbed4f7fe19` |
+| `M21AtlasEmissiveLow` | atlasEmissive | 512x512 | yes | M21WorldAtlasLow | `615347e89a727e4d` |
+| `M21RoadAlbedo` | roadAlbedo | 1024x1024 | yes | road_asphalt | `c8ed5d6c4b8dde66` |
+| `M21RoadAlbedoLow` | roadAlbedo | 512x512 | yes | road_asphalt | `a6e23f602831cf6e` |
+| `M21RoadNormalRough` | roadNormalRough | 1024x1024 | no | M21RoadAlbedo | `c88264dd69d3cde1` |
+| `M21RoadNormalRoughLow` | roadNormalRough | 512x512 | no | M21RoadAlbedoLow | `02a1aa894ffc7d8d` |
+| `M21SidewalkAlbedo` | sidewalkAlbedo | 1024x1024 | yes | sidewalk_tiles | `a0c2a3b9c3188b3e` |
+| `M21SidewalkAlbedoLow` | sidewalkAlbedo | 512x512 | yes | sidewalk_tiles | `ac72962dfca2e023` |
+| `M21SidewalkNormalRough` | sidewalkNormalRough | 1024x1024 | no | M21SidewalkAlbedo | `72c73ded34e64759` |
+| `M21SidewalkNormalRoughLow` | sidewalkNormalRough | 512x512 | no | M21SidewalkAlbedoLow | `96834911a02abb38` |
+| `M21CarPaintNormalRough` | carPaintNormalRough | 512x512 | no | car_paint_flake | `6c20f4deaa078457` |
+| `M21WallpaperSunset` | wallpaper | 1179x2556 | yes | wallpaper_sunset | `11baadfafa014eda` |
+| `M21MinimapCity` | minimap | 1024x1024 | yes | minimap_city | `e06167f5e6394a1e` |
+| `M21PosterBoxing` | poster | 512x683 | yes | poster_boxing | `e3dda229af60ae9a` |
+| `M21PosterCarShow` | poster | 512x683 | yes | poster_carshow | `5d1ffdd635261ad1` |
+| `M21PosterBeachCleanup` | poster | 512x683 | yes | poster_art | `39d4de265b770f54` |
+| `M21BillboardVisitMarisol` | billboard | 1024x512 | yes | billboard_art | `16edcbe59b00c084` |
+| `M21BillboardViceFM` | billboard | 1024x512 | yes | storefront_night | `ce5227eabfbce168` |
+| `M21BillboardColdDrinks` | billboard | 1024x512 | yes | storefront_day | `35a6448f8c50c153` |
+| `M21StorefrontLuna` | storefront | 1024x512 | yes | storefront_day | `bdec2c38f8d9e493` |
+| `M21StorefrontTideMart` | storefront | 1024x512 | yes | storefront_day2 | `399af51e00c1b65b` |
+| `M21StorefrontPalmsHardware` | storefront | 1024x512 | yes | storefront_day | `71c695bb8e232e01` |
+| `M21StorefrontMarisolGarage` | storefront | 1024x512 | yes | storefront_day2 | `dfe947b8a4ec2618` |
+| `M21Plate01` | plate | 512x256 | yes | plate_art | `3c4275f403682f24` |
+| `M21Plate02` | plate | 512x256 | yes | plate_art | `3032413c14514a42` |
+| `M21IconCash` | icon | 256x256 | yes | icon_sheet | `6bc83ca32f3a3c98` |
+| `M21IconBank` | icon | 256x256 | yes | icon_sheet | `06bafa7a890b31dd` |
+| `M21IconHealth` | icon | 256x256 | yes | icon_sheet | `b22fd2b605e50756` |
+| `M21IconArmor` | icon | 256x256 | yes | icon_sheet | `c45f3d094330953b` |
+| `M21IconWeaponFists` | icon | 256x256 | yes | icon_sheet | `e6bc82677ce09b1d` |
+| `M21IconWeaponPistol` | icon | 256x256 | yes | icon_sheet | `353bf66468da80d0` |
+| `M21IconWeaponShotgun` | icon | 256x256 | yes | icon_sheet | `93e50d5f348bf9e7` |
+| `M21IconPhoneMap` | icon | 256x256 | yes | icon_sheet | `89c0bb76c7b20ea0` |
+| `M21IconPhoneMissions` | icon | 256x256 | yes | icon_sheet | `8cf19b3b21fb33f5` |
+| `M21IconPhoneMoney` | icon | 256x256 | yes | icon_sheet | `3bb2f386beae8e19` |
+| `M21IconPhoneWeapons` | icon | 256x256 | yes | icon_sheet | `93e50d5f348bf9e7` |
+| `M21IconPhoneOutfits` | icon | 256x256 | yes | icon_sheet | `60b8c84e9a5c4482` |
+| `M21IconPhoneGraphics` | icon | 256x256 | yes | icon_sheet | `fb97fc475b68c3c4` |
+| `M21IconPhoneAudio` | icon | 256x256 | yes | icon_sheet | `a3c6263a1f7e4217` |
+| `M21IconPhoneSettings` | icon | 256x256 | yes | icon_sheet | `02e1a845491d96ae` |
+
+## Source prompts
+
+- **storefront_day**: Wide 1980s Miami Beach storefront row at golden hour, original retro art deco architecture, pastel coral and teal facades, awnings, large shop windows, palm trees, warm low sun, long shadows, no readable text, no logos, no brands, no people.
+- **storefront_day2**: Wide 1980s Miami Beach storefront row in late afternoon, original art deco shops with pastel pink, mint and cream facades, striped awnings, large glass windows, palm trees, soft warm light, no readable text, no logos, no brands, no people.
+- **storefront_night**: Wide 1980s Miami Beach storefront row at night, original neon signs with abstract glowing shapes and no readable letters, pink and cyan neon glow, lit shop windows, wet sidewalk reflections, palm trees, deep blue night sky, no logos, no brands, no people.
+- **poster_art**: Retro 1980s Miami travel poster illustration, original beach city skyline with palm trees, orange sunset, turquoise ocean, pink sky, art deco hotels, screen-print texture, no text, no letters, no logos, no brands.
+- **wallpaper_sunset**: Vertical phone wallpaper, 1980s Miami synthwave sunset over the ocean, silhouetted palm trees, neon pink and orange sky, turquoise water reflections, distant art deco skyline, clean composition, no text, no logos, no brands.
+- **minimap_city**: Stylized top-down illustrated city map of an original coastal Miami-like city, turquoise ocean on one side, sandy beach, grid of streets, pastel city blocks, green parks, marina, no text, no labels, no logos, clean game minimap art.
+- **road_asphalt**: Seamless top-down worn asphalt road texture, dark grey aggregate, fine cracks, patched tar, faded oil stains, subtle tyre wear, realistic game PBR albedo texture, even lighting, no text, no markings.
+- **sidewalk_tiles**: Seamless top-down worn concrete sidewalk tile texture, square pale grey slabs, hairline cracks, chipped edges, gum stains, subtle dirt, realistic game PBR albedo texture, even lighting, no text.
+- **icon_sheet**: A 4x4 grid of 16 distinct neon outline icons on a dark navy background, evenly spaced and centered in each cell, simple bold symbols: cash bill, bank building, heart, shield, fist, pistol, shotgun, folded map, mission star, coin stack, crossed guns, jacket, graphics sliders, speaker, gear, phone. Glowing cyan and pink neon lines, no text, no letters, no logos, flat game UI icon sheet.
+- **billboard_art**: Wide retro 1980s Miami beach billboard illustration, original art deco hotel and palm trees at sunset, turquoise ocean, pink and orange sky, bold screen-print style, no text, no letters, no logos, no brands.
+- **poster_boxing**: Retro 1980s boxing night poster illustration, original boxer silhouette in ring under bright spotlights, red and gold palette, gritty screen-print texture, no text, no letters, no logos, no brands.
+- **poster_carshow**: Retro 1980s Miami car show poster illustration, original low sports car silhouette with neon underglow, palm trees, pink and cyan sunset, screen-print texture, no text, no letters, no logos, no brands.
+- **car_paint_flake**: Seamless metallic car paint flake texture, fine silver and cyan sparkles on deep midnight blue, subtle micro glitter, top-down even lighting, realistic PBR normal and roughness source, no text, no logos.

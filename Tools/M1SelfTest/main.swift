@@ -5757,12 +5757,12 @@ check(m12Soak.frames == 3600 && m12Soak.interiorArrests >= 0 && m12Soak.eventsEx
 
 // MARK: - M13 combat, firearms, consequences and pooling self-test
 
-checkEqual(M13Version.marketing, "1.10.0", "M20 marketing version is 1.10.0")
-checkEqual(M13Version.build, "22", "M20 build number is 22")
-checkEqual(M13Version.buildNumber, 22, "M20 numeric build number is 22")
-checkEqual(M13Version.releaseTag, "v1.10.0", "M20 release tag is v1.10.0")
-checkEqual(M13Version.ipaName, "Vice_v1.10.0.ipa", "M20 IPA name matches the release")
-check(M13Version.label.contains("1.10.0") && M13Version.settingsLabel.contains("BUILD 22"), "M20 UI labels show 1.10.0 and build 22")
+checkEqual(M13Version.marketing, "1.11.0", "M21 marketing version is 1.11.0")
+checkEqual(M13Version.build, "23", "M21 build number is 23")
+checkEqual(M13Version.buildNumber, 23, "M21 numeric build number is 23")
+checkEqual(M13Version.releaseTag, "v1.11.0", "M21 release tag is v1.11.0")
+checkEqual(M13Version.ipaName, "Vice_v1.11.0.ipa", "M21 IPA name matches the release")
+check(M13Version.label.contains("1.11.0") && M13Version.settingsLabel.contains("BUILD 23"), "M21 UI labels show 1.11.0 and build 23")
 checkEqual(M14Version.marketing, "1.4.0", "M14 version constants remain intact for old checks")
 checkEqual(M14Version.build, 16, "M14 build constant remains intact for old checks")
 checkEqual(M12Version.marketing, "1.2.0", "M12 version constants remain intact for old checks")
@@ -7840,35 +7840,36 @@ if let m18Plist = try? String(contentsOfFile: m18Root + "/Config/Vice-Info.plist
     check(false, "Vice-Info.plist is readable for the M18 release check")
 }
 if let m18Project = try? String(contentsOfFile: m18Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m18Project.components(separatedBy: "MARKETING_VERSION = 1.10.0;").count - 1
-    let buildCount = m18Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 22;").count - 1
+    let marketingCount = m18Project.components(separatedBy: "MARKETING_VERSION = 1.11.0;").count - 1
+    let buildCount = m18Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 23;").count - 1
     check(marketingCount == 2 && buildCount == 2
-          && m18Project.contains("M20Core.swift in Sources")
-          && m18Project.contains("M20Core.swift */"),
-          "M20 Xcode project compiles M20Core and sets 1.10.0 build 22 for Debug and Release")
+          && m18Project.contains("M21Core.swift in Sources")
+          && m18Project.contains("M21Core.swift */"),
+          "M21 Xcode project compiles M21Core and sets 1.11.0 build 23 for Debug and Release")
 } else {
     check(false, "project.pbxproj is readable for the M18 release check")
 }
 if let m18Workflow = try? String(contentsOfFile: m18Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
-    check(m18Workflow.contains("Vice/Core/M20Core.swift")
-          && m18Workflow.contains("Run M1 to M20 math self-test")
-          && m18Workflow.contains("MARKETING_VERSION=1.10.0")
-          && m18Workflow.contains("CURRENT_PROJECT_VERSION=22")
-          && m18Workflow.contains("test \"$SHORT_VERSION\" = \"1.10.0\"")
-          && m18Workflow.contains("test \"$BUILD_NUMBER\" = \"22\""),
-          "M20 workflow compiles M20Core, runs the M20 self-test and checks Info.plist 1.10.0 build 22")
-    check(m18Workflow.contains("Vice_v1.10.0.ipa") && m18Workflow.contains("Vice_v1.10.0-ipa")
-          && m18Workflow.contains("tag_name: v1.10.0") && !m18Workflow.contains("Vice_v1.8.0.ipa"),
-          "M20 workflow packages and releases Vice_v1.10.0.ipa under tag v1.10.0")
+    check(m18Workflow.contains("Vice/Core/M21Core.swift")
+          && m18Workflow.contains("Run M1 to M21 math self-test")
+          && m18Workflow.contains("MARKETING_VERSION=1.11.0")
+          && m18Workflow.contains("CURRENT_PROJECT_VERSION=23")
+          && m18Workflow.contains("test \"$SHORT_VERSION\" = \"1.11.0\"")
+          && m18Workflow.contains("test \"$BUILD_NUMBER\" = \"23\""),
+          "M21 workflow compiles M21Core, runs the M21 self-test and checks Info.plist 1.11.0 build 23")
+    check(m18Workflow.contains("Vice_v1.11.0.ipa") && m18Workflow.contains("Vice_v1.11.0-ipa")
+          && m18Workflow.contains("tag_name: v1.11.0") && !m18Workflow.contains("Vice_v1.8.0.ipa"),
+          "M21 workflow packages and releases Vice_v1.11.0.ipa under tag v1.11.0")
 } else {
     check(false, "build-ipa.yml is readable for the M18 release check")
 }
 if let m18Readme = try? String(contentsOfFile: m18Root + "/README.md", encoding: .utf8) {
-    check(m18Readme.contains("Status: v1.10.0 (build 22)")
-          && m18Readme.contains("### M20 update")
-          && m18Readme.contains("Vice_v1.10.0.ipa")
+    check(m18Readme.contains("Status: v1.11.0 (build 23)")
+          && m18Readme.contains("### M21 update")
+          && m18Readme.contains("Vice_v1.11.0.ipa")
+          && m18Readme.contains("67 Swift files")
           && !m18Readme.contains("0.1.1"),
-          "M20 README names v1.10.0 build 22, the M20 update and the release IPA")
+          "M21 README names v1.11.0 build 23, the M21 update and the release IPA")
 } else {
     check(false, "README.md is readable for the M18 release check")
 }
@@ -7990,38 +7991,39 @@ check(M19ReleaseRules.ipaNameMatches("Vice_v1.9.0.ipa", marketing: "1.9.0")
 check(M19ReleaseRules.ipaSizeIsHealthy(10_000_000) && !M19ReleaseRules.ipaSizeIsHealthy(1_000),
       "M19 healthy IPA size accepts release-sized builds and rejects tiny ones")
 checkEqual(M19ReleaseRules.maximumAppBytes, 1_000_000_000, "M19 keeps the M16 1 GB app memory cap")
-checkEqual(M13Version.marketing, "1.10.0", "M20 M13Version forwards to marketing 1.10.0")
-checkEqual(M13Version.build, "22", "M20 M13Version forwards to build 22")
+checkEqual(M13Version.marketing, "1.11.0", "M21 M13Version forwards to marketing 1.11.0")
+checkEqual(M13Version.build, "23", "M21 M13Version forwards to build 23")
 if let m19Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m19Project.components(separatedBy: "MARKETING_VERSION = 1.10.0;").count - 1
-    let buildCount = m19Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 22;").count - 1
+    let marketingCount = m19Project.components(separatedBy: "MARKETING_VERSION = 1.11.0;").count - 1
+    let buildCount = m19Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 23;").count - 1
     check(marketingCount == 2 && buildCount == 2
-          && m19Project.contains("M20Core.swift in Sources")
-          && m19Project.contains("M20Core.swift */"),
-          "M20 Xcode project compiles M20Core and sets 1.10.0 build 22 for Debug and Release")
+          && m19Project.contains("M21Core.swift in Sources")
+          && m19Project.contains("M21Core.swift */"),
+          "M21 Xcode project compiles M21Core and sets 1.11.0 build 23 for Debug and Release")
 } else {
     check(false, "project.pbxproj is readable for the M19 release check")
 }
 if let m19Workflow = try? String(contentsOfFile: m19Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
-    check(m19Workflow.contains("Vice/Core/M20Core.swift")
-          && m19Workflow.contains("Run M1 to M20 math self-test")
-          && m19Workflow.contains("MARKETING_VERSION=1.10.0")
-          && m19Workflow.contains("CURRENT_PROJECT_VERSION=22")
-          && m19Workflow.contains("test \"$SHORT_VERSION\" = \"1.10.0\"")
-          && m19Workflow.contains("test \"$BUILD_NUMBER\" = \"22\""),
-          "M20 workflow compiles M20Core, runs the M20 self-test and checks Info.plist 1.10.0 build 22")
-    check(m19Workflow.contains("Vice_v1.10.0.ipa") && m19Workflow.contains("Vice_v1.10.0-ipa")
-          && m19Workflow.contains("tag_name: v1.10.0") && !m19Workflow.contains("Vice_v1.8.0.ipa"),
-          "M20 workflow packages and releases Vice_v1.10.0.ipa under tag v1.10.0")
+    check(m19Workflow.contains("Vice/Core/M21Core.swift")
+          && m19Workflow.contains("Run M1 to M21 math self-test")
+          && m19Workflow.contains("MARKETING_VERSION=1.11.0")
+          && m19Workflow.contains("CURRENT_PROJECT_VERSION=23")
+          && m19Workflow.contains("test \"$SHORT_VERSION\" = \"1.11.0\"")
+          && m19Workflow.contains("test \"$BUILD_NUMBER\" = \"23\""),
+          "M21 workflow compiles M21Core, runs the M21 self-test and checks Info.plist 1.11.0 build 23")
+    check(m19Workflow.contains("Vice_v1.11.0.ipa") && m19Workflow.contains("Vice_v1.11.0-ipa")
+          && m19Workflow.contains("tag_name: v1.11.0") && !m19Workflow.contains("Vice_v1.8.0.ipa"),
+          "M21 workflow packages and releases Vice_v1.11.0.ipa under tag v1.11.0")
 } else {
     check(false, "build-ipa.yml is readable for the M19 release check")
 }
 if let m19Readme = try? String(contentsOfFile: m19Root + "/README.md", encoding: .utf8) {
-    check(m19Readme.contains("Status: v1.10.0 (build 22)")
-          && m19Readme.contains("### M20 update")
-          && m19Readme.contains("Vice_v1.10.0.ipa")
+    check(m19Readme.contains("Status: v1.11.0 (build 23)")
+          && m19Readme.contains("### M21 update")
+          && m19Readme.contains("Vice_v1.11.0.ipa")
+          && m19Readme.contains("67 Swift files")
           && !m19Readme.contains("0.1.1"),
-          "M20 README names v1.10.0 build 22, the M20 update and the release IPA")
+          "M21 README names v1.11.0 build 23, the M21 update and the release IPA")
 } else {
     check(false, "README.md is readable for the M19 release check")
 }
@@ -8047,8 +8049,8 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
         }
     }
     let missingFiles = swiftFiles.filter { !m19Map.contains($0) }.sorted()
-    check(swiftFiles.count == 65 && missingFiles.isEmpty,
-          "M19 engine map lists all 65 Swift files (missing: \(missingFiles.prefix(4).joined(separator: ", ")))")
+    check(swiftFiles.count == 67 && missingFiles.isEmpty,
+          "M21 engine map lists all 67 Swift files (missing: \(missingFiles.prefix(4).joined(separator: ", ")))")
     if let m19Shader = try? String(contentsOfFile: m19Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
         var shaderFunctions: [String] = []
         for line in m19Shader.components(separatedBy: "\n") {
@@ -8070,10 +8072,11 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
     let missingFlags = (0...20).filter { !m19Map.contains("| \($0) |") }
     check(missingFlags.isEmpty, "M19 engine map lists material flags 0 to 20")
     check(m19Map.contains("M19Core.swift") && m19Map.contains("M19GameplayHooks")
-          && m19Map.contains("M20Core.swift") && m19Map.contains("65 Swift files")
-          && m19Map.contains("38 Core")
+          && m19Map.contains("M20Core.swift") && m19Map.contains("M21Core.swift")
+          && m19Map.contains("67 Swift files") && m19Map.contains("39 Core")
+          && m19Map.contains("16 Renderer")
           && m19Map.contains("FrameUniforms") && m19Map.contains("ReflectionUniforms"),
-          "M20 engine map names M19Core, the gameplay hooks, M20Core, 65 Swift files and the uniform layouts")
+          "M21 engine map names M19Core, the gameplay hooks, M20Core, M21Core, 67 Swift files and the uniform layouts")
 } else {
     check(false, "docs/ARCHITECTURE_MAP.md is readable for the M19 engine map check")
 }
@@ -8822,13 +8825,13 @@ check(M20Version.label.contains("1.10.0") && M20Version.label.contains("M20")
       "M20 labels show 1.10.0, M20 and build 22")
 checkEqual(M19Version.marketing, "1.9.0", "M19 version stays historical at 1.9.0")
 checkEqual(M19Version.build, 21, "M19 build stays historical at 21")
-checkEqual(M13Version.marketing, M20Version.marketing, "M20 M13Version forwards the marketing version")
-checkEqual(M13Version.build, String(M20Version.build), "M20 M13Version forwards the build string")
-checkEqual(M13Version.buildNumber, M20Version.build, "M20 M13Version forwards the numeric build")
-checkEqual(M13Version.releaseTag, M20Version.tag, "M20 M13Version forwards the release tag")
-checkEqual(M13Version.ipaName, M20Version.ipaName, "M20 M13Version forwards the IPA name")
-checkEqual(M13Version.label, M20Version.label, "M20 M13Version forwards the UI label")
-checkEqual(M13Version.settingsLabel, M20Version.settingsLabel, "M20 M13Version forwards the settings label")
+checkEqual(M13Version.marketing, M21Version.marketing, "M21 M13Version forwards the marketing version")
+checkEqual(M13Version.build, String(M21Version.build), "M21 M13Version forwards the build string")
+checkEqual(M13Version.buildNumber, M21Version.build, "M21 M13Version forwards the numeric build")
+checkEqual(M13Version.releaseTag, M21Version.tag, "M21 M13Version forwards the release tag")
+checkEqual(M13Version.ipaName, M21Version.ipaName, "M21 M13Version forwards the IPA name")
+checkEqual(M13Version.label, M21Version.label, "M21 M13Version forwards the UI label")
+checkEqual(M13Version.settingsLabel, M21Version.settingsLabel, "M21 M13Version forwards the settings label")
 checkEqual(M20ReleaseRules.expectedBundleID, "com.tyty97299.vice", "M20 bundle id check is exact")
 check(M20ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.10.0", build: "22"),
       "M20 bundle check accepts 1.10.0 build 22")
@@ -8842,13 +8845,15 @@ check(M20ReleaseRules.ipaSizeIsHealthy(10_000_000) && !M20ReleaseRules.ipaSizeIs
       "M20 healthy IPA size accepts release-sized builds and rejects tiny ones")
 checkEqual(M20ReleaseRules.maximumAppBytes, 1_000_000_000, "M20 keeps the M16 1 GB app memory cap")
 if let m20Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m20Project.components(separatedBy: "MARKETING_VERSION = 1.10.0;").count - 1
-    let buildCount = m20Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 22;").count - 1
+    let marketingCount = m20Project.components(separatedBy: "MARKETING_VERSION = 1.11.0;").count - 1
+    let buildCount = m20Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 23;").count - 1
     check(marketingCount == 2 && buildCount == 2
-          && m20Project.contains("M20Core.swift in Sources")
-          && m20Project.contains("B1C0DE00000000000000004A /* M20Core.swift */")
-          && m20Project.contains("C1C0DE00000000000000004A /* M20Core.swift in Sources */"),
-          "M20 Xcode project compiles M20Core and sets 1.10.0 build 22 for Debug and Release")
+          && m20Project.contains("M21Core.swift in Sources")
+          && m20Project.contains("B1C0DE00000000000000004B /* M21Core.swift */")
+          && m20Project.contains("C1C0DE00000000000000004B /* M21Core.swift in Sources */")
+          && m20Project.contains("M21TextureLibrary.swift in Sources")
+          && m20Project.contains("M21Assets in Resources"),
+          "M21 Xcode project compiles M21Core and M21TextureLibrary, bundles M21Assets and sets 1.11.0 build 23 for Debug and Release")
     check(!m20Project.contains("MARKETING_VERSION = 1.9.0;")
           && !m20Project.contains("CURRENT_PROJECT_VERSION = 21;"),
           "M20 project no longer carries the old 1.9.0 build 21 settings")
@@ -8856,46 +8861,444 @@ if let m20Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/proje
     check(false, "project.pbxproj is readable for the M20 release check")
 }
 if let m20Workflow = try? String(contentsOfFile: m19Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
-    check(m20Workflow.contains("Vice/Core/M20Core.swift")
-          && m20Workflow.contains("Run M1 to M20 math self-test")
-          && m20Workflow.contains("MARKETING_VERSION=1.10.0")
-          && m20Workflow.contains("CURRENT_PROJECT_VERSION=22")
-          && m20Workflow.contains("test \"$SHORT_VERSION\" = \"1.10.0\"")
-          && m20Workflow.contains("test \"$BUILD_NUMBER\" = \"22\""),
-          "M20 workflow compiles M20Core, runs the M20 self-test and checks Info.plist 1.10.0 build 22")
-    check(m20Workflow.contains("Vice_v1.10.0.ipa") && m20Workflow.contains("Vice_v1.10.0-ipa")
-          && m20Workflow.contains("tag_name: v1.10.0")
-          && m20Workflow.contains("M20 update:")
-          && m20Workflow.contains("65 Swift files")
+    check(m20Workflow.contains("Vice/Core/M21Core.swift")
+          && m20Workflow.contains("Run M1 to M21 math self-test")
+          && m20Workflow.contains("MARKETING_VERSION=1.11.0")
+          && m20Workflow.contains("CURRENT_PROJECT_VERSION=23")
+          && m20Workflow.contains("test \"$SHORT_VERSION\" = \"1.11.0\"")
+          && m20Workflow.contains("test \"$BUILD_NUMBER\" = \"23\"")
+          && m20Workflow.contains("Tools/cook_m21_assets.py"),
+          "M21 workflow compiles M21Core, cooks M21 assets, runs the M21 self-test and checks Info.plist 1.11.0 build 23")
+    check(m20Workflow.contains("Vice_v1.11.0.ipa") && m20Workflow.contains("Vice_v1.11.0-ipa")
+          && m20Workflow.contains("tag_name: v1.11.0")
+          && m20Workflow.contains("M21 update:")
+          && m20Workflow.contains("67 Swift files")
           && !m20Workflow.contains("Vice_v1.9.0.ipa"),
-          "M20 workflow packages and releases Vice_v1.10.0.ipa under tag v1.10.0 with M20 notes")
+          "M21 workflow packages and releases Vice_v1.11.0.ipa under tag v1.11.0 with M21 notes")
 } else {
     check(false, "build-ipa.yml is readable for the M20 release check")
 }
 if let m20Readme = try? String(contentsOfFile: m19Root + "/README.md", encoding: .utf8) {
-    check(m20Readme.contains("Status: v1.10.0 (build 22)")
-          && m20Readme.contains("### M20 update")
-          && m20Readme.contains("Vice_v1.10.0.ipa")
-          && m20Readme.contains("65 Swift files")
+    check(m20Readme.contains("Status: v1.11.0 (build 23)")
+          && m20Readme.contains("### M21 update")
+          && m20Readme.contains("Vice_v1.11.0.ipa")
+          && m20Readme.contains("67 Swift files")
           && !m20Readme.contains("0.1.1"),
-          "M20 README names v1.10.0 build 22, the M20 update and the release IPA")
+          "M21 README names v1.11.0 build 23, the M21 update and the release IPA")
 } else {
     check(false, "README.md is readable for the M20 release check")
 }
 if let m20Map = try? String(contentsOfFile: m19Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m20Map.contains("v1.10.0 / M20")
-          && m20Map.contains("65 Swift files: 12 App, 38 Core, 15 Renderer")
-          && m20Map.contains("Vice/Core/M20Core.swift")
-          && m20Map.contains("M20BodyProfile"),
-          "M20 engine map names v1.10.0, 65 Swift files and the M20Core rules")
+    check(m20Map.contains("v1.11.0 / M21")
+          && m20Map.contains("67 Swift files: 12 App, 39 Core, 16 Renderer")
+          && m20Map.contains("Vice/Core/M21Core.swift")
+          && m20Map.contains("Vice/Renderer/M21TextureLibrary.swift")
+          && m20Map.contains("M21LightingRules"),
+          "M21 engine map names v1.11.0, 67 Swift files and the M21Core rules")
 } else {
     check(false, "docs/ARCHITECTURE_MAP.md is readable for the M20 release check")
 }
 
-if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20 self-test passed: \(totalChecks) checks")
+// MARK: - M21 lighting, Marisol assets and street materials self-test
+
+checkEqual(M21Version.marketing, "1.11.0", "M21 version constant is 1.11.0")
+checkEqual(M21Version.build, 23, "M21 build constant is 23")
+checkEqual(M21Version.tag, "v1.11.0", "M21 release tag is v1.11.0")
+checkEqual(M21Version.ipaName, "Vice_v1.11.0.ipa", "M21 IPA name is exact")
+check(M21Version.label.contains("1.11.0") && M21Version.label.contains("M21")
+      && M21Version.settingsLabel == "VICE 1.11.0 · BUILD 23",
+      "M21 labels show 1.11.0, M21 and build 23")
+check(M21ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.11.0", build: "23")
+      && !M21ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.10.0", build: "22")
+      && !M21ReleaseRules.bundleIsCurrent(identifier: "com.other", marketing: "1.11.0", build: "23"),
+      "M21 bundle check accepts 1.11.0 build 23 and rejects old versions and wrong bundle ids")
+check(M21ReleaseRules.ipaNameMatches("Vice_v1.11.0.ipa", marketing: "1.11.0")
+      && !M21ReleaseRules.ipaNameMatches("Vice_v1.10.0.ipa", marketing: "1.11.0"),
+      "M21 IPA name rule requires Vice_v1.11.0.ipa")
+checkEqual(M21ReleaseRules.targetIPABytes, 80 * 1024 * 1024, "M21 IPA target is 80 MB")
+checkEqual(M21ReleaseRules.maximumIPABytes, 150 * 1024 * 1024, "M21 IPA hard cap is 150 MB")
+check(M21ReleaseRules.ipaMeetsTarget(50_000_000) && !M21ReleaseRules.ipaMeetsTarget(90_000_000),
+      "M21 IPA target accepts a 50 MB build and flags a 90 MB build")
+check(M21ReleaseRules.ipaSizeIsHealthy(90_000_000) && !M21ReleaseRules.ipaSizeIsHealthy(160_000_000),
+      "M21 IPA hard cap accepts 90 MB and rejects 160 MB")
+checkEqual(M21ReleaseRules.maximumAppBytes, 1_000_000_000, "M21 keeps the 1 GB app memory cap")
+
+// Lighting, fill and bounce, tone map and glow.
+let m21DayLight = M21LightingRules.lighting(timeOfDay: 0.5, nightFactor: 0.0, sunElevation: 0.5, quality: .high)
+let m21GoldenLight = M21LightingRules.lighting(timeOfDay: 0.75, nightFactor: 0.1, sunElevation: 0.16, quality: .high)
+let m21NightLight = M21LightingRules.lighting(timeOfDay: 0.95, nightFactor: 1.0, sunElevation: -0.4, quality: .high)
+let m21LowLight = M21LightingRules.lighting(timeOfDay: 0.75, nightFactor: 0.1, sunElevation: 0.16, quality: .low)
+check(M21LightingRules.goldenHourWeight(sunElevation: 0.16) > 0.99
+      && M21LightingRules.goldenHourWeight(sunElevation: 0.8) < 0.01
+      && M21LightingRules.goldenHourWeight(sunElevation: -0.5) < 0.01,
+      "M21 golden-hour weight peaks at low sun and falls to zero at midday and night")
+check(m21GoldenLight.goldenHour > 0.99 && m21GoldenLight.keyWarmth > m21DayLight.keyWarmth
+      && m21GoldenLight.shadowContrast > m21DayLight.shadowContrast,
+      "M21 golden hour warms the key light and deepens shadow contrast")
+check(m21NightLight.glowBoost > m21DayLight.glowBoost
+      && m21NightLight.bloomScale > m21DayLight.bloomScale
+      && m21NightLight.fillStrength > 0.0 && m21NightLight.bounceStrength > 0.0,
+      "M21 night raises glow and bloom while keeping fill and bounce")
+check(m21LowLight.fillStrength < m21GoldenLight.fillStrength
+      && m21LowLight.shadowContrast < m21GoldenLight.shadowContrast
+      && m21LowLight.bloomScale < m21GoldenLight.bloomScale,
+      "M21 Low keeps the same look with lighter fill, shadow and bloom")
+check(m21DayLight.blackPoint == M21LightingRules.blackPoint
+      && m21DayLight.contrast == M21LightingRules.contrast
+      && m21DayLight.saturation == M21LightingRules.saturation
+      && m21DayLight.highlightRolloff == M21LightingRules.highlightRolloff,
+      "M21 tone-map constants are exposed through the lighting struct")
+let m21SkyFill = M21LightingRules.fillBounce(
+    skyAmbient: SIMD3<Float>(0.30, 0.40, 0.60),
+    groundAmbient: SIMD3<Float>(0.40, 0.30, 0.20),
+    normalY: 1.0, goldenHour: 0.0, fillStrength: 0.3, bounceStrength: 0.2
+)
+let m21GroundBounce = M21LightingRules.fillBounce(
+    skyAmbient: SIMD3<Float>(0.30, 0.40, 0.60),
+    groundAmbient: SIMD3<Float>(0.40, 0.30, 0.20),
+    normalY: -1.0, goldenHour: 0.8, fillStrength: 0.3, bounceStrength: 0.2
+)
+check(m21SkyFill.z > m21SkyFill.x && m21GroundBounce.x > m21GroundBounce.z
+      && m21SkyFill.x.isFinite && m21GroundBounce.y.isFinite,
+      "M21 fill is cool on upward faces and bounce is warm on downward faces")
+let m21Black = M21LightingRules.toneMap(SIMD3<Float>(repeating: 0.0), exposure: 1.0, lighting: m21DayLight)
+let m21Mid = M21LightingRules.toneMap(SIMD3<Float>(repeating: 0.18), exposure: 1.0, lighting: m21DayLight)
+let m21Hot = M21LightingRules.toneMap(SIMD3<Float>(repeating: 1000.0), exposure: 1.0, lighting: m21DayLight)
+let m21Colour = M21LightingRules.toneMap(SIMD3<Float>(0.60, 0.20, 0.10), exposure: 1.0, lighting: m21DayLight)
+check(m21Black.x == 0.0 && m21Mid.x > 0.05 && m21Mid.x < 0.5
+      && m21Hot.x <= 1.0 && m21Hot.x > 0.9 && m21Hot.x.isFinite,
+      "M21 tone map keeps deep blacks, lifts midtones and rolls highlights off")
+check(m21Colour.x > m21Colour.y && m21Colour.y > m21Colour.z
+      && m21Colour.x <= 1.0 && m21Colour.z >= 0.0,
+      "M21 tone map protects colour saturation")
+check(M21LightingRules.toneMapScalar(0.18, exposure: 1.0, lighting: m21DayLight) > 0.05
+      && M21LightingRules.toneMapScalar(0.18, exposure: 1.0, lighting: m21DayLight) < 0.5,
+      "M21 scalar tone map matches the colour curve")
+check(M21LightingRules.neonGlow(nightFactor: 1.0, rain: 1.0, quality: .high)
+      > M21LightingRules.neonGlow(nightFactor: 0.0, rain: 0.0, quality: .high)
+      && M21LightingRules.neonGlow(nightFactor: 1.0, rain: 1.0, quality: .low)
+      < M21LightingRules.neonGlow(nightFactor: 1.0, rain: 1.0, quality: .high),
+      "M21 neon glow grows at night and in rain, with a lighter Low tier")
+check(M21LightingRules.shopWindowGlow(nightFactor: 1.0) > M21LightingRules.shopWindowGlow(nightFactor: 0.0),
+      "M21 shop windows glow brighter at night")
+check(M21LightingRules.headlightGlow(nightFactor: 1.0, lightsBroken: false)
+      > M21LightingRules.headlightGlow(nightFactor: 0.0, lightsBroken: false)
+      && M21LightingRules.headlightGlow(nightFactor: 1.0, lightsBroken: true) == 0.0,
+      "M21 headlights glow at night and switch off when broken")
+check(M21LightingRules.brakeGlow(braking: true, speed: 10.0, nightFactor: 1.0)
+      > M21LightingRules.brakeGlow(braking: true, speed: 10.0, nightFactor: 0.0)
+      && M21LightingRules.brakeGlow(braking: false, speed: 10.0, nightFactor: 1.0) == 0.0,
+      "M21 brake lights glow at night and stay off when not braking")
+
+// Asset catalog, texture rules and budgets.
+checkEqual(M21AssetKind.allCases.count, 15, "M21 asset catalog has 15 kinds")
+checkEqual(M21AssetCatalog.iconNames.count, 15, "M21 catalog has 15 phone and HUD icons")
+checkEqual(M21AssetCatalog.posterNames.count, 3, "M21 catalog has 3 posters")
+checkEqual(M21AssetCatalog.billboardNames.count, 3, "M21 catalog has 3 billboards")
+checkEqual(M21AssetCatalog.storefrontNames.count, 4, "M21 catalog has 4 storefronts")
+checkEqual(M21AssetCatalog.plateNames.count, 2, "M21 catalog has 2 licence plates")
+let m21RuntimeNames = M21AssetCatalog.allRuntimeNames()
+check(m21RuntimeNames.count == 38 && Set(m21RuntimeNames).count == m21RuntimeNames.count,
+      "M21 runtime catalog has 38 unique names")
+check(M21AssetCatalog.worldTextureNames(for: .high).count == 8
+      && M21AssetCatalog.uiTextureNames().count == 30,
+      "M21 world and UI texture lists add up to the runtime catalog")
+check(M21AssetCatalog.atlasDimension(for: .low) == 512
+      && M21AssetCatalog.atlasDimension(for: .medium) == 1024
+      && M21AssetCatalog.atlasDimension(for: .high) == 2048
+      && M21AssetCatalog.atlasDimension(for: .ultra) == 2048,
+      "M21 atlas sizes are 512, 1024 and 2048 px")
+check(M21AssetCatalog.atlasAssetName(for: .ultra) == M21AssetCatalog.atlasHighName
+      && M21AssetCatalog.normalRoughAssetName(for: .low) == M21AssetCatalog.atlasNormalRoughLowName
+      && M21AssetCatalog.normalRoughAssetName(for: .high) == M21AssetCatalog.atlasNormalRoughName
+      && M21AssetCatalog.roadAlbedoAssetName(for: .medium) == M21AssetCatalog.roadAlbedoLowName
+      && M21AssetCatalog.sidewalkNormalRoughAssetName(for: .high) == M21AssetCatalog.sidewalkNormalRoughName,
+      "M21 tier asset selection picks the right atlas and PBR names")
+check(M21AssetCatalog.originalNames.contains("Marisol")
+      && M21AssetCatalog.originalNames.contains("Luna Boutique")
+      && M21AssetCatalog.originalNames.contains("Tide Mart")
+      && M21AssetCatalog.originalNames.contains("Palms Hardware")
+      && M21AssetCatalog.originalNames.contains("Marisol Garage")
+      && M21AssetCatalog.originalNames.contains("Vice FM 98.5"),
+      "M21 catalog uses the existing Marisol names")
+check(!M21AssetCatalog.originalNames.contains { M21AssetCatalog.containsForbiddenBrand($0) }
+      && M21AssetCatalog.containsForbiddenBrand("Nike")
+      && !M21AssetCatalog.containsForbiddenBrand("Marisol")
+      && M21AssetCatalog.isOriginalMarisolName("Marisol")
+      && M21AssetCatalog.isOriginalMarisolName("M21IconCash")
+      && !M21AssetCatalog.isOriginalMarisolName("Nike"),
+      "M21 catalog rejects real brands and accepts Marisol names")
+check(M21TextureRules.isSRGB(.worldAtlas) && M21TextureRules.isSRGB(.atlasEmissive)
+      && M21TextureRules.isSRGB(.roadAlbedo) && M21TextureRules.isSRGB(.sidewalkAlbedo)
+      && M21TextureRules.isSRGB(.icon) && M21TextureRules.isSRGB(.wallpaper),
+      "M21 colour and emissive maps load as sRGB")
+check(!M21TextureRules.isSRGB(.atlasNormalRough) && !M21TextureRules.isSRGB(.roadNormalRough)
+      && !M21TextureRules.isSRGB(.sidewalkNormalRough) && !M21TextureRules.isSRGB(.carPaintNormalRough),
+      "M21 normal and roughness maps load as linear")
+check(M21TextureRules.usesMipmaps(.worldAtlas) && M21TextureRules.usesMipmaps(.roadAlbedo)
+      && M21TextureRules.usesMipmaps(.icon) && !M21TextureRules.usesMipmaps(.wallpaper),
+      "M21 generates mipmaps for world and icon textures but not the wallpaper")
+check(M21TextureRules.usesASTC(.worldAtlas) && M21TextureRules.usesASTC(.atlasNormalRough)
+      && M21TextureRules.usesASTC(.roadAlbedo) && M21TextureRules.usesASTC(.carPaintNormalRough)
+      && !M21TextureRules.usesASTC(.icon) && !M21TextureRules.usesASTC(.poster),
+      "M21 cooks ASTC for world PBR maps and keeps RGBA8 for UI art")
+check(M21TextureRules.pixelFormatName(.worldAtlas) == "astc4x4-srgb"
+      && M21TextureRules.pixelFormatName(.atlasNormalRough) == "astc4x4-linear"
+      && M21TextureRules.pixelFormatName(.icon) == "rgba8-srgb"
+      && M21TextureRules.pixelFormatName(.carPaintNormalRough) == "astc4x4-linear",
+      "M21 pixel format names match sRGB and linear rules")
+check(M21TextureRules.mipCount(width: 2048, height: 2048) == 12
+      && M21TextureRules.mipCount(width: 1024, height: 512) == 11
+      && M21TextureRules.mipCount(width: 1, height: 1) == 1,
+      "M21 mip count covers the full chain")
+check(M21TextureRules.textureBytes(width: 2048, height: 2048, astc: true) > 0
+      && M21TextureRules.textureBytes(width: 2048, height: 2048, astc: true)
+      < M21TextureRules.textureBytes(width: 2048, height: 2048, astc: false)
+      && M21TextureRules.textureBytes(width: 0, height: 0, astc: true) == 0,
+      "M21 ASTC size is smaller than RGBA8 and empty sizes are zero")
+check(GraphicsQuality.allCases.allSatisfy { M21AssetCatalog.fitsBudget($0) },
+      "M21 world textures fit the budget on every quality tier")
+check(M21AssetCatalog.textureBudgetBytes(for: .low) == 24 * 1024 * 1024
+      && M21AssetCatalog.textureBudgetBytes(for: .medium) == 40 * 1024 * 1024
+      && M21AssetCatalog.textureBudgetBytes(for: .high) == 64 * 1024 * 1024
+      && M21AssetCatalog.textureBudgetBytes(for: .ultra) == 80 * 1024 * 1024,
+      "M21 texture budgets are 24, 40, 64 and 80 MB")
+check(M21AssetCatalog.worldTextureBytes(for: .low) < M21AssetCatalog.worldTextureBytes(for: .high)
+      && M21AssetCatalog.worldTextureBytes(for: .high) < M21AssetCatalog.textureBudgetBytes(for: .high),
+      "M21 Low uses fewer texture bytes than High and stays inside budget")
+
+// Vehicle and street material rules.
+check(M21VehicleRules.clearcoatStrength(metallic: 0.9, roughness: 0.2)
+      > M21VehicleRules.clearcoatStrength(metallic: 0.1, roughness: 0.8)
+      && M21VehicleRules.clearcoatStrength(metallic: 1.0, roughness: 0.0) <= M21VehicleRules.clearcoatStrengthMax
+      && M21VehicleRules.clearcoatStrength(metallic: 0.0, roughness: 1.0) >= 0.0,
+      "M21 clearcoat grows with metallic paint and stays in range")
+check(M21VehicleRules.flakeNormalStrength(metallic: 0.8) > 0.0
+      && M21VehicleRules.flakeNormalStrength(metallic: 0.0) == 0.0,
+      "M21 paint flake normal strength follows metallic paint")
+check(M21VehicleRules.wheelSpinDelta(speed: 10.0, radius: 0.34, deltaTime: 0.5) > 0.0
+      && M21VehicleRules.wheelSpinDelta(speed: 0.0, radius: 0.34, deltaTime: 0.5) == 0.0,
+      "M21 wheels spin with speed and stop when parked")
+check(M21VehicleRules.wheelSteerAngle(steering: 2.0, isFront: true) == M21VehicleRules.maxSteerAngle
+      && M21VehicleRules.wheelSteerAngle(steering: -2.0, isFront: true) == -M21VehicleRules.maxSteerAngle
+      && M21VehicleRules.wheelSteerAngle(steering: 1.0, isFront: false) == 0.0,
+      "M21 front wheels steer and clamp while rear wheels stay straight")
+check(M21VehicleRules.brakeLightIntensity(braking: true, speed: 0.0, nightFactor: 1.0)
+      > M21VehicleRules.brakeLightIntensity(braking: true, speed: 0.0, nightFactor: 0.0)
+      && M21VehicleRules.brakeLightIntensity(braking: false, speed: 10.0, nightFactor: 1.0) == 0.0,
+      "M21 brake lights brighten at night and stay off when not braking")
+check(M21VehicleRules.headlightIntensity(nightFactor: 1.0, lightsBroken: false)
+      > M21VehicleRules.headlightIntensity(nightFactor: 0.0, lightsBroken: false)
+      && M21VehicleRules.headlightIntensity(nightFactor: 1.0, lightsBroken: true) == 0.0,
+      "M21 headlights brighten at night and switch off when broken")
+check(M21VehicleRules.headlightBeamLength(nightFactor: 1.0) > M21VehicleRules.headlightBeamLength(nightFactor: 0.0)
+      && M21VehicleRules.headlightGlowRadius(nightFactor: 1.0) > M21VehicleRules.headlightGlowRadius(nightFactor: 0.0),
+      "M21 headlight beams and glow halos grow at night")
+let m21Identity = matrix_identity_float4x4
+var m21BadMatrix = m21Identity
+m21BadMatrix.columns.3.x = Float.nan
+check(M21VehicleRules.wheelMatrixIsFinite(m21Identity)
+      && !M21VehicleRules.wheelMatrixIsFinite(m21BadMatrix),
+      "M21 wheel matrix check rejects non-finite transforms")
+check(M21StreetRules.usesRoadPBR(M21StreetRules.roadFlag)
+      && M21StreetRules.usesRoadPBR(M21StreetRules.decalFlag)
+      && !M21StreetRules.usesRoadPBR(M21StreetRules.sidewalkFlag)
+      && M21StreetRules.usesSidewalkPBR(M21StreetRules.sidewalkFlag)
+      && M21StreetRules.usesSidewalkPBR(M21StreetRules.promenadeFlag)
+      && M21StreetRules.usesAtlasPBR(M21StreetRules.atlasFlag)
+      && M21StreetRules.usesCarPaintPBR(M21StreetRules.carPaintFlag),
+      "M21 street rules map flags 0, 1, 10, 12, 18 and 20 to the right PBR sets")
+check(M21StreetRules.roadWear(wetness: 1.0, nightFactor: 1.0) > M21StreetRules.roadWear(wetness: 0.0, nightFactor: 0.0)
+      && M21StreetRules.roadWear(wetness: 1.0, nightFactor: 1.0) <= M21StreetRules.roadWearMax
+      && M21StreetRules.sidewalkWear(distance: 100.0) > M21StreetRules.sidewalkWear(distance: 0.0)
+      && M21StreetRules.sidewalkWear(distance: 100.0) <= M21StreetRules.sidewalkWearMax,
+      "M21 road and sidewalk wear grow with wetness, night and distance")
+check(M21StreetRules.paintWear(distance: 0.0, wetness: 0.0) >= 0.35
+      && M21StreetRules.paintWear(distance: 100.0, wetness: 1.0) <= 0.95
+      && M21StreetRules.paintWear(distance: 0.0, wetness: 0.0) > M21StreetRules.paintWear(distance: 100.0, wetness: 1.0),
+      "M21 lane and crosswalk paint wear stays in range")
+check(M21StreetRules.keepsRayTracingOnHigh(quality: .high, backend: .rayTraced)
+      && M21StreetRules.keepsRayTracingOnHigh(quality: .ultra, backend: .rayTraced)
+      && !M21StreetRules.keepsRayTracingOnHigh(quality: .low, backend: .cubemap),
+      "M21 keeps M19 hardware ray tracing on High and Ultra")
+checkEqual(M21StreetRules.keepsReflectionMaskBits(), M19ReflectionRules.allMaskBits,
+           "M21 keeps every M19 reflection mask bit")
+
+// Manifest, PNG headers, provenance and source hooks.
+func m21PNGSize(_ path: String) -> (Int, Int)? {
+    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), data.count >= 24 else { return nil }
+    let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+    guard Array(data.prefix(8)) == signature else { return nil }
+    let width = data[16..<20].reduce(0) { ($0 << 8) | Int($1) }
+    let height = data[20..<24].reduce(0) { ($0 << 8) | Int($1) }
+    return (width, height)
+}
+let m21Root = FileManager.default.currentDirectoryPath
+let m21ManifestPath = m21Root + "/Vice/M21Assets/manifest.json"
+if let m21Data = try? Data(contentsOf: URL(fileURLWithPath: m21ManifestPath)),
+   let m21Object = try? JSONSerialization.jsonObject(with: m21Data) as? [String: Any],
+   let m21Assets = m21Object["assets"] as? [[String: Any]] {
+    check(m21Object["version"] as? String == "1.11.0"
+          && m21Object["build"] as? Int == 23
+          && m21Object["phase"] as? String == "M21",
+          "M21 manifest names version 1.11.0 build 23 and phase M21")
+    check(m21Assets.count == 45, "M21 manifest lists 45 source assets")
+    var m21Missing: [String] = []
+    var m21BadHeader: [String] = []
+    var m21BadSize: [String] = []
+    var m21BadName: [String] = []
+    var m21BadBrand: [String] = []
+    var m21ManifestNames: [String] = []
+    for asset in m21Assets {
+        guard let name = asset["name"] as? String,
+              let file = asset["file"] as? String,
+              let width = asset["width"] as? Int,
+              let height = asset["height"] as? Int else {
+            m21BadName.append("malformed")
+            continue
+        }
+        m21ManifestNames.append(name)
+        if !name.hasPrefix("M21") { m21BadName.append(name) }
+        if M21AssetCatalog.containsForbiddenBrand(name) { m21BadBrand.append(name) }
+        if let original = asset["originalName"] as? String,
+           M21AssetCatalog.containsForbiddenBrand(original) { m21BadBrand.append(name) }
+        let path = m21Root + "/Vice/M21Assets/" + file
+        if !FileManager.default.fileExists(atPath: path) {
+            m21Missing.append(name)
+            continue
+        }
+        if let size = m21PNGSize(path) {
+            if size.0 != width || size.1 != height { m21BadSize.append(name) }
+        } else {
+            m21BadHeader.append(name)
+        }
+    }
+    check(m21Missing.isEmpty, "M21 manifest files all exist (missing: \(m21Missing.prefix(4).joined(separator: ", ")))")
+    check(m21BadHeader.isEmpty, "M21 source files all have PNG headers (bad: \(m21BadHeader.prefix(4).joined(separator: ", ")))")
+    check(m21BadSize.isEmpty, "M21 PNG dimensions match the manifest (bad: \(m21BadSize.prefix(4).joined(separator: ", ")))")
+    check(m21BadName.isEmpty, "M21 asset names all use the M21 prefix (bad: \(m21BadName.prefix(4).joined(separator: ", ")))")
+    check(m21BadBrand.isEmpty, "M21 asset names and original names avoid real brands (bad: \(m21BadBrand.prefix(4).joined(separator: ", ")))")
+    check(Set(m21ManifestNames).count == m21ManifestNames.count,
+          "M21 manifest asset names are unique")
+    check(Set(m21RuntimeNames).isSubset(of: Set(m21ManifestNames)),
+          "M21 runtime catalog names all exist in the manifest")
+    let m21ManifestOriginals = m21Object["originalNames"] as? [String] ?? []
+    check(m21ManifestOriginals.contains("Marisol")
+          && m21ManifestOriginals.contains("Luna Boutique")
+          && m21ManifestOriginals.contains("Tide Mart")
+          && m21ManifestOriginals.contains("Palms Hardware")
+          && m21ManifestOriginals.contains("Marisol Garage"),
+          "M21 manifest records the Marisol original names")
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    check(false, "M21 manifest.json is readable and valid JSON")
+}
+let m21ProvenancePath = m21Root + "/docs/ASSET_PROVENANCE.md"
+if let m21Provenance = try? String(contentsOfFile: m21ProvenancePath, encoding: .utf8) {
+    check(m21Provenance.contains("M21") && m21Provenance.contains("Marisol")
+          && m21Provenance.contains("No real brands") && m21Provenance.contains("sha256"),
+          "M21 provenance ledger records Marisol assets, hashes and originality rules")
+} else {
+    check(false, "docs/ASSET_PROVENANCE.md is readable for the M21 check")
+}
+let m21CookPath = m21Root + "/Tools/cook_m21_assets.py"
+if let m21Cook = try? String(contentsOfFile: m21CookPath, encoding: .utf8) {
+    check(m21Cook.contains("texturetool") && m21Cook.contains("ASTC")
+          && m21Cook.contains("cooked") && m21Cook.contains("cook_report.json")
+          && m21Cook.contains("M21Assets"),
+          "M21 cook script targets ASTC PVR files with a PNG fallback report")
+} else {
+    check(false, "Tools/cook_m21_assets.py is readable for the M21 check")
+}
+let m21GeneratePath = m21Root + "/Tools/generate_m21_assets.py"
+check(FileManager.default.fileExists(atPath: m21GeneratePath),
+      "M21 source art generator script is present")
+let m21CorePath = m21Root + "/Vice/Core/M21Core.swift"
+if let m21CoreSource = try? String(contentsOfFile: m21CorePath, encoding: .utf8) {
+    check(m21CoreSource.contains("M21LightingRules") && m21CoreSource.contains("M21AssetCatalog")
+          && m21CoreSource.contains("M21VehicleRules") && m21CoreSource.contains("M21StreetRules")
+          && m21CoreSource.contains("M21TextureRules"),
+          "M21Core defines lighting, catalog, texture, vehicle and street rules")
+} else {
+    check(false, "M21Core.swift is readable for the M21 check")
+}
+let m21LoaderPath = m21Root + "/Vice/Renderer/M21TextureLibrary.swift"
+if let m21LoaderSource = try? String(contentsOfFile: m21LoaderPath, encoding: .utf8) {
+    check(m21LoaderSource.contains("MTKTextureLoader")
+          && m21LoaderSource.contains(".SRGB")
+          && m21LoaderSource.contains(".generateMipmaps")
+          && m21LoaderSource.contains("MTLStorageMode.private")
+          && m21LoaderSource.contains("MTKTextureLoader.Origin.topLeft")
+          && m21LoaderSource.contains("M21Assets/cooked")
+          && m21LoaderSource.contains("M21Assets/source")
+          && m21LoaderSource.contains("dropCache"),
+          "M21TextureLibrary uses MTKTextureLoader with sRGB, mipmaps, private storage, cooked PVR and PNG fallback")
+} else {
+    check(false, "M21TextureLibrary.swift is readable for the M21 check")
+}
+if let m21Shader = try? String(contentsOfFile: m21Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
+    check(m21Shader.contains("m21RoadAlbedo") && m21Shader.contains("m21RoadNormalRough")
+          && m21Shader.contains("m21SidewalkAlbedo") && m21Shader.contains("m21SidewalkNormalRough")
+          && m21Shader.contains("m21AtlasNormalRough") && m21Shader.contains("m21AtlasEmissive")
+          && m21Shader.contains("m21CarPaintNormalRough"),
+          "M21 shader samples all seven PBR maps")
+    check(m21Shader.contains("m21Golden") && m21Shader.contains("m21FillStrength")
+          && m21Shader.contains("m21BounceStrength") && m21Shader.contains("m21FillColor")
+          && m21Shader.contains("m21Glow") && m21Shader.contains("m21LampBoost")
+          && m21Shader.contains("m21HeadlightBoost"),
+          "M21 shader applies golden-hour light, fill, bounce and night glow")
+    check(m21Shader.contains("static float3 m21ToneMap") && m21Shader.contains("m21ToneMap(hdr)")
+          && m21Shader.contains("float bp = 0.012") && m21Shader.contains("float3(1.08)")
+          && m21Shader.contains("float3(1.10)"),
+          "M21 shader uses the filmic tone map with black point, contrast and saturation")
+} else {
+    check(false, "Shaders.metal is readable for the M21 check")
+}
+if let m21Renderer = try? String(contentsOfFile: m21Root + "/Vice/Renderer/Renderer.swift", encoding: .utf8) {
+    check(m21Renderer.contains("M21TextureLibrary") && m21Renderer.contains("m21Library")
+          && m21Renderer.contains("m21Textures") && m21Renderer.contains("loadSet(quality:")
+          && m21Renderer.contains("m21Library.dropCache()"),
+          "M21 renderer loads, swaps and drops the M21 texture set")
+    check(m21Renderer.contains("setFragmentTexture(m21Textures.roadAlbedo, index: 5)")
+          && m21Renderer.contains("setFragmentTexture(m21Textures.roadNormalRough, index: 6)")
+          && m21Renderer.contains("setFragmentTexture(m21Textures.sidewalkAlbedo, index: 7)")
+          && m21Renderer.contains("setFragmentTexture(m21Textures.sidewalkNormalRough, index: 8)")
+          && m21Renderer.contains("setFragmentTexture(m21Textures.atlasNormalRough, index: 9)")
+          && m21Renderer.contains("setFragmentTexture(m21Textures.atlasEmissive, index: 10)")
+          && m21Renderer.contains("setFragmentTexture(m21Textures.carPaintNormalRough, index: 11)"),
+          "M21 renderer binds all seven PBR textures to fragment slots 5 to 11")
+    check(m21Renderer.contains("M21LightingRules.lighting") && m21Renderer.contains("m21Light.keyWarmth")
+          && m21Renderer.contains("m21Light.glowBoost") && m21Renderer.contains("m21Light.bloomScale")
+          && m21Renderer.contains("M21VehicleRules.brakeLightIntensity")
+          && m21Renderer.contains("M21VehicleRules.headlightGlowRadius")
+          && m21Renderer.contains("M21VehicleRules.headlightBeamLength"),
+          "M21 renderer applies lighting, glow, brake halos and headlight beams")
+} else {
+    check(false, "Renderer.swift is readable for the M21 check")
+}
+if let m21Project = try? String(contentsOfFile: m21Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
+    check(m21Project.contains("B1C0DE00000000000000004C /* M21TextureLibrary.swift */")
+          && m21Project.contains("C1C0DE00000000000000004C /* M21TextureLibrary.swift in Sources */")
+          && m21Project.contains("B1C0DE00000000000000004D /* M21Assets */")
+          && m21Project.contains("C1C0DE00000000000000004D /* M21Assets in Resources */"),
+          "M21 Xcode project compiles M21TextureLibrary and bundles the M21Assets folder")
+} else {
+    check(false, "project.pbxproj is readable for the M21 check")
+}
+if let m21Workflow = try? String(contentsOfFile: m21Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
+    check(m21Workflow.contains("python3 Tools/cook_m21_assets.py")
+          && m21Workflow.contains("test -d \"$APP_PATH/M21Assets\"")
+          && m21Workflow.contains("test -f \"$APP_PATH/M21Assets/manifest.json\"")
+          && m21Workflow.contains("test -f \"$APP_PATH/M21Assets/source/M21WorldAtlasHigh.png\"")
+          && m21Workflow.contains("test \"$SIZE\" -le 157286400"),
+          "M21 workflow cooks assets, checks the bundled M21Assets folder and enforces the 150 MB IPA cap")
+} else {
+    check(false, "build-ipa.yml is readable for the M21 check")
+}
+
+if failures.isEmpty {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21 self-test passed: \(totalChecks) checks")
+} else {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }
