@@ -90,7 +90,7 @@ enum CharacterRig {
         next.lastYaw = state.yaw
         let yawRate = dt > 0.0001 ? yawDelta / dt : 0.0
         let movingWeight = min(max(speed / 3.0, 0.0), 1.0)
-        let leanTarget = clamp(-yawRate * 0.30) * movingWeight
+        let leanTarget = clamp(-yawRate * 0.30, min: -0.35, max: 0.35) * movingWeight
         next.turnLean = approach(current.turnLean, leanTarget, dt: dt, rate: 6.0)
 
         // M9 fall/get-up: only a hard fall (faster than a normal jump) uses
@@ -122,8 +122,8 @@ enum CharacterRig {
         var next = current
         let yawLimit = M9JointLimits.limit(for: .head).yawMax * 0.92
         let pitchLimit = M9JointLimits.limit(for: .head).pitchMax * 0.75
-        let yawTarget = clamp(targetYaw.isFinite ? targetYaw : 0.0)
-        let pitchTarget = clamp(targetPitch.isFinite ? targetPitch : 0.0)
+        let yawTarget = clamp(targetYaw.isFinite ? targetYaw : 0.0, min: -yawLimit, max: yawLimit)
+        let pitchTarget = clamp(targetPitch.isFinite ? targetPitch : 0.0, min: -pitchLimit, max: pitchLimit)
         next.lookYaw = approach(current.lookYaw, yawTarget, dt: dt, rate: 5.0)
         next.lookPitch = approach(current.lookPitch, pitchTarget, dt: dt, rate: 4.0)
         next.lookYaw = M9JointLimits.clamp(next.lookYaw, -yawLimit, yawLimit)
@@ -162,7 +162,7 @@ enum CharacterRig {
         next.sprintBlend = approach(current.sprintBlend, 0.0, dt: dt, rate: 6.0)
         next.airBlend = approach(current.airBlend, 0.0, dt: dt, rate: 10.0)
         next.sitBlend = approach(current.sitBlend, clamp01(sitTarget), dt: dt, rate: 4.5)
-        let scale = clamp(footstepScale.isFinite ? footstepScale : 1.0)
+        let scale = clamp(footstepScale.isFinite ? footstepScale : 1.0, min: 0.55, max: 1.6)
         let strideRate = min(max(3.0 + s * 1.75, 2.2), 11.0) * (next.jogBlend > 0.5 ? 1.12 : 1.0)
         next.phase += dt * strideRate * scale * (next.sitBlend > 0.5 ? 0.0 : 1.0)
         if !next.phase.isFinite { next.phase = 0.0 }
@@ -178,7 +178,7 @@ enum CharacterRig {
         next.landingTimer = max(0.0, current.landingTimer - dt)
         next.fallBlend = approach(current.fallBlend, 0.0, dt: dt, rate: 6.0)
         next.getUpTimer = max(0.0, current.getUpTimer - dt)
-        next.turnLean = approach(current.turnLean, clamp(turnRate), dt: dt, rate: 5.0)
+        next.turnLean = approach(current.turnLean, clamp(turnRate, min: -0.35, max: 0.35), dt: dt, rate: 5.0)
         return next
     }
 
@@ -313,11 +313,11 @@ enum CharacterRig {
         var headRoll = 0.010 * shift * breathWeight
 
         // M9 torso lean into turns and head look-at offsets.
-        let lean = clamp(animation.turnLean)
+        let lean = clamp(animation.turnLean, min: -0.45, max: 0.45)
         torsoRoll += 0.22 * lean * (0.35 + 0.65 * move)
         hipsRoll += 0.075 * lean * (0.35 + 0.65 * move)
-        headYaw += clamp(animation.lookYaw)
-        headPitch += clamp(animation.lookPitch)
+        headYaw += clamp(animation.lookYaw, min: -0.95, max: 0.95)
+        headPitch += clamp(animation.lookPitch, min: -0.5, max: 0.5)
         headRoll -= 0.04 * lean
 
         // Legs.
