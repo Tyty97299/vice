@@ -631,17 +631,18 @@ struct PedestrianWorld {
 
         // M9 pairs walk side by side along the nearest sidewalk edge.
         for pairIndex in 0..<2 {
-            let lateral = (pairIndex == 0 ? -1.55 : 1.55) + (pairIndex == 0 ? 0.0 : 0.35)
-            let half = 16.0 + nextRandom() * 4.0
+            let lateral: Float = (pairIndex == 0 ? -1.55 : 1.55) + (pairIndex == 0 ? 0.0 : 0.35)
+            let half: Float = 16.0 + nextRandom() * 4.0
             let p0t = bestProjection - edge.tangent * half + edge.inward * lateral
             let p1t = bestProjection + edge.tangent * half + edge.inward * lateral
             var pa = clampEdgePoint(p0t)
             var pb = clampEdgePoint(p1t)
             if simd_length(pb - pa) < 8.0 {
-                pa = clampEdgePoint(bestProjection - edge.tangent * 12.0 + edge.inward * lateral)
-                pb = clampEdgePoint(bestProjection + edge.tangent * 12.0 + edge.inward * lateral)
+                pa = clampEdgePoint(bestProjection - edge.tangent * Float(12.0) + edge.inward * lateral)
+                pb = clampEdgePoint(bestProjection + edge.tangent * Float(12.0) + edge.inward * lateral)
             }
-            let start = pa + (pb - pa) * (0.22 + nextRandom() * 0.2)
+            let startT: Float = 0.22 + nextRandom() * 0.2
+            let start = pa + (pb - pa) * startT
             specs.append(GroupSpec(
                 memberCount: 2,
                 role: .stroller,
