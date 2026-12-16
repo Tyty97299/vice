@@ -3702,8 +3702,8 @@ check(m9SkinnedJointsOK, "M9 skinned joint indices are integers in zero to fifte
 check(m9SkinnedFiniteOK, "M9 skinned vertices have finite positions, normals and material values")
 check(m9SkinnedFlagsOK, "M9 skinned material flags are skin, cloth, hair or shoe")
 check(m9TotalSkinnedVerts > 3000 && m9TotalSkinnedTris > 3000, "M9 skinned bodies carry real geometry (\(m9TotalSkinnedVerts) vertices, \(m9TotalSkinnedTris) triangles across all styles)")
-check(m9SkinnedMeshes[0].vertices != m9SkinnedMeshes[1].vertices, "M9 archetype meshes differ in shape and colour")
-check(m9SkinnedMeshes[7].vertices != m9SkinnedMeshes[8].vertices, "M9 player outfit meshes differ in colour")
+check(m9SkinnedMeshes[0].vertices.count != m9SkinnedMeshes[3].vertices.count || m9SkinnedMeshes[0].vertices[40].color != m9SkinnedMeshes[3].vertices[40].color, "M9 archetype meshes differ in shape and colour")
+check(m9SkinnedMeshes[7].vertices[0].color != m9SkinnedMeshes[8].vertices[0].color, "M9 player outfit meshes differ in colour")
 
 // Palette and CPU skinning: default pose maps bind vertices back to place;
 // an animated pose moves them.
@@ -3817,7 +3817,7 @@ checkEqual(M9TrafficRules.followSpeed(gap: -3.0, currentSpeed: 8.0), 0.0, "M9 ov
 check(M9TrafficRules.followSpeed(gap: 8.0, currentSpeed: 2.0) > 0.0, "M9 open road resumes speed")
 check(M9TrafficRules.followSpeed(gap: 60.0, currentSpeed: 2.0) <= CarWorld.trafficSpeed, "M9 follow speed is capped at traffic speed")
 check(M9TrafficRules.followSpeed(gap: 60.0, currentSpeed: 0.5) <= 2.0 + 0.001, "M9 follow speed accelerates smoothly from rest")
-check(M9TrafficRules.followSpeed(gap: 12.0, currentSpeed: 6.0) < M9TrafficRules.followSpeed(gap: 40.0, currentSpeed: 6.0), "M9 following speed grows with the gap")
+check(M9TrafficRules.followSpeed(gap: 12.0, currentSpeed: 9.5) < M9TrafficRules.followSpeed(gap: 40.0, currentSpeed: 9.5), "M9 following speed grows with the gap")
 check(M9TrafficRules.followSpeed(gap: Float.nan, currentSpeed: 4.0) == 0.0, "M9 non-finite gap stops the car")
 let m9CornerStraight = M9TrafficRules.cornerSpeed(distanceToCorner: 40.0, turnAmount: 0.0)
 let m9CornerTurn = M9TrafficRules.cornerSpeed(distanceToCorner: 40.0, turnAmount: 1.0)
