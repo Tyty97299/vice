@@ -1,0 +1,42 @@
+name: M5 Patch
+
+on:
+  workflow_dispatch:
+    inputs:
+      archive_url:
+        description: tmpfiles page url
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Fetch and apply source patch
+        env:
+          ARCHIVE_URL: ${{ inputs.archive_url }}
+        run: |
+          set -euo pipefail
+          page=$(curl -fsSL --retry 4 --retry-delay 3 "$ARCHIVE_URL")
+          link=$(printf '%s' "$page" | grep -oE 'https://tmpfiles.org/dl/[0-9.a-f]+/[^" ]+' | head -1)
+          test -n "$link"
+          curl -fsSL --retry 4 --retry-delay 3 -o /tmp/patch.tar.gz "$link"
+          tar -tzf /tmp/patch.tar.gz
+          tar -xzf /tmp/patch.tar.gz -C .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A Vice/Core/CharacterRig.swift Vice/Core/CityPlan.swift Vice/Renderer/ProceduralMesh.swift Vice/Renderer/CityMeshes.swift Vice/Renderer/CityMeshesM5.swift Vice/Renderer/Renderer.swift Vice/Renderer/Shaders.metal Vice/App/GameViewController.swift Vice.xcodeproj/project.pbxproj Tools/M1SelfTest/main.swift
+          if git diff --cached --quiet; then
+            echo "No source changes to patch"
+          else
+            git commit -m "M5: patch sources [skip ci]"
+            git push origin HEAD:main
+          fi
