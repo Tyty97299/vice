@@ -13,6 +13,8 @@ final class ShopOverlayView: UIView {
     var onRepair: (() -> String)?
     var onBuyPryBar: (() -> String)?
     var onRobCounter: (() -> String)?
+    var onBuyWeapon: ((WeaponID) -> String)?
+    var onBuyWeaponAmmo: ((WeaponID) -> String)?
 
     private let dimView = UIView()
     private let card = M7GlassCardView(frame: .zero, style: .systemMaterialDark)
@@ -279,7 +281,7 @@ final class ShopOverlayView: UIView {
     }
 
     private func rebuildHardware(stats: WorldStats) {
-        rowsStack.addArrangedSubview(makeInfo("Tools only. No gun store here."))
+        rowsStack.addArrangedSubview(makeInfo("Palms Hardware sells the Harbor 9 mm, the Palms Pump 12 and ammo boxes. No military gear."))
         let owned = stats.hasPryBar
         rowsStack.addArrangedSubview(makeRow(
             title: "Steel Pry Bar",
@@ -292,6 +294,40 @@ final class ShopOverlayView: UIView {
             self?.onBuyPryBar?() ?? ""
         })
         rowsStack.addArrangedSubview(makeInfo(owned ? "Pry bar is in your kit." : "Robbery base take $\(RobberyRules.baseCash). With a pry bar: $\(RobberyRules.baseCash + RobberyRules.pryBarBonus)."))
+        for def in WeaponCatalog.forSale {
+            let state = stats.m13Weapons.first(where: { $0.id == def.id })
+            let isOwned = state?.owned ?? false
+            let ammoText = state?.ammoText ?? "0 / 0"
+            let kindText = def.pellets > 1 ? "Pump shotgun" : "9 mm sidearm"
+            rowsStack.addArrangedSubview(makeRow(
+                title: def.name,
+                subtitle: isOwned
+                    ? "Owned · ammo \(ammoText) · \(def.magazineSize)-round magazine. Ammo box: \(def.ammoBoxAmount) rounds."
+                    : "\(kindText) · \(def.magazineSize)-round magazine · \(def.damage) damage per pellet. One full magazine comes with it.",
+                price: HUDMoney.text(def.price),
+                buttonTitle: isOwned ? "OWNED" : "BUY \(HUDMoney.text(def.price))",
+                buttonEnabled: !isOwned,
+                accent: isOwned ? M7Style.mint : M7Style.gold
+            ) { [weak self] in
+                self?.onBuyWeapon?(def.id) ?? ""
+            })
+            if isOwned {
+                let reserve = state?.reserve ?? 0
+                let isFull = reserve >= def.maxReserve
+                rowsStack.addArrangedSubview(makeRow(
+                    title: "\(def.name) Ammo Box",
+                    subtitle: "\(def.ammoBoxAmount) rounds · reserve \(ammoText) · max \(def.maxReserve)",
+                    price: HUDMoney.text(def.ammoBoxPrice),
+                    buttonTitle: isFull ? "FULL" : "BUY AMMO",
+                    buttonEnabled: !isFull,
+                    accent: isFull ? M7Style.secondaryText : M7Style.cyan
+                ) { [weak self] in
+                    self?.onBuyWeaponAmmo?(def.id) ?? ""
+                })
+            } else {
+                rowsStack.addArrangedSubview(makeInfo("Ammo box: $\(def.ammoBoxPrice) for \(def.ammoBoxAmount) rounds. Buy the \(def.name) first."))
+            }
+        }
     }
 
     private func rebuildGarage(stats: WorldStats) {

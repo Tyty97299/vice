@@ -364,4 +364,51 @@ extension MeshBuilder {
         let index = ((interiorIndex % MeshBuilder.m12LampColors.count) + MeshBuilder.m12LampColors.count) % MeshBuilder.m12LampColors.count
         addM12LampColor(MeshBuilder.m12LampColors[index])
     }
+
+    // MARK: - M13 combat effect meshes
+
+    static let m13Glow = SIMD4<Float>(0.0, 0.25, 1.8, 0.0)
+    static let m13Light = SIMD4<Float>(0.0, 0.5, 1.2, 0.0)
+
+    mutating func addM13Tracer() {
+        addBox(
+            center: SIMD3<Float>(0.0, 0.0, 0.0), size: SIMD3<Float>(1.0, 1.0, 1.0),
+            color: SIMD3<Float>(1.0, 0.82, 0.42), params: MeshBuilder.m13Glow
+        )
+    }
+
+    mutating func addM13MuzzleFlash() {
+        addRoundedBox(
+            center: SIMD3<Float>(0.0, 0.0, 0.0), size: SIMD3<Float>(1.0, 1.0, 1.0),
+            roundness: 0.35, color: SIMD3<Float>(1.0, 0.78, 0.28), params: MeshBuilder.m13Glow
+        )
+    }
+
+    mutating func addM13Spark() {
+        addBox(
+            center: SIMD3<Float>(0.0, 0.0, 0.0), size: SIMD3<Float>(1.0, 1.0, 1.0),
+            color: SIMD3<Float>(1.0, 0.62, 0.20), params: MeshBuilder.m13Glow
+        )
+    }
+
+    mutating func addM13Dust() {
+        addRoundedBox(
+            center: SIMD3<Float>(0.0, 0.0, 0.0), size: SIMD3<Float>(1.0, 1.0, 1.0),
+            roundness: 0.45, color: SIMD3<Float>(0.58, 0.55, 0.50), params: MeshBuilder.m13Light
+        )
+    }
+
+    mutating func addM13Blood() {
+        addBox(
+            center: SIMD3<Float>(0.0, 0.0, 0.0), size: SIMD3<Float>(1.0, 1.0, 1.0),
+            color: SIMD3<Float>(0.46, 0.04, 0.05), params: MeshBuilder.m12Matte
+        )
+    }
+
+    mutating func addM13Casing() {
+        addRoundedBox(
+            center: SIMD3<Float>(0.0, 0.0, 0.0), size: SIMD3<Float>(1.0, 1.0, 1.0),
+            roundness: 0.25, color: SIMD3<Float>(0.86, 0.68, 0.28), params: MeshBuilder.m12Metal
+        )
+    }
 }

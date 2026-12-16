@@ -168,6 +168,13 @@ extension ProceduralMesh {
         for index in 0..<CityProto.m12LampCount {
             result.append(makeCityPrototype { $0.addM12InteriorLamp(interiorIndex: index) })
         }
+        // M13 pooled combat effects.
+        result.append(makeCityPrototype { $0.addM13Tracer() })
+        result.append(makeCityPrototype { $0.addM13MuzzleFlash() })
+        result.append(makeCityPrototype { $0.addM13Spark() })
+        result.append(makeCityPrototype { $0.addM13Dust() })
+        result.append(makeCityPrototype { $0.addM13Blood() })
+        result.append(makeCityPrototype { $0.addM13Casing() })
         return result
     }
 

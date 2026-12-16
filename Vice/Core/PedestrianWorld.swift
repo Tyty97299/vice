@@ -48,6 +48,19 @@ struct Pedestrian {
     var nextPauseTimer: Float
     var waitTimer: Float
     var isSeated: Bool
+    /// M13 combat state: health, death, hit reaction and reaction to a drawn gun.
+    var combatHealth: Float = 100.0
+    var combatDead: Bool = false
+    var combatReaction: HitReactionState = HitReactionState()
+    var gunReaction: CivilianGunReaction? = nil
+    var gunReactionTimer: Float = 0.0
+}
+
+struct PedestrianCombatOutcome: Equatable {
+    let damage: Float
+    let killed: Bool
+    let reaction: HitReactionKind
+    let position: SIMD2<Float>
 }
 
 struct PedestrianGroup {
@@ -781,6 +794,15 @@ struct PedestrianWorld {
         for pedIndex in peds.indices {
             var ped = peds[pedIndex]
             ped.hurtCooldown = max(0.0, ped.hurtCooldown - dt)
+            ped.combatReaction.update(deltaTime: dt)
+            if ped.gunReactionTimer > 0.0 {
+                ped.gunReactionTimer = max(0.0, ped.gunReactionTimer - dt)
+                if ped.gunReactionTimer <= 0.0 { ped.gunReaction = nil }
+            }
+            if ped.combatDead {
+                peds[pedIndex] = ped
+                continue
+            }
             if ped.groupIndex < 0 || ped.groupIndex >= groups.count { continue }
             let group = groups[ped.groupIndex]
             let arch = M9ArchetypeCatalog.archetype(forSkinStyle: ped.style)
@@ -1013,6 +1035,75 @@ struct PedestrianWorld {
 
     var crosswalkWaitingCount: Int {
         peds.filter { $0.role == .crossing && $0.waitTimer > 0.0 }.count
+    }
+
+    // MARK: - M13 combat
+
+    var alivePedestrianCount: Int {
+        peds.filter { !$0.combatDead && $0.role != .footPatrol }.count
+    }
+
+    /// Applies one bullet or pellet hit. Returns nil for invalid or dead targets.
+    mutating func applyBulletHit(
+        index: Int,
+        weapon: WeaponDefinition,
+        zone: HitZone,
+        distance: Float,
+        source: DamageSource
+    ) -> PedestrianCombatOutcome? {
+        guard index >= 0, index < peds.count, !peds[index].combatDead else { return nil }
+        let damage = WeaponRules.damage(weapon: weapon, zone: zone, distance: distance)
+        return applyCombatDamage(index: index, damage: damage, source: source)
+    }
+
+    /// Applies a melee contact. Returns nil for invalid or dead targets.
+    mutating func applyMeleeHit(index: Int, contact: MeleeContact) -> PedestrianCombatOutcome? {
+        guard index >= 0, index < peds.count, !peds[index].combatDead else { return nil }
+        let source: DamageSource = contact.move == .heavy ? .heavyPunch : .punch
+        return applyCombatDamage(index: index, damage: contact.damage, source: source)
+    }
+
+    private mutating func applyCombatDamage(index: Int, damage: Float, source: DamageSource) -> PedestrianCombatOutcome {
+        let isCop = peds[index].role == .footPatrol
+        let amount = damage.isFinite ? max(damage, 0.0) : 0.0
+        peds[index].combatHealth = max(0.0, peds[index].combatHealth - amount)
+        let killed = peds[index].combatHealth <= 0.0
+        let reaction: HitReactionKind
+        if killed {
+            reaction = .knockdown
+            peds[index].combatDead = true
+            peds[index].gunReaction = .flee
+            peds[index].gunReactionTimer = 0.0
+        } else {
+            reaction = HitReactionRules.reaction(for: amount, source: source, isCop: isCop)
+        }
+        peds[index].combatReaction.apply(reaction)
+        peds[index].hurtCooldown = max(peds[index].hurtCooldown, 1.5)
+        let pos = SIMD2<Float>(peds[index].position.x, peds[index].position.z)
+        return PedestrianCombatOutcome(damage: amount, killed: killed, reaction: reaction, position: pos)
+    }
+
+    /// Civilians near a drawn gun run, put their hands up or call the police.
+    /// Returns the number who called the police.
+    mutating func reactToGun(player: SIMD2<Float>, isAiming: Bool) -> Int {
+        var called = 0
+        for i in peds.indices where !peds[i].combatDead && peds[i].gunReaction == nil {
+            let point = SIMD2<Float>(peds[i].position.x, peds[i].position.z)
+            let dist = simd_distance(point, player)
+            if peds[i].role == .footPatrol {
+                guard dist <= GunReactionRules.radius else { continue }
+                peds[i].gunReaction = .callPolice
+                peds[i].gunReactionTimer = 5.0
+                called += 1
+                continue
+            }
+            guard GunReactionRules.shouldReact(distance: dist, isCop: false) else { continue }
+            let reaction = GunReactionRules.reaction(seed: peds[i].id, distance: dist)
+            if reaction == .callPolice { called += 1 }
+            peds[i].gunReaction = reaction
+            peds[i].gunReactionTimer = 7.0
+        }
+        return called
     }
 
     /// Marks pedestrians touched by the driven car and makes them jump clear.

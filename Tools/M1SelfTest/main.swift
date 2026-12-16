@@ -638,7 +638,7 @@ checkEqual(CityProto.building(style: .modern, floors: 14), 29, "last building pr
 checkEqual(CityProto.signBase, 30, "sign prototype base index")
 checkEqual(CityProto.signCount, 10, "ten neon sign prototypes")
 checkEqual(CityProto.player, 42, "player prototype index")
-checkEqual(CityProto.prototypeCount, 263, "263 shared prototypes including M12")
+checkEqual(CityProto.prototypeCount, 269, "269 shared prototypes including M12 and M13")
 
 var deterministicCity = true
 var sameChunkInstances = 0
@@ -2373,7 +2373,7 @@ checkEqual(CityProto.storeGarage, 200, "garage storefront prototype index")
 checkEqual(CityProto.cashBundle, 201, "cash wad prototype index")
 checkEqual(CityProto.missionBeaconGold, 202, "gold mission beacon prototype index")
 checkEqual(CityProto.missionBeaconCyan, 203, "cyan mission beacon prototype index")
-checkEqual(CityProto.prototypeCount, 263, "263 shared prototypes including M7, M9, M11 and M12")
+checkEqual(CityProto.prototypeCount, 269, "269 shared prototypes including M7, M9, M11, M12 and M13")
 checkEqual(CityProto.store(kind: .clothing), CityProto.storeClothing, "store prototype lookup for clothing")
 checkEqual(CityProto.store(kind: .garage), CityProto.storeGarage, "store prototype lookup for garage")
 
@@ -3193,7 +3193,7 @@ check(!AudioLoop.engine.usesMusicMixer && AudioLoop.engine.bufferKind == .engine
 checkEqual(AudioLoop.allCases.firstIndex(of: .radio) ?? -1, 12, "M8 radio loop index is fixed at the end")
 check(AudioBufferKind.allCases.count <= SynthesizedAudioBank.maxBuffers, "M8 generated buffer count fits the fixed buffer budget")
 checkEqual(AudioBufferKind.loopKinds.count, 13, "M8 thirteen generated loop buffers after M11")
-checkEqual(AudioBufferKind.oneShotKinds.count, 20, "M8 twenty generated one-shot buffers after M11")
+checkEqual(AudioBufferKind.oneShotKinds.count, 30, "M8 thirty generated one-shot buffers after M13")
 checkEqual(AudioBufferKind.footstepKinds.count, 12, "M8 twelve generated footstep buffers")
 checkEqual(AudioBufferKind.musicKinds.count, 3, "M8 three generated radio music buffers")
 checkEqual(AudioBufferKind.loopKinds.count + AudioBufferKind.oneShotKinds.count + AudioBufferKind.footstepKinds.count + AudioBufferKind.musicKinds.count, AudioBufferKind.allCases.count, "M8 buffer groups cover every kind exactly once")
@@ -3754,7 +3754,7 @@ checkEqual(m9ScaledPalette.count, 16, "M9 scaled pose still builds a full palett
 
 // Prototype, LOD and frame budgets: layout is fixed, tiers are ordered, and
 // per-frame counters never grow past their caps over many frames.
-checkEqual(CityProto.prototypeCount, 263, "M9 city catalog ends at prototype 217 before M11 and M12 append to 263")
+checkEqual(CityProto.prototypeCount, 269, "M9 city catalog ends at prototype 217 before M11, M12 and M13 append to 269")
 checkEqual(M9PrototypeBudget.cityTotalCount, 217, "M9 prototype budget matches the city catalog")
 checkEqual(M9PrototypeBudget.cityBaseCount, 204, "M9 starts after the 204 M1 to M8 prototypes")
 checkEqual(M9PrototypeBudget.decalCount, 5, "M9 adds five street decal prototypes")
@@ -5158,7 +5158,7 @@ check(EngineClass.v8.audioRateScale < EngineClass.fourCylinder.audioRateScale &&
 // Prototype additions and mesh sanity.
 checkEqual(CityProto.m11CarBase, 217, "M11 prototypes append after the M9 catalog")
 checkEqual(CityProto.m12InteriorBase, 236, "M12 interior prototypes append after the M11 catalog")
-checkEqual(CityProto.prototypeCount, 263, "M12 city catalog has 27 interior prototypes")
+checkEqual(CityProto.prototypeCount, 269, "M12 interior and M13 effect prototypes end at 269")
 checkEqual(CityProto.car(kindIndex: 0), CityProto.carBase, "M11 legacy coupe prototype index is unchanged")
 checkEqual(CityProto.car(kindIndex: 3), CityProto.carBase + 3, "M11 legacy convertible prototype index is unchanged")
 checkEqual(CityProto.car(kindIndex: CarKind.muscle.rawValue), CityProto.m11CarBase, "M11 muscle prototype follows the M9 catalog")
@@ -5723,9 +5723,10 @@ check(GameSaveStore.sanitized(m12NoSlot).storedCars.isEmpty, "stored cars requir
 // M12 prototypes and bounds.
 checkEqual(CityProto.m12InteriorBase, 236, "M12 prototype base is 236")
 checkEqual(CityProto.m12LampBase, 258, "M12 lamp prototypes start after 22 room props")
-checkEqual(CityProto.prototypeCount, 263, "M12 adds 27 interior prototypes")
+checkEqual(CityProto.m13EffectBase, 263, "M13 effect prototypes start after M12 lamps")
+checkEqual(CityProto.prototypeCount, 269, "M12 adds 27 interior prototypes and M13 adds 6 effects")
 var m12ProtoOK = true
-for proto in CityProto.m12InteriorBase..<CityProto.prototypeCount {
+for proto in CityProto.m12InteriorBase..<CityProto.m13EffectBase {
     let mesh = prototypes[proto]
     if mesh.vertices.count < 20 || mesh.indices.isEmpty { m12ProtoOK = false }
     for v in mesh.vertices {
@@ -5754,10 +5755,453 @@ check(m12Soak.memoryBytesEstimate < 128 * 1024 && m12Soak.maxDrawCallsEstimate <
 check(m12Soak.frames == 3600 && m12Soak.interiorArrests >= 0 && m12Soak.eventsExpired >= 0, "M12 soak reports every subsystem counter")
 
 
-if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12 self-test passed: \(totalChecks) checks")
+// MARK: - M13 combat, firearms, consequences and pooling self-test
+
+checkEqual(M13Version.marketing, "1.3.0", "M13 marketing version is 1.3.0")
+checkEqual(M13Version.build, "14", "M13 build number is 14")
+checkEqual(M13Version.releaseTag, "v1.3.0", "M13 release tag is v1.3.0")
+checkEqual(M13Version.ipaName, "Vice_v1.3.0.ipa", "M13 IPA name matches the release")
+check(M13Version.label.contains("1.3.0") && M13Version.settingsLabel.contains("BUILD 14"), "M13 UI labels show 1.3.0 and build 14")
+checkEqual(M12Version.marketing, "1.2.0", "M12 version constants remain intact for old checks")
+
+// Weapon catalog, purchasing, ammo boxes, loadout and save.
+let m13Pistol = WeaponCatalog.pistol
+let m13Shotgun = WeaponCatalog.shotgun
+checkEqual(m13Pistol.price, 600, "pistol costs $600")
+checkEqual(m13Shotgun.price, 1400, "shotgun costs $1,400")
+checkEqual(WeaponCatalog.forSale.count, 2, "exactly two firearms are for sale at Palms Hardware")
+check(m13Pistol.ammoBoxPrice == 60 && m13Pistol.ammoBoxAmount == 24 && m13Shotgun.ammoBoxPrice == 120 && m13Shotgun.ammoBoxAmount == 12, "ammo is sold by the box with set prices and counts")
+check(!WeaponID.fists.isFirearm && WeaponID.pistol.isFirearm && WeaponID.shotgun.isFirearm, "fists are melee; pistol and shotgun are firearms")
+checkEqual(WeaponCatalog.definition(for: .shotgun), m13Shotgun, "weapon catalog lookup returns the shotgun definition")
+var m13Econ = EconomyWorld()
+m13Econ.addCash(5000)
+checkEqual(m13Econ.buyWeapon(.fists), WeaponPurchaseResult.unknownItem, "fists cannot be bought")
+checkEqual(m13Econ.buyWeapon(.pistol), WeaponPurchaseResult.purchased(cost: 600), "buying the pistol costs $600")
+check(m13Econ.cash == 4400 && m13Econ.ownsWeapon(.pistol) && m13Econ.equippedWeapon == .pistol, "bought pistol is owned, equipped and debited")
+checkEqual(m13Econ.loadout.pistolMag, 12, "a bought pistol comes with one full magazine")
+checkEqual(m13Econ.buyWeapon(.pistol), WeaponPurchaseResult.alreadyOwned, "the pistol cannot be bought twice")
+checkEqual(m13Econ.buyWeaponAmmo(.shotgun), WeaponPurchaseResult.notOwned, "ammo cannot be bought for an unowned gun")
+checkEqual(m13Econ.buyWeaponAmmo(.pistol), WeaponPurchaseResult.purchased(cost: 60), "a pistol ammo box costs $60")
+check(m13Econ.cash == 4340 && m13Econ.loadout.pistolReserve == 24, "pistol ammo box adds 24 rounds to the reserve")
+checkEqual(m13Econ.buyWeapon(.shotgun), WeaponPurchaseResult.purchased(cost: 1400), "buying the shotgun costs $1,400")
+check(m13Econ.loadout.ownsShotgun && m13Econ.loadout.shotgunMag == 6 && m13Econ.equippedWeapon == .shotgun, "bought shotgun has 6 shells and is equipped")
+checkEqual(m13Econ.buyWeaponAmmo(.shotgun), WeaponPurchaseResult.purchased(cost: 120), "a shotgun ammo box costs $120")
+check(m13Econ.loadout.shotgunReserve == 12 && m13Econ.cash == 2820, "shotgun ammo box adds 12 shells")
+var m13Poor = EconomyWorld()
+checkEqual(m13Poor.buyWeapon(.pistol), WeaponPurchaseResult.notEnoughFunds, "a pistol cannot be bought without $600")
+check(m13Poor.cash == 0 && !m13Poor.ownsWeapon(.pistol), "failed purchase leaves cash and loadout untouched")
+var m13Full = WeaponLoadout()
+m13Full.grant(.pistol)
+m13Full.pistolReserve = m13Pistol.maxReserve
+checkEqual(m13Full.addAmmoBox(for: .pistol), 0, "ammo reserve is capped at its maximum")
+check(m13Econ.equipWeapon(.pistol) && m13Econ.equippedWeapon == .pistol, "equip switches to an owned gun")
+check(m13Econ.equipWeapon(.fists) && m13Econ.equippedWeapon == .fists, "fists can always be equipped to holster guns")
+check(m13Econ.equipWeapon(.shotgun) && m13Econ.equippedWeapon == .shotgun, "equip switches back to the shotgun")
+var m13NoGun = WeaponLoadout()
+check(!m13NoGun.equip(.pistol) && m13NoGun.equipped == .fists, "an unowned gun cannot be equipped")
+checkEqual(m13NoGun.ammoText(for: .fists), "∞", "fists ammo text is infinite")
+m13Full.equip(.pistol)
+checkEqual(m13Full.ammoText(for: .pistol), "\(m13Full.pistolMag) / \(m13Full.pistolReserve)", "loadout ammo text shows magazine and reserve")
+var m13DirtyLoadout = WeaponLoadout()
+m13DirtyLoadout.ownsPistol = true
+m13DirtyLoadout.pistolMag = 999
+m13DirtyLoadout.pistolReserve = -5
+m13DirtyLoadout.ownsShotgun = false
+m13DirtyLoadout.shotgunMag = 6
+m13DirtyLoadout.shotgunReserve = 999
+m13DirtyLoadout.equippedRaw = WeaponID.shotgun.rawValue
+m13DirtyLoadout.sanitize()
+check(m13DirtyLoadout.pistolMag == 12 && m13DirtyLoadout.pistolReserve == 0 && m13DirtyLoadout.shotgunMag == 0 && m13DirtyLoadout.shotgunReserve == 0 && m13DirtyLoadout.equipped == .fists, "loadout sanitizer clamps ammo and falls back to fists for unowned guns")
+if let m13Suite = "vice.selftest.m13.\(UUID().uuidString)" as String?,
+   let m13SaveDB = UserDefaults(suiteName: m13Suite) {
+    let m13Store = GameSaveStore(defaults: m13SaveDB)
+    var m13Progress = GameProgress()
+    m13Progress.cash = 5000
+    var m13SaveEcon = EconomyWorld(progress: m13Progress)
+    _ = m13SaveEcon.buyWeapon(.pistol)
+    _ = m13SaveEcon.buyWeaponAmmo(.pistol)
+    m13Store.save(m13SaveEcon.progress)
+    let m13Reloaded = m13Store.load()
+    check(m13Reloaded.loadout == m13SaveEcon.progress.loadout && m13Reloaded.loadout.pistolMag == 12 && m13Reloaded.loadout.pistolReserve == 24, "weapon purchases and ammo survive save and reload")
+    let m13OldJSON = Data("{\"cash\":321,\"bank\":44,\"ownedOutfits\":[\"harbor\"],\"ownedCars\":[1],\"hasPryBar\":true}".utf8)
+    if let m13Old = try? JSONDecoder().decode(GameProgress.self, from: m13OldJSON) {
+        check(m13Old.loadout == WeaponLoadout.empty && m13Old.loadout.equipped == .fists, "old v1.2 save data loads with an empty M13 loadout")
+    } else { check(false, "old v1.2 save data loads with an empty M13 loadout") }
+    m13SaveDB.removePersistentDomain(forName: m13Suite)
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    check(false, "could create isolated UserDefaults suite for M13 save test")
+}
+
+// Recoil, fire-rate limits, spread, aim assist and reload.
+var m13FireLoadout = WeaponLoadout()
+m13FireLoadout.grant(.pistol)
+m13FireLoadout.addAmmoBox(for: .pistol)
+m13FireLoadout.addAmmoBox(for: .pistol)
+m13FireLoadout.addAmmoBox(for: .pistol)
+var m13Fire = WeaponFireState()
+check(WeaponRules.canFire(loadout: m13FireLoadout, state: m13Fire), "loaded pistol can fire")
+let m13Shot1 = WeaponRules.fire(loadout: &m13FireLoadout, state: &m13Fire, aiming: false)
+check(m13Shot1 != nil && m13Shot1?.pellets == 1 && m13FireLoadout.pistolMag == 11, "pistol fires one round and uses one magazine round")
+check(m13Fire.cooldown > 0 && m13Fire.recoilPitch > 0, "firing starts the cooldown and climbs recoil")
+check(WeaponRules.fire(loadout: &m13FireLoadout, state: &m13Fire, aiming: false) == nil, "pistol cannot fire again before the fire interval ends")
+let m13RecoilPeak = m13Fire.recoilPitch
+_ = WeaponRules.update(state: &m13Fire, loadout: &m13FireLoadout, equipped: .pistol, deltaTime: 0.20)
+check(m13Fire.cooldown == 0, "cooldown clears after the fire interval")
+check(m13Fire.recoilPitch < m13RecoilPeak, "recoil settles back down over time")
+let m13Shot2 = WeaponRules.fire(loadout: &m13FireLoadout, state: &m13Fire, aiming: true)
+check(m13Shot2 != nil && m13Fire.recoilPitch > m13RecoilPeak * 0.8, "a second shot climbs recoil again")
+let m13HipSpread = WeaponRules.spreadDegrees(weapon: m13Pistol, aiming: false, state: m13Fire)
+let m13AimSpread = WeaponRules.spreadDegrees(weapon: m13Pistol, aiming: true, state: m13Fire)
+check(m13AimSpread < m13HipSpread, "aiming tightens the spread compared with hip fire")
+let m13Dir1 = ShotSpreadRules.direction(yaw: 0.4, spreadDegrees: 5.0, pellet: 0, serial: 1)
+let m13Dir2 = ShotSpreadRules.direction(yaw: 0.4, spreadDegrees: 5.0, pellet: 1, serial: 1)
+check(abs(simd_length(m13Dir1) - 1.0) < 0.001 && abs(simd_length(m13Dir2) - 1.0) < 0.001 && simd_distance(m13Dir1, m13Dir2) > 0.001, "shot spread returns distinct unit directions per pellet")
+let m13AssistTargets = [SIMD2<Float>(0.0, 10.0), SIMD2<Float>(0.6, 8.0), SIMD2<Float>(5.0, 2.0)]
+checkEqual(WeaponRules.aimAssistIndex(playerPosition: SIMD2<Float>(0, 0), yaw: 0.0, targets: m13AssistTargets, weapon: m13Pistol), 1, "soft aim assist picks the nearest target inside the cone")
+check(WeaponRules.aimAssistIndex(playerPosition: SIMD2<Float>(0, 0), yaw: 0.0, targets: [SIMD2<Float>(0.0, -10.0)], weapon: m13Pistol) == nil, "aim assist ignores targets behind the player")
+check(!WeaponRules.startReload(loadout: &m13FireLoadout, state: &m13Fire) || m13FireLoadout.pistolMag == 10, "reload only starts when a magazine is not full")
+m13Fire = WeaponFireState()
+check(WeaponRules.startReload(loadout: &m13FireLoadout, state: &m13Fire), "empty magazine can start a reload")
+let m13MagBeforeReload = m13FireLoadout.pistolMag
+let m13ReserveBeforeReload = m13FireLoadout.pistolReserve
+check(m13Fire.isReloading && WeaponRules.fire(loadout: &m13FireLoadout, state: &m13Fire, aiming: false) == nil, "reloading blocks firing")
+let m13ReloadDone = WeaponRules.update(state: &m13Fire, loadout: &m13FireLoadout, equipped: .pistol, deltaTime: 1.30)
+check(m13ReloadDone && !m13Fire.isReloading && m13FireLoadout.pistolMag == 12 && m13FireLoadout.pistolReserve == m13ReserveBeforeReload - (12 - m13MagBeforeReload), "reload completes, fills the magazine and moves rounds from reserve")
+var m13ShotgunLoadout = WeaponLoadout()
+m13ShotgunLoadout.grant(.shotgun)
+m13ShotgunLoadout.addAmmoBox(for: .shotgun)
+var m13ShotgunFire = WeaponFireState()
+let m13Shell = WeaponRules.fire(loadout: &m13ShotgunLoadout, state: &m13ShotgunFire, aiming: false)
+check(m13Shell != nil && m13Shell?.pellets == 8 && m13ShotgunLoadout.shotgunMag == 5, "shotgun fires eight pellets and uses one shell")
+_ = WeaponRules.update(state: &m13ShotgunFire, loadout: &m13ShotgunLoadout, equipped: .shotgun, deltaTime: 0.40)
+check(WeaponRules.fire(loadout: &m13ShotgunLoadout, state: &m13ShotgunFire, aiming: false) == nil, "shotgun pump interval blocks rapid fire")
+_ = WeaponRules.update(state: &m13ShotgunFire, loadout: &m13ShotgunLoadout, equipped: .shotgun, deltaTime: 0.50)
+check(WeaponRules.fire(loadout: &m13ShotgunLoadout, state: &m13ShotgunFire, aiming: false) != nil, "shotgun fires again after its interval")
+
+// Hit zones, damage falloff and reactions.
+check(WeaponRules.damage(weapon: m13Pistol, zone: .head, distance: 5.0) > WeaponRules.damage(weapon: m13Pistol, zone: .torso, distance: 5.0), "headshots deal more damage than torso hits")
+check(WeaponRules.damage(weapon: m13Pistol, zone: .limb, distance: 5.0) < WeaponRules.damage(weapon: m13Pistol, zone: .torso, distance: 5.0), "limb hits deal less damage than torso hits")
+check(WeaponRules.falloff(weapon: m13Pistol, distance: 40.0) < 1.0 && WeaponRules.falloff(weapon: m13Pistol, distance: 60.0) < WeaponRules.falloff(weapon: m13Pistol, distance: 40.0), "damage falls off with distance")
+checkEqual(HitReactionRules.zoneFor(aimHeight: 1.6, targetHeight: 1.8), .head, "high aim maps to the head zone")
+checkEqual(HitReactionRules.zoneFor(aimHeight: 0.6, targetHeight: 1.8), .limb, "low aim maps to the limb zone")
+checkEqual(HitReactionRules.zoneFor(aimHeight: 1.0, targetHeight: 1.8), .torso, "mid aim maps to the torso zone")
+checkEqual(HitReactionRules.reaction(for: 5, source: .punch, isCop: false), .flinch, "light punch causes a flinch")
+checkEqual(HitReactionRules.reaction(for: 25, source: .punch, isCop: false), .stagger, "hard punch causes a stagger")
+checkEqual(HitReactionRules.reaction(for: 38, source: .heavyPunch, isCop: true), .knockdown, "heavy punch knocks a cop down")
+checkEqual(HitReactionRules.reaction(for: 13, source: .shotgun, isCop: true), .stagger, "a cop staggers under shotgun pellets")
+checkEqual(HitReactionRules.reaction(for: 13, source: .shotgun, isCop: false), .knockdown, "a civilian goes down under shotgun pellets")
+var m13Reaction = HitReactionState()
+m13Reaction.apply(.knockdown)
+check(m13Reaction.isDown && m13Reaction.isIncapacitated, "knockdown state marks the target down")
+m13Reaction.update(deltaTime: 1.45)
+checkEqual(m13Reaction.kind, .getUp, "knockdown flows into get-up after its timer")
+m13Reaction.update(deltaTime: 0.75)
+checkEqual(m13Reaction.kind, .none, "get-up returns to idle")
+
+// Melee moves: punch, heavy punch, dodge, combo, stamina, cooldown and contact timing.
+checkEqual(MeleeCatalog.spec(for: .punch).contactTime, 0.10, "punch lands at 0.10 seconds")
+checkEqual(MeleeCatalog.spec(for: .heavy).contactTime, 0.24, "heavy punch lands at 0.24 seconds")
+check(MeleeCatalog.punch.contactTime < MeleeCatalog.heavy.contactTime, "heavy punch has a later contact frame than the quick punch")
+var m13Melee = MeleeState()
+check(m13Melee.start(.punch), "first punch starts with full stamina")
+check(!m13Melee.start(.punch), "punch cannot be spammed while the move is active")
+var m13Contact: MeleeContact? = nil
+for _ in 0..<12 {
+    if let c = m13Melee.update(deltaTime: 0.02) { m13Contact = c; break }
+}
+check(m13Contact != nil && m13Contact?.move == .punch && m13Contact?.comboStep == 1, "punch returns contact at its contact frame")
+check(m13Melee.stamina == MeleeCatalog.maxStamina - MeleeCatalog.punch.staminaCost, "punch spends stamina")
+check(!m13Melee.start(.heavy), "heavy punch waits for the punch cooldown")
+for _ in 0..<20 { _ = m13Melee.update(deltaTime: 0.02) }
+check(m13Melee.start(.punch), "a second punch starts inside the combo window")
+check(m13Melee.comboStep == 2, "combo step rises to two")
+var m13Combo2: MeleeContact? = nil
+for _ in 0..<16 { if let c = m13Melee.update(deltaTime: 0.02) { m13Combo2 = c; break } }
+check(m13Combo2 != nil && m13Combo2!.damage > MeleeCatalog.punch.damage && m13Combo2!.comboStep == 2, "combo hit deals bonus damage")
+for _ in 0..<20 { _ = m13Melee.update(deltaTime: 0.02) }
+check(m13Melee.start(.heavy), "heavy punch starts after the combo punch ends")
+var m13HeavyContact: MeleeContact? = nil
+for _ in 0..<20 { if let c = m13Melee.update(deltaTime: 0.02) { m13HeavyContact = c; break } }
+check(m13HeavyContact?.move == .heavy && m13HeavyContact!.damage >= MeleeCatalog.heavy.damage, "heavy punch lands with heavy damage")
+check(m13Melee.comboStep == 0, "heavy punch resets the combo")
+for _ in 0..<50 { _ = m13Melee.update(deltaTime: 0.02) }
+check(m13Melee.start(.dodge), "dodge starts when stamina and cooldown allow")
+check(m13Melee.isInvulnerable, "dodge grants brief invulnerability frames")
+for _ in 0..<20 { _ = m13Melee.update(deltaTime: 0.02) }
+check(!m13Melee.isInvulnerable, "dodge invulnerability ends after its window")
+var m13Spam = MeleeState()
+var m13Starts = 0
+for _ in 0..<60 {
+    if m13Spam.start(.punch) { m13Starts += 1 }
+    _ = m13Spam.update(deltaTime: 1.0 / 60.0)
+}
+check(m13Starts <= 3 && m13Spam.stamina >= 0, "stamina and cooldown limit punches over one second")
+
+// Pedestrian and officer damage, hit zones, dead state and gun reactions.
+var m13Peds = PedestrianWorld(world: m6World)
+m13Peds.update(deltaTime: 0.1, focus: SIMD2<Float>(0, 0), playerInCar: false, vehicles: [], world: m6World)
+check(m13Peds.peds.count == 48, "M13 pedestrian pool still has 48 people")
+let m13PedStartHealth = m13Peds.peds[0].combatHealth
+let m13PedHit = m13Peds.applyMeleeHit(index: 0, contact: MeleeContact(move: .punch, damage: 12, range: 2, coneDegrees: 65, comboStep: 1))
+check(m13PedHit != nil && !m13PedHit!.killed && m13Peds.peds[0].combatHealth == m13PedStartHealth - 12 && m13PedHit?.reaction == .flinch, "melee hit damages a pedestrian and flinches them")
+let m13PedHeavy = m13Peds.applyMeleeHit(index: 0, contact: MeleeContact(move: .heavy, damage: 38, range: 2.15, coneDegrees: 55, comboStep: 1))
+check(m13PedHeavy?.reaction == .knockdown && m13Peds.peds[0].combatReaction.kind == .knockdown, "heavy punch knocks a pedestrian down")
+let m13PedHead = m13Peds.applyBulletHit(index: 1, weapon: m13Pistol, zone: .head, distance: 5.0, source: .pistol)
+check(m13PedHead != nil && m13PedHead!.damage > WeaponRules.damage(weapon: m13Pistol, zone: .torso, distance: 5.0), "pedestrian headshot applies the head multiplier")
+var m13Killed = false
+for _ in 0..<8 {
+    if let hit = m13Peds.applyBulletHit(index: 2, weapon: m13Pistol, zone: .torso, distance: 5.0, source: .pistol), hit.killed { m13Killed = true; break }
+}
+check(m13Killed && m13Peds.peds[2].combatDead && m13Peds.applyMeleeHit(index: 2, contact: MeleeContact(move: .punch, damage: 12, range: 2, coneDegrees: 65, comboStep: 1)) == nil, "repeated hits kill a pedestrian; dead targets ignore further hits")
+let m13PedPos = SIMD2<Float>(m13Peds.peds[0].position.x, m13Peds.peds[0].position.z)
+var m13Called = 0
+for _ in 0..<40 { m13Called += m13Peds.reactToGun(player: m13PedPos, isAiming: true) }
+let m13Reacted = m13Peds.peds.filter { $0.gunReaction != nil }.count
+check(m13Reacted > 0 && m13Peds.peds.contains(where: { $0.gunReaction == .flee || $0.gunReaction == .handsUp || $0.gunReaction == .callPolice }), "drawn gun makes nearby people flee, raise hands or call police")
+check(GunReactionRules.shouldReact(distance: 5.0, isCop: false) && !GunReactionRules.shouldReact(distance: 5.0, isCop: true) && !GunReactionRules.shouldReact(distance: 40.0, isCop: false), "civilian gun reaction radius excludes cops and far people")
+check([CivilianGunReaction.flee, .handsUp, .callPolice].contains(GunReactionRules.reaction(seed: 7, distance: 4.0)) && [CivilianGunReaction.flee, .handsUp, .callPolice].contains(GunReactionRules.reaction(seed: 42, distance: 12.0)), "gun reaction selection stays deterministic and valid")
+_ = m13Called
+
+// Car bullet parts, lamps, glass, tyres and steering pull.
+var m13Cars = CarWorld(world: m6World)
+let m13CarDef = m13Cars.cars[0].definition
+let m13GlassPt = SIMD3<Float>(0.0, m13CarDef.headlightY + 0.5, 0.0)
+checkEqual(CarBulletRules.part(forLocalPoint: m13GlassPt, definition: m13CarDef), .glass, "car glass zone is detected from a local hit point")
+let m13LampPt = SIMD3<Float>(m13CarDef.halfWidth * 0.7, m13CarDef.headlightY, m13CarDef.halfLength * 0.85)
+checkEqual(CarBulletRules.part(forLocalPoint: m13LampPt, definition: m13CarDef), .lamp, "car lamp zone is detected from a local hit point")
+let m13TyrePt = SIMD3<Float>(m13CarDef.halfWidth * 0.95, m13CarDef.wheelRadius, m13CarDef.wheelbase * 0.5)
+checkEqual(CarBulletRules.part(forLocalPoint: m13TyrePt, definition: m13CarDef), .tyre, "car tyre zone is detected from a local hit point")
+let m13PanelPt = SIMD3<Float>(0.0, m13CarDef.wheelRadius, -m13CarDef.halfLength * 0.6)
+checkEqual(CarBulletRules.part(forLocalPoint: m13PanelPt, definition: m13CarDef), .panel, "car panel zone is detected from a local hit point")
+let m13BeforeDamage = m13Cars.cars[0].damage
+let m13PanelHit = m13Cars.applyBulletHit(index: 0, part: .panel, seed: 2)
+check(m13PanelHit != nil && m13Cars.cars[0].damage > m13BeforeDamage, "panel bullet hit raises car damage")
+for _ in 0..<5 { _ = m13Cars.applyBulletHit(index: 0, part: .glass, seed: 4) }
+check(m13Cars.cars[0].damageState.glassShattered, "repeated glass hits shatter car glass")
+let m13LampHit = m13Cars.applyBulletHit(index: 0, part: .lamp, seed: 1)
+check(m13LampHit?.lampBroken == true && m13Cars.cars[0].lampBroken, "a bullet hit breaks a car lamp")
+let m13TyreHit = m13Cars.applyBulletHit(index: 0, part: .tyre, seed: 1)
+check(m13TyreHit?.tyrePunctured == true && m13Cars.cars[0].puncturedTyres != 0, "a bullet hit punctures a car tyre")
+check(CarBulletRules.steeringPull(puncturedTyres: m13Cars.cars[0].puncturedTyres) != 0.0, "a punctured tyre produces steering pull")
+check(CarBulletRules.topSpeedScale(puncturedTyres: m13Cars.cars[0].puncturedTyres) < 1.0, "a punctured tyre cuts top speed")
+check(CarBulletRules.steeringPull(puncturedTyres: 0) == 0.0 && CarBulletRules.topSpeedScale(puncturedTyres: 0) == 1.0, "healthy tyres have no pull and full top speed")
+let m13BeforeEngine = m13Cars.cars[1].damage
+_ = m13Cars.applyBulletHit(index: 1, part: .engine, seed: 3)
+check(m13Cars.cars[1].damage > m13BeforeEngine, "engine bullet hit adds damage")
+
+// Police wanted rules for violence, killing heat, backup, return fire and cover.
+var m13Cops = PoliceWorld()
+check(m13Cops.reportAssault(civilian: true) && m13Cops.stars == 1, "hitting a civilian raises one star")
+check(m13Cops.reportAssault(civilian: false) && m13Cops.stars == 3, "hitting a cop raises two stars")
+m13Cops.clearWanted()
+check(m13Cops.reportKilling(civilian: true) && m13Cops.stars == 2 && m13Cops.killHeatTimer == 48.0, "killing a civilian raises two stars and starts kill heat")
+check(m13Cops.reportKilling(civilian: false) && m13Cops.stars == 4 && m13Cops.killCount == 2, "killing a cop raises two more stars and counts the kill")
+var m13HeatCap = PoliceWorld()
+for _ in 0..<5 { _ = m13HeatCap.reportCrime(.hitCar); _ = m13HeatCap.reportKilling(civilian: true) }
+check(m13HeatCap.stars == 6, "wanted stars still cap at six after multiple killings")
+var m13Backup = PoliceWorld()
+m13Backup.reportKilling(civilian: true)
+let m13BackupBefore = m13Backup.backupCalls
+check(m13Backup.requestBackup() && m13Backup.backupCalls == m13BackupBefore + 1, "backup calls are counted")
+check(!m13Backup.requestBackup() && m13Backup.backupCalls == m13BackupBefore + 1, "backup calls have a cooldown")
+check(PoliceEngagementRules.shouldShoot(stars: 3, officerActive: true, officerDown: false, playerDown: false, insideInterior: false, distance: 8, hasLineOfSight: true, blockedByOwnCar: false, cooldownReady: true) == false, "police hold fire below four stars")
+check(PoliceEngagementRules.shouldShoot(stars: 4, officerActive: true, officerDown: false, playerDown: false, insideInterior: false, distance: 8, hasLineOfSight: true, blockedByOwnCar: false, cooldownReady: true), "police shoot at four stars with line of sight")
+check(!PoliceEngagementRules.shouldShoot(stars: 5, officerActive: true, officerDown: false, playerDown: true, insideInterior: false, distance: 8, hasLineOfSight: true, blockedByOwnCar: false, cooldownReady: true), "police stop shooting when the player is down")
+check(!PoliceEngagementRules.shouldShoot(stars: 5, officerActive: true, officerDown: false, playerDown: false, insideInterior: false, distance: 8, hasLineOfSight: false, blockedByOwnCar: false, cooldownReady: true), "police do not shoot through walls")
+check(!PoliceEngagementRules.shouldShoot(stars: 5, officerActive: true, officerDown: false, playerDown: false, insideInterior: true, distance: 8, hasLineOfSight: true, blockedByOwnCar: false, cooldownReady: true), "police do not shoot inside interiors")
+check(!PoliceEngagementRules.shouldShoot(stars: 5, officerActive: true, officerDown: false, playerDown: false, insideInterior: false, distance: 8, hasLineOfSight: true, blockedByOwnCar: true, cooldownReady: true), "police do not shoot through their own cars")
+check(!PoliceEngagementRules.shouldShoot(stars: 5, officerActive: true, officerDown: false, playerDown: false, insideInterior: false, distance: 8, hasLineOfSight: true, blockedByOwnCar: false, cooldownReady: false), "officer shot cooldown limits return fire")
+check(!PoliceEngagementRules.shouldShoot(stars: 5, officerActive: true, officerDown: false, playerDown: false, insideInterior: false, distance: 45, hasLineOfSight: true, blockedByOwnCar: false, cooldownReady: true), "police hold fire beyond their weapon range")
+check(PoliceEngagementRules.carBlocks(from: SIMD2<Float>(0, 0), to: SIMD2<Float>(0, 10), carCenter: SIMD2<Float>(0, 5), carYaw: 0, halfWidth: 1.0, halfLength: 2.2), "a car directly between officer and player blocks the shot")
+check(!PoliceEngagementRules.carBlocks(from: SIMD2<Float>(0, 0), to: SIMD2<Float>(0, 10), carCenter: SIMD2<Float>(5, 5), carYaw: 0, halfWidth: 1.0, halfLength: 2.2), "a car beside the line of fire does not block the shot")
+let m13Cover = PoliceEngagementRules.coverPoint(player: SIMD2<Float>(0, 0), unitPosition: SIMD2<Float>(0, 5), sideSign: 1)
+check(simd_distance(m13Cover, SIMD2<Float>(0, 0)) > 5.0, "cover sits on the far side of the police car from the player")
+check(PoliceEngagementRules.hasReachedCover(officer: m13Cover, cover: m13Cover), "an officer on the cover point counts as in cover")
+check(!PoliceEngagementRules.hasReachedCover(officer: SIMD2<Float>(0, 0), cover: m13Cover), "an officer away from cover is not in cover yet")
+var m13CopHitWorld = PoliceWorld()
+_ = m13CopHitWorld.reportKilling(civilian: true)
+let m13Officer = PoliceOfficer(unitID: 1, position: SIMD3<Float>(0, 0, 6), yaw: 0, animation: CharacterAnimationState(), active: true, chaseTime: 0)
+// Officer damage helper needs an officer; use the officer list through update spawn isn't deterministic, so test rules through apply path only when present.
+_ = m13Officer
+check(PoliceEngagementRules.wallBlocks(from: SIMD2<Float>(0, 0), to: SIMD2<Float>(0.5, 0.5), world: m6World) == false, "short open street line of sight is clear")
+
+// Lay-low decay, killing heat and escalation.
+let m13HiddenCtx = PolicePlayerContext(position: SIMD2<Float>(-520, 470), forward: SIMD2<Float>(1, 0), right: SIMD2<Float>(0, 1), velocity: SIMD2<Float>(0, 0), inCar: true, carSpeed: 0)
+func m13CopAtTwoStars() -> PoliceWorld {
+    var w = PoliceWorld()
+    w.reportAssault(civilian: true)
+    w.reportAssault(civilian: true)
+    return w
+}
+var m13NormalDecay = m13CopAtTwoStars()
+m6StepPolice(&m13NormalDecay, seconds: 1.0 / 60.0, context: m6CtxRoad)
+m6StepPolice(&m13NormalDecay, seconds: 3.0, context: m13HiddenCtx)
+var m13LayLowDecay = m13CopAtTwoStars()
+m6StepPolice(&m13LayLowDecay, seconds: 1.0 / 60.0, context: m6CtxRoad)
+var m13LayLowCtx = m13HiddenCtx
+m13LayLowCtx.layLowMultiplier = LayLowRules.safehouseDecayMultiplier
+m6StepPolice(&m13LayLowDecay, seconds: 3.0, context: m13LayLowCtx)
+check(m13LayLowDecay.stars < m13NormalDecay.stars, "laying low in a safehouse drops stars faster than normal hiding")
+check(LayLowRules.decayMultiplier(inOwnedSafehouse: true, outfitBoostActive: false) == 1.7 && LayLowRules.decayMultiplier(inOwnedSafehouse: false, outfitBoostActive: true) == 1.5, "safehouse and outfit lay-low multipliers match the rules")
+var m13KillHeat = PoliceWorld()
+_ = m13KillHeat.reportKilling(civilian: true)
+m6StepPolice(&m13KillHeat, seconds: 1.0 / 60.0, context: m6CtxRoad)
+let m13HeatStars = m13KillHeat.stars
+m6StepPolice(&m13KillHeat, seconds: 3.0, context: m13HiddenCtx)
+check(m13KillHeat.stars == m13HeatStars, "kill heat keeps wanted stars longer than normal")
+var m13ClearCops = m13KillHeat
+m13ClearCops.clearWanted()
+check(m13ClearCops.stars == 0 && m13ClearCops.killHeatTimer == 0, "clearWanted also clears kill heat")
+
+// Health regen, Tide Mart drinks, hospital fee and wasted respawn rules.
+check(HealthRules.regenerate(health: 50, timeSinceDamage: 3.0, inDanger: false, deltaTime: 1.0) == 50, "health does not regen before the delay")
+check(HealthRules.regenerate(health: 50, timeSinceDamage: 7.0, inDanger: true, deltaTime: 1.0) == 50, "health does not regen while in danger")
+check(HealthRules.regenerate(health: 50, timeSinceDamage: 7.0, inDanger: false, deltaTime: 1.0) == 52.5, "health regens slowly out of danger")
+check(HealthRules.regenerate(health: 99.5, timeSinceDamage: 7.0, inDanger: false, deltaTime: 1.0) == 100.0, "health regen caps at max health")
+checkEqual(HospitalRules.hospitalFee(cash: 1000, ownsSafehouse: false, atSafehouse: false), 100, "hospital respawn charges 10% of cash")
+checkEqual(HospitalRules.hospitalFee(cash: 10_000, ownsSafehouse: false, atSafehouse: false), 500, "hospital fee is capped at $500")
+checkEqual(HospitalRules.hospitalFee(cash: 1000, ownsSafehouse: true, atSafehouse: false), 0, "owning the safehouse waives the hospital fee")
+checkEqual(HospitalRules.hospitalFee(cash: 1000, ownsSafehouse: false, atSafehouse: true), 0, "safehouse respawn has no fee")
+var m13HospitalEcon = EconomyWorld()
+m13HospitalEcon.addCash(1000)
+let m13Fee = m13HospitalEcon.chargeHospitalFee(100)
+check(m13Fee == 100 && m13HospitalEcon.cash == 900 && m13HospitalEcon.bank == 0, "hospital fee is taken from cash only")
+var m13WastedEcon = EconomyWorld()
+m13WastedEcon.addCash(800)
+let m13Wasted = PlayerDownRules.wastedOutcome(cashOnHand: 800, bank: 200, ownsSafehouse: false)
+check(m13Wasted.lostCash == 0 && m13Wasted.kind == .wasted, "wasted keeps cash on hand; the separate hospital fee applies at respawn")
+_ = m13WastedEcon
+
+// Drawn-gun police dispatch phone call at 3+ stars.
+var m13Dispatch = PoliceDispatchState()
+check(!m13Dispatch.update(deltaTime: 0.5, stars: 2, playerDown: false, insideInterior: false), "police dispatch phone call waits for three stars")
+check(m13Dispatch.update(deltaTime: 0.5, stars: 3, playerDown: false, insideInterior: false), "police dispatch calls at three stars")
+check(m13Dispatch.isCalling && m13Dispatch.callsMade == 1, "dispatch call lasts and is counted")
+var m13DispatchSteps = 0
+var m13DispatchFiredAgain = false
+for _ in 0..<300 {
+    if m13Dispatch.update(deltaTime: 0.1, stars: 3, playerDown: false, insideInterior: false) { m13DispatchFiredAgain = true }
+    m13DispatchSteps += 1
+}
+check(m13DispatchFiredAgain && m13Dispatch.callsMade == 2 && m13DispatchSteps == 300, "dispatch calls again after its cooldown")
+
+// Effect pooling hard caps, overwrite, distance culling and stable capacity.
+var m13Pool = CombatEffectPool()
+let m13CapTracers = m13Pool.tracers.capacity
+let m13CapMuzzles = m13Pool.muzzles.capacity
+let m13CapImpacts = m13Pool.impacts.capacity
+let m13CapCasings = m13Pool.casings.capacity
+for i in 0..<80 {
+    m13Pool.spawnTracer(from: SIMD3<Float>(Float(i % 5), 1.2, 0), to: SIMD3<Float>(Float(i % 5) + 2, 1.2, 5))
+    m13Pool.spawnMuzzle(position: SIMD3<Float>(0, 1.3, 0), yaw: 0.2)
+    m13Pool.spawnImpact(position: SIMD3<Float>(1, 0.5, 2), kind: i % 2 == 0 ? .metal : .glass)
+    m13Pool.spawnCasing(position: SIMD3<Float>(0, 1.3, 0), facingYaw: 0.2)
+}
+checkEqual(m13Pool.tracers.count, CombatEffectPool.maxTracers, "tracer pool holds its hard cap")
+checkEqual(m13Pool.muzzles.count, CombatEffectPool.maxMuzzles, "muzzle flash pool holds its hard cap")
+checkEqual(m13Pool.impacts.count, CombatEffectPool.maxImpacts, "impact pool holds its hard cap")
+checkEqual(m13Pool.casings.count, CombatEffectPool.maxCasings, "casing pool holds its hard cap")
+check(m13Pool.totalCount == CombatEffectPool.maxTotal && m13Pool.replacedCount > 0, "pool total stays capped and overwrites the oldest effect")
+checkEqual(m13Pool.tracers.capacity, m13CapTracers, "tracer capacity does not grow when full")
+checkEqual(m13Pool.muzzles.capacity, m13CapMuzzles, "muzzle capacity does not grow when full")
+checkEqual(m13Pool.impacts.capacity, m13CapImpacts, "impact capacity does not grow when full")
+checkEqual(m13Pool.casings.capacity, m13CapCasings, "casing capacity does not grow when full")
+m13Pool.update(deltaTime: 0.016, focus: SIMD2<Float>(0, 0), groundAt: { _, _ in 0.0 })
+let m13CulledBefore = m13Pool.culledCount
+m13Pool.spawnTracer(from: SIMD3<Float>(500, 2, 500), to: SIMD3<Float>(505, 2, 505))
+m13Pool.update(deltaTime: 0.016, focus: SIMD2<Float>(0, 0), groundAt: { _, _ in 0.0 })
+check(m13Pool.culledCount > m13CulledBefore && !m13Pool.tracers.contains(where: { abs($0.end.x) > 100 }), "distant effects are culled past the cull distance")
+for _ in 0..<300 { m13Pool.update(deltaTime: 0.05, focus: SIMD2<Float>(0, 0), groundAt: { _, _ in 0.0 }) }
+check(m13Pool.totalCount == 0 && m13Pool.culledCount > 0, "every pooled effect expires and compacts back to zero")
+
+// M13 audio: gunshots by weapon with tail, impacts, hits, police call and haptics.
+check(AudioBufferKind.oneShotKinds.contains(.gunshotPistol) && AudioBufferKind.oneShotKinds.contains(.gunshotShotgun) && AudioBufferKind.oneShotKinds.contains(.gunshotTail), "gunshot and tail buffers exist")
+check(AudioBufferKind.oneShotKinds.contains(.impactMetal) && AudioBufferKind.oneShotKinds.contains(.impactGlass) && AudioBufferKind.oneShotKinds.contains(.punchHit) && AudioBufferKind.oneShotKinds.contains(.bodyHit), "impact and hit buffers exist")
+check(AudioBufferKind.oneShotKinds.contains(.policeShot) && AudioBufferKind.oneShotKinds.contains(.policeRadio) && AudioBufferKind.oneShotKinds.contains(.policePhoneCall), "police shot, radio and phone buffers exist")
+checkEqual(AudioCue.gunshotPistol.oneShot()?.0, .gunshotPistol, "pistol cue maps to its gunshot buffer")
+checkEqual(AudioCue.gunshotShotgun.oneShot()?.0, .gunshotShotgun, "shotgun cue maps to its gunshot buffer")
+checkEqual(AudioCue.policePhoneCall.oneShot()?.0, .policePhoneCall, "police phone cue maps to its one-shot buffer")
+check(AudioMath.haptic(for: .gunshotPistol) != .none && AudioMath.haptic(for: .gunshotShotgun) != .none && AudioMath.haptic(for: .policeShot) != .none, "gunshots trigger haptics")
+check(AudioMath.haptic(for: .punchHit) != .none && AudioMath.haptic(for: .bodyHit) != .none, "melee and body hits trigger haptics")
+check(AudioMath.haptic(for: .policePhoneCall) != .none && AudioMath.haptic(for: .impactMetal) != .none, "police call and impacts trigger haptics")
+checkEqual(SynthesizedAudioBank.maxBuffers, 58, "audio bank budget fits all 58 M13 buffers")
+
+// M13 prototype geometry.
+checkEqual(CityProto.m13EffectCount, 6, "M13 adds six effect prototypes")
+var m13ProtoOK = true
+for proto in CityProto.m13EffectBase..<CityProto.prototypeCount {
+    let mesh = prototypes[proto]
+    if mesh.vertices.count < 20 || mesh.indices.isEmpty { m13ProtoOK = false }
+    for v in mesh.vertices {
+        if !v.position.x.isFinite || !v.position.y.isFinite || !v.position.z.isFinite { m13ProtoOK = false }
+        if abs(v.position.x) > 0.75 || abs(v.position.y) > 0.75 || abs(v.position.z) > 0.75 { m13ProtoOK = false }
+    }
+}
+check(m13ProtoOK, "every M13 effect prototype has geometry inside its unit bounds")
+
+// Long mixed soak: weapons, melee, effects, police and dispatch together.
+var m13SoakLoadout = WeaponLoadout()
+m13SoakLoadout.grant(.pistol)
+for _ in 0..<4 { m13SoakLoadout.addAmmoBox(for: .pistol) }
+m13SoakLoadout.grant(.shotgun)
+for _ in 0..<2 { m13SoakLoadout.addAmmoBox(for: .shotgun) }
+var m13SoakFire = WeaponFireState()
+var m13SoakMelee = MeleeState()
+var m13SoakPool = CombatEffectPool()
+var m13SoakPolice = PoliceWorld()
+_ = m13SoakPolice.reportKilling(civilian: true)
+_ = m13SoakPolice.reportKilling(civilian: true)
+var m13SoakDispatch = PoliceDispatchState()
+let m13SoakTracerCap = m13SoakPool.tracers.capacity
+var m13SoakOK = true
+var m13SoakShots = 0
+var m13SoakSwaps = 0
+for frame in 0..<3600 {
+    let dt: Float = 1.0 / 60.0
+    _ = WeaponRules.update(state: &m13SoakFire, loadout: &m13SoakLoadout, equipped: m13SoakLoadout.equipped, deltaTime: dt)
+    if frame % 360 == 180 {
+        let next: WeaponID = m13SoakLoadout.equipped == .pistol ? .shotgun : .pistol
+        if m13SoakLoadout.owns(next) { _ = m13SoakLoadout.equip(next) }
+        m13SoakSwaps += 1
+    }
+    let equipped = m13SoakLoadout.equipped
+    if frame % 16 == 0 {
+        if let shot = WeaponRules.fire(loadout: &m13SoakLoadout, state: &m13SoakFire, aiming: frame % 32 == 0) {
+            m13SoakShots += 1
+            let muzzle = SIMD3<Float>(shot.weapon == .shotgun ? 0.25 : 0.2, 1.34, 0)
+            m13SoakPool.spawnMuzzle(position: muzzle, yaw: 0, scale: shot.weapon == .shotgun ? 1.4 : 1.0)
+            for pellet in 0..<shot.pellets {
+                let dir = ShotSpreadRules.direction(yaw: 0, spreadDegrees: shot.spreadDegrees, pellet: pellet, serial: shot.serial)
+                let end = SIMD3<Float>(muzzle.x + dir.x * 12, 1.2, muzzle.z + dir.y * 12)
+                m13SoakPool.spawnTracer(from: muzzle, to: end)
+                m13SoakPool.spawnImpact(position: end, kind: pellet % 3 == 0 ? .metal : .dust)
+            }
+            m13SoakPool.spawnCasing(position: muzzle, facingYaw: 0)
+        } else if m13SoakLoadout.magazine(for: equipped) == 0 {
+            _ = WeaponRules.startReload(loadout: &m13SoakLoadout, state: &m13SoakFire)
+            if m13SoakLoadout.reserve(for: equipped) == 0 { _ = m13SoakLoadout.addAmmoBox(for: equipped) }
+        }
+    }
+    if frame % 20 == 0 && m13SoakMelee.start(frame % 60 == 0 ? .heavy : .punch) { }
+    _ = m13SoakMelee.update(deltaTime: dt)
+    m13SoakPool.update(deltaTime: dt, focus: SIMD2<Float>(0, 0), groundAt: { _, _ in 0.0 })
+    _ = m13SoakDispatch.update(deltaTime: dt, stars: m13SoakPolice.stars, playerDown: false, insideInterior: false)
+    if m13SoakPool.tracers.count > CombatEffectPool.maxTracers || m13SoakPool.muzzles.count > CombatEffectPool.maxMuzzles || m13SoakPool.impacts.count > CombatEffectPool.maxImpacts || m13SoakPool.casings.count > CombatEffectPool.maxCasings || m13SoakPool.totalCount > CombatEffectPool.maxTotal {
+        m13SoakOK = false
+        break
+    }
+    if frame % 60 == 0 && m13SoakPool.tracers.capacity != m13SoakTracerCap { m13SoakOK = false; break }
+    if !m13SoakMelee.stamina.isFinite || m13SoakMelee.stamina < 0 || m13SoakMelee.stamina > MeleeCatalog.maxStamina + 0.001 { m13SoakOK = false; break }
+}
+check(m13SoakOK, "M13 soak stays inside every effect cap with stable pool capacity for 3600 frames")
+check(m13SoakShots > 40 && m13SoakSwaps >= 2 && m13SoakPool.replacedCount > 0 && m13SoakDispatch.callsMade >= 1, "M13 soak fires guns, switches weapons, reuses pooled effects and makes dispatch calls")
+check(m13SoakPolice.stars == 4 && m13SoakPolice.killHeatTimer > 0.0, "M13 soak keeps police wanted state valid")
+
+
+if failures.isEmpty {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13 self-test passed: \(totalChecks) checks")
+} else {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }

@@ -49,6 +49,19 @@ struct PoliceOfficer {
     var animation: CharacterAnimationState
     var active: Bool
     var chaseTime: Float
+    // M13 combat: health, hit reaction, return fire timer and cover state.
+    var combatHealth: Float = 100.0
+    var combatDead: Bool = false
+    var combatReaction: HitReactionState = HitReactionState()
+    var shootCooldown: Float = 0.0
+    var inCover: Bool = false
+}
+
+struct PoliceOfficerHitOutcome: Equatable {
+    let damage: Float
+    let killed: Bool
+    let reaction: HitReactionKind
+    let position: SIMD2<Float>
 }
 
 struct SpikeStrip {
@@ -80,6 +93,9 @@ struct PolicePlayerContext {
     var offRoad: Bool = false
     var insideBuilding: Bool = false
     var interiorSeen: Bool = false
+    // M13: down players are not shot at, and lay-low hideouts cool stars faster.
+    var isDown: Bool = false
+    var layLowMultiplier: Float = 1.0
 }
 
 struct PoliceWorld {
@@ -107,10 +123,22 @@ struct PoliceWorld {
     private(set) var arrestFlash: Float = 0.0
     private(set) var totalCrimesReported: Int = 0
     private(set) var cooldownDropCount: Int = 0
+    // M13 violence response, return fire and backup.
+    private(set) var killHeatTimer: Float = 0.0
+    private(set) var killCount: Int = 0
+    private(set) var shotsFired: Int = 0
+    private(set) var backupCalls: Int = 0
+    private(set) var recentShots: [PoliceShot] = []
 
     private var crimeCooldowns: [WantedCrime: Float] = [:]
     private var nextUnitID: Int = 1
     private var spawnSalt: Int = 0
+    private var shotSerial: Int = 0
+    private var backupTimer: Float = 0.0
+
+    init() {
+        recentShots.reserveCapacity(PoliceWorld.maxOfficers * 2)
+    }
 
     // MARK: - Composition and rules
 
@@ -225,7 +253,69 @@ struct PoliceWorld {
     mutating func clearWanted() {
         stars = 0
         hiddenTimer = 0.0
+        killHeatTimer = 0.0
         clearAllForZeroStars()
+    }
+
+    /// M13 assault: hitting a civilian raises one star, hitting a cop raises two.
+    @discardableResult
+    mutating func reportAssault(civilian: Bool) -> Bool {
+        let add = civilian ? 1 : 2
+        let next = min(PoliceWorld.maxStars, stars + add)
+        let raised = next > stars
+        stars = next
+        hiddenTimer = 0.0
+        totalCrimesReported += 1
+        return raised
+    }
+
+    /// M13 killing: adds two stars, keeps them longer and speeds up escalation.
+    @discardableResult
+    mutating func reportKilling(civilian: Bool) -> Bool {
+        stars = min(PoliceWorld.maxStars, stars + 2)
+        hiddenTimer = 0.0
+        killHeatTimer = 48.0
+        killCount += 1
+        totalCrimesReported += 1
+        if !civilian { _ = requestBackup() }
+        return true
+    }
+
+    /// Calls extra units to the scene. Cools down so one fight cannot spam it.
+    @discardableResult
+    mutating func requestBackup() -> Bool {
+        guard backupTimer <= 0.0 else { return false }
+        backupCalls += 1
+        backupTimer = 12.0
+        for index in units.indices where units[index].active && units[index].role != .roadblock {
+            units[index].officerSpawned = false
+            break
+        }
+        return true
+    }
+
+    /// M13 bullet or melee damage on a foot officer.
+    mutating func applyOfficerDamage(index: Int, damage: Float, source: DamageSource) -> PoliceOfficerHitOutcome? {
+        guard index >= 0, index < officers.count, officers[index].active, !officers[index].combatDead else { return nil }
+        let amount = damage.isFinite ? max(damage, 0.0) : 0.0
+        officers[index].combatHealth = max(0.0, officers[index].combatHealth - amount)
+        let killed = officers[index].combatHealth <= 0.0
+        let reaction: HitReactionKind
+        let hitPosition = SIMD2<Float>(officers[index].position.x, officers[index].position.z)
+        if killed {
+            reaction = .knockdown
+            officers[index].combatDead = true
+            officers[index].active = false
+            officers.remove(at: index)
+            _ = requestBackup()
+            return PoliceOfficerHitOutcome(damage: amount, killed: true, reaction: reaction, position: hitPosition)
+        } else {
+            reaction = HitReactionRules.reaction(for: amount, source: source, isCop: true)
+            officers[index].combatReaction.apply(reaction)
+            _ = requestBackup()
+            let pos = SIMD2<Float>(officers[index].position.x, officers[index].position.z)
+            return PoliceOfficerHitOutcome(damage: amount, killed: false, reaction: reaction, position: pos)
+        }
     }
 
     /// Foot officers inside an interior make the arrest.
@@ -335,6 +425,8 @@ struct PoliceWorld {
         guard dt > 0.0 else { return }
         simulationTime += dt
         arrestFlash = max(0.0, arrestFlash - dt)
+        killHeatTimer = max(0.0, killHeatTimer - dt)
+        backupTimer = max(0.0, backupTimer - dt)
         for crime in WantedCrime.allCases {
             if let remaining = crimeCooldowns[crime] {
                 crimeCooldowns[crime] = max(0.0, remaining - dt)
@@ -352,10 +444,12 @@ struct PoliceWorld {
             } else {
                 let multiplier = WantedCooldownRules.decayMultiplier(
                     offRoad: player.offRoad, insideBuilding: player.insideBuilding
-                )
+                ) * max(player.layLowMultiplier, 0.1)
+                // M13 killing heat makes stars stick around 1.75x longer.
+                let hiddenThreshold = PoliceWorld.cooldownPerStar * (killHeatTimer > 0.0 ? 1.75 : 1.0)
                 hiddenTimer += dt * multiplier
-                if hiddenTimer >= PoliceWorld.cooldownPerStar {
-                    hiddenTimer -= PoliceWorld.cooldownPerStar
+                if hiddenTimer >= hiddenThreshold {
+                    hiddenTimer -= hiddenThreshold
                     stars = max(0, stars - 1)
                     cooldownDropCount += 1
                     trimUnits(for: stars)
@@ -370,12 +464,15 @@ struct PoliceWorld {
             return
         }
 
-        let comp = PoliceWorld.desiredComposition(for: stars)
-        trimUnits(for: stars)
+        // M13: after a killing the police answer one star stronger for a while.
+        let responseStars = killHeatTimer > 0.0 ? min(PoliceWorld.maxStars, stars + 1) : stars
+        let comp = PoliceWorld.desiredComposition(for: responseStars)
+        trimUnits(for: responseStars)
         ensureUnits(composition: comp, player: player, carWorld: carWorld, world: world)
         updateUnits(deltaTime: dt, player: player, carWorld: carWorld, world: world, raining: raining)
         updateOfficers(deltaTime: dt, player: player, world: world)
         if stars == 0 { return }
+        updateOfficerFire(deltaTime: dt, player: player, carWorld: carWorld, world: world)
         updateHelicopter(deltaTime: dt, player: player)
     }
 
@@ -806,6 +903,16 @@ struct PoliceWorld {
     ) {
         for officerIndex in officers.indices where officers[officerIndex].active {
             var officer = officers[officerIndex]
+            officer.combatReaction.update(deltaTime: dt)
+            if officer.combatDead {
+                officers[officerIndex] = officer
+                continue
+            }
+            officer.shootCooldown = max(0.0, officer.shootCooldown - dt)
+            if officer.combatReaction.isIncapacitated {
+                officers[officerIndex] = officer
+                continue
+            }
             officer.chaseTime += dt
             if player.inCar {
                 officer.active = false
@@ -826,6 +933,7 @@ struct PoliceWorld {
                 arrestFlash = 2.5
                 stars = 0
                 hiddenTimer = 0.0
+                killHeatTimer = 0.0
                 units.removeAll()
                 officers.removeAll()
                 spikes.removeAll()
@@ -833,9 +941,36 @@ struct PoliceWorld {
                 helicopter.bank = 0.0
                 return
             }
-            let dir = dist > 0.001 ? delta / dist : SIMD2<Float>(0.0, 1.0)
-            let speed: Float = 4.7
-            let stepTarget = from + dir * min(max(dist - 0.9, 0.0), speed * dt)
+            // M13: at 4+ stars officers take cover behind a police car when they can.
+            var moveTarget = to
+            var stopDistance: Float = 0.9
+            if stars >= PoliceEngagementRules.minShootingStars && dist > 9.0 {
+                var nearestUnit: PoliceUnit? = nil
+                var nearestDist = Float.greatestFiniteMagnitude
+                for unit in units where unit.active && unit.role != .roadblock {
+                    let up = SIMD2<Float>(unit.state.position.x, unit.state.position.z)
+                    let d = simd_distance(up, from)
+                    if d < nearestDist {
+                        nearestDist = d
+                        nearestUnit = unit
+                    }
+                }
+                if let unit = nearestUnit, nearestDist < 34.0 {
+                    let up = SIMD2<Float>(unit.state.position.x, unit.state.position.z)
+                    let side: Float = (officer.unitID % 2 == 0) ? 1.0 : -1.0
+                    let cover = PoliceEngagementRules.coverPoint(player: to, unitPosition: up, sideSign: side)
+                    officer.inCover = PoliceEngagementRules.hasReachedCover(officer: from, cover: cover)
+                    moveTarget = cover
+                    stopDistance = 0.15
+                }
+            } else {
+                officer.inCover = false
+            }
+            let moveDelta = moveTarget - from
+            let moveDist = simd_length(moveDelta)
+            let dir = moveDist > 0.001 ? moveDelta / moveDist : SIMD2<Float>(0.0, 1.0)
+            let speed: Float = officer.inCover ? 0.0 : 4.7
+            let stepTarget = from + dir * min(max(moveDist - stopDistance, 0.0), speed * dt)
             let feet = world.groundHeight(x: from.x, z: from.y)
             let boxes = world.colliders(near: stepTarget)
             let resolved = PlayerController.resolveHorizontal(
@@ -863,6 +998,68 @@ struct PoliceWorld {
             )
             officers[officerIndex] = officer
         }
+    }
+
+    // MARK: - M13 officer return fire
+
+    /// Foot officers open fire at four stars. They respect walls, their own
+    /// cars, range, cover and a down player, and stop for backup calls.
+    private mutating func updateOfficerFire(
+        deltaTime dt: Float,
+        player: PolicePlayerContext,
+        carWorld: CarWorld,
+        world: CityCollisionWorld
+    ) {
+        recentShots.removeAll(keepingCapacity: true)
+        guard stars >= PoliceEngagementRules.minShootingStars else { return }
+        for index in officers.indices where officers[index].active {
+            var officer = officers[index]
+            officer.shootCooldown = max(0.0, officer.shootCooldown - dt)
+            let from = SIMD2<Float>(officer.position.x, officer.position.z)
+            let to = player.position
+            let dist = simd_distance(from, to)
+            let wall = PoliceEngagementRules.wallBlocks(from: from, to: to, world: world)
+            var carBlocked = false
+            for unit in units where unit.active {
+                let def = PoliceWorld.definition(for: unit.role)
+                let center = SIMD2<Float>(unit.state.position.x, unit.state.position.z)
+                if PoliceEngagementRules.carBlocks(
+                    from: from, to: to, carCenter: center, carYaw: unit.state.yaw,
+                    halfWidth: def.halfWidth, halfLength: def.halfLength
+                ) {
+                    carBlocked = true
+                    break
+                }
+            }
+            let allowed = PoliceEngagementRules.shouldShoot(
+                stars: stars,
+                officerActive: officer.active,
+                officerDown: officer.combatReaction.isIncapacitated,
+                playerDown: player.isDown,
+                insideInterior: player.insideBuilding,
+                distance: dist,
+                hasLineOfSight: !wall,
+                blockedByOwnCar: carBlocked,
+                cooldownReady: officer.shootCooldown <= 0.0
+            )
+            if allowed {
+                shotSerial &+= 1
+                let roll = abs((shotSerial * 47 + 13) % 100)
+                let hit = Float(roll) < Float(PoliceEngagementRules.officerHitChance * 100.0)
+                officer.shootCooldown = PoliceEngagementRules.officerShotInterval
+                shotsFired += 1
+                recentShots.append(PoliceShot(
+                    officerUnitID: officer.unitID, hit: hit,
+                    damage: PoliceEngagementRules.officerShotDamage,
+                    origin: SIMD3<Float>(officer.position.x, officer.position.y + 1.35, officer.position.z),
+                    target: SIMD3<Float>(to.x, player.position.y + 1.2, to.y),
+                    serial: shotSerial
+                ))
+                if backupTimer <= 0.0 { _ = requestBackup() }
+            }
+            officers[index] = officer
+        }
+        _ = carWorld
     }
 
     // MARK: - Helicopter

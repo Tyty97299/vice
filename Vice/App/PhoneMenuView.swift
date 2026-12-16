@@ -1123,7 +1123,7 @@ final class PhoneSettingsTabView: UIView {
         translatesAutoresizingMaskIntoConstraints = false
         backgroundColor = .clear
 
-        let titleLabel = M7Style.label(M12Version.settingsLabel, size: 13, weight: .heavy, color: .white)
+        let titleLabel = M7Style.label(M13Version.settingsLabel, size: 13, weight: .heavy, color: .white)
         let saveLabel = M7Style.label(
             "Saved on this device. Cash on hand drops when busted; bank money is safe. No network connection.",
             size: 9, weight: .medium, color: M7Style.secondaryText, lines: 2
@@ -1301,6 +1301,8 @@ final class PhoneMenuView: UIView {
     var onShowControls: (() -> Void)?
     var onUIEvent: (() -> Void)?
     var onResetProgress: (() -> String)?
+    var onEquipWeapon: ((WeaponID) -> String)?
+    var onReloadWeapon: (() -> String)?
 
     private(set) var isShowing = false
 
@@ -1316,6 +1318,7 @@ final class PhoneMenuView: UIView {
     private let mapView = PhoneMapView(frame: .zero)
     private let missionsView = PhoneMissionsTabView()
     private let moneyView = PhoneMoneyTabView()
+    private let weaponsView = PhoneWeaponsTabView()
     private let outfitsView = PhoneOutfitsTabView()
     private let graphicsView = PhoneGraphicsTabView()
     private let audioView = PhoneAudioTabView()
@@ -1367,7 +1370,7 @@ final class PhoneMenuView: UIView {
         tabBar.spacing = 6
         phoneCard.addSubview(tabBar)
 
-        let tabTitles = ["MAP", "MISSIONS", "MONEY", "OUTFITS", "GRAPHICS", "AUDIO", "SETTINGS"]
+        let tabTitles = ["MAP", "MISSIONS", "MONEY", "WEAPONS", "OUTFITS", "GRAPHICS", "AUDIO", "SETTINGS"]
         for (index, title) in tabTitles.enumerated() {
             let button = UIButton(type: .system)
             button.translatesAutoresizingMaskIntoConstraints = false
@@ -1392,7 +1395,7 @@ final class PhoneMenuView: UIView {
         contentContainer.backgroundColor = .clear
         phoneCard.addSubview(contentContainer)
 
-        tabViews = [mapView, missionsView, moneyView, outfitsView, graphicsView, audioView, settingsView]
+        tabViews = [mapView, missionsView, moneyView, weaponsView, outfitsView, graphicsView, audioView, settingsView]
         for view in tabViews {
             contentContainer.addSubview(view)
             NSLayoutConstraint.activate([
@@ -1471,6 +1474,17 @@ final class PhoneMenuView: UIView {
             self?.onStashWithdraw?() ?? ""
         }
         moneyView.onMessage = { [weak self] message in
+            if !message.isEmpty { self?.setStatus(message) }
+        }
+        weaponsView.onEquipWeapon = { [weak self] id in
+            let message = self?.onEquipWeapon?(id) ?? ""
+            if message.hasPrefix("Equipped") || message.hasPrefix("Holstered") { self?.onUIEvent?() }
+            return message
+        }
+        weaponsView.onReloadWeapon = { [weak self] in
+            self?.onReloadWeapon?() ?? ""
+        }
+        weaponsView.onMessage = { [weak self] message in
             if !message.isEmpty { self?.setStatus(message) }
         }
         outfitsView.onBuyOutfit = { [weak self] id in
@@ -1559,6 +1573,7 @@ final class PhoneMenuView: UIView {
         mapView.update(stats)
         missionsView.update(stats: stats)
         moneyView.update(stats: stats)
+        weaponsView.update(stats: stats)
         outfitsView.update(stats: stats)
         settingsView.update(stats: stats)
     }

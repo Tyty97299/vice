@@ -238,6 +238,8 @@ struct GameProgress: Codable, Equatable {
     var lastUpkeepMissed: Bool = false
     var upkeepPaidTotal: Int = 0
     var upkeepChargeCount: Int = 0
+    // M13 weapons and ammo.
+    var loadout: WeaponLoadout = WeaponLoadout()
 
     init(
         cash: Int = 0, bank: Int = 0, ownedOutfits: [String] = [], equippedOutfit: String? = nil,
@@ -246,7 +248,8 @@ struct GameProgress: Codable, Equatable {
         ownsSafehouse: Bool = false, ownsGarageSlot: Bool = false, storedCars: [Int] = [],
         safehouseStash: Int = 0, lastUpkeepDay: Int = 0, lastUpkeepAmount: Int = 0,
         lastUpkeepClock: String = "", lastUpkeepMissed: Bool = false,
-        upkeepPaidTotal: Int = 0, upkeepChargeCount: Int = 0
+        upkeepPaidTotal: Int = 0, upkeepChargeCount: Int = 0,
+        loadout: WeaponLoadout = .empty
     ) {
         self.cash = cash
         self.bank = bank
@@ -270,6 +273,7 @@ struct GameProgress: Codable, Equatable {
         self.lastUpkeepMissed = lastUpkeepMissed
         self.upkeepPaidTotal = upkeepPaidTotal
         self.upkeepChargeCount = upkeepChargeCount
+        self.loadout = loadout
     }
 
     static let empty = GameProgress()
@@ -281,7 +285,7 @@ extension GameProgress {
         case totalEarned, totalSpent, completedMissions, failedMissions, busts, robberies
         case ownsSafehouse, ownsGarageSlot, storedCars, safehouseStash
         case lastUpkeepDay, lastUpkeepAmount, lastUpkeepClock, lastUpkeepMissed
-        case upkeepPaidTotal, upkeepChargeCount
+        case upkeepPaidTotal, upkeepChargeCount, loadout
     }
 
     /// Old M7 to M11 saves do not contain the M12 keys, so every new field
@@ -310,6 +314,7 @@ extension GameProgress {
         lastUpkeepMissed = try c.decodeIfPresent(Bool.self, forKey: .lastUpkeepMissed) ?? false
         upkeepPaidTotal = try c.decodeIfPresent(Int.self, forKey: .upkeepPaidTotal) ?? 0
         upkeepChargeCount = try c.decodeIfPresent(Int.self, forKey: .upkeepChargeCount) ?? 0
+        loadout = try c.decodeIfPresent(WeaponLoadout.self, forKey: .loadout) ?? WeaponLoadout()
     }
 
     func encode(to encoder: Encoder) throws {
@@ -336,6 +341,7 @@ extension GameProgress {
         try c.encode(lastUpkeepMissed, forKey: .lastUpkeepMissed)
         try c.encode(upkeepPaidTotal, forKey: .upkeepPaidTotal)
         try c.encode(upkeepChargeCount, forKey: .upkeepChargeCount)
+        try c.encode(loadout, forKey: .loadout)
     }
 }
 
@@ -451,6 +457,7 @@ final class GameSaveStore {
         if clean.lastUpkeepClock.count > 48 { clean.lastUpkeepClock = String(clean.lastUpkeepClock.prefix(48)) }
         clean.upkeepPaidTotal = min(max(clean.upkeepPaidTotal, 0), EconomyWorld.maxBalance)
         clean.upkeepChargeCount = max(clean.upkeepChargeCount, 0)
+        clean.loadout.sanitize()
         return clean
     }
 }
@@ -481,6 +488,8 @@ struct EconomyWorld {
     private(set) var lastUpkeepMissed: Bool
     private(set) var upkeepPaidTotal: Int
     private(set) var upkeepChargeCount: Int
+    // M13 weapon ownership, loaded rounds, reserve ammo and equipped weapon.
+    private(set) var loadout: WeaponLoadout
 
     init(progress: GameProgress = .empty) {
         let clean = GameSaveStore.sanitized(progress)
@@ -506,6 +515,7 @@ struct EconomyWorld {
         lastUpkeepMissed = clean.lastUpkeepMissed
         upkeepPaidTotal = clean.upkeepPaidTotal
         upkeepChargeCount = clean.upkeepChargeCount
+        loadout = clean.loadout
     }
 
     init(store: GameSaveStore) {
@@ -528,7 +538,8 @@ struct EconomyWorld {
             storedCars: storedCars, safehouseStash: safehouseStash,
             lastUpkeepDay: lastUpkeepDay, lastUpkeepAmount: lastUpkeepAmount,
             lastUpkeepClock: lastUpkeepClock, lastUpkeepMissed: lastUpkeepMissed,
-            upkeepPaidTotal: upkeepPaidTotal, upkeepChargeCount: upkeepChargeCount
+            upkeepPaidTotal: upkeepPaidTotal, upkeepChargeCount: upkeepChargeCount,
+            loadout: loadout
         )
     }
 
@@ -761,5 +772,62 @@ struct EconomyWorld {
 
     mutating func failMission() {
         failedMissions += 1
+    }
+
+    // MARK: - M13 weapons, ammo and hospital fees
+
+    var equippedWeapon: WeaponID { loadout.equipped }
+
+    func ownsWeapon(_ id: WeaponID) -> Bool { loadout.owns(id) }
+
+    mutating func buyWeapon(_ id: WeaponID) -> WeaponPurchaseResult {
+        guard id.isFirearm else { return .unknownItem }
+        if loadout.owns(id) { return .alreadyOwned }
+        let def = WeaponCatalog.definition(for: id)
+        guard debit(def.price) else { return .notEnoughFunds }
+        loadout.grant(id)
+        return .purchased(cost: def.price)
+    }
+
+    mutating func buyWeaponAmmo(_ id: WeaponID) -> WeaponPurchaseResult {
+        guard id.isFirearm else { return .unknownItem }
+        guard loadout.owns(id) else { return .notOwned }
+        let def = WeaponCatalog.definition(for: id)
+        if loadout.reserve(for: id) >= def.maxReserve { return .ammoFull }
+        guard debit(def.ammoBoxPrice) else { return .notEnoughFunds }
+        let added = loadout.addAmmoBox(for: id)
+        if added == 0 { return .ammoFull }
+        return .purchased(cost: def.ammoBoxPrice)
+    }
+
+    @discardableResult
+    mutating func equipWeapon(_ id: WeaponID) -> Bool {
+        loadout.equip(id)
+    }
+
+    @discardableResult
+    mutating func fireWeapon(aiming: Bool, state: inout WeaponFireState) -> WeaponShot? {
+        WeaponRules.fire(loadout: &loadout, state: &state, aiming: aiming)
+    }
+
+    @discardableResult
+    mutating func startWeaponReload(state: inout WeaponFireState) -> Bool {
+        WeaponRules.startReload(loadout: &loadout, state: &state)
+    }
+
+    /// Returns true when a reload just completed and the save should persist.
+    @discardableResult
+    mutating func updateWeaponFire(state: inout WeaponFireState, deltaTime: Float) -> Bool {
+        WeaponRules.update(state: &state, loadout: &loadout, equipped: loadout.equipped, deltaTime: deltaTime)
+    }
+
+    /// Hospital fee on a wasted respawn without a safehouse. Returns cash taken.
+    @discardableResult
+    mutating func chargeHospitalFee(_ amount: Int) -> Int {
+        let fee = min(max(amount, 0), cash)
+        guard fee > 0 else { return 0 }
+        cash -= fee
+        totalSpent = min(EconomyWorld.maxBalance, totalSpent + fee)
+        return fee
     }
 }

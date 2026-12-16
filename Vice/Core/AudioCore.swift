@@ -246,6 +246,17 @@ enum AudioCue: Equatable {
     case phoneClose
     case uiClick
     case trafficHonk
+    // M13 combat one-shots.
+    case gunshotPistol
+    case gunshotShotgun
+    case gunshotTail
+    case impactMetal
+    case impactGlass
+    case punchHit
+    case bodyHit
+    case policeShot
+    case policeRadio
+    case policePhoneCall
 }
 
 enum HapticStrength: Equatable {
@@ -347,6 +358,16 @@ enum AudioBufferKind: Int, CaseIterable, Equatable {
     case phoneClose
     case uiClick
     case trafficHonk
+    case gunshotPistol
+    case gunshotShotgun
+    case gunshotTail
+    case impactMetal
+    case impactGlass
+    case punchHit
+    case bodyHit
+    case policeShot
+    case policeRadio
+    case policePhoneCall
     // Footsteps: 3 variants per surface, in GroundSurface raw order.
     case footstepAsphalt0
     case footstepAsphalt1
@@ -375,7 +396,10 @@ enum AudioBufferKind: Int, CaseIterable, Equatable {
         .jump, .land, .doorOpen, .doorClose, .crashLight, .crashHeavy,
         .pedImpact, .spikeHit, .handbrake, .cashPickup, .shopPurchase,
         .registerRob, .missionStart, .missionComplete, .missionFail,
-        .wantedStar, .phoneOpen, .phoneClose, .uiClick, .trafficHonk
+        .wantedStar, .phoneOpen, .phoneClose, .uiClick, .trafficHonk,
+        .gunshotPistol, .gunshotShotgun, .gunshotTail, .impactMetal,
+        .impactGlass, .punchHit, .bodyHit, .policeShot, .policeRadio,
+        .policePhoneCall
     ]
 
     static let footstepKinds: [AudioBufferKind] = [
@@ -451,6 +475,16 @@ enum AudioBufferKind: Int, CaseIterable, Equatable {
         case .phoneClose: return 0.16
         case .uiClick: return 0.06
         case .trafficHonk: return 0.55
+        case .gunshotPistol: return 0.26
+        case .gunshotShotgun: return 0.55
+        case .gunshotTail: return 0.90
+        case .impactMetal: return 0.22
+        case .impactGlass: return 0.35
+        case .punchHit: return 0.16
+        case .bodyHit: return 0.24
+        case .policeShot: return 0.26
+        case .policeRadio: return 0.45
+        case .policePhoneCall: return 0.60
         case .footstepAsphalt0, .footstepAsphalt1, .footstepAsphalt2,
              .footstepPavement0, .footstepPavement1, .footstepPavement2,
              .footstepBoardwalk0, .footstepBoardwalk1, .footstepBoardwalk2:
@@ -488,6 +522,16 @@ enum SoundEffect: Equatable {
     case phoneClose
     case uiClick
     case trafficHonk
+    case gunshotPistol
+    case gunshotShotgun
+    case gunshotTail
+    case impactMetal
+    case impactGlass
+    case punchHit
+    case bodyHit
+    case policeShot
+    case policeRadio
+    case policePhoneCall
     case footstep(surface: GroundSurface, variant: Int)
 
     var bufferKind: AudioBufferKind {
@@ -512,6 +556,16 @@ enum SoundEffect: Equatable {
         case .phoneClose: return .phoneClose
         case .uiClick: return .uiClick
         case .trafficHonk: return .trafficHonk
+        case .gunshotPistol: return .gunshotPistol
+        case .gunshotShotgun: return .gunshotShotgun
+        case .gunshotTail: return .gunshotTail
+        case .impactMetal: return .impactMetal
+        case .impactGlass: return .impactGlass
+        case .punchHit: return .punchHit
+        case .bodyHit: return .bodyHit
+        case .policeShot: return .policeShot
+        case .policeRadio: return .policeRadio
+        case .policePhoneCall: return .policePhoneCall
         case .footstep(let surface, let variant):
             return AudioBufferKind.footstep(surface, variant: variant)
         }
@@ -541,15 +595,25 @@ enum SoundEffect: Equatable {
         case .phoneClose: return 0.32
         case .uiClick: return 0.26
         case .trafficHonk: return 0.56
+        case .gunshotPistol: return 0.80
+        case .gunshotShotgun: return 0.90
+        case .gunshotTail: return 0.42
+        case .impactMetal: return 0.52
+        case .impactGlass: return 0.50
+        case .punchHit: return 0.44
+        case .bodyHit: return 0.48
+        case .policeShot: return 0.78
+        case .policeRadio: return 0.48
+        case .policePhoneCall: return 0.50
         case .footstep: return 0.34
         }
     }
 
     var priority: Int {
         switch self {
-        case .crashHeavy: return 5
-        case .crashLight, .pedImpact, .spikeHit: return 4
-        case .missionStart, .missionComplete, .missionFail, .wantedStar: return 3
+        case .crashHeavy, .gunshotShotgun, .gunshotPistol, .policeShot: return 5
+        case .crashLight, .pedImpact, .spikeHit, .punchHit, .bodyHit, .impactMetal, .impactGlass: return 4
+        case .missionStart, .missionComplete, .missionFail, .wantedStar, .policePhoneCall, .policeRadio: return 3
         case .cashPickup, .shopPurchase, .registerRob, .handbrake, .land: return 2
         case .footstep: return 1
         default: return 2
@@ -583,6 +647,16 @@ extension AudioCue {
         case .phoneClose: return (.phoneClose, 1.0)
         case .uiClick: return (.uiClick, 1.0)
         case .trafficHonk: return (.trafficHonk, 0.9)
+        case .gunshotPistol: return (.gunshotPistol, 1.0)
+        case .gunshotShotgun: return (.gunshotShotgun, 1.0)
+        case .gunshotTail: return (.gunshotTail, 1.0)
+        case .impactMetal: return (.impactMetal, 1.0)
+        case .impactGlass: return (.impactGlass, 1.0)
+        case .punchHit: return (.punchHit, 1.0)
+        case .bodyHit: return (.bodyHit, 1.0)
+        case .policeShot: return (.policeShot, 1.0)
+        case .policeRadio: return (.policeRadio, 1.0)
+        case .policePhoneCall: return (.policePhoneCall, 1.0)
         }
     }
 }
@@ -676,7 +750,7 @@ struct AudioVoicePool: Equatable {
 }
 
 final class SynthesizedAudioBank {
-    static let maxBuffers = 48
+    static let maxBuffers = 58
     private var cache: [[Float]?]
     private(set) var generationCount: Int = 0
 
@@ -944,6 +1018,16 @@ enum AudioMath {
             return .light(0.55)
         case .wantedStar:
             return .light(0.45)
+        case .gunshotShotgun, .policeShot:
+            return .light(0.90)
+        case .gunshotPistol:
+            return .light(0.68)
+        case .punchHit, .bodyHit:
+            return .light(0.55)
+        case .impactMetal, .impactGlass:
+            return .light(0.35)
+        case .policePhoneCall, .policeRadio:
+            return .light(0.40)
         default:
             return .none
         }
@@ -1170,6 +1254,16 @@ enum AudioSynth {
         case .phoneClose: return makePhone(open: false)
         case .uiClick: return makeUIClick()
         case .trafficHonk: return makeTrafficHonk()
+        case .gunshotPistol: return makeGunshot(heavy: false)
+        case .gunshotShotgun: return makeGunshot(heavy: true)
+        case .gunshotTail: return makeGunshotTail()
+        case .impactMetal: return makeImpactMetal()
+        case .impactGlass: return makeImpactGlass()
+        case .punchHit: return makePunchHit()
+        case .bodyHit: return makeBodyHit()
+        case .policeShot: return makeGunshot(heavy: false, brighter: true)
+        case .policeRadio: return makePoliceRadio()
+        case .policePhoneCall: return makePolicePhoneCall()
         case .footstepAsphalt0, .footstepAsphalt1, .footstepAsphalt2:
             return makeFootstep(surface: .asphalt, variant: kind.rawValue - AudioBufferKind.footstepAsphalt0.rawValue)
         case .footstepPavement0, .footstepPavement1, .footstepPavement2:
@@ -1736,6 +1830,130 @@ enum AudioSynth {
             out[i] = (sinf(twoPi * 1450.0 * t) * 0.55 + noise(i, 211) * 0.35) * env
         }
         return finish(out, peak: 0.28, edgeFade: 32)
+    }
+
+    static func makeGunshot(heavy: Bool, brighter: Bool = false) -> [Float] {
+        let duration: Float = heavy ? 0.55 : 0.26
+        let n = frames(duration)
+        var out = [Float](repeating: 0.0, count: n)
+        var lowPhase: Float = 0.0
+        var state: Float = 0.0
+        for i in 0..<n {
+            let t = seconds(i)
+            let white = noise(i, heavy ? 301 : (brighter ? 305 : 302))
+            state += (heavy ? 0.16 : 0.30) * (white - state)
+            let attack = min(t * 900.0, 1.0)
+            let crack = white * 0.85 * expf(-t * (heavy ? 42.0 : 68.0))
+            let bodyNoise = state * expf(-t * (heavy ? 9.0 : 19.0)) * (heavy ? 1.25 : 0.72)
+            let freq = (heavy ? 42.0 : 88.0) + (heavy ? 55.0 : 120.0) * expf(-t * 32.0)
+            lowPhase += twoPi * freq / sampleRate
+            let thump = sinf(lowPhase) * expf(-t * (heavy ? 8.5 : 22.0)) * (heavy ? 1.1 : 0.55)
+            var value = crack + bodyNoise + thump
+            if heavy {
+                value += white * 0.25 * expf(-t * 12.0) * (0.6 + 0.4 * sinf(twoPi * 31.0 * t))
+            }
+            out[i] = value * attack
+        }
+        return finish(out, peak: heavy ? 0.95 : 0.82, edgeFade: 64)
+    }
+
+    static func makeGunshotTail() -> [Float] {
+        let n = frames(0.90)
+        var out = [Float](repeating: 0.0, count: n)
+        var state: Float = 0.0
+        for i in 0..<n {
+            let t = seconds(i)
+            let white = noise(i, 303)
+            state += 0.035 * (white - state)
+            let slap = expf(-t * 18.0) * 0.35
+            let roll = expf(-t * 3.6) * 0.65
+            out[i] = (state * roll + noise(i, 304) * slap) * min(t * 60.0, 1.0)
+        }
+        return finish(out, peak: 0.36, edgeFade: 512)
+    }
+
+    static func makeImpactMetal() -> [Float] {
+        let n = frames(0.22)
+        var out = [Float](repeating: 0.0, count: n)
+        for i in 0..<n {
+            let t = seconds(i)
+            let white = noise(i, 311)
+            let ring = sinf(twoPi * 1840.0 * t) * 0.5 + sinf(twoPi * 2670.0 * t) * 0.3 + sinf(twoPi * 3920.0 * t) * 0.2
+            out[i] = (ring * expf(-t * 24.0) + white * 0.55 * expf(-t * 55.0)) * min(t * 500.0, 1.0)
+        }
+        return finish(out, peak: 0.60, edgeFade: 96)
+    }
+
+    static func makeImpactGlass() -> [Float] {
+        let n = frames(0.35)
+        var out = [Float](repeating: 0.0, count: n)
+        var state: Float = 0.0
+        for i in 0..<n {
+            let t = seconds(i)
+            let white = noise(i, 321)
+            state += 0.45 * (white - state)
+            let shards = sinf(twoPi * 4200.0 * t + sinf(t * 37.0)) * expf(-t * 9.0) * (0.5 + 0.5 * sinf(twoPi * 29.0 * t))
+            out[i] = state * 0.55 * expf(-t * 16.0) + shards * 0.22 + white * 0.25 * expf(-t * 80.0)
+        }
+        return finish(out, peak: 0.55, edgeFade: 128)
+    }
+
+    static func makePunchHit() -> [Float] {
+        let n = frames(0.16)
+        var out = [Float](repeating: 0.0, count: n)
+        var state: Float = 0.0
+        var phase: Float = 0.0
+        for i in 0..<n {
+            let t = seconds(i)
+            let white = noise(i, 331)
+            state += 0.25 * (white - state)
+            phase += twoPi * (130.0 + 70.0 * expf(-t * 42.0)) / sampleRate
+            out[i] = (state * 0.55 + white * 0.4) * expf(-t * 44.0) + sinf(phase) * expf(-t * 30.0) * 0.55
+        }
+        return finish(out, peak: 0.62, edgeFade: 64)
+    }
+
+    static func makeBodyHit() -> [Float] {
+        let n = frames(0.24)
+        var out = [Float](repeating: 0.0, count: n)
+        var state: Float = 0.0
+        var phase: Float = 0.0
+        for i in 0..<n {
+            let t = seconds(i)
+            let white = noise(i, 341)
+            state += 0.12 * (white - state)
+            phase += twoPi * (82.0 + 40.0 * expf(-t * 30.0)) / sampleRate
+            out[i] = state * 0.75 * expf(-t * 22.0) + sinf(phase) * expf(-t * 18.0) * 0.62
+        }
+        return finish(out, peak: 0.66, edgeFade: 96)
+    }
+
+    static func makePoliceRadio() -> [Float] {
+        let n = frames(0.45)
+        var out = [Float](repeating: 0.0, count: n)
+        var state: Float = 0.0
+        for i in 0..<n {
+            let t = seconds(i)
+            let white = noise(i, 351)
+            state += 0.35 * (white - state)
+            let gate: Float = (t > 0.04 && t < 0.09) || (t > 0.16 && t < 0.30) ? 1.0 : 0.0
+            let chirp = sinf(twoPi * (1150.0 + 260.0 * sinf(t * 22.0)) * t) * 0.35
+            out[i] = (state * 0.55 + chirp) * gate * min(t * 40.0, 1.0)
+        }
+        return finish(out, peak: 0.48, edgeFade: 96)
+    }
+
+    static func makePolicePhoneCall() -> [Float] {
+        let n = frames(0.60)
+        var out = [Float](repeating: 0.0, count: n)
+        for i in 0..<n {
+            let t = seconds(i)
+            let ringPhase: Float = (t.truncatingRemainder(dividingBy: 0.24)) / 0.24
+            let gate: Float = ringPhase < 0.62 ? 1.0 : 0.0
+            let ring = sinf(twoPi * 880.0 * t) * 0.55 + sinf(twoPi * 1320.0 * t) * 0.30
+            out[i] = ring * gate * expf(-t * 0.7) * min(t * 80.0, 1.0)
+        }
+        return finish(out, peak: 0.55, edgeFade: 128)
     }
 
     static func makeFootstep(surface: GroundSurface, variant: Int) -> [Float] {

@@ -37,6 +37,9 @@ struct WorldCar {
     var theftFleeTime: Float = 0.0
     var theftPullOutReady: Bool = false
     var stolenByPlayer: Bool = false
+    // M13 bullet damage: tyre bitmask (front-left, front-right, rear-left, rear-right) and lamps.
+    var puncturedTyres: UInt8 = 0
+    var lampBroken: Bool = false
 
     var definition: CarDefinition {
         CarCatalog.definition(for: kind)
@@ -483,6 +486,24 @@ struct CarWorld {
     func theftAddsWanted(at index: Int) -> Bool {
         guard index >= 0, index < cars.count else { return false }
         return !cars[index].stolenByPlayer
+    }
+
+    /// M13 bullet hit on a car. Applies part damage and returns what changed.
+    @discardableResult
+    mutating func applyBulletHit(index: Int, part: CarBulletPart, seed: Int) -> CarBulletResult? {
+        guard index >= 0, index < cars.count else { return nil }
+        var state = cars[index].damageState
+        var punctured = cars[index].puncturedTyres
+        var lamp = cars[index].lampBroken
+        let result = CarBulletRules.resolve(
+            part: part, definition: cars[index].definition,
+            state: &state, punctured: &punctured, lampBroken: &lamp, seed: seed
+        )
+        cars[index].damageState = state
+        cars[index].damage = state.damage
+        cars[index].puncturedTyres = punctured
+        cars[index].lampBroken = lamp
+        return result
     }
 
     /// Number of parked cars with visible wear from the starting population.

@@ -46,6 +46,14 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private let carButton = UIButton(type: .custom)
     private let hornButton = UIButton(type: .custom)
     private let handbrakeButton = UIButton(type: .custom)
+    // M13 combat controls and HUD.
+    private let punchButton = UIButton(type: .custom)
+    private let heavyButton = UIButton(type: .custom)
+    private let aimButton = UIButton(type: .custom)
+    private let dodgeButton = UIButton(type: .custom)
+    private let reloadButton = UIButton(type: .custom)
+    private let crosshairView = M13CrosshairView(frame: .zero)
+    private let weaponHUDView = M13WeaponHUDView(frame: .zero)
     private let vehiclePanel = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
     private let vehicleLabel = UILabel()
     private let minimapView = MinimapView(frame: .zero)
@@ -221,12 +229,18 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         configureSettingsButton()
         configureM7Controls()
         configureM8Controls()
+        configureM13Controls()
         view.addSubview(vehiclePanel)
         view.addSubview(phoneButton)
         view.addSubview(settingsButton)
         view.addSubview(interactButton)
         view.addSubview(hornButton)
         view.addSubview(handbrakeButton)
+        view.addSubview(punchButton)
+        view.addSubview(heavyButton)
+        view.addSubview(aimButton)
+        view.addSubview(dodgeButton)
+        view.addSubview(reloadButton)
         view.addSubview(cashHUD)
         view.addSubview(missionHUD)
         view.addSubview(performanceOverlay)
@@ -235,6 +249,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         view.addSubview(shopOverlay)
         view.addSubview(interiorFadeView)
         view.addSubview(m12HUD)
+        view.addSubview(crosshairView)
+        view.addSubview(weaponHUDView)
         view.addSubview(downOverlay)
         view.addSubview(eventPicker)
         view.addSubview(loadingOverlay)
@@ -632,6 +648,75 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         handbrakeButton.addTarget(self, action: #selector(handbrakeUp), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
     }
 
+    private func configureM13Controls() {
+        configureActionButton(punchButton, title: "PUNCH", accessibility: "Punch, heavy punch or fire equipped gun")
+        configureActionButton(heavyButton, title: "HEAVY", accessibility: "Heavy punch")
+        configureActionButton(aimButton, title: "AIM", accessibility: "Toggle shoulder aim")
+        configureActionButton(dodgeButton, title: "DODGE", accessibility: "Dodge with brief invulnerability")
+        configureActionButton(reloadButton, title: "RELOAD", accessibility: "Reload equipped firearm")
+        let style: [(UIButton, UIColor, CGFloat)] = [
+            (punchButton, M7Style.coral, 31),
+            (heavyButton, M7Style.gold, 27),
+            (aimButton, M7Style.cyan, 26),
+            (dodgeButton, .white, 26),
+            (reloadButton, M7Style.mint, 26)
+        ]
+        for (button, accent, radius) in style {
+            button.layer.cornerRadius = radius
+            button.backgroundColor = accent.withAlphaComponent(0.16)
+            button.layer.borderWidth = 1.1
+            button.layer.borderColor = accent.withAlphaComponent(0.75).cgColor
+            button.isHidden = true
+        }
+        punchButton.addTarget(self, action: #selector(punchDown), for: .touchDown)
+        heavyButton.addTarget(self, action: #selector(heavyDown), for: .touchDown)
+        aimButton.addTarget(self, action: #selector(aimTapped), for: .touchUpInside)
+        dodgeButton.addTarget(self, action: #selector(dodgeDown), for: .touchDown)
+        reloadButton.addTarget(self, action: #selector(reloadTapped), for: .touchUpInside)
+        for button in [punchButton, heavyButton, aimButton, dodgeButton, reloadButton] {
+            button.addTarget(self, action: #selector(buttonUpVisual(_:)), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
+        }
+        let action = CGFloat(TouchLayout.actionSize)
+        let edge = CGFloat(TouchLayout.edgeInset)
+        let gap: CGFloat = 10
+        let punchSize = action * 1.02
+        let medium = action * 0.88
+        NSLayoutConstraint.activate([
+            punchButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -edge),
+            punchButton.bottomAnchor.constraint(equalTo: carButton.topAnchor, constant: -12),
+            punchButton.widthAnchor.constraint(equalToConstant: punchSize),
+            punchButton.heightAnchor.constraint(equalToConstant: punchSize),
+
+            heavyButton.trailingAnchor.constraint(equalTo: punchButton.leadingAnchor, constant: -gap),
+            heavyButton.bottomAnchor.constraint(equalTo: punchButton.bottomAnchor),
+            heavyButton.widthAnchor.constraint(equalToConstant: medium),
+            heavyButton.heightAnchor.constraint(equalToConstant: medium),
+
+            aimButton.trailingAnchor.constraint(equalTo: punchButton.trailingAnchor),
+            aimButton.bottomAnchor.constraint(equalTo: punchButton.topAnchor, constant: -gap),
+            aimButton.widthAnchor.constraint(equalToConstant: medium),
+            aimButton.heightAnchor.constraint(equalToConstant: medium),
+
+            dodgeButton.trailingAnchor.constraint(equalTo: aimButton.leadingAnchor, constant: -gap),
+            dodgeButton.bottomAnchor.constraint(equalTo: aimButton.bottomAnchor),
+            dodgeButton.widthAnchor.constraint(equalToConstant: medium),
+            dodgeButton.heightAnchor.constraint(equalToConstant: medium),
+
+            reloadButton.trailingAnchor.constraint(equalTo: aimButton.trailingAnchor),
+            reloadButton.bottomAnchor.constraint(equalTo: aimButton.topAnchor, constant: -gap),
+            reloadButton.widthAnchor.constraint(equalToConstant: medium),
+            reloadButton.heightAnchor.constraint(equalToConstant: medium),
+
+            crosshairView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            crosshairView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            crosshairView.widthAnchor.constraint(equalToConstant: 96),
+            crosshairView.heightAnchor.constraint(equalToConstant: 96),
+
+            weaponHUDView.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+            weaponHUDView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10)
+        ])
+    }
+
     private func configureM8Callbacks() {
         phoneMenu.onUIEvent = { [weak self] in
             self?.audio.playCue(.uiClick)
@@ -773,6 +858,30 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
             let message = renderer.robConvenienceCounter()
             self.shopOverlay.refresh(stats: renderer.worldSnapshot())
+            return message
+        }
+        shopOverlay.onBuyWeapon = { [weak self] id in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.buyWeapon(id)
+            self.shopOverlay.refresh(stats: renderer.worldSnapshot())
+            return message
+        }
+        shopOverlay.onBuyWeaponAmmo = { [weak self] id in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.buyWeaponAmmo(id)
+            self.shopOverlay.refresh(stats: renderer.worldSnapshot())
+            return message
+        }
+        phoneMenu.onEquipWeapon = { [weak self] id in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.equipWeapon(id)
+            self.phoneMenu.update(stats: renderer.worldSnapshot())
+            return message
+        }
+        phoneMenu.onReloadWeapon = { [weak self] in
+            guard let self = self, let renderer = self.renderer else { return "Renderer unavailable." }
+            let message = renderer.reloadWeapon()
+            self.phoneMenu.update(stats: renderer.worldSnapshot())
             return message
         }
     }
@@ -1008,6 +1117,33 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     @objc private func jumpDown() {
         jumpButton.alpha = 0.7
         renderer?.requestJump()
+    }
+
+    @objc private func punchDown() {
+        punchButton.alpha = 0.7
+        renderer?.requestAttack(heavy: false)
+    }
+
+    @objc private func heavyDown() {
+        heavyButton.alpha = 0.7
+        renderer?.requestAttack(heavy: true)
+    }
+
+    @objc private func dodgeDown() {
+        dodgeButton.alpha = 0.7
+        renderer?.requestDodge()
+    }
+
+    @objc private func aimTapped() {
+        guard let renderer = renderer else { return }
+        let stats = renderer.worldSnapshot()
+        renderer.setAimHeld(!stats.m13AimActive)
+        audio.playCue(.uiClick)
+        refreshVehicleUI(stats)
+    }
+
+    @objc private func reloadTapped() {
+        renderer?.requestReload()
     }
 
     @objc private func hornDown() {
@@ -1355,6 +1491,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             : "\(stats.interiorFadeTitle)\n\(stats.interiorSoundTitle)"
         interiorFadeView.update(alpha: stats.interiorFadeAlpha, title: fadeTitle)
         m12HUD.update(stats: stats)
+        crosshairView.update(stats: stats)
+        weaponHUDView.update(stats: stats)
         downOverlay.update(stats: stats)
         if stats.playerDownActive { view.bringSubviewToFront(downOverlay) }
         if eventPicker.isShowing, stats.readyEventID == nil { dismissEventPicker() }
@@ -1430,6 +1568,10 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         } else {
             interactButton.isHidden = true
         }
+        let combatButtons = [punchButton, heavyButton, aimButton, dodgeButton, reloadButton]
+        if stats.inCar || stats.playerDownActive {
+            for button in combatButtons { button.isHidden = true }
+        }
         if stats.inCar {
             carButton.alpha = 1.0
             carButton.isEnabled = true
@@ -1451,6 +1593,21 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             vehiclePanel.isHidden = false
             return
         }
+        if stats.playerDownActive { return }
+        let firearm = stats.m13EquippedWeapon.isFirearm
+        punchButton.isHidden = false
+        punchButton.alpha = 1.0
+        punchButton.setTitle(firearm ? "FIRE" : "PUNCH", for: .normal)
+        heavyButton.isHidden = firearm
+        heavyButton.alpha = firearm ? 0.0 : 1.0
+        dodgeButton.isHidden = false
+        dodgeButton.alpha = 1.0
+        aimButton.isHidden = false
+        aimButton.setTitle(stats.m13AimActive ? "AIM ON" : "AIM", for: .normal)
+        aimButton.alpha = stats.m13AimActive ? 1.0 : 0.86
+        reloadButton.isHidden = !firearm
+        reloadButton.alpha = firearm ? (stats.m13ReloadProgress > 0.0 ? 0.45 : 1.0) : 0.0
+        reloadButton.setTitle(stats.m13ReloadProgress > 0.0 ? "RELOADING" : "RELOAD", for: .normal)
         jumpButton.isHidden = false
         runButton.isHidden = false
         sprintButton.isHidden = false
@@ -1660,9 +1817,9 @@ final class GameHUDView: UIView {
         )
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        titleLabel.accessibilityLabel = "Vice 1.2 build 13"
+        titleLabel.accessibilityLabel = "Vice 1.3 build 14"
 
-        editionLabel.text = "1.2"
+        editionLabel.text = "1.3"
         editionLabel.font = UIFont.systemFont(ofSize: 9, weight: .heavy)
         editionLabel.textColor = UIColor(white: 1.0, alpha: 0.86)
         editionLabel.backgroundColor = M7Style.cyan.withAlphaComponent(0.22)
@@ -1675,7 +1832,7 @@ final class GameHUDView: UIView {
             editionLabel.heightAnchor.constraint(equalToConstant: 20)
         ])
 
-        subtitleLabel.text = "MARISOL · WANTED · 1.2.0"
+        subtitleLabel.text = "MARISOL · WANTED · 1.3.0"
         subtitleLabel.font = UIFont.systemFont(ofSize: 9, weight: .medium)
         subtitleLabel.textColor = UIColor(white: 1.0, alpha: 0.68)
 

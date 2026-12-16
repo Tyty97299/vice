@@ -490,6 +490,10 @@ final class GameAudioEngine {
     private func playOneShotLocked(for cue: AudioCue) {
         guard let (effect, scale) = cue.oneShot() else { return }
         playSoundLocked(effect, gainScale: scale)
+        // M13: gunshots carry a short distance tail layer.
+        if effect == .gunshotPistol || effect == .gunshotShotgun || effect == .policeShot {
+            playSoundLocked(.gunshotTail, gainScale: 0.45)
+        }
     }
 
     private func playSoundLocked(_ effect: SoundEffect, gainScale: Float) {

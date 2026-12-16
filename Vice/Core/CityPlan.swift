@@ -177,7 +177,16 @@ enum CityProto {
     static let m12LampBase = m12Door + 1
     static let m12LampCount = 5
     static let m12PropCount = 22 + m12LampCount
-    static let prototypeCount = m12LampBase + m12LampCount
+    // M13 combat effects: tracer, muzzle flash, spark, dust, blood and casing.
+    static let m13EffectBase = m12LampBase + m12LampCount
+    static let m13Tracer = m13EffectBase
+    static let m13MuzzleFlash = m13Tracer + 1
+    static let m13Spark = m13MuzzleFlash + 1
+    static let m13Dust = m13Spark + 1
+    static let m13Blood = m13Dust + 1
+    static let m13Casing = m13Blood + 1
+    static let m13EffectCount = 6
+    static let prototypeCount = m13EffectBase + m13EffectCount
     /// Helicopter rotor hub offset in helicopter body local space.
     static let heliRotorLocalY: Float = 1.32
     static let heliRotorLocalZ: Float = 0.15

@@ -163,6 +163,18 @@ struct WorldStats {
     let lastUpkeepMissed: Bool
     let upkeepPaidTotal: Int
     let m12MapMarkers: [M12MapMarker]
+    // M13 combat, weapons, aim and lay-low state.
+    let m13EquippedWeapon: WeaponID
+    let m13Weapons: [WeaponHudState]
+    let m13CrosshairVisible: Bool
+    let m13CrosshairSpread: Float
+    let m13AimActive: Bool
+    let m13ReloadProgress: Float
+    let m13MeleeCombo: Int
+    let m13MeleeStamina: Float
+    let m13HitMarker: Float
+    let m13LayLow: Bool
+    let m13KillHeat: Bool
 }
 
 /// M3 renderer frame graph, in encoder order:
@@ -313,6 +325,19 @@ final class Renderer {
     private var pendingEnterCarIndex: Int? = nil
     private var enterCarProgress: Float = 0.0
     private var enterCarStartPosition = SIMD3<Float>(0.0, 0.0, 0.0)
+    // M13 combat, weapons, pooled effects and lay-low state.
+    private var meleeState = MeleeState()
+    private var weaponFire = WeaponFireState()
+    private var combatEffects = CombatEffectPool()
+    private var dispatchState = PoliceDispatchState()
+    private var layLowOutfitTimer: Float = 0.0
+    private var gunAlertTimer: Float = 0.0
+    private var gunCallCooldown: Float = 0.0
+    private var hitMarkerTimer: Float = 0.0
+    private var pendingAttack = false
+    private var pendingHeavy = false
+    private var pendingReload = false
+    private var pendingDodge = false
     private var characterAnimation = CharacterAnimationState()
     private var nearCarIndex: Int? = nil
     private var carToggleRequested = false
@@ -1111,6 +1136,13 @@ final class Renderer {
         jumpRequested = false
         pendingExit = false
         carToggleRequested = false
+        pendingAttack = false
+        pendingHeavy = false
+        pendingReload = false
+        pendingDodge = false
+        weaponFire.aimHeld = false
+        meleeState.activeMove = nil
+        combatEffects.clear()
         emitAudioCue(.missionFail)
     }
 
@@ -1148,8 +1180,28 @@ final class Renderer {
         lastAudioWantedStars = 0
         playerHealth = PlayerDownRules.maxHealth
         lastPlayerDamageTime = -100.0
+        layLowOutfitTimer = 0.0
+        dispatchState.reset()
+        weaponFire.aimHeld = false
+        meleeState.reset()
+        combatEffects.clear()
+        hitMarkerTimer = 0.0
+        pendingAttack = false
+        pendingHeavy = false
+        pendingReload = false
+        pendingDodge = false
+        var hospitalFee = 0
+        if !atSafehouse {
+            let due = HospitalRules.hospitalFee(cash: economy.cash, ownsSafehouse: economy.ownsSafehouse, atSafehouse: false)
+            hospitalFee = economy.chargeHospitalFee(due)
+            if hospitalFee > 0 {
+                persistEconomy()
+                recordCashPopup(-hospitalFee)
+            }
+        }
         placePlayerOnStreet(point, yaw: 0.0)
-        postMessage(atSafehouse ? "Respawned at your safehouse. Wanted level cleared." : "Respawned at the hospital. Wanted level cleared.")
+        let feeText = hospitalFee > 0 ? " Hospital fee $\(hospitalFee)." : ""
+        postMessage(atSafehouse ? "Respawned at your safehouse. Wanted level cleared." : "Respawned at the hospital.\(feeText) Wanted level cleared.")
     }
 
     func startMission(_ kind: MissionKind) -> String {
@@ -1197,12 +1249,74 @@ final class Renderer {
     }
 
     func equipOutfit(_ id: String?) -> String {
+        let previous = economy.equippedOutfit
         guard economy.equipOutfit(id) else { return "Buy that outfit first." }
         persistEconomy()
+        if previous != id && policeWorld.stars > 0 {
+            layLowOutfitTimer = LayLowRules.outfitBoostDuration
+            let name = id.flatMap { OutfitCatalog.outfit(id: $0)?.name } ?? OutfitCatalog.defaultOutfitName
+            return "Now wearing \(name). Changed clothes: laying low, stars drop faster for 30s."
+        }
         if let id = id, let outfit = OutfitCatalog.outfit(id: id) {
             return "Now wearing \(outfit.name)."
         }
         return "Now wearing the \(OutfitCatalog.defaultOutfitName) look."
+    }
+
+    // MARK: - M13 weapons and ammo
+
+    func buyWeapon(_ id: WeaponID) -> String {
+        let def = WeaponCatalog.definition(for: id)
+        switch economy.buyWeapon(id) {
+        case .purchased(let cost):
+            persistEconomy()
+            recordCashPopup(-cost)
+            emitAudioCue(.shopPurchase)
+            return "Bought \(def.name) for $\(cost). One full magazine loaded and equipped."
+        case .alreadyOwned:
+            return "You already own the \(def.name)."
+        case .notEnoughFunds:
+            return "\(def.name) costs $\(def.price). Not enough funds."
+        case .notOwned, .ammoFull, .unknownItem:
+            return "That weapon is not for sale."
+        }
+    }
+
+    func buyWeaponAmmo(_ id: WeaponID) -> String {
+        let def = WeaponCatalog.definition(for: id)
+        switch economy.buyWeaponAmmo(id) {
+        case .purchased(let cost):
+            persistEconomy()
+            recordCashPopup(-cost)
+            emitAudioCue(.shopPurchase)
+            return "Bought \(def.ammoBoxAmount) rounds for the \(def.name) at $\(cost)."
+        case .notOwned:
+            return "Buy the \(def.name) before buying ammo."
+        case .ammoFull:
+            return "Your \(def.name) reserve is full."
+        case .notEnoughFunds:
+            return "Ammo box costs $\(def.ammoBoxPrice). Not enough funds."
+        case .alreadyOwned, .unknownItem:
+            return "That ammo is not for sale."
+        }
+    }
+
+    func equipWeapon(_ id: WeaponID) -> String {
+        guard economy.equipWeapon(id) else {
+            return "Own that gun first. Palms Hardware sells it."
+        }
+        weaponFire.aimHeld = false
+        persistEconomy()
+        return id == .fists ? "Holstered firearms. Fists equipped." : "Equipped \(WeaponCatalog.definition(for: id).name)."
+    }
+
+    func reloadWeapon() -> String {
+        let id = economy.equippedWeapon
+        guard id.isFirearm else { return "No firearm equipped." }
+        guard economy.startWeaponReload(state: &weaponFire) else {
+            return "Magazine is full or there is no spare ammo."
+        }
+        return "Reloading \(WeaponCatalog.definition(for: id).name)."
     }
 
     func buyCar(_ kind: CarKind) -> String {
@@ -1378,6 +1492,16 @@ final class Renderer {
         pendingInteriorArrest = false
         playerHealth = PlayerDownRules.maxHealth
         lastPlayerDamageTime = -100.0
+        layLowOutfitTimer = 0.0
+        dispatchState.reset()
+        weaponFire = WeaponFireState()
+        meleeState.reset()
+        combatEffects.clear()
+        hitMarkerTimer = 0.0
+        pendingAttack = false
+        pendingHeavy = false
+        pendingReload = false
+        pendingDodge = false
         lastArrestCount = policeWorld.arrestCount
         lastAudioWantedStars = policeWorld.stars
         m12Message = ""
@@ -1624,6 +1748,25 @@ final class Renderer {
         jumpRequested = true
     }
 
+    // M13 combat controls. Inputs are queued and consumed in the simulation
+    // step so pausing or opening the phone never loses or double-fires them.
+    func requestAttack(heavy: Bool = false) {
+        pendingAttack = true
+        pendingHeavy = heavy
+    }
+
+    func requestReload() {
+        pendingReload = true
+    }
+
+    func requestDodge() {
+        pendingDodge = true
+    }
+
+    func setAimHeld(_ held: Bool) {
+        weaponFire.aimHeld = held && economy.equippedWeapon.isFirearm
+    }
+
     /// GET IN / GET OUT button. Entering uses the nearest stopped car. Getting
     /// out brakes the car to a stop first, then places the player on a safe side.
     func requestCarToggle() {
@@ -1663,6 +1806,11 @@ final class Renderer {
         runHeld = false
         sprintHeld = false
         jumpRequested = false
+        pendingAttack = false
+        pendingHeavy = false
+        pendingReload = false
+        pendingDodge = false
+        weaponFire.aimHeld = false
     }
 
     private func currentFocusPoint() -> SIMD2<Float> {
@@ -1711,6 +1859,29 @@ final class Renderer {
         }
         let readyEvent = streetEvents.readyEventID.flatMap { streetEvents.event(withID: $0) }
         let isDown = playerDown.active
+        let equippedWeapon = economy.equippedWeapon
+        let weaponDef = WeaponCatalog.definition(for: equippedWeapon)
+        let weaponHud: [WeaponHudState] = WeaponCatalog.forSale.map { def in
+            let owned = economy.loadout.owns(def.id)
+            return WeaponHudState(
+                id: def.id, name: def.name, owned: owned, equipped: economy.loadout.equipped == def.id,
+                magazine: economy.loadout.magazine(for: def.id),
+                reserve: economy.loadout.reserve(for: def.id),
+                price: def.price, ammoBoxPrice: def.ammoBoxPrice,
+                ammoBoxAmount: def.ammoBoxAmount,
+                ammoText: economy.loadout.ammoText(for: def.id)
+            )
+        }
+        let reloadProgress: Float
+        if weaponFire.isReloading && weaponFire.reloadWeapon == equippedWeapon {
+            reloadProgress = min(max(1.0 - weaponFire.reloadTimer / max(weaponDef.reloadTime, 0.01), 0.0), 1.0)
+        } else {
+            reloadProgress = 0.0
+        }
+        let layLowActive = LayLowRules.decayMultiplier(
+            inOwnedSafehouse: interiorWorld.active == .safehouse && economy.ownsSafehouse,
+            outfitBoostActive: layLowOutfitTimer > 0.0
+        ) > 1.0
         var nearCarName: String? = nil
         if !inCar {
             if let near = carWorld.nearestCar(
@@ -1842,7 +2013,18 @@ final class Renderer {
                 activeInterior: interiorWorld.active,
                 missionMarkers: missionWorld.mapMarkers,
                 streetEvents: streetEvents.events
-            )
+            ),
+            m13EquippedWeapon: equippedWeapon,
+            m13Weapons: weaponHud,
+            m13CrosshairVisible: !inCar && !isDown && equippedWeapon.isFirearm,
+            m13CrosshairSpread: WeaponRules.spreadDegrees(weapon: weaponDef, aiming: weaponFire.aimHeld, state: weaponFire),
+            m13AimActive: weaponFire.aimHeld && equippedWeapon.isFirearm,
+            m13ReloadProgress: reloadProgress,
+            m13MeleeCombo: meleeState.comboStep,
+            m13MeleeStamina: meleeState.stamina,
+            m13HitMarker: hitMarkerTimer,
+            m13LayLow: layLowActive,
+            m13KillHeat: policeWorld.killHeatTimer > 0.0
         )
     }
 
@@ -1905,6 +2087,7 @@ final class Renderer {
             appendCarDraws(into: &grouped, nightFactor: nightFactor, weather: weather, focus: focus)
             appendPoliceDraws(into: &grouped, nightFactor: nightFactor, focus: focus)
             appendM7Draws(into: &grouped, nightFactor: nightFactor, focus: focus)
+            appendM13EffectDraws(into: &grouped, focus: focus)
             appendSprayMatrices(weather: weather)
         }
         var draws: [InstanceDraw] = []
@@ -2420,12 +2603,14 @@ final class Renderer {
         for candidate in candidates {
             if drawnPeds >= pedDrawCap { break }
             let ped = pedestrians.peds[candidate.index]
-            let pose = CharacterRig.solve(
+            let basePose = CharacterRig.solve(
                 animation: ped.animation,
                 basePosition: ped.position,
                 yaw: ped.yaw,
                 scale: ped.heightScale
             )
+            let angle = fallAngle(dead: ped.combatDead, reaction: ped.combatReaction.kind)
+            let pose = tiltedPose(basePose, base: ped.position, yaw: ped.yaw, angle: angle)
             let before = skinnedBudgetCount
             addSkinnedCharacter(style: ped.style, pose: pose)
             if skinnedBudgetCount == before { break }
@@ -2443,12 +2628,14 @@ final class Renderer {
             let dx = officer.position.x - focus.x
             let dz = officer.position.z - focus.y
             if dx * dx + dz * dz > rangeSq { continue }
-            let pose = CharacterRig.solve(
+            let basePose = CharacterRig.solve(
                 animation: officer.animation,
                 basePosition: officer.position,
                 yaw: officer.yaw,
                 scale: 1.0
             )
+            let angle = fallAngle(dead: officer.combatDead, reaction: officer.combatReaction.kind)
+            let pose = tiltedPose(basePose, base: officer.position, yaw: officer.yaw, angle: angle)
             addSkinnedCharacter(style: M9ArchetypeCatalog.policeIndex, pose: pose)
         }
 
@@ -3133,10 +3320,525 @@ final class Renderer {
                 emitAudioCue(.crash(intensity: 0.4))
             }
         }
-        if playerHealth < PlayerDownRules.maxHealth && lastElapsed - lastPlayerDamageTime > 6.0 {
-            playerHealth = min(PlayerDownRules.maxHealth, playerHealth + deltaTime * 2.5)
+        // M13 health: slow regen only out of danger, using the shared rules.
+        var inDanger = policeWorld.stars > 0 || policeWorld.killHeatTimer > 0.0 || !policeWorld.recentShots.isEmpty
+        if !inDanger {
+            let dangerSq = HealthRules.dangerRadius * HealthRules.dangerRadius
+            for officer in policeWorld.officers where officer.active {
+                let dx = officer.position.x - playerPoint.x
+                let dz = officer.position.z - playerPoint.y
+                if dx * dx + dz * dz <= dangerSq { inDanger = true; break }
+            }
+        }
+        if playerHealth < HealthRules.maxHealth && lastElapsed - lastPlayerDamageTime > HealthRules.regenDelay {
+            playerHealth = HealthRules.regenerate(
+                health: playerHealth,
+                timeSinceDamage: lastElapsed - lastPlayerDamageTime,
+                inDanger: inDanger,
+                deltaTime: deltaTime
+            )
         }
         _ = focusPoint
+    }
+
+
+    // MARK: - M13 combat simulation
+
+    private func updateM13Simulation(deltaTime dt: Float, playerPoint: SIMD2<Float>, focusPoint: SIMD2<Float>) {
+        layLowOutfitTimer = max(0.0, layLowOutfitTimer - dt)
+        gunCallCooldown = max(0.0, gunCallCooldown - dt)
+        gunAlertTimer = max(0.0, gunAlertTimer - dt)
+        hitMarkerTimer = max(0.0, hitMarkerTimer - dt * 3.5)
+        // Police phone calls at 3+ stars.
+        if dispatchState.update(
+            deltaTime: dt, stars: policeWorld.stars,
+            playerDown: playerDown.active, insideInterior: interiorWorld.active != nil
+        ) {
+            emitAudioCue(.policePhoneCall)
+            emitAudioCue(.policeRadio)
+            postMessage(PoliceDispatchState.message())
+        }
+        // Weapon fire timers: reload completion and recoil settle.
+        if economy.updateWeaponFire(state: &weaponFire, deltaTime: dt) {
+            persistEconomy()
+            postMessage("Reload complete.")
+        }
+        // Police shots: pooled visuals and hit damage. A down player is skipped.
+        if !playerDown.active && !policeWorld.recentShots.isEmpty {
+            var playedShot = false
+            for shot in policeWorld.recentShots {
+                let dx = shot.target.x - shot.origin.x
+                let dz = shot.target.z - shot.origin.z
+                combatEffects.spawnMuzzle(position: shot.origin, yaw: atan2f(dx, dz), scale: 0.92)
+                combatEffects.spawnTracer(from: shot.origin, to: shot.target)
+                if shot.hit && !meleeState.isInvulnerable {
+                    damagePlayer(shot.damage)
+                }
+                if !playedShot {
+                    playedShot = true
+                    emitAudioCue(.policeShot)
+                }
+            }
+        }
+        combatEffects.update(deltaTime: dt, focus: focusPoint, groundAt: { x, z in
+            collisionWorld.groundHeight(x: x, z: z)
+        })
+        guard !playerDown.active else {
+            pendingAttack = false
+            pendingHeavy = false
+            pendingReload = false
+            pendingDodge = false
+            weaponFire.aimHeld = false
+            return
+        }
+        let equipped = economy.equippedWeapon
+        let onFoot = drivenCarIndex == nil && pendingEnterCarIndex == nil
+            && interiorWorld.phase == .outside && interiorWorld.active == nil
+        if let contact = meleeState.update(deltaTime: dt), onFoot {
+            resolveMeleeContact(contact, playerPoint: playerPoint)
+        }
+        if pendingReload {
+            pendingReload = false
+            if onFoot && equipped.isFirearm {
+                if economy.startWeaponReload(state: &weaponFire) {
+                    emitAudioCue(.uiClick)
+                } else {
+                    emitAudioCue(.uiClick)
+                    postMessage("Magazine is full or there is no spare ammo.")
+                }
+            }
+        }
+        if pendingAttack {
+            pendingAttack = false
+            let heavy = pendingHeavy
+            pendingHeavy = false
+            if onFoot {
+                if equipped.isFirearm {
+                    if weaponFire.reloadTimer > 0.0 {
+                        postMessage("RELOADING...")
+                    } else if economy.loadout.magazine(for: equipped) <= 0 {
+                        if economy.loadout.reserve(for: equipped) > 0 {
+                            if economy.startWeaponReload(state: &weaponFire) { emitAudioCue(.uiClick) }
+                        } else {
+                            emitAudioCue(.uiClick)
+                            postMessage("OUT OF AMMO · Palms Hardware sells ammo boxes.")
+                        }
+                    } else {
+                        fireCurrentWeapon(playerPoint: playerPoint)
+                    }
+                } else {
+                    playerState.yaw = orbitYaw
+                    if !meleeState.start(heavy ? .heavy : .punch) {
+                        emitAudioCue(.uiClick)
+                    }
+                }
+            }
+        } else {
+            pendingHeavy = false
+        }
+        if pendingDodge {
+            pendingDodge = false
+            if onFoot && meleeState.start(.dodge) {
+                let forward = SIMD2<Float>(sinf(playerState.yaw), cosf(playerState.yaw))
+                playerState.horizontalVelocity += forward * 3.2
+            }
+        }
+        if weaponFire.aimHeld && onFoot && meleeState.activeMove == nil {
+            playerState.yaw = orbitYaw
+        }
+        // Drawn firearm: nearby people react. Callers raise one star when the
+        // police are told, with a cooldown so one report is enough.
+        if onFoot && equipped.isFirearm && gunAlertTimer <= 0.0 {
+            gunAlertTimer = 1.2
+            let called = pedestrians.reactToGun(player: playerPoint, isAiming: weaponFire.aimHeld)
+            if called > 0 && gunCallCooldown <= 0.0 {
+                gunCallCooldown = 20.0
+                let before = policeWorld.stars
+                _ = policeWorld.reportAssault(civilian: true)
+                if policeWorld.stars > before {
+                    emitAudioCue(.policePhoneCall)
+                    emitAudioCue(.wantedStar)
+                    postMessage("A witness called the police about the gun.")
+                }
+            }
+        }
+    }
+
+    private func resolveMeleeContact(_ contact: MeleeContact, playerPoint: SIMD2<Float>) {
+        let forward = SIMD2<Float>(sinf(playerState.yaw), cosf(playerState.yaw))
+        let minDot = cosf(contact.coneDegrees * 0.5 * Float.pi / 180.0)
+        let reach = contact.range + 0.45
+        var bestPed: Int? = nil
+        var bestPedDist = Float.greatestFiniteMagnitude
+        for (index, ped) in pedestrians.peds.enumerated() where !ped.combatDead {
+            let pos = SIMD2<Float>(ped.position.x, ped.position.z)
+            let delta = pos - playerPoint
+            let d = simd_length(delta)
+            guard d > 0.001, d <= reach, simd_dot(delta / d, forward) >= minDot else { continue }
+            if d < bestPedDist { bestPedDist = d; bestPed = index }
+        }
+        var bestOfficer: Int? = nil
+        var bestOfficerDist = Float.greatestFiniteMagnitude
+        var bestOfficerPos = SIMD2<Float>(0, 0)
+        for (index, officer) in policeWorld.officers.enumerated() where officer.active && !officer.combatDead {
+            let pos = SIMD2<Float>(officer.position.x, officer.position.z)
+            let delta = pos - playerPoint
+            let d = simd_length(delta)
+            guard d > 0.001, d <= reach, simd_dot(delta / d, forward) >= minDot else { continue }
+            if d < bestOfficerDist {
+                bestOfficerDist = d
+                bestOfficer = index
+                bestOfficerPos = pos
+            }
+        }
+        let heavy = contact.move == .heavy
+        if let index = bestPed, bestPedDist <= bestOfficerDist {
+            let isCop = pedestrians.peds[index].role == .footPatrol
+            guard let outcome = pedestrians.applyMeleeHit(index: index, contact: contact) else { return }
+            emitAudioCue(heavy ? .bodyHit : .punchHit)
+            combatEffects.spawnImpact(
+                position: SIMD3<Float>(outcome.position.x, collisionWorld.groundHeight(x: outcome.position.x, z: outcome.position.y) + 1.15, outcome.position.y),
+                kind: .blood
+            )
+            hitMarkerTimer = 1.0
+            let before = policeWorld.stars
+            if outcome.killed {
+                _ = policeWorld.reportKilling(civilian: !isCop)
+            } else {
+                _ = policeWorld.reportAssault(civilian: !isCop)
+            }
+            if policeWorld.stars > before {
+                emitAudioCue(.wantedStar)
+                emitAudioCue(.policeRadio)
+            }
+        } else if let index = bestOfficer, index < policeWorld.officers.count {
+            let source: DamageSource = heavy ? .heavyPunch : .punch
+            guard let outcome = policeWorld.applyOfficerDamage(index: index, damage: contact.damage, source: source) else { return }
+            emitAudioCue(heavy ? .bodyHit : .punchHit)
+            combatEffects.spawnImpact(
+                position: SIMD3<Float>(bestOfficerPos.x, collisionWorld.groundHeight(x: bestOfficerPos.x, z: bestOfficerPos.y) + 1.15, bestOfficerPos.y),
+                kind: .blood
+            )
+            hitMarkerTimer = 1.0
+            let before = policeWorld.stars
+            if outcome.killed {
+                _ = policeWorld.reportKilling(civilian: false)
+            } else {
+                _ = policeWorld.reportAssault(civilian: false)
+            }
+            if policeWorld.stars > before {
+                emitAudioCue(.wantedStar)
+                emitAudioCue(.policeRadio)
+            }
+        }
+    }
+
+    private func fireCurrentWeapon(playerPoint: SIMD2<Float>) {
+        guard let shot = economy.fireWeapon(aiming: weaponFire.aimHeld, state: &weaponFire) else { return }
+        persistEconomy()
+        playerState.yaw = orbitYaw
+        let weapon = WeaponCatalog.definition(for: shot.weapon)
+        let yaw = orbitYaw
+        let fwd = SIMD2<Float>(sinf(yaw), cosf(yaw))
+        let right = SIMD2<Float>(cosf(yaw), -sinf(yaw))
+        let ground = playerState.position.y
+        let muzzle = SIMD3<Float>(
+            playerState.position.x + right.x * 0.22 + fwd.x * 0.55,
+            ground + 1.34,
+            playerState.position.z + right.y * 0.22 + fwd.y * 0.55
+        )
+        combatEffects.spawnMuzzle(position: muzzle, yaw: yaw, scale: shot.weapon == .shotgun ? 1.45 : 1.0)
+        emitAudioCue(shot.weapon == .shotgun ? .gunshotShotgun : .gunshotPistol)
+        let seedBase = shot.serial &* 13 &+ Int(lastElapsed * 1000.0)
+        var wantedReported = false
+        for pellet in 0..<shot.pellets {
+            let dir = ShotSpreadRules.direction(
+                yaw: yaw, spreadDegrees: shot.spreadDegrees, pellet: pellet, serial: seedBase
+            )
+            resolveBullet(
+                weapon: weapon, shot: shot, direction: dir, muzzle: muzzle,
+                pellet: pellet, serial: seedBase, wantedReported: &wantedReported
+            )
+        }
+        let casing = SIMD3<Float>(muzzle.x - right.x * 0.10, muzzle.y + 0.06, muzzle.z - right.y * 0.10)
+        combatEffects.spawnCasing(position: casing, facingYaw: yaw)
+        _ = playerPoint
+    }
+
+    private func resolveBullet(
+        weapon: WeaponDefinition,
+        shot: WeaponShot,
+        direction dir: SIMD2<Float>,
+        muzzle: SIMD3<Float>,
+        pellet: Int,
+        serial: Int,
+        wantedReported: inout Bool
+    ) {
+        let origin2 = SIMD2<Float>(muzzle.x, muzzle.z)
+        let maxRange = weapon.range
+        // First wall along the shot by coarse sampling and binary refine.
+        var wallT = maxRange
+        var previousT: Float = 0.0
+        let steps = 7
+        for step in 1...steps {
+            let t = maxRange * Float(step) / Float(steps)
+            let point = origin2 + dir * t
+            if PoliceEngagementRules.wallBlocks(from: origin2, to: point, world: collisionWorld) {
+                var lo = previousT
+                var hi = t
+                for _ in 0..<5 {
+                    let mid = (lo + hi) * 0.5
+                    let pm = origin2 + dir * mid
+                    if PoliceEngagementRules.wallBlocks(from: origin2, to: pm, world: collisionWorld) {
+                        hi = mid
+                    } else {
+                        lo = mid
+                    }
+                }
+                wallT = hi
+                break
+            }
+            previousT = t
+        }
+        var bestT = wallT
+        var targetKind = 0
+        var targetIndex = -1
+        for (index, ped) in pedestrians.peds.enumerated() where !ped.combatDead {
+            let pos = SIMD2<Float>(ped.position.x, ped.position.z)
+            let to = pos - origin2
+            let along = simd_dot(to, dir)
+            guard along > 0.3, along < bestT else { continue }
+            let lateral = abs(to.x * dir.y - to.y * dir.x)
+            guard lateral <= 0.50 else { continue }
+            bestT = along
+            targetKind = 1
+            targetIndex = index
+        }
+        for (index, officer) in policeWorld.officers.enumerated() where officer.active && !officer.combatDead {
+            let pos = SIMD2<Float>(officer.position.x, officer.position.z)
+            let to = pos - origin2
+            let along = simd_dot(to, dir)
+            guard along > 0.3, along < bestT else { continue }
+            let lateral = abs(to.x * dir.y - to.y * dir.x)
+            guard lateral <= 0.50 else { continue }
+            bestT = along
+            targetKind = 2
+            targetIndex = index
+        }
+        for (index, car) in carWorld.cars.enumerated() {
+            let def = car.definition
+            let center = SIMD2<Float>(car.state.position.x, car.state.position.z)
+            let fwd = SIMD2<Float>(sinf(car.state.yaw), cosf(car.state.yaw))
+            let right = SIMD2<Float>(cosf(car.state.yaw), -sinf(car.state.yaw))
+            let relO = origin2 - center
+            let oLocal = SIMD2<Float>(simd_dot(relO, right), simd_dot(relO, fwd))
+            let dLocal = SIMD2<Float>(simd_dot(dir, right), simd_dot(dir, fwd))
+            var tMin: Float = 0.0
+            var tMax: Float = bestT
+            var ok = true
+            for axis in 0..<2 {
+                let o = axis == 0 ? oLocal.x : oLocal.y
+                let d = axis == 0 ? dLocal.x : dLocal.y
+                let h = (axis == 0 ? def.halfWidth : def.halfLength) + 0.08
+                if abs(d) < 0.0001 {
+                    if abs(o) > h { ok = false; break }
+                } else {
+                    var t1 = (-h - o) / d
+                    var t2 = (h - o) / d
+                    if t1 > t2 { swap(&t1, &t2) }
+                    tMin = max(tMin, t1)
+                    tMax = min(tMax, t2)
+                    if tMin > tMax { ok = false; break }
+                }
+            }
+            if ok && tMin > 0.2 && tMin < bestT {
+                bestT = tMin
+                targetKind = 3
+                targetIndex = index
+            }
+        }
+        let hitPoint2 = origin2 + dir * bestT
+        let hitY = muzzle.y - 0.06
+        let hitPos = SIMD3<Float>(hitPoint2.x, hitY, hitPoint2.y)
+        switch targetKind {
+        case 1:
+            let ped = pedestrians.peds[targetIndex]
+            let isCop = ped.role == .footPatrol
+            let aimOffset = Float(abs((serial + pellet * 17) % 21) - 10) / 10.0 * 0.55
+            let zone = HitReactionRules.zoneFor(aimHeight: 0.95 + aimOffset, targetHeight: 1.8)
+            let source: DamageSource = weapon.id == .shotgun ? .shotgun : .pistol
+            if let outcome = pedestrians.applyBulletHit(
+                index: targetIndex, weapon: weapon, zone: zone, distance: bestT, source: source
+            ) {
+                let effectPos = SIMD3<Float>(ped.position.x, ped.position.y + 1.05, ped.position.z)
+                combatEffects.spawnImpact(position: effectPos, kind: .blood)
+                hitMarkerTimer = 1.0
+                emitAudioCue(.bodyHit)
+                if !wantedReported {
+                    wantedReported = true
+                    let before = policeWorld.stars
+                    if outcome.killed {
+                        _ = policeWorld.reportKilling(civilian: !isCop)
+                    } else {
+                        _ = policeWorld.reportAssault(civilian: !isCop)
+                    }
+                    if policeWorld.stars > before {
+                        emitAudioCue(.wantedStar)
+                        emitAudioCue(.policeRadio)
+                    }
+                }
+            }
+        case 2:
+            let officer = policeWorld.officers[targetIndex]
+            let aimOffset = Float(abs((serial + pellet * 13) % 21) - 10) / 10.0 * 0.55
+            let zone = HitReactionRules.zoneFor(aimHeight: 0.95 + aimOffset, targetHeight: 1.8)
+            let damage = WeaponRules.damage(weapon: weapon, zone: zone, distance: bestT)
+            let source: DamageSource = weapon.id == .shotgun ? .shotgun : .pistol
+            let effectPos = SIMD3<Float>(officer.position.x, officer.position.y + 1.05, officer.position.z)
+            combatEffects.spawnImpact(position: effectPos, kind: .blood)
+            hitMarkerTimer = 1.0
+            emitAudioCue(.bodyHit)
+            if let outcome = policeWorld.applyOfficerDamage(index: targetIndex, damage: damage, source: source), !wantedReported {
+                wantedReported = true
+                let before = policeWorld.stars
+                if outcome.killed {
+                    _ = policeWorld.reportKilling(civilian: false)
+                } else {
+                    _ = policeWorld.reportAssault(civilian: false)
+                }
+                if policeWorld.stars > before {
+                    emitAudioCue(.wantedStar)
+                    emitAudioCue(.policeRadio)
+                }
+            }
+        case 3:
+            let car = carWorld.cars[targetIndex]
+            let def = car.definition
+            let center = SIMD2<Float>(car.state.position.x, car.state.position.z)
+            let fwd = SIMD2<Float>(sinf(car.state.yaw), cosf(car.state.yaw))
+            let right = SIMD2<Float>(cosf(car.state.yaw), -sinf(car.state.yaw))
+            let rel = hitPoint2 - center
+            let lx = simd_dot(rel, right)
+            let lz = simd_dot(rel, fwd)
+            let roll = abs((serial + pellet * 7 + targetIndex * 3) % 10)
+            let localY: Float
+            if roll < 2 {
+                localY = def.wheelRadius + 0.04
+            } else if roll < 6 {
+                localY = def.headlightY + 0.42
+            } else if roll < 8 {
+                localY = def.headlightY + 0.02
+            } else {
+                localY = def.headlightY + 0.26
+            }
+            let part = CarBulletRules.part(forLocalPoint: SIMD3<Float>(lx, localY, lz), definition: def)
+            if let result = carWorld.applyBulletHit(index: targetIndex, part: part, seed: serial + pellet) {
+                let effectPos = SIMD3<Float>(hitPoint2.x, max(hitY, def.headlightY), hitPoint2.y)
+                switch part {
+                case .glass:
+                    combatEffects.spawnImpact(position: effectPos, kind: .glass)
+                    emitAudioCue(.impactGlass)
+                case .tyre:
+                    combatEffects.spawnImpact(position: effectPos, kind: .dust)
+                    emitAudioCue(.impactMetal)
+                default:
+                    combatEffects.spawnImpact(position: effectPos, kind: .metal)
+                    emitAudioCue(.impactMetal)
+                }
+                if result.glassShattered || result.part == .lamp {
+                    emitAudioCue(.impactGlass)
+                }
+            }
+        default:
+            if wallT < maxRange {
+                let ground = collisionWorld.groundHeight(x: hitPoint2.x, z: hitPoint2.y)
+                let pos = SIMD3<Float>(hitPoint2.x, max(hitY, ground + 0.3), hitPoint2.y)
+                combatEffects.spawnImpact(position: pos, kind: .dust)
+            } else {
+                let ground = collisionWorld.groundHeight(x: hitPoint2.x, z: hitPoint2.y)
+                combatEffects.spawnImpact(position: SIMD3<Float>(hitPoint2.x, ground + 0.05, hitPoint2.y), kind: .dust)
+            }
+        }
+        combatEffects.spawnTracer(from: muzzle, to: hitPos)
+    }
+
+    private func appendM13EffectDraws(into grouped: inout [Int: [simd_float4x4]], focus: SIMD2<Float>) {
+        _ = focus
+        for tracer in combatEffects.tracers {
+            let progress = min(max(tracer.age / max(tracer.life, 0.001), 0.0), 1.0)
+            let head = tracer.start + (tracer.end - tracer.start) * min(progress * 1.6, 1.0)
+            let mid = (tracer.start + head) * 0.5
+            let dx = tracer.end.x - tracer.start.x
+            let dz = tracer.end.z - tracer.start.z
+            let len = max(sqrtf(dx * dx + dz * dz) * min(progress * 1.6, 1.0), 0.08)
+            let yaw = atan2f(dx, dz)
+            let thick: Float = 0.028 * (1.0 - progress * 0.45)
+            grouped[CityProto.m13Tracer, default: []].append(
+                CityPlan.yawTransform(position: mid, yaw: yaw, scale: SIMD3<Float>(thick, thick, len))
+            )
+        }
+        for muzzle in combatEffects.muzzles {
+            let progress = min(max(muzzle.age / max(muzzle.life, 0.001), 0.0), 1.0)
+            let s = muzzle.scale * max(0.16, 0.42 - progress * 0.24)
+            grouped[CityProto.m13MuzzleFlash, default: []].append(
+                CityPlan.yawTransform(position: muzzle.position, yaw: muzzle.yaw, scale: SIMD3<Float>(s, s, s * 1.4))
+            )
+        }
+        for impact in combatEffects.impacts {
+            let progress = min(max(impact.age / max(impact.life, 0.001), 0.0), 1.0)
+            let proto: Int
+            let base: Float
+            switch impact.kind {
+            case .spark, .metal:
+                proto = CityProto.m13Spark
+                base = 0.11
+            case .glass:
+                proto = CityProto.m13Spark
+                base = 0.07
+            case .dust:
+                proto = CityProto.m13Dust
+                base = 0.22
+            case .blood:
+                proto = CityProto.m13Blood
+                base = 0.10
+            }
+            let s = max(0.01, base * (0.6 + progress * 1.7) * (1.0 - progress * 0.35))
+            grouped[proto, default: []].append(
+                CityPlan.yawTransform(position: impact.position, yaw: Float(impact.age * 9.0), scale: SIMD3<Float>(repeating: s))
+            )
+        }
+        for casing in combatEffects.casings {
+            let s: Float = 0.045
+            grouped[CityProto.m13Casing, default: []].append(
+                CityPlan.yawTransform(position: casing.position, yaw: casing.yaw + casing.age * 14.0, scale: SIMD3<Float>(s, s * 0.7, s * 1.5))
+            )
+        }
+    }
+
+    private func fallAngle(dead: Bool, reaction: HitReactionKind) -> Float {
+        if dead { return 1.45 }
+        switch reaction {
+        case .knockdown: return 1.35
+        case .getUp: return 0.65
+        case .stagger: return 0.20
+        case .flinch: return 0.07
+        case .none: return 0.0
+        }
+    }
+
+    private func tiltedPose(_ pose: CharacterPoseResult, base: SIMD3<Float>, yaw: Float, angle: Float) -> CharacterPoseResult {
+        guard abs(angle) > 0.005 else { return pose }
+        let pivot = CityPlan.yawTransform(position: base, yaw: yaw)
+        let tiltWorld = pivot * Renderer.rotationX(-angle) * simd_inverse(pivot)
+        let parts = pose.parts.map { CharacterPartInstance(prototype: $0.prototype, transform: tiltWorld * $0.transform) }
+        return CharacterPoseResult(
+            parts: parts,
+            leftFootSoleY: pose.leftFootSoleY, rightFootSoleY: pose.rightFootSoleY,
+            leftHandForward: pose.leftHandForward, rightHandForward: pose.rightHandForward,
+            headHeight: pose.headHeight, hipsHeight: pose.hipsHeight, rootLift: pose.rootLift,
+            leftHandTransform: tiltWorld * pose.leftHandTransform,
+            rightHandTransform: tiltWorld * pose.rightHandTransform
+        )
     }
 
     /// True when a position falls in a deterministic puddle cell while it is
@@ -3403,14 +4105,17 @@ final class Renderer {
             let car = carWorld.cars[index]
             let def = carWorld.driveDefinition(for: index)
             drivenSpeedBefore = abs(car.state.speed)
+            // M13: a punctured tyre pulls the steering and cuts top speed.
+            let pull = CarBulletRules.steeringPull(puncturedTyres: car.puncturedTyres)
+            let steerTotal = (downActive ? 0.0 : moveInput.x) + (abs(car.state.speed) > 0.6 ? pull : 0.0)
             let input = VehicleInput(
                 throttle: downActive ? 0.0 : moveInput.y,
-                steering: downActive ? 0.0 : moveInput.x,
+                steering: min(max(steerTotal, -1.0), 1.0),
                 brake: pendingExit || downActive,
                 handbrake: handbrakeHeld
             )
             let inPuddle = isInPuddle(x: car.state.position.x, z: car.state.position.z)
-            let updated = VehiclePhysics.update(
+            var updated = VehiclePhysics.update(
                 state: car.state,
                 input: input,
                 deltaTime: deltaTime,
@@ -3421,6 +4126,15 @@ final class Renderer {
                 damage: car.damageState,
                 inPuddle: inPuddle
             )
+            let tyreSpeedScale = CarBulletRules.topSpeedScale(puncturedTyres: car.puncturedTyres)
+            if tyreSpeedScale < 1.0 {
+                let maxAllowed = def.maxSpeed * tyreSpeedScale
+                if abs(updated.speed) > maxAllowed {
+                    let ratio = maxAllowed / max(abs(updated.speed), 0.001)
+                    updated.speed *= ratio
+                    updated.velocity *= ratio
+                }
+            }
             carWorld.setDrivenState(index, state: updated)
             characterAnimation.enterCarBlend = 0.0
             if pendingExit && abs(updated.speed) < 0.7 {
@@ -3650,10 +4364,14 @@ final class Renderer {
                 playerLocal: interiorWorld.localPlayer, wantedStars: 0
             )
         }
+        let layLowMultiplier = LayLowRules.decayMultiplier(
+            inOwnedSafehouse: interiorWorld.active == .safehouse && economy.ownsSafehouse,
+            outfitBoostActive: layLowOutfitTimer > 0.0
+        )
         let policePlayer: PolicePlayerContext
         if let index = drivenCarIndex, index >= 0, index < carWorld.count {
             let car = carWorld.cars[index]
-            policePlayer = PolicePlayerContext(
+            var ctx = PolicePlayerContext(
                 position: SIMD2<Float>(car.state.position.x, car.state.position.z),
                 forward: VehiclePhysics.forward(yaw: car.state.yaw),
                 right: VehiclePhysics.right(yaw: car.state.yaw),
@@ -3661,6 +4379,9 @@ final class Renderer {
                 inCar: true,
                 carSpeed: abs(car.state.speed)
             )
+            ctx.isDown = playerDown.active
+            ctx.layLowMultiplier = layLowMultiplier
+            policePlayer = ctx
         } else if let def = activeInteriorDef {
             let seen = policeWorld.stars > 0 && interiorPolice.officers.contains {
                 simd_distance($0.position, interiorWorld.localPlayer) <= InteriorPoliceTracker.sightRange
@@ -3677,6 +4398,8 @@ final class Renderer {
             context.insideBuilding = true
             context.offRoad = false
             context.interiorSeen = seen
+            context.isDown = playerDown.active
+            context.layLowMultiplier = layLowMultiplier
             policePlayer = context
         } else {
             var context = PolicePlayerContext(
@@ -3688,6 +4411,8 @@ final class Renderer {
                 carSpeed: 0.0
             )
             context.offRoad = drivenCarIndex == nil && !WantedCooldownRules.isOnRoad(playerPoint)
+            context.isDown = playerDown.active
+            context.layLowMultiplier = layLowMultiplier
             policePlayer = context
         }
         if !playerDown.active {
@@ -3784,6 +4509,7 @@ final class Renderer {
         }
         updateM7Simulation(deltaTime: deltaTime, playerPoint: playerPoint, focusPoint: focusPoint)
         updateM12Simulation(deltaTime: deltaTime, playerPoint: playerPoint, focusPoint: focusPoint)
+        updateM13Simulation(deltaTime: deltaTime, playerPoint: playerPoint, focusPoint: focusPoint)
         }
         let instanceDraws = buildInstanceDraws(nightFactor: nightFactor, focus: focusPoint, weather: frameWeather)
         let skinnedGroups = prepareSkinnedDrawGroups()
@@ -4723,13 +5449,40 @@ final class Renderer {
                 fovY: pose.fovY
             )
         }
+        // M13 shoulder aim: tighter camera, kick from recoil, narrow FOV.
+        let aimingFirearm = weaponFire.aimHeld && economy.equippedWeapon.isFirearm && drivenCarIndex == nil
+            && interiorWorld.active == nil
+        var aimYaw = orbitYaw
+        var aimPitch = orbitPitch
+        var aimDistance = cameraDistance
+        var aimFovScale: Float = 1.0
+        if aimingFirearm {
+            aimYaw = PlayerController.wrapAngle(orbitYaw + weaponFire.recoilYaw * 0.008)
+            aimPitch = min(
+                max(orbitPitch + weaponFire.recoilPitch * Float.pi / 180.0 * 0.55, ThirdPersonCamera.minPitch),
+                ThirdPersonCamera.maxPitch
+            )
+            aimDistance = min(cameraDistance, 2.1)
+            aimFovScale = 0.86
+        }
         let pose = ThirdPersonCamera.pose(
             playerPosition: playerState.position,
-            yaw: orbitYaw,
-            pitch: orbitPitch,
-            distance: cameraDistance,
+            yaw: aimYaw,
+            pitch: aimPitch,
+            distance: aimDistance,
             world: collisionWorld
         )
+        if aimingFirearm {
+            let shift = pose.right * 0.42
+            return CameraState(
+                eye: pose.eye + shift,
+                target: pose.target + shift,
+                forward: pose.forward,
+                right: pose.right,
+                up: pose.up,
+                fovY: pose.fovY * aimFovScale
+            )
+        }
         return CameraState(
             eye: pose.eye,
             target: pose.target,
