@@ -695,7 +695,7 @@ final class FirstRunCardView: UIView {
                 .kern: 2.4
             ]
         )
-        let quickControls = "\(M14Version.marketing) · QUICK CONTROLS"
+        let quickControls = "\(M13Version.marketing) · QUICK CONTROLS"
         let subtitleLabel = M7Style.label(
             quickControls, size: 9, weight: .heavy, color: M7Style.cyan
         )

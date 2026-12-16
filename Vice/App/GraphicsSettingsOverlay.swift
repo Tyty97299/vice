@@ -18,6 +18,9 @@ final class GraphicsSettingsOverlay: UIView {
     private let thresholdSlider = UISlider()
     private let grainSwitch = UISwitch()
     private let perfSwitch = UISwitch()
+    private let motionBlurSwitch = UISwitch()
+    private let bloomSwitch = UISwitch()
+    private let shakeSwitch = UISwitch()
     private let radiusValue = UILabel()
     private let intensityValue = UILabel()
     private let thresholdValue = UILabel()
@@ -48,6 +51,9 @@ final class GraphicsSettingsOverlay: UIView {
         thresholdSlider.value = safe.bloomThreshold
         grainSwitch.isOn = safe.filmGrainEnabled
         perfSwitch.isOn = safe.showPerformanceOverlay
+        motionBlurSwitch.isOn = safe.motionBlurEnabled
+        bloomSwitch.isOn = safe.bloomEnabled
+        shakeSwitch.isOn = safe.cameraShakeEnabled
 
         refreshLabels()
         statusLabel.text = status
@@ -140,6 +146,15 @@ final class GraphicsSettingsOverlay: UIView {
         perfSwitch.addTarget(self, action: #selector(perfOverlayChanged(_:)), for: .valueChanged)
         perfSwitch.onTintColor = sliderTint
         perfSwitch.accessibilityLabel = "Performance overlay"
+        motionBlurSwitch.addTarget(self, action: #selector(motionBlurChanged(_:)), for: .valueChanged)
+        motionBlurSwitch.onTintColor = sliderTint
+        motionBlurSwitch.accessibilityLabel = "Motion blur"
+        bloomSwitch.addTarget(self, action: #selector(bloomChanged(_:)), for: .valueChanged)
+        bloomSwitch.onTintColor = sliderTint
+        bloomSwitch.accessibilityLabel = "Bloom"
+        shakeSwitch.addTarget(self, action: #selector(cameraShakeChanged(_:)), for: .valueChanged)
+        shakeSwitch.onTintColor = sliderTint
+        shakeSwitch.accessibilityLabel = "Camera shake"
         radiusSlider.accessibilityLabel = "SSAO radius in metres"
         intensitySlider.accessibilityLabel = "SSAO intensity"
         thresholdSlider.accessibilityLabel = "Bloom threshold"
@@ -167,7 +182,7 @@ final class GraphicsSettingsOverlay: UIView {
         noteLabel.numberOfLines = 0
         noteLabel.font = UIFont.systemFont(ofSize: 10, weight: .regular)
         noteLabel.textColor = UIColor(white: 1.0, alpha: 0.58)
-        noteLabel.text = "Low drops rain, decals and reflections. Adaptive quality steps down when frames run long and recovers slowly. Perf overlay shows live frame numbers. Choices save automatically."
+        noteLabel.text = "Low drops rain, decals and reflections, and lightens motion blur, bloom and camera shake. Adaptive quality steps down when frames run long and recovers slowly. Perf overlay shows live frame numbers. Choices save automatically."
     }
 
     private func configureContent() {
@@ -227,6 +242,9 @@ final class GraphicsSettingsOverlay: UIView {
             thresholdSlider,
             makeToggleRow("FILM GRAIN", toggle: grainSwitch),
             makeToggleRow("PERF OVERLAY", toggle: perfSwitch),
+            makeToggleRow("MOTION BLUR", toggle: motionBlurSwitch),
+            makeToggleRow("BLOOM", toggle: bloomSwitch),
+            makeToggleRow("CAMERA SHAKE", toggle: shakeSwitch),
             noteLabel
         ])
         rightColumn.axis = .vertical
@@ -336,6 +354,21 @@ final class GraphicsSettingsOverlay: UIView {
 
     @objc private func perfOverlayChanged(_ sender: UISwitch) {
         settings.showPerformanceOverlay = sender.isOn
+        pushSettings()
+    }
+
+    @objc private func motionBlurChanged(_ sender: UISwitch) {
+        settings.motionBlurEnabled = sender.isOn
+        pushSettings()
+    }
+
+    @objc private func bloomChanged(_ sender: UISwitch) {
+        settings.bloomEnabled = sender.isOn
+        pushSettings()
+    }
+
+    @objc private func cameraShakeChanged(_ sender: UISwitch) {
+        settings.cameraShakeEnabled = sender.isOn
         pushSettings()
     }
 

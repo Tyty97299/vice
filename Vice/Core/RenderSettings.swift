@@ -137,6 +137,10 @@ struct RenderSettings: Equatable {
     var showPerformanceOverlay: Bool = false
     /// M10: slow adaptive quality stepping (can be turned off for testing).
     var adaptiveQualityEnabled: Bool = true
+    /// M16: switchable post effects. Low and Medium scale them down further.
+    var motionBlurEnabled: Bool = true
+    var bloomEnabled: Bool = true
+    var cameraShakeEnabled: Bool = true
 
     static let ssaoRadiusRange: ClosedRange<Float> = 0.20...1.50
     static let ssaoIntensityRange: ClosedRange<Float> = 0.40...2.20
@@ -171,6 +175,9 @@ final class GraphicsSettingsStore {
         static let filmGrain = "vice.graphics.filmGrain"
         static let performanceOverlay = "vice.graphics.performanceOverlay"
         static let adaptiveQuality = "vice.graphics.adaptiveQuality"
+        static let motionBlur = "vice.graphics.motionBlur"
+        static let bloom = "vice.graphics.bloom"
+        static let cameraShake = "vice.graphics.cameraShake"
         static let version = "vice.graphics.settingsVersion"
     }
 
@@ -212,6 +219,15 @@ final class GraphicsSettingsStore {
         if let number = defaults.object(forKey: Key.adaptiveQuality) as? NSNumber {
             settings.adaptiveQualityEnabled = number.boolValue
         }
+        if let number = defaults.object(forKey: Key.motionBlur) as? NSNumber {
+            settings.motionBlurEnabled = number.boolValue
+        }
+        if let number = defaults.object(forKey: Key.bloom) as? NSNumber {
+            settings.bloomEnabled = number.boolValue
+        }
+        if let number = defaults.object(forKey: Key.cameraShake) as? NSNumber {
+            settings.cameraShakeEnabled = number.boolValue
+        }
         return settings.clamped()
     }
 
@@ -226,6 +242,9 @@ final class GraphicsSettingsStore {
         defaults.set(safe.filmGrainEnabled, forKey: Key.filmGrain)
         defaults.set(safe.showPerformanceOverlay, forKey: Key.performanceOverlay)
         defaults.set(safe.adaptiveQualityEnabled, forKey: Key.adaptiveQuality)
+        defaults.set(safe.motionBlurEnabled, forKey: Key.motionBlur)
+        defaults.set(safe.bloomEnabled, forKey: Key.bloom)
+        defaults.set(safe.cameraShakeEnabled, forKey: Key.cameraShake)
         defaults.set(GraphicsSettingsStore.currentVersion, forKey: Key.version)
     }
 

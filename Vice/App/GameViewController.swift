@@ -1958,9 +1958,9 @@ final class GameHUDView: UIView {
         )
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        titleLabel.accessibilityLabel = "Vice \(M14Version.marketing) build \(M14Version.build)"
+        titleLabel.accessibilityLabel = "Vice \(M13Version.marketing) build \(M13Version.build)"
 
-        editionLabel.text = M14Version.marketing
+        editionLabel.text = M13Version.marketing
         editionLabel.font = UIFont.systemFont(ofSize: 9, weight: .heavy)
         editionLabel.textColor = UIColor(white: 1.0, alpha: 0.86)
         editionLabel.backgroundColor = M7Style.cyan.withAlphaComponent(0.22)
@@ -1973,7 +1973,7 @@ final class GameHUDView: UIView {
             editionLabel.heightAnchor.constraint(equalToConstant: 20)
         ])
 
-        subtitleLabel.text = "MARISOL · WANTED · \(M14Version.marketing)"
+        subtitleLabel.text = "MARISOL · WANTED · \(M13Version.marketing)"
         subtitleLabel.font = UIFont.systemFont(ofSize: 9, weight: .medium)
         subtitleLabel.textColor = UIColor(white: 1.0, alpha: 0.68)
 

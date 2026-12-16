@@ -5757,12 +5757,12 @@ check(m12Soak.frames == 3600 && m12Soak.interiorArrests >= 0 && m12Soak.eventsEx
 
 // MARK: - M13 combat, firearms, consequences and pooling self-test
 
-checkEqual(M13Version.marketing, "1.5.0", "M15 marketing version is 1.5.0")
-checkEqual(M13Version.build, "17", "M15 build number is 17")
-checkEqual(M13Version.buildNumber, 17, "M15 numeric build number is 17")
-checkEqual(M13Version.releaseTag, "v1.5.0", "M15 release tag is v1.5.0")
-checkEqual(M13Version.ipaName, "Vice_v1.5.0.ipa", "M15 IPA name matches the release")
-check(M13Version.label.contains("1.5.0") && M13Version.settingsLabel.contains("BUILD 17"), "M15 UI labels show 1.5.0 and build 17")
+checkEqual(M13Version.marketing, "1.6.0", "M16 marketing version is 1.6.0")
+checkEqual(M13Version.build, "18", "M16 build number is 18")
+checkEqual(M13Version.buildNumber, 18, "M16 numeric build number is 18")
+checkEqual(M13Version.releaseTag, "v1.6.0", "M16 release tag is v1.6.0")
+checkEqual(M13Version.ipaName, "Vice_v1.6.0.ipa", "M16 IPA name matches the release")
+check(M13Version.label.contains("1.6.0") && M13Version.settingsLabel.contains("BUILD 18"), "M16 UI labels show 1.6.0 and build 18")
 checkEqual(M14Version.marketing, "1.4.0", "M14 version constants remain intact for old checks")
 checkEqual(M14Version.build, 16, "M14 build constant remains intact for old checks")
 checkEqual(M12Version.marketing, "1.2.0", "M12 version constants remain intact for old checks")
@@ -6808,6 +6808,528 @@ if let m15Defaults = UserDefaults(suiteName: m15SuiteName) {
     check(false, "HUD settings store test suite could not be created")
 }
 
+// MARK: - M16 animation, car effects, street life and performance guard self-test
+
+checkEqual(M16Version.marketing, "1.6.0", "M16 version constant is 1.6.0")
+checkEqual(M16Version.build, 18, "M16 version build constant is 18")
+checkEqual(M16Version.tag, "v1.6.0", "M16 version tag is v1.6.0")
+checkEqual(M16Version.ipaName, "Vice_v1.6.0.ipa", "M16 version IPA name is exact")
+check(M16Version.label.contains("1.6.0") && M16Version.settingsLabel.contains("BUILD 18"), "M16 labels show 1.6.0 and build 18")
+checkEqual(M15Version.marketing, "1.5.0", "M15 version constants stay intact for old checks")
+
+// Animation catalog and rig budget.
+checkEqual(M16AnimClip.allCases.count, 19, "M16 defines nineteen animation clips")
+check(M16AnimationCatalog.coversAllRequestedStates(), "M16 animation catalog covers every requested state within joint limits")
+check(M16AnimClip.allCases.contains(.idleWeightShift) && M16AnimClip.allCases.contains(.idleLookAround)
+      && M16AnimClip.allCases.contains(.strafeLeft) && M16AnimClip.allCases.contains(.strafeRight)
+      && M16AnimClip.allCases.contains(.aimShotgun) && M16AnimClip.allCases.contains(.recoil)
+      && M16AnimClip.allCases.contains(.hitFlinch) && M16AnimClip.allCases.contains(.phoneCall)
+      && M16AnimClip.allCases.contains(.performer),
+      "M16 clips include idle, strafing, shotgun aim, recoil, flinch, phone and performer")
+check(!M16AnimClip.recoil.loops && !M16AnimClip.hitFlinch.loops && !M16AnimClip.fall.loops && !M16AnimClip.getUp.loops
+      && M16AnimClip.walk.loops && M16AnimClip.sit.loops,
+      "M16 one-shot and looping clips are marked correctly")
+checkEqual(M16AnimationCatalog.maxJoints, 16, "M16 rig joint budget stays at sixteen")
+checkEqual(M16AnimationCatalog.maxParts, 16, "M16 rig part budget stays at sixteen")
+check(M16AnimationCatalog.maxVerticesPerStyle <= M9PrototypeBudget.maxSkinnedVerticesPerStyle
+      && M16AnimationCatalog.maxIndicesPerStyle <= M9PrototypeBudget.maxSkinnedIndicesPerStyle
+      && M16AnimationCatalog.maxSkinnedInstances == M9PrototypeBudget.maxSkinnedInstances,
+      "M16 rig stays inside the M9 vertex, index and instance budget")
+checkEqual(M16PedestrianReaction.allCases.count, 9, "M16 defines nine pedestrian reactions and poses")
+check(M16PedestrianReaction.allCases.contains(.stepBackFromCar) && M16PedestrianReaction.allCases.contains(.lookAtPlayer)
+      && M16PedestrianReaction.allCases.contains(.dodgeFight) && M16PedestrianReaction.allCases.contains(.fleeGunfire)
+      && M16PedestrianReaction.allCases.contains(.sitOnBench) && M16PedestrianReaction.allCases.contains(.sunbathe)
+      && M16PedestrianReaction.allCases.contains(.phoneCall) && M16PedestrianReaction.allCases.contains(.streetPerform),
+      "M16 reaction coverage includes traffic, player, fight, gunfire and ambient poses")
+
+// Pose rules and solved poses.
+let m16Origin = SIMD3<Float>(0.0, 0.16, 0.0)
+let m16PoseDelta: (CharacterPoseResult, CharacterPoseResult) -> Float = { a, b in
+    var total: Float = 0.0
+    for i in 0..<min(a.parts.count, b.parts.count) {
+        total += simd_distance(a.parts[i].transform.columns.3, b.parts[i].transform.columns.3)
+    }
+    return total
+}
+let m16BaseAnim = CharacterAnimationState()
+let m16BasePose = CharacterRig.solve(animation: m16BaseAnim, basePosition: m16Origin, yaw: 0.0)
+check(m16BasePose.parts.count == 16 && abs(min(m16BasePose.leftFootSoleY, m16BasePose.rightFootSoleY)) < 0.04,
+      "M16 zero-blend default pose keeps the old planted-foot rig pose")
+var m16IdleAnim = CharacterAnimationState()
+m16IdleAnim.idleTime = 0.7
+let m16IdlePose = CharacterRig.solve(animation: m16IdleAnim, basePosition: m16Origin, yaw: 0.0)
+check(m16PoseDelta(m16IdlePose, m16BasePose) > 0.002
+      && abs(min(m16IdlePose.leftFootSoleY, m16IdlePose.rightFootSoleY)) < 0.05,
+      "M16 idle adds weight shift and looking around without lifting the feet")
+var m16StrafeL = CharacterAnimationState(); m16StrafeL.idleTime = 0.7; m16StrafeL.strafeBlend = 1.0; m16StrafeL.strafeDirection = -1.0
+var m16StrafeR = CharacterAnimationState(); m16StrafeR.idleTime = 0.7; m16StrafeR.strafeBlend = 1.0; m16StrafeR.strafeDirection = 1.0
+let m16StrafeLPose = CharacterRig.solve(animation: m16StrafeL, basePosition: m16Origin, yaw: 0.0)
+let m16StrafeRPose = CharacterRig.solve(animation: m16StrafeR, basePosition: m16Origin, yaw: 0.0)
+check(m16PoseDelta(m16StrafeLPose, m16StrafeRPose) > 0.01
+      && abs(min(m16StrafeLPose.leftFootSoleY, m16StrafeLPose.rightFootSoleY)) < 0.10
+      && abs(min(m16StrafeRPose.leftFootSoleY, m16StrafeRPose.rightFootSoleY)) < 0.10,
+      "M16 left and right strafes use different poses with planted feet")
+var m16PistolAim = CharacterAnimationState(); m16PistolAim.idleTime = 0.7; m16PistolAim.gunHoldBlend = 1.0
+var m16ShotgunAim = m16PistolAim; m16ShotgunAim.shotgunAimBlend = 1.0
+let m16PistolPose = CharacterRig.solve(animation: m16PistolAim, basePosition: m16Origin, yaw: 0.0)
+let m16ShotgunPose = CharacterRig.solve(animation: m16ShotgunAim, basePosition: m16Origin, yaw: 0.0)
+check(m16PoseDelta(m16ShotgunPose, m16PistolPose) > 0.01
+      && m16ShotgunPose.hipsHeight < m16PistolPose.hipsHeight + 0.001,
+      "M16 shotgun aim stance is wider and deeper than the pistol stance")
+let m16AimLow = M16AimRules.stance(shotgunBlend: 0.0, crouchBlend: 0.0)
+let m16AimHigh = M16AimRules.stance(shotgunBlend: 1.0, crouchBlend: 0.0)
+check(m16AimHigh.armForwardLeft > m16AimLow.armForwardLeft && m16AimHigh.elbowRight > m16AimLow.elbowRight
+      && m16AimHigh.stanceWidth > m16AimLow.stanceWidth && m16AimHigh.torsoYaw < m16AimLow.torsoYaw,
+      "M16 aim rules widen and deepen the stance for the shotgun")
+var m16RecoilAnim = m16PistolAim; m16RecoilAnim.recoilTimer = M16AnimationCatalog.recoilDuration * 0.5
+let m16RecoilPose = CharacterRig.solve(animation: m16RecoilAnim, basePosition: m16Origin, yaw: 0.0)
+var m16SettledRecoil = m16PistolAim; m16SettledRecoil.recoilTimer = 0.0
+let m16SettledRecoilPose = CharacterRig.solve(animation: m16SettledRecoil, basePosition: m16Origin, yaw: 0.0)
+check(m16PoseDelta(m16RecoilPose, m16PistolPose) > 0.005 && m16PoseDelta(m16RecoilPose, m16SettledRecoilPose) > 0.005
+      && m16PoseDelta(m16SettledRecoilPose, m16PistolPose) < 0.0001,
+      "M16 recoil adds a reaction kick that settles back to the aim pose")
+var m16FlinchAnim = CharacterAnimationState(); m16FlinchAnim.idleTime = 0.7; m16FlinchAnim.flinchTimer = M16AnimationCatalog.flinchDuration * 0.5
+let m16FlinchPose = CharacterRig.solve(animation: m16FlinchAnim, basePosition: m16Origin, yaw: 0.0)
+check(m16PoseDelta(m16FlinchPose, m16IdlePose) > 0.005 && m16FlinchPose.parts.count == 16
+      && m16FlinchPose.hipsHeight.isFinite,
+      "M16 hit flinch moves the torso and head while staying finite")
+var m16SitAnim = CharacterAnimationState(); m16SitAnim.idleTime = 0.7; m16SitAnim.sitBlend = 1.0
+var m16LeanAnim = m16SitAnim; m16LeanAnim.sitLeanBlend = 1.0
+let m16SitPose = CharacterRig.solve(animation: m16SitAnim, basePosition: m16Origin, yaw: 0.0)
+let m16LeanPose = CharacterRig.solve(animation: m16LeanAnim, basePosition: m16Origin, yaw: 0.0)
+check(m16PoseDelta(m16LeanPose, m16SitPose) > 0.01
+      && abs(min(m16LeanPose.leftFootSoleY, m16LeanPose.rightFootSoleY)) < 0.08,
+      "M16 seated lean blends forward over the planted feet")
+var m16PhoneIdleAnim = CharacterAnimationState(); m16PhoneIdleAnim.idleTime = 0.7; m16PhoneIdleAnim.phoneBlend = 1.0
+var m16PhoneCallAnim = m16PhoneIdleAnim; m16PhoneCallAnim.phoneCallBlend = 1.0
+let m16PhoneIdlePose = CharacterRig.solve(animation: m16PhoneIdleAnim, basePosition: m16Origin, yaw: 0.0)
+let m16PhoneCallPose = CharacterRig.solve(animation: m16PhoneCallAnim, basePosition: m16Origin, yaw: 0.0)
+check(m16PoseDelta(m16PhoneCallPose, m16PhoneIdlePose) > 0.01
+      && m16PhoneCallPose.rightHandTransform.columns.3.y > m16PhoneIdlePose.rightHandTransform.columns.3.y,
+      "M16 phone-call pose lifts the right hand higher than idle-on-phone")
+var m16PerformerA = CharacterAnimationState(); m16PerformerA.idleTime = 0.7; m16PerformerA.performerBlend = 1.0
+var m16PerformerB = m16PerformerA; m16PerformerB.idleTime = 1.3
+let m16PerformerPoseA = CharacterRig.solve(animation: m16PerformerA, basePosition: m16Origin, yaw: 0.0)
+let m16PerformerPoseB = CharacterRig.solve(animation: m16PerformerB, basePosition: m16Origin, yaw: 0.0)
+check(m16PoseDelta(m16PerformerPoseA, m16IdlePose) > 0.01 && m16PoseDelta(m16PerformerPoseA, m16PerformerPoseB) > 0.002,
+      "M16 street performer strums and waves over time")
+var m16DodgeAnim = CharacterAnimationState(); m16DodgeAnim.idleTime = 0.7; m16DodgeAnim.dodgeBlend = 1.0
+var m16FleeAnim = CharacterAnimationState(); m16FleeAnim.idleTime = 0.7; m16FleeAnim.fleeBlend = 1.0
+let m16DodgePose = CharacterRig.solve(animation: m16DodgeAnim, basePosition: m16Origin, yaw: 0.0)
+let m16FleePose = CharacterRig.solve(animation: m16FleeAnim, basePosition: m16Origin, yaw: 0.0)
+check(m16PoseDelta(m16DodgePose, m16IdlePose) > 0.005 && m16PoseDelta(m16FleePose, m16IdlePose) > 0.002
+      && m16PoseDelta(m16DodgePose, m16FleePose) > 0.005,
+      "M16 dodge-fight and flee-gunfire poses differ from idle and each other")
+checkNear(M16PoseRules.recoilKick(timer: M16AnimationCatalog.recoilDuration * 0.5), 1.0, tolerance: 0.001, "M16 recoil kick peaks mid-timer")
+checkNear(M16PoseRules.flinchKick(timer: M16AnimationCatalog.flinchDuration * 0.5), 1.0, tolerance: 0.001, "M16 flinch kick peaks mid-timer")
+check(M16PoseRules.recoilKick(timer: 0.0) == 0.0 && M16PoseRules.recoilKick(timer: Float.nan) == 0.0
+      && M16PoseRules.flinchKick(timer: 99.0) == 0.0,
+      "M16 reaction kicks settle to zero and handle bad timers")
+check(M16PoseRules.strafeTarget(velocityX: 1.0, velocityZ: 0.0, yaw: 0.0, speed: 1.0) < -0.5
+      && M16PoseRules.strafeTarget(velocityX: -1.0, velocityZ: 0.0, yaw: 0.0, speed: 1.0) > 0.5
+      && M16PoseRules.strafeTarget(velocityX: 1.0, velocityZ: 0.0, yaw: 0.0, speed: 0.0) == 0.0,
+      "M16 strafe target maps lateral velocity to left and right")
+check(M16PoseRules.stepBlend(current: 0.0, target: 1.0, deltaTime: 0.05, rate: 10.0) > 0.49
+      && M16PoseRules.stepBlend(current: 0.98, target: 1.0, deltaTime: 0.1, rate: 10.0) == 1.0
+      && M16PoseRules.stepBlend(current: Float.nan, target: 1.0, deltaTime: Float.nan, rate: 10.0).isFinite,
+      "M16 blend helper approaches targets cleanly and handles non-finite input")
+check(M16PoseRules.strafeTarget(velocityX: Float.nan, velocityZ: 0.0, yaw: 0.0, speed: 2.0) == 0.0,
+      "M16 strafe target handles non-finite velocity")
+
+// Player and crowd blend updates.
+var m16StrafeState = PlayerController.startState()
+m16StrafeState.yaw = 0.0
+m16StrafeState.grounded = true
+m16StrafeState.speed = 3.0
+m16StrafeState.horizontalVelocity = SIMD2<Float>(1.0, 0.0)
+var m16PlayerAnim = CharacterAnimationState()
+m16PlayerAnim = CharacterRig.updatedAnimation(
+    m16PlayerAnim, state: m16StrafeState, deltaTime: 1.0 / 60.0, landed: false,
+    gunHoldTarget: 1.0, crouchTarget: 0.0, strafeTarget: -1.0, aimShotgun: true, recoilTriggered: true
+)
+check(m16PlayerAnim.recoilTimer > M16AnimationCatalog.recoilDuration - 0.001
+      && m16PlayerAnim.strafeDirection < -0.05 && m16PlayerAnim.shotgunAimBlend > 0.01,
+      "M16 player update starts recoil, strafe direction and shotgun stance")
+for _ in 0..<40 {
+    m16PlayerAnim = CharacterRig.updatedAnimation(
+        m16PlayerAnim, state: m16StrafeState, deltaTime: 1.0 / 60.0, landed: false,
+        gunHoldTarget: 1.0, crouchTarget: 0.0, strafeTarget: -1.0, aimShotgun: true
+    )
+}
+check(m16PlayerAnim.strafeBlend > 0.8 && m16PlayerAnim.strafeDirection < -0.8
+      && m16PlayerAnim.shotgunAimBlend > 0.9 && m16PlayerAnim.recoilTimer == 0.0,
+      "M16 player strafing and shotgun blends ease in while recoil settles")
+for _ in 0..<120 {
+    m16StrafeState.speed = 0.0
+    m16StrafeState.horizontalVelocity = SIMD2<Float>(0.0, 0.0)
+    m16PlayerAnim = CharacterRig.updatedAnimation(
+        m16PlayerAnim, state: m16StrafeState, deltaTime: 1.0 / 60.0, landed: false,
+        gunHoldTarget: 0.0, crouchTarget: 0.0, strafeTarget: 0.0, aimShotgun: false
+    )
+}
+check(m16PlayerAnim.strafeBlend < 0.05 && abs(m16PlayerAnim.strafeDirection) < 0.05
+      && m16PlayerAnim.shotgunAimBlend < 0.05,
+      "M16 strafe and shotgun blends ease out without popping")
+var m16CrowdAnim = CharacterAnimationState()
+m16CrowdAnim = CharacterRig.updatedCrowdAnimation(
+    m16CrowdAnim, speed: 0.0, deltaTime: 1.0 / 60.0, hurry: false, phoneTarget: 0.0, carryTarget: 0.0,
+    sitTarget: 0.0, dodgeTarget: 1.0, fleeTarget: 1.0, phoneCallTarget: 1.0, performerTarget: 1.0,
+    sitLeanTarget: 1.0, flinchTriggered: true
+)
+check(m16CrowdAnim.flinchTimer > M16AnimationCatalog.flinchDuration - 0.001 && m16CrowdAnim.performerBlend > 0.01,
+      "M16 crowd update starts flinch and performer blends")
+for _ in 0..<90 {
+    m16CrowdAnim = CharacterRig.updatedCrowdAnimation(
+        m16CrowdAnim, speed: 0.0, deltaTime: 1.0 / 60.0, hurry: false, phoneTarget: 0.0, carryTarget: 0.0,
+        sitTarget: 0.0, dodgeTarget: 1.0, fleeTarget: 1.0, phoneCallTarget: 1.0, performerTarget: 1.0,
+        sitLeanTarget: 1.0
+    )
+}
+check(m16CrowdAnim.dodgeBlend > 0.9 && m16CrowdAnim.fleeBlend > 0.9 && m16CrowdAnim.phoneCallBlend > 0.9
+      && m16CrowdAnim.performerBlend > 0.9 && m16CrowdAnim.sitLeanBlend > 0.9 && m16CrowdAnim.flinchTimer == 0.0,
+      "M16 crowd blends ease in for dodge, flee, phone, performer and lean")
+for _ in 0..<180 {
+    m16CrowdAnim = CharacterRig.updatedCrowdAnimation(
+        m16CrowdAnim, speed: 0.0, deltaTime: 1.0 / 60.0, hurry: false, phoneTarget: 0.0, carryTarget: 0.0,
+        sitTarget: 0.0, dodgeTarget: 0.0, fleeTarget: 0.0, phoneCallTarget: 0.0, performerTarget: 0.0,
+        sitLeanTarget: 0.0
+    )
+}
+check(m16CrowdAnim.dodgeBlend < 0.05 && m16CrowdAnim.fleeBlend < 0.05 && m16CrowdAnim.phoneCallBlend < 0.05
+      && m16CrowdAnim.performerBlend < 0.05 && m16CrowdAnim.sitLeanBlend < 0.05,
+      "M16 crowd blends ease out cleanly")
+
+// Crowd reaction rules.
+check(M16CrowdRules.shouldStepBack(carSpeed: 6.0, distance: 3.0) && M16CrowdRules.shouldStepBack(carSpeed: 0.0, distance: 1.5)
+      && !M16CrowdRules.shouldStepBack(carSpeed: 0.0, distance: 4.0)
+      && !M16CrowdRules.shouldStepBack(carSpeed: 6.0, distance: 9.0),
+      "M16 car startle rule covers speeding and very close cars within the radius")
+check(abs(M16CrowdRules.lookYaw(toX: 5.0, toZ: 0.0, yaw: 0.0) - M16CrowdRules.lookYawLimit) < 0.001
+      && abs(M16CrowdRules.lookYaw(toX: -5.0, toZ: 0.0, yaw: 0.0) + M16CrowdRules.lookYawLimit) < 0.001
+      && M16CrowdRules.lookYaw(toX: 0.0, toZ: 0.0, yaw: 0.0) == 0.0,
+      "M16 head look clamps to the neck limit and handles the origin")
+let m16Local = M16CrowdRules.localOffset(player: SIMD2<Float>(1.0, 2.0), ped: SIMD2<Float>(0.0, 0.0), yaw: 0.0)
+checkNear(m16Local.x, 1.0, tolerance: 0.001, "M16 local offset keeps left positive")
+checkNear(m16Local.y, 2.0, tolerance: 0.001, "M16 local offset keeps forward positive")
+check(M16CrowdRules.shouldDodgeFight(playerDistance: 2.0, fightActive: true)
+      && !M16CrowdRules.shouldDodgeFight(playerDistance: 2.0, fightActive: false)
+      && !M16CrowdRules.shouldDodgeFight(playerDistance: 9.0, fightActive: true),
+      "M16 fight dodge only triggers near an active fight")
+check(M16CrowdRules.shouldFleeGunfire(playerDistance: 10.0, gunDrawn: true)
+      && !M16CrowdRules.shouldFleeGunfire(playerDistance: 10.0, gunDrawn: false)
+      && !M16CrowdRules.shouldFleeGunfire(playerDistance: 30.0, gunDrawn: true)
+      && !M16CrowdRules.shouldStepBack(carSpeed: Float.nan, distance: Float.nan),
+      "M16 gunfire flee rule respects the radius, gun state and bad numbers")
+
+// PedestrianWorld wiring: phone-call flags, startle dodge, gun flee, fight dodge and seated stability.
+var m16Peds = PedestrianWorld(world: m6World)
+m16Peds.update(deltaTime: 0.05, focus: m6Start, playerInCar: false, vehicles: [], world: m6World)
+check(m16Peds.peds.count == 48 && m16Peds.peds.filter { $0.m16PhoneCall }.count > 0,
+      "M16 marks some pedestrians for the phone-call pose without changing the pool size")
+let m16SeatedBefore = m16Peds.peds.filter { $0.role == .benchSitter }.map { $0.position }
+for _ in 0..<30 {
+    m16Peds.update(deltaTime: 1.0 / 30.0, focus: m6Start, playerInCar: false, vehicles: [], world: m6World)
+}
+let m16SeatedAfter = m16Peds.peds.filter { $0.role == .benchSitter }.map { $0.position }
+var m16SeatedMoved: Float = 0.0
+for i in 0..<min(m16SeatedBefore.count, m16SeatedAfter.count) {
+    m16SeatedMoved = max(m16SeatedMoved, simd_distance(m16SeatedBefore[i], m16SeatedAfter[i]))
+}
+check(m16SeatedBefore.count == 2 && m16SeatedMoved < 0.001,
+      "M16 bench sitters stay on their seats while leaning and using phones")
+var m16StartlePeds = PedestrianWorld(world: m6World)
+let m16ScareStart = m16StartlePeds.peds[5].position
+var m16ScareState = VehiclePhysics.initialState(
+    definition: CarCatalog.sedan,
+    position: SIMD2<Float>(m16ScareStart.x, m16ScareStart.z + 2.3),
+    yaw: 0.0,
+    world: m6World
+)
+m16ScareState.velocity = SIMD2<Float>(0.0, 6.0)
+m16ScareState.speed = 6.0
+let m16ScareVehicle = PedestrianVehicle(state: m16ScareState, definition: CarCatalog.sedan, isDriven: true)
+m16StartlePeds.update(deltaTime: 1.0 / 60.0, focus: m6Start, playerInCar: true, vehicles: [m16ScareVehicle], world: m6World)
+check(m16StartlePeds.peds[5].m16DodgeTimer > 0.0 && m16StartlePeds.peds[5].hurryTimer > 0.5,
+      "M16 speeding car startles a pedestrian into the step-back dodge and hurry")
+var m16GunPeds = PedestrianWorld(world: m6World)
+m16GunPeds.update(deltaTime: 0.05, focus: m6Start, playerInCar: false, vehicles: [], world: m6World)
+let m16GunTarget = SIMD2<Float>(m16GunPeds.peds[0].position.x, m16GunPeds.peds[0].position.z)
+_ = m16GunPeds.reactToGun(player: m16GunTarget, isAiming: true)
+let m16FleeCount = m16GunPeds.peds.filter { $0.gunReaction == .flee }.count
+let m16FleeFlagged = m16GunPeds.peds.filter { $0.gunReaction == .flee && $0.m16FleeTimer > 0.0 }.count
+check(m16FleeCount > 0 && m16FleeFlagged == m16FleeCount && m16GunPeds.peds.contains(where: { $0.gunReaction == .handsUp || $0.gunReaction == .callPolice }),
+      "M16 gunfire reaction flags fleeing pedestrians and still covers hands-up and call-police")
+for _ in 0..<20 {
+    m16GunPeds.update(deltaTime: 1.0 / 60.0, focus: m6Start, playerInCar: false, vehicles: [], world: m6World)
+}
+check(m16GunPeds.peds.contains { $0.gunReaction == .flee && $0.animation.fleeBlend > 0.5 },
+      "M16 fleeing pedestrians blend into the flee pose")
+var m16FightPeds = PedestrianWorld(world: m6World)
+m16FightPeds.update(deltaTime: 0.05, focus: m6Start, playerInCar: false, vehicles: [], world: m6World)
+let m16FightPos = SIMD2<Float>(m16FightPeds.peds[0].position.x, m16FightPeds.peds[0].position.z)
+_ = m16FightPeds.applyMeleeHit(index: 0, contact: MeleeContact(move: .punch, damage: 12, range: 2.0, coneDegrees: 65, comboStep: 1))
+m16FightPeds.update(deltaTime: 1.0 / 60.0, focus: m16FightPos, playerInCar: false, vehicles: [], world: m6World)
+check(m16FightPeds.peds[0].combatReaction.kind != .none && m16FightPeds.peds[0].m16DodgeTimer > 0.0,
+      "M16 a fight makes the struck pedestrian flinch and dodge away")
+for _ in 0..<12 {
+    m16FightPeds.update(deltaTime: 1.0 / 60.0, focus: m16FightPos, playerInCar: false, vehicles: [], world: m6World)
+}
+check(m16FightPeds.peds.contains { $0.animation.flinchTimer > 0.0 } || m16FightPeds.peds[0].animation.dodgeBlend > 0.0,
+      "M16 flinch and dodge animation state is driven by PedestrianWorld updates")
+
+// Wheel, lamp, exhaust, door and idle-shake rules.
+let m16WheelStraight = VehiclePhysics.wheelMatrix(x: 0.8, y: 0.34, z: 1.2, width: 0.24, radius: 0.34, spin: 0.6)
+let m16WheelSteered = VehiclePhysics.wheelMatrix(x: 0.8, y: 0.34, z: 1.2, width: 0.24, radius: 0.34, spin: 0.6, steer: 0.4)
+let m16WheelFinite = [m16WheelSteered.columns.0, m16WheelSteered.columns.1, m16WheelSteered.columns.2, m16WheelSteered.columns.3]
+    .allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && $0.w.isFinite }
+check(m16WheelFinite && m16WheelStraight.columns.0.x != m16WheelSteered.columns.0.x
+      && m16WheelStraight.columns.3 == m16WheelSteered.columns.3,
+      "M16 wheel matrix steers around the vertical axis without moving the hub")
+let m16WheelBad = VehiclePhysics.wheelMatrix(x: 0.0, y: 0.3, z: 1.0, width: 0.2, radius: Float.nan, spin: Float.infinity, steer: Float.nan)
+check(m16WheelBad.columns.3.x.isFinite && m16WheelBad.columns.0.x.isFinite, "M16 wheel matrix handles non-finite input")
+checkNear(M16CarEffects.wheelSteerAngle(steering: 0.4), 0.4, tolerance: 0.001, "M16 wheel steer angle follows steering")
+checkNear(M16CarEffects.wheelSteerAngle(steering: 5.0), M16CarEffects.maxSteerAngle, tolerance: 0.001, "M16 wheel steer angle clamps at the limit")
+checkNear(M16CarEffects.wheelSteerAngle(steering: 5.0 * -1.0), -M16CarEffects.maxSteerAngle, tolerance: 0.001, "M16 wheel steer angle clamps in reverse")
+check(M16CarEffects.wheelSteerAngle(steering: Float.nan) == 0.0, "M16 wheel steer angle handles bad steering")
+checkNear(M16CarEffects.wheelSpinDelta(speed: 4.0, radius: 0.32, deltaTime: 0.5), 6.25, tolerance: 0.01, "M16 wheel spin delta matches speed over radius")
+check(M16CarEffects.wheelSpinDelta(speed: Float.nan, radius: Float.nan, deltaTime: Float.nan).isFinite, "M16 wheel spin delta handles bad input")
+check(abs(M16CarEffects.bodyRollTarget(lateralAccel: 20.0, rollGain: 1.0)) <= M16CarEffects.maxBodyRoll
+      && abs(M16CarEffects.bodyRollTarget(lateralAccel: -20.0, rollGain: 1.0)) <= M16CarEffects.maxBodyRoll
+      && abs(M16CarEffects.bodyRollTarget(lateralAccel: Float.nan, rollGain: 1.0)) == 0.0,
+      "M16 body roll target is bounded and handles non-finite acceleration")
+check(abs(M16CarEffects.bodyPitchTarget(longAccel: 20.0, pitchGain: 1.0)) <= M16CarEffects.maxBodyPitch
+      && abs(M16CarEffects.bodyPitchTarget(longAccel: -20.0, pitchGain: 1.0)) <= M16CarEffects.maxBodyPitch
+      && abs(M16CarEffects.bodyPitchTarget(longAccel: Float.infinity, pitchGain: 1.0)) == 0.0,
+      "M16 body pitch target is bounded and handles non-finite acceleration")
+check(M16CarEffects.brakeLightOn(braking: true, speed: 5.0) && M16CarEffects.brakeLightOn(braking: false, speed: -0.5)
+      && !M16CarEffects.brakeLightOn(braking: false, speed: 5.0),
+      "M16 brake light turns on for braking and reverse")
+check(M16CarEffects.reverseLightOn(gear: -1, speed: 0.0) && M16CarEffects.reverseLightOn(gear: 1, speed: -0.5)
+      && !M16CarEffects.reverseLightOn(gear: 1, speed: 3.0),
+      "M16 reverse light turns on in reverse gear or reverse motion")
+check(M16CarEffects.indicator(forSteering: 0.3, speed: 5.0) == .right
+      && M16CarEffects.indicator(forSteering: -0.3, speed: 5.0) == .left
+      && M16CarEffects.indicator(forSteering: 0.3, speed: 0.0) == .none
+      && M16CarEffects.indicator(forSteering: 0.05, speed: 5.0) == .none
+      && M16CarEffects.indicator(forSteering: Float.nan, speed: Float.nan) == .none,
+      "M16 indicator picks left, right or none from steering and speed")
+check(!M16CarEffects.indicatorLit(indicator: .none, time: 0.1)
+      && !M16CarEffects.indicatorLit(indicator: .left, time: 0.0)
+      && M16CarEffects.indicatorLit(indicator: .left, time: 0.2),
+      "M16 indicator blinks on and off")
+let m16ExhaustStart = M16CarEffects.exhaustPuff(engineTime: 0.1, throttle: 1.0, isDriven: false)
+let m16ExhaustLater = M16CarEffects.exhaustPuff(engineTime: 2.0, throttle: 1.0, isDriven: false)
+let m16ExhaustBad = M16CarEffects.exhaustPuff(engineTime: Float.nan, throttle: Float.nan, isDriven: true)
+check(m16ExhaustStart.active && !m16ExhaustLater.active && !m16ExhaustBad.active
+      && m16ExhaustStart.scale > 0.0 && m16ExhaustStart.rise > 0.0,
+      "M16 exhaust puffs on start or throttle and fades out")
+checkNear(M16CarEffects.doorOpenAngle(openAmount: 0.0), 0.0, tolerance: 0.0001, "M16 door angle starts closed")
+checkNear(M16CarEffects.doorOpenAngle(openAmount: 1.0), M16CarEffects.doorOpenDegrees * Float.pi / 180.0, tolerance: 0.001, "M16 door angle opens to sixty degrees")
+check(M16CarEffects.doorOpenAngle(openAmount: 0.5) > M16CarEffects.doorOpenAngle(openAmount: 0.25)
+      && M16CarEffects.doorOpenAngle(openAmount: 0.5) < M16CarEffects.doorOpenAngle(openAmount: 0.75)
+      && M16CarEffects.doorOpenAngle(openAmount: Float.nan) == 0.0,
+      "M16 door angle opens monotonically and handles bad input")
+check(M16CarEffects.enterDoorAmount(progress: 0.0) == 0.0 && M16CarEffects.enterDoorAmount(progress: 1.0) == 0.0
+      && M16CarEffects.enterDoorAmount(progress: 0.35) > 0.95,
+      "M16 entry opens the door at the start and closes it at the end")
+check(M16CarEffects.exitDoorAmount(remaining: 0.0) == 0.0
+      && M16CarEffects.exitDoorAmount(remaining: CharacterRig.enterCarDuration) == 0.0
+      && M16CarEffects.exitDoorAmount(remaining: CharacterRig.enterCarDuration * 0.35) > 0.95,
+      "M16 exit opens the door mid-way and closes it at both ends")
+let m16IdleShake = M16CarEffects.engineIdleShake(time: 0.05, rpm: 850.0, speed: 0.0)
+check(m16IdleShake.isFinite && abs(m16IdleShake) > 0.0 && abs(m16IdleShake) <= M16CarEffects.maxIdleShake
+      && M16CarEffects.engineIdleShake(time: 0.05, rpm: 3500.0, speed: 5.0) == 0.0
+      && M16CarEffects.engineIdleShake(time: Float.nan, rpm: Float.nan, speed: Float.nan).isFinite,
+      "M16 engine idle shake is tiny, bounded and stops once moving")
+check(M16CarEffects.activeEffectCount(braking: false, reversing: false, indicatorOn: false, doorOpen: false, exhaust: false) == 0
+      && M16CarEffects.activeEffectCount(braking: true, reversing: true, indicatorOn: true, doorOpen: true, exhaust: true) <= M16CarEffects.maxActiveEffectsPerCar,
+      "M16 per-car active effect count is capped")
+check(M16CarEffects.maxExhaustPuffsPerFrame <= 8 && M16CarEffects.maxDoorAnimations <= 2
+      && M16CarEffects.maxIndicatorLamps <= 4 && M16CarEffects.maxActiveEffectsPerCar <= 6,
+      "M16 car effect caps stay small")
+
+// District parked cars and traffic-life rules.
+let m16Cars = CarWorld(world: m6World)
+let m16ParkedCars = m16Cars.cars.filter { $0.parked }
+check(m16ParkedCars.count == CarWorld.parkedSpots.count && m16ParkedCars.count == 33,
+      "M16 parked car count stays at thirty-three")
+check(m16Cars.cars[0].kind == .coupe, "M16 first parked car beside the player start stays the coupe")
+var m16DistrictKinds: [M16District: Set<CarKind>] = [:]
+for car in m16ParkedCars {
+    let d = M16TrafficLifeRules.district(forX: car.state.position.x, z: car.state.position.z)
+    m16DistrictKinds[d, default: []].insert(car.kind)
+}
+check(m16DistrictKinds.count == 4, "M16 parked cars cover all four districts")
+check(m16DistrictKinds.values.allSatisfy { !$0.isEmpty }
+      && (m16DistrictKinds[.beach]?.count ?? 0) >= 2
+      && (m16DistrictKinds[.downtown]?.count ?? 0) >= 2
+      && (m16DistrictKinds[.residential]?.count ?? 0) >= 2
+      && (m16DistrictKinds[.industrial]?.count ?? 0) >= 2,
+      "M16 parked car kinds vary by district")
+check(M16District.allCases.count == 4
+      && M16TrafficLifeRules.district(forX: 0.0, z: -500.0) == .beach
+      && M16TrafficLifeRules.district(forX: 0.0, z: 0.0) == .downtown
+      && M16TrafficLifeRules.district(forX: -300.0, z: 0.0) == .residential
+      && M16TrafficLifeRules.district(forX: 300.0, z: 100.0) == .industrial
+      && M16TrafficLifeRules.district(forX: Float.nan, z: Float.infinity) == .downtown,
+      "M16 district lookup maps beach, downtown, residential and industrial points")
+for district in M16District.allCases {
+    let pool = M16TrafficLifeRules.parkedPool(for: district)
+    check(!pool.isEmpty && pool.count <= 6 && CarKind.allCases.contains(pool[0]),
+          "M16 \(district.rawValue) parked pool is non-empty and valid")
+}
+check(M16TrafficLifeRules.parkedKind(forX: 0.0, z: 0.0, index: 0) == .coupe
+      && M16TrafficLifeRules.parkedKind(forX: 0.0, z: -500.0, index: 1) == M16TrafficLifeRules.parkedPool(for: .beach)[1],
+      "M16 parked kind keeps spot zero coupe and maps other spots to the district pool")
+check(M16TrafficLifeRules.shouldStopAtLight(signalRed: true, distanceToStopLine: 5.0, speed: 5.0)
+      && !M16TrafficLifeRules.shouldStopAtLight(signalRed: false, distanceToStopLine: 5.0, speed: 5.0)
+      && !M16TrafficLifeRules.shouldStopAtLight(signalRed: true, distanceToStopLine: 20.0, speed: 5.0)
+      && !M16TrafficLifeRules.shouldStopAtLight(signalRed: true, distanceToStopLine: -3.0, speed: 5.0)
+      && !M16TrafficLifeRules.shouldStopAtLight(signalRed: true, distanceToStopLine: 5.0, speed: 0.0)
+      && !M16TrafficLifeRules.shouldStopAtLight(signalRed: true, distanceToStopLine: Float.nan, speed: Float.nan),
+      "M16 traffic stop rule stops for red lights only inside the lookahead")
+check(M16TrafficLifeRules.queueSpeed(gapAhead: 0.0, currentSpeed: 8.0) <= 0.01
+      && M16TrafficLifeRules.queueSpeed(gapAhead: 100.0, currentSpeed: 5.0) <= CarWorld.trafficSpeed
+      && M16TrafficLifeRules.queueSpeed(gapAhead: Float.nan, currentSpeed: Float.nan) == 0.0,
+      "M16 queue speed closes gaps without exceeding traffic speed")
+checkNear(M16TrafficLifeRules.queueSlot(index: 0), 0.0, tolerance: 0.001, "M16 queue slot zero is at the light")
+checkNear(M16TrafficLifeRules.queueSlot(index: 2), M16TrafficLifeRules.queueSpacing * 2.0, tolerance: 0.001, "M16 queue slots space by the car gap")
+checkNear(M16TrafficLifeRules.queueSlot(index: 99), M16TrafficLifeRules.queueSpacing * Float(M16TrafficLifeRules.maxQueueLength), tolerance: 0.001, "M16 queue slot clamps at the maximum queue length")
+check(M16TrafficLifeRules.queueFits(length: M16TrafficLifeRules.queueSpacing * Float(M16TrafficLifeRules.maxQueueLength))
+      && !M16TrafficLifeRules.queueFits(length: 100.0)
+      && !M16TrafficLifeRules.queueFits(length: Float.nan),
+      "M16 queue fit check caps the queue length")
+check(M16TrafficLifeRules.maxQueueLength <= 5 && M16TrafficLifeRules.maxDistrictShare(districtCount: 8, total: 10) <= 0.8,
+      "M16 traffic queue and district share limits stay bounded")
+check(m16Cars.parkedCount == 33 && m16Cars.trafficCount >= 1 && m16Cars.cars.count == 33 + m16Cars.trafficCount,
+      "M16 CarWorld keeps its parked and traffic pools intact")
+
+// Ambient set pieces and caps.
+check(M16SetPieceKind.allCases.count == 3, "M16 defines bench, beach and performer set piece kinds")
+let m16Ambient = M16AmbientCatalog.defaultPlacements
+check(m16Ambient.count == 14, "M16 default placement has fourteen ambient set pieces")
+check(M16AmbientCatalog.count(of: .benchSeated, in: m16Ambient) == 4
+      && M16AmbientCatalog.count(of: .beachSpot, in: m16Ambient) == 8
+      && M16AmbientCatalog.count(of: .streetPerformer, in: m16Ambient) == 2,
+      "M16 ambient set pieces cover benches, beach spots and performers")
+check(M16AmbientCatalog.withinCaps(m16Ambient, quality: .high) && M16AmbientCatalog.isValid(m16Ambient)
+      && M16AmbientCatalog.caps(for: .high).maxSetPieces <= M16AmbientCatalog.maxSetPieces
+      && M16AmbientCatalog.caps(for: .high).maxSeated <= M16AmbientCatalog.maxSeated
+      && M16AmbientCatalog.caps(for: .high).maxBeachSpots <= M16AmbientCatalog.maxBeachSpots
+      && M16AmbientCatalog.caps(for: .high).maxPerformers <= M16AmbientCatalog.maxPerformers,
+      "M16 ambient placements are finite, in bounds, spaced and within high caps")
+let m16AmbientFocus = SIMD2<Float>(0.0, -490.0)
+let m16VisibleLow = M16AmbientCatalog.visiblePlacements(near: m16AmbientFocus, range: 1000.0, quality: .low)
+let m16VisibleMed = M16AmbientCatalog.visiblePlacements(near: m16AmbientFocus, range: 1000.0, quality: .medium)
+let m16VisibleHigh = M16AmbientCatalog.visiblePlacements(near: m16AmbientFocus, range: 1000.0, quality: .high)
+check(m16VisibleLow.count <= M16AmbientCatalog.caps(for: .low).maxSetPieces
+      && m16VisibleMed.count <= M16AmbientCatalog.caps(for: .medium).maxSetPieces
+      && m16VisibleHigh.count == m16Ambient.count
+      && m16VisibleLow.count < m16VisibleMed.count && m16VisibleMed.count < m16VisibleHigh.count,
+      "M16 ambient set pieces scale down on Low and Medium")
+check(M16AmbientCatalog.withinCaps(m16VisibleLow, quality: .low)
+      && M16AmbientCatalog.withinCaps(m16VisibleMed, quality: .medium)
+      && M16AmbientCatalog.withinCaps(m16VisibleHigh, quality: .high),
+      "M16 visible ambient placements respect every quality cap")
+check(M16AmbientCatalog.count(of: .streetPerformer, in: m16VisibleHigh) <= M16AmbientCatalog.maxPerformers
+      && M16AmbientCatalog.count(of: .benchSeated, in: m16VisibleHigh) <= M16AmbientCatalog.maxSeated
+      && M16AmbientCatalog.visiblePlacements(near: SIMD2<Float>(0.0, -490.0), range: 5.0, quality: .high).isEmpty
+      && M16AmbientCatalog.visiblePlacements(near: SIMD2<Float>(Float.nan, 0.0), range: Float.nan, quality: .low).isEmpty,
+      "M16 ambient visibility filters by range and handles bad focus or range")
+var m16BadAmbient = m16Ambient
+m16BadAmbient[0].x = Float.nan
+check(!M16AmbientCatalog.isValid(m16BadAmbient), "M16 ambient validity rejects non-finite placements")
+
+// Performance guard and switchable effects.
+check(M16PerformanceGuard.mipmapsEnabled && M16PerformanceGuard.allAtlasTiersWithinBudget()
+      && M16PerformanceGuard.usesSmallerAtlasOnLowAndMedium(),
+      "M16 atlas guard keeps mipmaps, per-tier budgets and smaller Low and Medium atlases")
+checkEqual(M16PerformanceGuard.maxAppBytes, 1_000_000_000, "M16 app memory cap is one gigabyte")
+check(GraphicsQuality.allCases.allSatisfy { q in
+    let bytes = M16PerformanceGuard.atlasBytes(for: q)
+    let cap = M16PerformanceGuard.atlasCapBytes(for: q)
+    return bytes > 0 && bytes <= cap && cap < M16PerformanceGuard.maxAppBytes
+        && M16PerformanceGuard.fitsAtlasBudget(q)
+}, "M16 every quality atlas stays inside its byte budget and the app cap")
+let m16LowDim = M16PerformanceGuard.budget(for: .low).atlasDimension
+let m16MedDim = M16PerformanceGuard.budget(for: .medium).atlasDimension
+let m16HighDim = M16PerformanceGuard.budget(for: .high).atlasDimension
+check(m16LowDim < m16MedDim && m16MedDim < m16HighDim
+      && M16PerformanceGuard.atlasBytes(for: .low) < M16PerformanceGuard.atlasBytes(for: .medium)
+      && M16PerformanceGuard.atlasBytes(for: .medium) < M16PerformanceGuard.atlasBytes(for: .high),
+      "M16 Low and Medium atlases are smaller in dimensions and bytes")
+check(M16PerformanceGuard.motionBlurScale(for: .low) < M16PerformanceGuard.motionBlurScale(for: .medium)
+      && M16PerformanceGuard.motionBlurScale(for: .medium) < M16PerformanceGuard.motionBlurScale(for: .high)
+      && M16PerformanceGuard.bloomScale(for: .low) < M16PerformanceGuard.bloomScale(for: .medium)
+      && M16PerformanceGuard.bloomScale(for: .medium) < M16PerformanceGuard.bloomScale(for: .high)
+      && M16PerformanceGuard.shakeScale(for: .low) < M16PerformanceGuard.shakeScale(for: .medium)
+      && M16PerformanceGuard.shakeScale(for: .medium) < M16PerformanceGuard.shakeScale(for: .high),
+      "M16 motion blur, bloom and shake scales get lighter on Medium and Low")
+check(M16PerformanceGuard.motionBlurStrength(base: 0.6, speedNorm: 1.0, quality: .low, enabled: true) > 0.0
+      && M16PerformanceGuard.motionBlurStrength(base: 0.6, speedNorm: 1.0, quality: .low, enabled: true)
+        < M16PerformanceGuard.motionBlurStrength(base: 0.6, speedNorm: 1.0, quality: .high, enabled: true)
+      && M16PerformanceGuard.motionBlurStrength(base: 0.6, speedNorm: 1.0, quality: .high, enabled: false) == 0.0
+      && M16PerformanceGuard.bloomIntensityScale(quality: .low, enabled: true) < M16PerformanceGuard.bloomIntensityScale(quality: .high, enabled: true)
+      && M16PerformanceGuard.bloomIntensityScale(quality: .high, enabled: false) == 0.0,
+      "M16 motion blur and bloom strength scale down on Low and switch off cleanly")
+let m16ShakeLow = M16PerformanceGuard.shakeOffset(time: 0.37, speedNorm: 0.8, aiming: false, quality: .low, enabled: true)
+let m16ShakeHigh = M16PerformanceGuard.shakeOffset(time: 0.37, speedNorm: 0.8, aiming: false, quality: .high, enabled: true)
+let m16ShakeOff = M16PerformanceGuard.shakeOffset(time: 0.37, speedNorm: 0.8, aiming: false, quality: .high, enabled: false)
+check(m16ShakeOff == SIMD2<Float>(0.0, 0.0) && simd_length(m16ShakeLow) <= simd_length(m16ShakeHigh) + 0.0001
+      && m16ShakeLow.x.isFinite && m16ShakeLow.y.isFinite,
+      "M16 camera shake is lighter on Low and switches off cleanly")
+let m16AnimatedLow = M16PerformanceGuard.maxAnimatedCharacters(for: .low)
+let m16AnimatedMed = M16PerformanceGuard.maxAnimatedCharacters(for: .medium)
+let m16AnimatedHigh = M16PerformanceGuard.maxAnimatedCharacters(for: .high)
+check(m16AnimatedLow < m16AnimatedMed && m16AnimatedMed < m16AnimatedHigh
+      && m16AnimatedHigh <= M9PrototypeBudget.maxSkinnedInstances
+      && M16PerformanceGuard.maxAmbientSetPieces(for: .low) < M16PerformanceGuard.maxAmbientSetPieces(for: .medium)
+      && M16PerformanceGuard.maxAmbientSetPieces(for: .medium) < M16PerformanceGuard.maxAmbientSetPieces(for: .high)
+      && M16PerformanceGuard.maxCarEffects(for: .low) < M16PerformanceGuard.maxCarEffects(for: .medium)
+      && M16PerformanceGuard.maxCarEffects(for: .medium) < M16PerformanceGuard.maxCarEffects(for: .high),
+      "M16 animated character, ambient prop and car effect caps rise by quality tier")
+check(M9PrototypeBudget.maxSkinnedInstances == 160 && M16AnimationCatalog.maxSkinnedInstances == 160,
+      "M16 skinned instance budget stays at one hundred sixty")
+let m16DefaultSettings = RenderSettings()
+check(m16DefaultSettings.motionBlurEnabled && m16DefaultSettings.bloomEnabled && m16DefaultSettings.cameraShakeEnabled,
+      "M16 motion blur, bloom and camera shake switches default on")
+let m16GraphicsSuite = "vice.selftest.m16.graphics"
+if let m16GraphicsDB = UserDefaults(suiteName: m16GraphicsSuite) {
+    m16GraphicsDB.removePersistentDomain(forName: m16GraphicsSuite)
+    let m16Store = GraphicsSettingsStore(defaults: m16GraphicsDB)
+    var m16Saved = RenderSettings()
+    m16Saved.quality = .low
+    m16Saved.motionBlurEnabled = false
+    m16Saved.bloomEnabled = false
+    m16Saved.cameraShakeEnabled = false
+    m16Store.save(m16Saved)
+    let m16Loaded = m16Store.load()
+    check(m16Loaded.quality == .low && !m16Loaded.motionBlurEnabled && !m16Loaded.bloomEnabled && !m16Loaded.cameraShakeEnabled,
+          "M16 effect switches and quality round-trip through the graphics settings store")
+    _ = m16Loaded.clamped()
+    m16GraphicsDB.removePersistentDomain(forName: m16GraphicsSuite)
+} else {
+    check(false, "M16 graphics settings test suite could not be created")
+}
+let m16RendererPath = FileManager.default.currentDirectoryPath + "/Vice/Renderer/Renderer.swift"
+if let m16RendererSource = try? String(contentsOfFile: m16RendererPath, encoding: .utf8) {
+    check(m16RendererSource.contains("M16CarEffects")
+          && m16RendererSource.contains("M16AmbientCatalog")
+          && m16RendererSource.contains("M16PerformanceGuard")
+          && m16RendererSource.contains("recoilTimer = M16AnimationCatalog.recoilDuration"),
+          "M16 renderer wires car effects, ambient actors, recoil and the performance guard")
+} else {
+    check(false, "M16 Renderer.swift is readable for the integration check")
+}
+let m16PedSourcePath = FileManager.default.currentDirectoryPath + "/Vice/Core/PedestrianWorld.swift"
+if let m16PedSource = try? String(contentsOfFile: m16PedSourcePath, encoding: .utf8) {
+    check(m16PedSource.contains("M16CrowdRules") && m16PedSource.contains("m16PhoneCall")
+          && m16PedSource.contains("m16DodgeTimer") && m16PedSource.contains("m16FleeTimer"),
+          "M16 pedestrian world wires crowd reactions and phone-call flags")
+} else {
+    check(false, "M16 PedestrianWorld.swift is readable for the integration check")
+}
+
 // MARK: - M13.1 layout source-order self-test
 
 let layoutRoot = FileManager.default.currentDirectoryPath
@@ -6902,9 +7424,9 @@ if let safetySource = try? String(contentsOfFile: layoutSafetyPath, encoding: .u
 
 
 if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14 self-test passed: \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16 self-test passed: \(totalChecks) checks")
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }

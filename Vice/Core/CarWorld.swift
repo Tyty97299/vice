@@ -245,9 +245,7 @@ struct CarWorld {
         built.reserveCapacity(CarWorld.parkedSpots.count + CarWorld.trafficEntries.count)
 
         for (index, spot) in CarWorld.parkedSpots.enumerated() {
-            let kind = CarWorld.parkedKinds.isEmpty
-                ? CarKind.coupe
-                : CarWorld.parkedKinds[index % CarWorld.parkedKinds.count]
+            let kind = M16TrafficLifeRules.parkedKind(forX: spot.x, z: spot.z, index: index)
             let definition = CarCatalog.definition(for: kind)
             let state = VehiclePhysics.initialState(
                 definition: definition,

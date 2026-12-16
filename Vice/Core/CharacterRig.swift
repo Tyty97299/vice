@@ -37,6 +37,17 @@ struct CharacterAnimationState: Equatable {
     /// M14: firearm hold and crouched aiming blends.
     var gunHoldBlend: Float = 0.0
     var crouchBlend: Float = 0.0
+    /// M16: strafing, shotgun stance, recoil, flinch and crowd reactions.
+    var strafeBlend: Float = 0.0
+    var strafeDirection: Float = 0.0
+    var shotgunAimBlend: Float = 0.0
+    var recoilTimer: Float = 0.0
+    var flinchTimer: Float = 0.0
+    var dodgeBlend: Float = 0.0
+    var fleeBlend: Float = 0.0
+    var phoneCallBlend: Float = 0.0
+    var performerBlend: Float = 0.0
+    var sitLeanBlend: Float = 0.0
 }
 
 struct CharacterPartInstance {
@@ -72,7 +83,11 @@ enum CharacterRig {
         deltaTime: Float,
         landed: Bool,
         gunHoldTarget: Float = 0.0,
-        crouchTarget: Float = 0.0
+        crouchTarget: Float = 0.0,
+        strafeTarget: Float = 0.0,
+        aimShotgun: Bool = false,
+        recoilTriggered: Bool = false,
+        flinchTriggered: Bool = false
     ) -> CharacterAnimationState {
         let dt = min(max(deltaTime.isFinite ? deltaTime : 0.0, 0.0), 0.1)
         var next = current
@@ -112,6 +127,21 @@ enum CharacterRig {
         next.exitCarBlend = approach(current.exitCarBlend, 0.0, dt: dt, rate: 3.2)
         next.gunHoldBlend = approach(current.gunHoldBlend, clamp01(gunHoldTarget), dt: dt, rate: 7.5)
         next.crouchBlend = approach(current.crouchBlend, clamp01(crouchTarget), dt: dt, rate: 7.0)
+        // M16: strafing only while grounded and moving; shotgun stance follows
+        // the equipped firearm; recoil and flinch are short one-shot kicks.
+        let strafeTargetValue = state.grounded ? clamp(strafeTarget.isFinite ? strafeTarget : 0.0, min: -1.0, max: 1.0) : 0.0
+        next.strafeDirection = approach(current.strafeDirection, strafeTargetValue, dt: dt, rate: M16AnimationCatalog.strafeRate)
+        let strafeAmount: Float = abs(strafeTargetValue) > 0.05 && speed > 0.25 ? abs(strafeTargetValue) : 0.0
+        next.strafeBlend = approach(current.strafeBlend, strafeAmount, dt: dt, rate: M16AnimationCatalog.strafeRate)
+        let shotgunTarget: Float = (aimShotgun && gunHoldTarget > 0.5) ? 1.0 : 0.0
+        next.shotgunAimBlend = approach(current.shotgunAimBlend, shotgunTarget, dt: dt, rate: 7.0)
+        next.recoilTimer = recoilTriggered ? M16AnimationCatalog.recoilDuration : max(0.0, current.recoilTimer - dt)
+        next.flinchTimer = flinchTriggered ? M16AnimationCatalog.flinchDuration : max(0.0, current.flinchTimer - dt)
+        next.dodgeBlend = approach(current.dodgeBlend, 0.0, dt: dt, rate: 9.0)
+        next.fleeBlend = approach(current.fleeBlend, 0.0, dt: dt, rate: 7.0)
+        next.phoneCallBlend = approach(current.phoneCallBlend, 0.0, dt: dt, rate: 5.0)
+        next.performerBlend = approach(current.performerBlend, 0.0, dt: dt, rate: 5.0)
+        next.sitLeanBlend = approach(current.sitLeanBlend, 0.0, dt: dt, rate: 4.0)
         if landed && state.grounded {
             next.landingTimer = landingDuration
         } else {
@@ -162,7 +192,13 @@ enum CharacterRig {
         carryTarget: Float,
         turnRate: Float = 0.0,
         sitTarget: Float = 0.0,
-        footstepScale: Float = 1.0
+        footstepScale: Float = 1.0,
+        dodgeTarget: Float = 0.0,
+        fleeTarget: Float = 0.0,
+        phoneCallTarget: Float = 0.0,
+        performerTarget: Float = 0.0,
+        sitLeanTarget: Float = 0.0,
+        flinchTriggered: Bool = false
     ) -> CharacterAnimationState {
         let dt = min(max(deltaTime.isFinite ? deltaTime : 0.0, 0.0), 0.1)
         var next = current
@@ -194,6 +230,16 @@ enum CharacterRig {
         next.fallBlend = approach(current.fallBlend, 0.0, dt: dt, rate: 6.0)
         next.getUpTimer = max(0.0, current.getUpTimer - dt)
         next.turnLean = approach(current.turnLean, clamp(turnRate, min: -0.35, max: 0.35), dt: dt, rate: 5.0)
+        next.strafeBlend = approach(current.strafeBlend, 0.0, dt: dt, rate: M16AnimationCatalog.strafeRate)
+        next.strafeDirection = approach(current.strafeDirection, 0.0, dt: dt, rate: M16AnimationCatalog.strafeRate)
+        next.shotgunAimBlend = approach(current.shotgunAimBlend, 0.0, dt: dt, rate: 7.0)
+        next.recoilTimer = max(0.0, current.recoilTimer - dt)
+        next.flinchTimer = flinchTriggered ? M16AnimationCatalog.flinchDuration : max(0.0, current.flinchTimer - dt)
+        next.dodgeBlend = approach(current.dodgeBlend, clamp01(dodgeTarget), dt: dt, rate: 9.0)
+        next.fleeBlend = approach(current.fleeBlend, clamp01(fleeTarget), dt: dt, rate: 7.0)
+        next.phoneCallBlend = approach(current.phoneCallBlend, clamp01(phoneCallTarget), dt: dt, rate: 5.0)
+        next.performerBlend = approach(current.performerBlend, clamp01(performerTarget), dt: dt, rate: 5.0)
+        next.sitLeanBlend = approach(current.sitLeanBlend, clamp01(sitLeanTarget), dt: dt, rate: 4.0)
         return next
     }
 
@@ -303,6 +349,17 @@ enum CharacterRig {
         let sprintW = move * jog * sprint
         let landT = clamp01(animation.landingTimer / landingDuration)
         let land = smooth(landT) * (1.0 - air)
+        // M16 reaction and ambient pose weights.
+        let strafe = clamp01(animation.strafeBlend) * (1.0 - enter) * (1.0 - sit) * (1.0 - 0.7 * fall)
+        let strafeDir = clamp(animation.strafeDirection, min: -1.0, max: 1.0)
+        let shotgun = clamp01(animation.shotgunAimBlend) * gun
+        let recoil = M16PoseRules.recoilKick(timer: animation.recoilTimer) * (1.0 - enter) * (1.0 - sit)
+        let flinch = M16PoseRules.flinchKick(timer: animation.flinchTimer) * (1.0 - enter) * (1.0 - 0.5 * sit)
+        let dodge = clamp01(animation.dodgeBlend) * (1.0 - enter) * (1.0 - sit)
+        let flee = clamp01(animation.fleeBlend) * (1.0 - enter) * (1.0 - sit)
+        let phoneCall = clamp01(animation.phoneCallBlend) * (1.0 - enter) * (1.0 - 0.5 * sit)
+        let performer = clamp01(animation.performerBlend) * (1.0 - enter) * (1.0 - sit)
+        let sitLean = clamp01(animation.sitLeanBlend) * sit
 
         let breath = sinf(idleTime * 1.65)
         let shift = sinf(idleTime * 0.55)
@@ -328,6 +385,14 @@ enum CharacterRig {
         var headPitch = -0.03 - 0.012 * breath * breathWeight - 0.55 * leanMove
         var headYaw = 0.075 * sinf(idleTime * 0.33) * idleW - 0.04 * move * sinf(phase)
         var headRoll = 0.010 * shift * breathWeight
+        // M16 idle life: slow weight shifts and looking around while standing.
+        let idleLook = sinf(idleTime * 0.41) * sinf(idleTime * 0.17 + 0.6) * idleW
+        let idleSway = sinf(idleTime * 0.23) * idleW
+        headYaw += M16AnimationCatalog.idleLookAmplitude * idleLook
+        headPitch += 0.025 * sinf(idleTime * 0.29) * idleW
+        hipShiftX += M16AnimationCatalog.idleWeightShiftAmplitude * idleSway
+        hipsOffsetY += 0.004 * sinf(idleTime * 0.71) * idleW
+        torsoRoll += 0.012 * idleSway
 
         // M9 torso lean into turns and head look-at offsets.
         let lean = clamp(animation.turnLean, min: -0.45, max: 0.45)
@@ -391,6 +456,7 @@ enum CharacterRig {
         if phonePose > 0.0001 {
             armForwardR = mix(armForwardR, 0.58, phonePose)
             elbowBendR = mix(elbowBendR, 1.86, phonePose)
+            headPitch += 0.10 * phonePose
         }
         let carryPose = clamp01(animation.carryBlend) * (1.0 - enter)
         if carryPose > 0.0001 {
@@ -432,6 +498,14 @@ enum CharacterRig {
             elbowBendL = mix(elbowBendL, 0.52, st)
             elbowBendR = mix(elbowBendR, 0.52, st)
             legOutExtra = mix(legOutExtra, 0.08, st)
+        }
+        // M16 seated lean: lean forward or back on a bench or beach chair.
+        if sitLean > 0.0001 {
+            torsoPitch = mix(torsoPitch, 0.10 + 0.24 * sitLean, sitLean)
+            torsoRoll += 0.07 * sitLean * sinf(idleTime * 0.5)
+            headPitch -= 0.06 * sitLean
+            armForwardL = mix(armForwardL, 0.05, sitLean * 0.6)
+            elbowBendL = mix(elbowBendL, 0.82, sitLean * 0.6)
         }
 
         // M9 fall pose: torso rocks back, arms spread, knees bend.
@@ -504,16 +578,109 @@ enum CharacterRig {
             kneeBendL += 0.52 * c
             kneeBendR += 0.52 * c
         }
-        // M14 gun-holding pose: both arms forward, elbows bent, torso turned.
+        // M14 gun-holding pose with M16 pistol and shotgun stances.
         if gun > 0.0001 {
             let g = gun
-            torsoYaw = mix(torsoYaw, -0.10, g)
-            armForwardL = mix(armForwardL, 0.78, g)
-            armForwardR = mix(armForwardR, 0.86, g)
-            elbowBendL = mix(elbowBendL, 1.05, g)
-            elbowBendR = mix(elbowBendR, 1.18, g)
+            let sgBlend: Float = g > 0.0001 ? min(max(shotgun / g, 0.0), 1.0) : 0.0
+            let aim = M16AimRules.stance(shotgunBlend: sgBlend, crouchBlend: 0.0)
+            torsoYaw = mix(torsoYaw, aim.torsoYaw, g)
+            armForwardL = mix(armForwardL, aim.armForwardLeft, g)
+            armForwardR = mix(armForwardR, aim.armForwardRight, g)
+            elbowBendL = mix(elbowBendL, aim.elbowLeft, g)
+            elbowBendR = mix(elbowBendR, aim.elbowRight, g)
             armOut = mix(armOut, 0.18, g)
             headPitch = mix(headPitch, -0.04, g)
+            hipsOffsetY -= aim.hipDrop * g * 0.75
+            legOutExtra += aim.stanceWidth * g
+            thighForwardL += 0.08 * shotgun
+            thighForwardR += 0.05 * shotgun
+            kneeBendL += 0.10 * shotgun
+            kneeBendR += 0.10 * shotgun
+        }
+        // M16 pistol or shotgun recoil reaction: short kick back through the arms.
+        if recoil > 0.0001 {
+            let r = recoil
+            torsoPitch -= 0.10 * r * (0.4 + 0.6 * gun)
+            headPitch += 0.045 * r
+            armForwardL = mix(armForwardL, armForwardL - 0.12, r)
+            armForwardR = mix(armForwardR, armForwardR - 0.16, r)
+            elbowBendL = mix(elbowBendL, elbowBendL - 0.08, r)
+            elbowBendR = mix(elbowBendR, elbowBendR - 0.10, r)
+            hipsOffsetY += 0.008 * r
+        }
+        // M16 hit flinch: torso and head jerk sideways and knees soften.
+        if flinch > 0.0001 {
+            let f = flinch
+            torsoPitch += 0.10 * f
+            torsoRoll += 0.16 * f
+            headRoll += 0.14 * f
+            torsoYaw += 0.08 * f
+            hipsOffsetY -= 0.035 * f
+            thighForwardL += 0.12 * f
+            thighForwardR += 0.12 * f
+            kneeBendL += 0.20 * f
+            kneeBendR += 0.20 * f
+            armForwardL -= 0.10 * f
+            armForwardR -= 0.08 * f
+            elbowBendL += 0.18 * f
+            elbowBendR += 0.16 * f
+        }
+        // M16 strafe: lead leg reaches sideways, torso and arms counterbalance.
+        if strafe > 0.0001 {
+            let sWeight = strafe
+            let leadLeft = (1.0 - strafeDir) * 0.5 * sWeight
+            let leadRight = (1.0 + strafeDir) * 0.5 * sWeight
+            legOutExtra += 0.10 * sWeight
+            hipsRoll += 0.06 * strafeDir * sWeight
+            torsoRoll -= 0.05 * strafeDir * sWeight
+            torsoYaw += 0.10 * strafeDir * sWeight
+            armOut += 0.13 * sWeight
+            thighForwardL += 0.10 * leadLeft + 0.03 * leadRight
+            thighForwardR += 0.10 * leadRight + 0.03 * leadLeft
+            kneeBendL += 0.16 * leadLeft + 0.06 * leadRight
+            kneeBendR += 0.16 * leadRight + 0.06 * leadLeft
+        }
+        // M16 phone call: right hand at the ear with a slight head tilt.
+        if phoneCall > 0.0001 {
+            let pc = phoneCall
+            armForwardR = mix(armForwardR, 1.10, pc)
+            elbowBendR = mix(elbowBendR, 2.20, pc)
+            armOut = mix(armOut, 0.02, pc)
+            headRoll += 0.10 * pc
+            headYaw += 0.05 * pc
+        }
+        // M16 street performer: strumming and waving arms with a sway.
+        if performer > 0.0001 {
+            let pf = performer
+            let strum = sinf(idleTime * 5.2)
+            armForwardL = mix(armForwardL, 0.95 + 0.12 * strum, pf)
+            elbowBendL = mix(elbowBendL, 1.55 + 0.25 * strum, pf)
+            armForwardR = mix(armForwardR, 0.80 - 0.10 * strum, pf)
+            elbowBendR = mix(elbowBendR, 1.35 - 0.20 * strum, pf)
+            torsoYaw += 0.10 * strum * pf
+            hipsRoll += 0.05 * strum * pf
+            headPitch += 0.06 * sinf(idleTime * 2.6) * pf
+        }
+        // M16 dodging a fight or fleeing gunfire.
+        if dodge > 0.0001 {
+            let d = dodge
+            torsoRoll += 0.22 * d
+            hipsOffsetY -= 0.08 * d
+            thighForwardL += 0.20 * d
+            thighForwardR += 0.16 * d
+            kneeBendL += 0.30 * d
+            kneeBendR += 0.24 * d
+            armForwardL = mix(armForwardL, 0.55, d)
+            armForwardR = mix(armForwardR, 0.42, d)
+            elbowBendL = mix(elbowBendL, 1.15, d)
+            elbowBendR = mix(elbowBendR, 1.05, d)
+            armOut += 0.14 * d
+        }
+        if flee > 0.0001 {
+            let fl = flee
+            torsoPitch += 0.12 * fl
+            headYaw += 0.22 * fl
+            armOut += 0.08 * fl
         }
 
         // M9 joint limits: every joint stays inside its authored range so

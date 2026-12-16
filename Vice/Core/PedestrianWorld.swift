@@ -54,6 +54,11 @@ struct Pedestrian {
     var combatReaction: HitReactionState = HitReactionState()
     var gunReaction: CivilianGunReaction? = nil
     var gunReactionTimer: Float = 0.0
+    /// M16 reaction timers and phone-call pose flag.
+    var m16DodgeTimer: Float = 0.0
+    var m16FleeTimer: Float = 0.0
+    var m16LastHitSerial: Int = 0
+    var m16PhoneCall: Bool = false
 }
 
 struct PedestrianCombatOutcome: Equatable {
@@ -298,6 +303,10 @@ struct PedestrianWorld {
                 ped.sidestepTimer = 0.0
                 ped.currentSpeed = 0.0
                 ped.isCrossing = false
+                ped.m16DodgeTimer = 0.0
+                ped.m16FleeTimer = 0.0
+                ped.m16LastHitSerial = 0
+                ped.m16PhoneCall = ped.hasPhone && (pedIndex % 7 == 1)
                 var start = PedestrianWorld.formationPosition(
                     anchor: spec.startAnchor, yaw: startYaw, side: side, back: back
                 )
@@ -795,6 +804,10 @@ struct PedestrianWorld {
             var ped = peds[pedIndex]
             ped.hurtCooldown = max(0.0, ped.hurtCooldown - dt)
             ped.combatReaction.update(deltaTime: dt)
+            ped.m16DodgeTimer = max(0.0, ped.m16DodgeTimer - dt)
+            ped.m16FleeTimer = max(0.0, ped.m16FleeTimer - dt)
+            let m16FlinchNow = ped.combatReaction.serial != ped.m16LastHitSerial
+            if m16FlinchNow { ped.m16LastHitSerial = ped.combatReaction.serial }
             if ped.gunReactionTimer > 0.0 {
                 ped.gunReactionTimer = max(0.0, ped.gunReactionTimer - dt)
                 if ped.gunReactionTimer <= 0.0 { ped.gunReaction = nil }
@@ -825,7 +838,10 @@ struct PedestrianWorld {
                     carryTarget: ped.hasBag ? 1.0 : 0.0,
                     turnRate: 0.0,
                     sitTarget: 1.0,
-                    footstepScale: arch.cadenceScale
+                    footstepScale: arch.cadenceScale,
+                    phoneCallTarget: (ped.hasPhone && ped.m16PhoneCall) ? 1.0 : 0.0,
+                    sitLeanTarget: ped.hasPhone ? 0.25 : 0.10,
+                    flinchTriggered: m16FlinchNow
                 )
                 ped.isCrossing = false
                 peds[pedIndex] = ped
@@ -850,10 +866,9 @@ struct PedestrianWorld {
                     let probe = carCenter + offset
                     let delta = prev - probe
                     let dist = simd_length(delta)
-                    let danger = carRadius + 5.2
+                    let danger = carRadius + M16CrowdRules.carDangerRadius
                     guard dist < danger else { continue }
-                    let approachingClose = carSpeed > 0.5 || dist < carRadius + 2.0
-                    guard approachingClose else { continue }
+                    guard M16CrowdRules.shouldStepBack(carSpeed: carSpeed, distance: dist - carRadius) else { continue }
                     startle = true
                     let away: SIMD2<Float>
                     if dist > 0.001 {
@@ -872,10 +887,11 @@ struct PedestrianWorld {
             }
             if startle {
                 ped.hurryTimer = max(ped.hurryTimer, 1.35)
+                ped.m16DodgeTimer = max(ped.m16DodgeTimer, M16CrowdRules.dodgeDuration)
                 if simd_length(pushDir) > 0.001 {
                     let dir = simd_normalize(pushDir)
-                    ped.sidestep = ped.sidestep * 0.5 + dir * 2.4
-                    ped.sidestepTimer = max(ped.sidestepTimer, 0.55)
+                    ped.sidestep = ped.sidestep * 0.5 + dir * M16CrowdRules.stepBackSpeed
+                    ped.sidestepTimer = max(ped.sidestepTimer, M16CrowdRules.stepBackDuration)
                 }
             } else {
                 ped.hurryTimer = max(0.0, ped.hurryTimer - dt)
@@ -883,6 +899,19 @@ struct PedestrianWorld {
                 if ped.sidestepTimer <= 0.0 {
                     ped.sidestep *= expf(-6.0 * dt)
                 }
+            }
+
+            // M16: dodge away from a nearby fight and turn the head toward
+            // the player when close enough to notice them.
+            let playerDelta = focus - prev
+            let playerDist = simd_length(playerDelta)
+            let fightActive = ped.combatReaction.kind != .none || ped.hurtCooldown > 0.0
+            if M16CrowdRules.shouldDodgeFight(playerDistance: playerDist, fightActive: fightActive),
+               playerDist > 0.001 {
+                let away = playerDelta / playerDist
+                ped.sidestep = ped.sidestep * 0.6 - away * M16CrowdRules.dodgeSpeed
+                ped.sidestepTimer = max(ped.sidestepTimer, 0.50)
+                ped.m16DodgeTimer = max(ped.m16DodgeTimer, M16CrowdRules.dodgeDuration)
             }
 
             // M9 phone stops and crosswalk waits. Hurrying cancels both.
@@ -965,6 +994,12 @@ struct PedestrianWorld {
             let phoneTarget: Float = ((ped.hasPhone && !hurried) || (phonePause && ped.hasPhone)) ? 1.0 : 0.0
             let carryTarget: Float = ped.hasBag ? 1.0 : 0.0
             let animSpeed = holding ? 0.0 : max(ped.currentSpeed, hurried ? 2.9 : 0.0)
+            let lookTarget: Float = (!hurried && playerDist < M16CrowdRules.lookRadius)
+                ? M16CrowdRules.lookYaw(toX: playerDelta.x, toZ: playerDelta.y, yaw: ped.yaw)
+                : 0.0
+            ped.animation = CharacterRig.updatedLookAt(ped.animation, targetYaw: lookTarget, targetPitch: 0.02, deltaTime: dt)
+            let phoneCallTarget: Float = (ped.hasPhone && ped.m16PhoneCall && (phonePause || group.isBusStop)) ? 1.0 : 0.0
+            let fleeTarget: Float = (ped.gunReaction == .flee || ped.m16FleeTimer > 0.0) ? 1.0 : 0.0
             ped.animation = CharacterRig.updatedCrowdAnimation(
                 ped.animation,
                 speed: animSpeed,
@@ -974,7 +1009,13 @@ struct PedestrianWorld {
                 carryTarget: carryTarget,
                 turnRate: turnRate,
                 sitTarget: 0.0,
-                footstepScale: arch.cadenceScale * (0.9 + 0.1 * arch.strideScale)
+                footstepScale: arch.cadenceScale * (0.9 + 0.1 * arch.strideScale),
+                dodgeTarget: ped.m16DodgeTimer > 0.0 ? 1.0 : 0.0,
+                fleeTarget: fleeTarget,
+                phoneCallTarget: phoneCallTarget,
+                performerTarget: 0.0,
+                sitLeanTarget: 0.0,
+                flinchTriggered: m16FlinchNow
             )
             peds[pedIndex] = ped
         }
@@ -1102,6 +1143,10 @@ struct PedestrianWorld {
             if reaction == .callPolice { called += 1 }
             peds[i].gunReaction = reaction
             peds[i].gunReactionTimer = 7.0
+            if reaction == .flee {
+                peds[i].m16FleeTimer = M16CrowdRules.fleeHurryTime
+                peds[i].hurryTimer = max(peds[i].hurryTimer, M16CrowdRules.fleeHurryTime)
+            }
         }
         return called
     }

@@ -656,25 +656,30 @@ enum VehiclePhysics {
         ))
     }
 
-    /// Local wheel matrix: translate to the hub, spin around the local X axle,
-    /// then scale the unit wheel prototype (width, radius, radius).
+    /// Local wheel matrix: translate to the hub, steer around the vertical
+    /// axis, spin around the local X axle, then scale the unit wheel prototype
+    /// (width, radius, radius). M16 adds the optional steering angle.
     static func wheelMatrix(
         x: Float,
         y: Float,
         z: Float,
         width: Float,
         radius: Float,
-        spin: Float
+        spin: Float,
+        steer: Float = 0.0
     ) -> simd_float4x4 {
         let w = width.isFinite ? max(width, 0.01) : 0.24
         let r = radius.isFinite ? max(radius, 0.05) : 0.34
         let angle = spin.isFinite ? spin : 0.0
+        let steerAngle = steer.isFinite ? steer : 0.0
         let c = cosf(angle)
         let s = sinf(angle)
+        let cs = cosf(steerAngle)
+        let ss = sinf(steerAngle)
         return simd_float4x4(columns: (
-            SIMD4<Float>(w, 0.0, 0.0, 0.0),
+            SIMD4<Float>(w * cs, 0.0, -w * ss, 0.0),
             SIMD4<Float>(0.0, c * r, s * r, 0.0),
-            SIMD4<Float>(0.0, -s * r, c * r, 0.0),
+            SIMD4<Float>(ss * c * r, -s * r, cs * c * r, 0.0),
             SIMD4<Float>(x, y, z, 1.0)
         ))
     }

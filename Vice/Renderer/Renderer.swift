@@ -333,6 +333,8 @@ final class Renderer {
     private var pendingExit = false
     private var pendingEnterCarIndex: Int? = nil
     private var enterCarProgress: Float = 0.0
+    private var exitDoorCarIndex: Int? = nil
+    private var exitDoorTimer: Float = 0.0
     private var enterCarStartPosition = SIMD3<Float>(0.0, 0.0, 0.0)
     // M13 combat, weapons, pooled effects and lay-low state.
     private var meleeState = MeleeState()
@@ -1247,6 +1249,8 @@ final class Renderer {
         characterAnimation = anim
         pendingEnterCarIndex = nil
         enterCarProgress = 0.0
+        exitDoorCarIndex = nil
+        exitDoorTimer = 0.0
         nearCarIndex = nil
     }
 
@@ -2242,6 +2246,7 @@ final class Renderer {
         let quality = settings.quality
         let blinkOn = sinf(lastElapsed * 9.0) > 0.0
         var damagePiecesThisFrame = 0
+        var exhaustDrawn = 0
 
         func addDamage(_ proto: Int, _ matrix: simd_float4x4) {
             guard damagePiecesThisFrame < M11DamageBudget.maxPiecesPerFrame else { return }
@@ -2255,7 +2260,18 @@ final class Renderer {
             let damage = car.damageState
             let effects = VehicleDamageRules.effects(for: damage)
             let bodyProto = CityProto.car(kindIndex: car.kind.rawValue)
-            let body = VehiclePhysics.bodyTransform(state: state, definition: def)
+            let isDriven = drivenCarIndex != nil && drivenCarIndex == index
+            var body = VehiclePhysics.bodyTransform(state: state, definition: def)
+            if isDriven {
+                let idleShake = M16CarEffects.engineIdleShake(
+                    time: lastElapsed, rpm: state.rpm, speed: state.speed
+                )
+                if abs(idleShake) > 0.00001 {
+                    body = body * VehiclePhysics.localMatrix(
+                        x: 0.0, y: idleShake, z: 0.0, scaleX: 1.0, scaleY: 1.0, scaleZ: 1.0
+                    )
+                }
+            }
             grouped[bodyProto, default: []].append(body)
             addM14ContactShadow(
                 into: &grouped, x: state.position.x, z: state.position.z,
@@ -2273,7 +2289,8 @@ final class Renderer {
                     let wob = wobble > 0.0 ? sinf(lastElapsed * 31.0 + sz * 2.0) * wobble * 0.5 : 0.0
                     let wheel = VehiclePhysics.wheelMatrix(
                         x: 0.0, y: def.wheelRadius + abs(wob), z: sz * axleZ,
-                        width: wheelWidth, radius: def.wheelRadius, spin: state.wheelSpin + wob
+                        width: wheelWidth, radius: def.wheelRadius, spin: state.wheelSpin + wob,
+                        steer: sz > 0.0 ? M16CarEffects.wheelSteerAngle(steering: state.steering) : 0.0
                     )
                     grouped[CityProto.carWheel, default: []].append(body * wheel)
                 }
@@ -2283,7 +2300,8 @@ final class Renderer {
                         let wob = wobble > 0.0 ? sinf(lastElapsed * 29.0 + sx * 1.7 + sz * 2.3) * wobble * 0.35 : 0.0
                         let wheel = VehiclePhysics.wheelMatrix(
                             x: sx * wheelX + wob * 0.5, y: def.wheelRadius + abs(wob) * 0.4, z: sz * axleZ,
-                            width: wheelWidth, radius: def.wheelRadius, spin: state.wheelSpin + wob
+                            width: wheelWidth, radius: def.wheelRadius, spin: state.wheelSpin + wob,
+                            steer: sz > 0.0 ? M16CarEffects.wheelSteerAngle(steering: state.steering) : 0.0
                         )
                         grouped[CityProto.carWheel, default: []].append(body * wheel)
                     }
@@ -2291,11 +2309,11 @@ final class Renderer {
             }
 
             // Lamps: driven car and moving traffic only.
-            let isDriven = drivenCarIndex != nil && drivenCarIndex == index
             let isLit = isDriven || !car.parked
             let lampX = bodyHalfW * 0.66
             let lampZ = def.halfLength - 0.20
-            let reversing = isDriven && (state.gear < 0 || state.speed < -0.25)
+            let reversing = isDriven && M16CarEffects.reverseLightOn(gear: state.gear, speed: state.speed)
+            let brakeLit = M16CarEffects.brakeLightOn(braking: state.braking, speed: state.speed)
             if isLit {
                 for sx in [Float(-1.0), Float(1.0)] {
                     if !effects.lightsBroken {
@@ -2315,7 +2333,7 @@ final class Renderer {
                             scaleZ: 0.09
                         )
                         grouped[CityProto.taillight, default: []].append(body * tailLocal)
-                        if state.braking {
+                        if brakeLit {
                             let brakeLocal = VehiclePhysics.localMatrix(
                                 x: sx * lampX, y: def.taillightY, z: -(lampZ + 0.015),
                                 scaleX: def.isMotorcycle ? 0.22 : 0.47,
@@ -2440,10 +2458,13 @@ final class Renderer {
             }
 
             // Turn signals: blinking amber corner lamps on traffic and the driven car.
-            if isLit && blinkOn && !effects.wrecked {
-                let signal: M9TurnSignal = isDriven
-                    ? (state.steering > 0.16 ? .left : (state.steering < -0.16 ? .right : .none))
-                    : car.turnSignal
+            let m16Signal = M16CarEffects.indicator(forSteering: state.steering, speed: state.speed)
+            let drivenSignal: M9TurnSignal = m16Signal == .left ? .left : (m16Signal == .right ? .right : .none)
+            let signal: M9TurnSignal = isDriven ? drivenSignal : car.turnSignal
+            let signalLit = isDriven
+                ? M16CarEffects.indicatorLit(indicator: m16Signal, time: lastElapsed)
+                : blinkOn
+            if isLit && signalLit && !effects.wrecked {
                 if signal != .none {
                     let side: Float = signal == .left ? -1.0 : 1.0
                     for sz in [Float(-1.0), Float(1.0)] {
@@ -2455,6 +2476,49 @@ final class Renderer {
                         )
                         addDamage(CityProto.m11IndicatorLamp, body * sigLocal)
                     }
+                }
+            }
+
+            // M16 exhaust puff on start and throttle, capped per frame.
+            if isDriven && exhaustDrawn < M16CarEffects.maxExhaustPuffsPerFrame {
+                let puff = M16CarEffects.exhaustPuff(
+                    engineTime: state.engineTime, throttle: state.throttle, isDriven: true
+                )
+                if puff.active {
+                    let exhaustLocal = VehiclePhysics.localMatrix(
+                        x: -bodyHalfW * 0.55,
+                        y: 0.18 + puff.rise * 0.25,
+                        z: -def.halfLength - 0.10 - puff.rise * 0.15,
+                        scaleX: puff.scale, scaleY: puff.scale, scaleZ: puff.scale
+                    )
+                    addDamage(CityProto.m11Smoke, body * exhaustLocal)
+                    exhaustDrawn += 1
+                }
+            }
+
+            // M16 door-open animation while entering or leaving the car.
+            if !def.isMotorcycle {
+                var doorAmount: Float = 0.0
+                if pendingEnterCarIndex == index {
+                    doorAmount = M16CarEffects.enterDoorAmount(progress: enterCarProgress)
+                } else if exitDoorCarIndex == index, exitDoorTimer > 0.0 {
+                    doorAmount = M16CarEffects.exitDoorAmount(remaining: exitDoorTimer)
+                }
+                if doorAmount > 0.001 {
+                    let angle = M16CarEffects.doorOpenAngle(openAmount: doorAmount)
+                    let side: Float = -1.0
+                    let hinge = VehiclePhysics.localMatrix(
+                        x: side * (def.halfWidth * 0.86 + 0.01),
+                        y: 0.44,
+                        z: def.halfLength * 0.10,
+                        scaleX: 1.0, scaleY: 1.0, scaleZ: 1.0
+                    )
+                    let doorLocal = VehiclePhysics.localMatrix(
+                        x: 0.0, y: 0.0, z: -0.45,
+                        scaleX: 0.07, scaleY: 0.62, scaleZ: 0.90
+                    )
+                    let swing = Renderer.rotationY(-side * angle)
+                    grouped[CityProto.m12Door, default: []].append(body * hinge * swing * doorLocal)
                 }
             }
         }
@@ -2774,6 +2838,52 @@ final class Renderer {
                 grouped[CityProto.bag, default: []].append(pose.leftHandTransform * bagLocal)
             }
             if ped.hasPhone {
+                grouped[CityProto.phone, default: []].append(pose.rightHandTransform * phoneLocal)
+            }
+        }
+
+        // M16 ambient set-piece actors: bench and beach sitters and street
+        // performers. Capped per quality tier and by the skinned budget.
+        let ambientPieces = M16AmbientCatalog.visiblePlacements(
+            near: focus, range: quality.skinnedCharacterRange, quality: quality
+        )
+        for (ambientIndex, piece) in ambientPieces.enumerated() {
+            let ground = collisionWorld.groundHeight(x: piece.x, z: piece.z)
+            var anim = CharacterAnimationState()
+            anim.idleTime = lastElapsed + Float(ambientIndex) * 1.37
+            let style = min(max(piece.style, 0), max(M9ArchetypeCatalog.civilianCount - 1, 0))
+            let scale = M9ArchetypeCatalog.civilians.isEmpty
+                ? 1.0
+                : M9ArchetypeCatalog.civilians[style % M9ArchetypeCatalog.civilians.count].heightScale
+            switch piece.kind {
+            case .benchSeated:
+                anim.sitBlend = 1.0
+                anim.sitLeanBlend = 0.12 + 0.10 * Float(ambientIndex % 2)
+                anim.phoneCallBlend = ambientIndex % 3 == 0 ? 1.0 : 0.0
+                anim.phoneBlend = anim.phoneCallBlend
+                anim.lookYaw = 0.18 * sinf(lastElapsed * 0.31 + Float(ambientIndex))
+            case .beachSpot:
+                anim.sitBlend = 1.0
+                anim.sitLeanBlend = 0.55
+                anim.lookYaw = 0.22 * sinf(lastElapsed * 0.27 + Float(ambientIndex) * 1.3)
+            case .streetPerformer:
+                anim.performerBlend = 1.0
+                anim.idleTime = lastElapsed + Float(ambientIndex) * 0.7
+            }
+            let pose = CharacterRig.solve(
+                animation: anim,
+                basePosition: SIMD3<Float>(piece.x, ground, piece.z),
+                yaw: piece.yaw,
+                scale: scale
+            )
+            let before = skinnedBudgetCount
+            addSkinnedCharacter(style: style, pose: pose)
+            if skinnedBudgetCount == before { break }
+            addM14ContactShadow(
+                into: &grouped, x: piece.x, z: piece.z,
+                groundY: ground, yaw: piece.yaw, width: 0.86, length: 0.96, focus: focus
+            )
+            if anim.phoneBlend > 0.5 {
                 grouped[CityProto.phone, default: []].append(pose.rightHandTransform * phoneLocal)
             }
         }
@@ -3753,6 +3863,7 @@ final class Renderer {
             ground + 1.34,
             playerState.position.z + right.y * 0.22 + fwd.y * 0.55
         )
+        characterAnimation.recoilTimer = M16AnimationCatalog.recoilDuration
         combatEffects.spawnMuzzle(position: muzzle, yaw: yaw, scale: shot.weapon == .shotgun ? 1.45 : 1.0)
         emitAudioCue(shot.weapon == .shotgun ? .gunshotShotgun : .gunshotPistol)
         let seedBase = shot.serial &* 13 &+ Int(lastElapsed * 1000.0)
@@ -4158,6 +4269,8 @@ final class Renderer {
         pendingExit = false
         pendingEnterCarIndex = nil
         enterCarProgress = 0.0
+        exitDoorCarIndex = nil
+        exitDoorTimer = 0.0
         characterAnimation.enterCarBlend = 0.0
         nearCarIndex = nil
         moveInput = SIMD2<Float>(0, 0)
@@ -4223,6 +4336,8 @@ final class Renderer {
         pendingExit = false
         pendingEnterCarIndex = nil
         enterCarProgress = 0.0
+        exitDoorCarIndex = index
+        exitDoorTimer = CharacterRig.enterCarDuration
         nearCarIndex = nil
         var resetAnimation = CharacterAnimationState()
         resetAnimation.idleTime = characterAnimation.idleTime
@@ -4298,6 +4413,10 @@ final class Renderer {
         let nightFactor = effectiveNightFactor(at: timeOfDay)
         var focusPoint = currentFocusPoint()
         if !paused {
+            if exitDoorTimer > 0.0 {
+                exitDoorTimer = max(0.0, exitDoorTimer - deltaTime)
+                if exitDoorTimer <= 0.0 { exitDoorCarIndex = nil }
+            }
         // M4 simulation: driving or on-foot player, traffic, chunk streaming.
         let jumpNow = jumpRequested
         jumpRequested = false
@@ -4421,9 +4540,17 @@ final class Renderer {
             let holdingFirearm = economy.equippedWeapon.isFirearm && !downActive
             let gunTarget: Float = holdingFirearm ? 1.0 : 0.0
             let crouchTarget: Float = (holdingFirearm && weaponFire.aimHeld && playerState.grounded) ? 0.85 : 0.0
+            let strafeTarget = M16PoseRules.strafeTarget(
+                velocityX: playerState.horizontalVelocity.x,
+                velocityZ: playerState.horizontalVelocity.y,
+                yaw: playerState.yaw,
+                speed: playerState.speed
+            )
             characterAnimation = CharacterRig.updatedAnimation(
                 characterAnimation, state: playerState, deltaTime: deltaTime, landed: landed,
-                gunHoldTarget: gunTarget, crouchTarget: crouchTarget
+                gunHoldTarget: gunTarget, crouchTarget: crouchTarget,
+                strafeTarget: strafeTarget,
+                aimShotgun: economy.equippedWeapon == .shotgun
             )
             characterAnimation.enterCarBlend = 0.0
             if jumpNow && wasGrounded && !playerState.grounded && !downActive {
@@ -4863,8 +4990,14 @@ final class Renderer {
         frameUniforms.cascadeSplits = cascadeSetup.splits
         frameUniforms.cascadeTexelSizes = cascadeSetup.texelSizes
         frameUniforms.shadowParams = SIMD4<Float>(0.00035, 1.6, 1.0, 0.0)
+        let bloomScale = M16PerformanceGuard.bloomIntensityScale(
+            quality: settings.quality, enabled: settings.bloomEnabled
+        )
         frameUniforms.bloomParams = SIMD4<Float>(
-            sky.bloomIntensity * m15Tint.bloomBoost, settings.bloomThreshold, m14Grade.warmth, m14Grade.filmic
+            sky.bloomIntensity * m15Tint.bloomBoost * bloomScale,
+            settings.bloomThreshold,
+            m14Grade.warmth,
+            m14Grade.filmic
         )
         frameUniforms.exposureParams = SIMD4<Float>(
             sky.exposureBias,
@@ -4893,7 +5026,10 @@ final class Renderer {
         )
         frameUniforms.postParams = SIMD4<Float>(
             settings.filmGrainEnabled ? postStrength.x * 1.08 : 0.0,
-            M15LookRules.motionBlurStrength(base: postStrength.y, speedNorm: speedNorm),
+            M16PerformanceGuard.motionBlurStrength(
+                base: postStrength.y, speedNorm: speedNorm,
+                quality: settings.quality, enabled: settings.motionBlurEnabled
+            ),
             postStrength.z,
             settings.quality.supportsWetReflections ? postStrength.w : 0.0
         )
@@ -5674,7 +5810,10 @@ final class Renderer {
             )
             let driveSpeed = abs(car.state.speed)
             let shakeNorm = Float(min(max(driveSpeed / 28.0, 0.0), 1.0))
-            let shake = M15LookRules.shakeOffset(time: lastElapsed, speedNorm: shakeNorm, aiming: false)
+            let shake = M16PerformanceGuard.shakeOffset(
+                time: lastElapsed, speedNorm: shakeNorm, aiming: false,
+                quality: settings.quality, enabled: settings.cameraShakeEnabled
+            )
             let shakenEye = pose.eye + pose.right * shake.x + pose.up * shake.y
             let shakenTarget = pose.target + pose.right * shake.x * 1.6 + pose.up * shake.y * 1.6
             return CameraState(
@@ -5731,7 +5870,10 @@ final class Renderer {
         }
         cameraSmoothEye = eye
         let speedNorm = min(max(playerState.speed / 8.0, 0.0), 1.0)
-        let footShake = M15LookRules.shakeOffset(time: lastElapsed, speedNorm: speedNorm * 0.55, aiming: aimingFirearm)
+        let footShake = M16PerformanceGuard.shakeOffset(
+            time: lastElapsed, speedNorm: speedNorm * 0.55, aiming: aimingFirearm,
+            quality: settings.quality, enabled: settings.cameraShakeEnabled
+        )
         eye = eye + pose.right * footShake.x + pose.up * footShake.y
         let fov = M14CameraRig.fovRadians(
             aiming: aimingFirearm,

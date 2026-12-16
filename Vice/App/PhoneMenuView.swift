@@ -940,6 +940,9 @@ final class PhoneGraphicsTabView: UIView {
     private let intensitySlider = UISlider()
     private let bloomSlider = UISlider()
     private let grainSwitch = UISwitch()
+    private let motionBlurSwitch = UISwitch()
+    private let bloomSwitch = UISwitch()
+    private let shakeSwitch = UISwitch()
     private let ssaoValue = M7Style.label("", size: 10, weight: .heavy, color: M7Style.cyan, mono: true, alignment: .right)
     private let intensityValue = M7Style.label("", size: 10, weight: .heavy, color: M7Style.cyan, mono: true, alignment: .right)
     private let bloomValue = M7Style.label("", size: 10, weight: .heavy, color: M7Style.cyan, mono: true, alignment: .right)
@@ -971,9 +974,15 @@ final class PhoneGraphicsTabView: UIView {
         intensitySlider.maximumValue = RenderSettings.ssaoIntensityRange.upperBound
         bloomSlider.minimumValue = RenderSettings.bloomThresholdRange.lowerBound
         bloomSlider.maximumValue = RenderSettings.bloomThresholdRange.upperBound
-        grainSwitch.translatesAutoresizingMaskIntoConstraints = false
-        grainSwitch.onTintColor = M7Style.cyan
+        for toggle in [grainSwitch, motionBlurSwitch, bloomSwitch, shakeSwitch] {
+            toggle.translatesAutoresizingMaskIntoConstraints = false
+            toggle.onTintColor = M7Style.cyan
+            toggle.transform = CGAffineTransform(scaleX: 0.82, y: 0.82)
+        }
         grainSwitch.accessibilityLabel = "Film grain"
+        motionBlurSwitch.accessibilityLabel = "Motion blur"
+        bloomSwitch.accessibilityLabel = "Bloom"
+        shakeSwitch.accessibilityLabel = "Camera shake"
 
         func caption(_ text: String) -> UILabel {
             let label = M7Style.label(text, size: 9.5, weight: .heavy, color: UIColor(white: 1.0, alpha: 0.80))
@@ -1003,12 +1012,15 @@ final class PhoneGraphicsTabView: UIView {
             row(caption("SSAO INTENSITY"), intensitySlider, valueLabel(intensityValue)),
             row(caption("BLOOM THRESHOLD"), bloomSlider, valueLabel(bloomValue)),
             row(caption("FILM GRAIN"), grainSwitch),
+            row(caption("MOTION BLUR"), motionBlurSwitch),
+            row(caption("BLOOM"), bloomSwitch),
+            row(caption("CAMERA SHAKE"), shakeSwitch),
             summaryLabel
         ])
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.axis = .vertical
         stack.alignment = .fill
-        stack.spacing = 5
+        stack.spacing = 4
         addSubview(stack)
         viceActivateConstraints([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
@@ -1023,6 +1035,9 @@ final class PhoneGraphicsTabView: UIView {
         intensitySlider.addAction(UIAction { [weak self] _ in self?.slidersChanged() }, for: .valueChanged)
         bloomSlider.addAction(UIAction { [weak self] _ in self?.slidersChanged() }, for: .valueChanged)
         grainSwitch.addAction(UIAction { [weak self] _ in self?.grainChanged() }, for: .valueChanged)
+        motionBlurSwitch.addAction(UIAction { [weak self] _ in self?.motionBlurChanged() }, for: .valueChanged)
+        bloomSwitch.addAction(UIAction { [weak self] _ in self?.bloomChanged() }, for: .valueChanged)
+        shakeSwitch.addAction(UIAction { [weak self] _ in self?.shakeChanged() }, for: .valueChanged)
         update(settings: RenderSettings())
     }
 
@@ -1060,6 +1075,24 @@ final class PhoneGraphicsTabView: UIView {
         apply(next)
     }
 
+    private func motionBlurChanged() {
+        var next = settings
+        next.motionBlurEnabled = motionBlurSwitch.isOn
+        apply(next)
+    }
+
+    private func bloomChanged() {
+        var next = settings
+        next.bloomEnabled = bloomSwitch.isOn
+        apply(next)
+    }
+
+    private func shakeChanged() {
+        var next = settings
+        next.cameraShakeEnabled = shakeSwitch.isOn
+        apply(next)
+    }
+
     private func apply(_ newSettings: RenderSettings) {
         let clamped = newSettings.clamped()
         settings = clamped
@@ -1087,6 +1120,9 @@ final class PhoneGraphicsTabView: UIView {
         intensityValue.text = String(format: "%.2f", value.ssaoIntensity)
         bloomValue.text = String(format: "%.2f", value.bloomThreshold)
         grainSwitch.isOn = value.filmGrainEnabled
+        motionBlurSwitch.isOn = value.motionBlurEnabled
+        bloomSwitch.isOn = value.bloomEnabled
+        shakeSwitch.isOn = value.cameraShakeEnabled
         let tierNote: String
         switch value.quality.tier {
         case .low: tierNote = "Low tier drops rain, decals and reflections."

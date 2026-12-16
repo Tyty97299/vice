@@ -8,13 +8,51 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.5.0 (build 17) — M15 HUD, Art Polish and Slower Wanted
+## Status: v1.6.0 (build 18) — M16 Animation and Life Pass
 
-Vice 1.5.0 is the current release. It builds on v1.4.0 (M14 look pass),
-v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13 combat, firearms
-and consequences), and keeps every earlier feature.
+Vice 1.6.0 is the current release. It builds on v1.5.0 (M15 HUD, art polish
+and slower wanted), v1.4.0 (M14 look pass), v1.3.1 (launch crash hotfix,
+LayoutSafety) and v1.3.0 (M13 combat, firearms and consequences), and keeps
+every earlier feature.
 
-### M15 update
+### M16 update
+
+- **Character animation**: `M16Core.swift` adds a catalog of 19 clips and
+  clean blend channels on top of the M9 16-joint rig: idle weight shifts and
+  looking around, walk, jog and sprint arm swing, strafing left and right,
+  separate pistol and shotgun aim stances, recoil, hit flinch, fall and get
+  up, sitting and leaning, crouch, a phone-call pose and an idle-on-phone
+  pose. Pedestrians now step back from speeding cars, turn their heads toward
+  the player, dodge away from a fight and blend into a flee pose after
+  gunfire. The rig stays inside the M9 16-joint, 16-part and per-style
+  vertex, index and skinned-instance budgets.
+- **Cars and driving feel**: front wheels now steer visibly around the
+  vertical axle while all wheels spin, bodies roll and pitch under turning
+  and braking, brake lights glow and reverse lamps switch on, indicators blink
+  on turns, a short exhaust puff appears on start and throttle, the driver door
+  swings open while entering and closing after exit, and the engine adds a
+  tiny bounded idle shake that fades once moving.
+- **Street life**: `M16AmbientCatalog` places pooled, capped ambient actors on
+  four promenade benches, eight beach chairs and two street performers near
+  the start. Traffic keeps obeying stop lights and queues through
+  `M16TrafficLifeRules`, and parked cars now draw from district pools for
+  beach, downtown, residential and industrial streets while spot zero stays
+  the coupe beside the player start.
+- **Performance guard**: mipmaps stay on, Low and Medium use smaller atlas
+  sizes, `M16PerformanceGuard` caps atlas bytes and app memory and scales
+  motion blur, bloom and camera shake down by tier. Motion blur, bloom and
+  camera shake now have switches in both the graphics overlay and the phone
+  graphics tab. Per-tier caps limit ambient set pieces, animated characters
+  and car effects.
+- **Self-test and CI**: new M16 checks cover the version and release names,
+  animation catalog, rig budget, solved poses and blends, crowd reaction
+  rules, PedestrianWorld reactions, wheel, lamp, door, exhaust and shake
+  rules, district parked cars, traffic-light and queue rules, ambient
+  placements and caps, atlas and memory budgets, effect switches and settings
+  round-trip, plus every M1 to M15 check and the M13.1 layout source-order
+  check.
+
+### M15 update (kept)
 
 - **HUD rework**: money and bank now share one tidy block with PNG icons;
   health and armour are slim bars that brighten and pulse only when they
@@ -178,12 +216,12 @@ xcodebuild -project Vice.xcodeproj -scheme Vice \
 `.github/workflows/build-ipa.yml` runs on every push and on manual dispatch. It
 draws the app icon with `Tools/make_icon.py` and regenerates the M15 atlas and
 icon PNGs with `Tools/generate_m15_assets.py`, builds an unsigned app, packs
-`Payload/Vice.app` into `Vice_v1.5.0.ipa`, checks that the bundle contains
-`Info.plist` (bundle `com.tyty97299.vice`, version `1.5.0`, build `17`),
+`Payload/Vice.app` into `Vice_v1.6.0.ipa`, checks that the bundle contains
+`Info.plist` (bundle `com.tyty97299.vice`, version `1.6.0`, build `18`),
 `default.metallib`, and `Assets.car`, uploads the IPA as the
-`Vice_v1.5.0-ipa` artifact, and attaches it to the release tagged `v1.5.0`.
+`Vice_v1.6.0-ipa` artifact, and attaches it to the release tagged `v1.6.0`.
 Before building, it compiles and runs `Tools/M1SelfTest/main.swift` on macOS to
-check the M1 to M15 math and gameplay checks plus the layout source-order
+check the M1 to M16 math and gameplay checks plus the layout source-order
 check.
 
 Install the unsigned IPA with Sideloadly or AltStore from a computer, signed
