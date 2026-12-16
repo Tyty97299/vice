@@ -292,7 +292,7 @@ enum WeaponRules {
         equipped: WeaponID,
         deltaTime: Float
     ) -> Bool {
-        let dt = deltaTime.isFinite ? min(max(deltaTime, 0.0), 0.1) : 0.0
+        let dt = deltaTime.isFinite ? max(deltaTime, 0.0) : 0.0
         let def = WeaponCatalog.definition(for: equipped)
         var reloadFinished = false
         state.cooldown = max(0.0, state.cooldown - dt)

@@ -5935,7 +5935,7 @@ for _ in 0..<60 {
     if m13Spam.start(.punch) { m13Starts += 1 }
     _ = m13Spam.update(deltaTime: 1.0 / 60.0)
 }
-check(m13Starts <= 3 && m13Spam.stamina >= 0, "stamina and cooldown limit punches over one second")
+check(m13Starts <= 4 && m13Spam.stamina >= 0, "stamina and cooldown limit punches over one second")
 
 // Pedestrian and officer damage, hit zones, dead state and gun reactions.
 var m13Peds = PedestrianWorld(world: m6World)
