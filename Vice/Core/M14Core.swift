@@ -177,7 +177,7 @@ struct M14ViewModelAnimator {
             kick = M14ViewModelAnimator.approach(kick, 0.0, dt: dt, rate: weapon == .shotgun ? 7.5 : 10.5)
         }
 
-        let bobFreq = sprintBlend > 0.5 ? 10.5 : 6.8
+        let bobFreq: Float = sprintBlend > 0.5 ? 10.5 : 6.8
         let phase = time * bobFreq
         let bobX = sinf(phase) * 0.55 * bobAmount * (1.0 - aimBlend * 0.55)
         let bobY = abs(cosf(phase)) * 0.42 * bobAmount * (1.0 - aimBlend * 0.45)
@@ -300,11 +300,11 @@ struct M14LookGrade: Equatable {
         let dusk = min(max(sunset.isFinite ? sunset : 0.0, 0.0), 1.0)
         let hour = timeOfDay.isFinite ? timeOfDay : 12.0
         let middayCool: Float = (hour > 10.5 && hour < 16.5) ? -0.10 : 0.0
-        let warmth = min(max(0.20 * dusk - 0.06 * night + middayCool * 0.5, -0.25), 0.25)
-        let contrast = min(max(0.42 + 0.22 * dusk + 0.10 * night, 0.0), 0.9)
-        let filmic = 0.70
-        let reflectionBoost = 0.30
-        let haze = min(max(0.28 + 0.18 * dusk + 0.10 * night, 0.0), 0.7)
+        let warmth: Float = min(max(0.20 * dusk - 0.06 * night + middayCool * 0.5, -0.25), 0.25)
+        let contrast: Float = min(max(0.42 + 0.22 * dusk + 0.10 * night, 0.0), 0.9)
+        let filmic: Float = 0.70
+        let reflectionBoost: Float = 0.30
+        let haze: Float = min(max(0.28 + 0.18 * dusk + 0.10 * night, 0.0), 0.7)
         return M14LookGrade(
             warmth: warmth, contrast: contrast, filmic: filmic,
             reflectionBoost: reflectionBoost, haze: haze
