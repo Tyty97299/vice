@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice.ipa
+    name: Build Vice_v0.4.0.ipa
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -28,7 +28,7 @@ jobs:
       - name: Draw the app icon
         run: python3 Tools/make_icon.py
 
-      - name: Run M1 + M2 + M3 math self-test
+      - name: Run M1 + M2 + M3 + M4 math self-test
         run: |
           set -o pipefail
           swiftc -O \
@@ -51,9 +51,12 @@ jobs:
             Vice/Core/ThirdPersonCamera.swift \
             Vice/Core/DayNightCycle.swift \
             Vice/Core/MinimapMath.swift \
+            Vice/Core/VehiclePhysics.swift \
+            Vice/Core/CarWorld.swift \
+            Vice/Core/ChaseCamera.swift \
             Tools/M1SelfTest/main.swift \
-            -o /tmp/vice-m3-selftest
-          /tmp/vice-m3-selftest | tee /tmp/m3-selftest.log
+            -o /tmp/vice-m4-selftest
+          /tmp/vice-m4-selftest | tee /tmp/m4-selftest.log
 
       - name: Build for a generic iOS device without signing
         run: |
@@ -68,17 +71,17 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=0.3.0 \
-            CURRENT_PROJECT_VERSION=4 \
+            MARKETING_VERSION=0.4.0 \
+            CURRENT_PROJECT_VERSION=5 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
         if: failure()
         run: |
           set +e
-          LINES=$(grep -E "(error:|BUILD FAILED|does not contain|cannot be found)" /tmp/xcodebuild.log | head -20 | sed 's/%/%25/g')
+          LINES=$(grep -E "(error:|BUILD FAILED|does not contain|cannot be found)" /tmp/xcodebuild.log 2>/dev/null | head -20 | sed 's/%/%25/g')
           if [ -z "$LINES" ]; then
-            LINES=$(tail -n 20 /tmp/xcodebuild.log | sed 's/%/%25/g')
+            LINES=$(tail -n 20 /tmp/xcodebuild.log 2>/dev/null | sed 's/%/%25/g')
           fi
           printf '%s\n' "$LINES" | while IFS= read -r line; do
             echo "::error title=Build::$line"
@@ -106,11 +109,11 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice-unsigned.ipa
+          rm -rf Payload Vice_v0.4.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice-unsigned.ipa
-          SIZE=$(stat -f%z Vice-unsigned.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v0.4.0.ipa
+          SIZE=$(stat -f%z Vice_v0.4.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
@@ -118,8 +121,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice-unsigned-ipa
-          path: Vice-unsigned.ipa
+          name: Vice_v0.4.0-ipa
+          path: Vice_v0.4.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -130,37 +133,39 @@ jobs:
           name: xcodebuild-log
           path: |
             /tmp/xcodebuild.log
-            /tmp/m3-selftest.log
+            /tmp/m4-selftest.log
           if-no-files-found: ignore
 
       - name: Attach the IPA to a release
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.3.0
-          name: Vice 0.3.0 — Marisol on Foot (M3, unsigned)
+          tag_name: v0.4.0
+          name: Vice 0.4.0 — Marisol Drive (M4, unsigned)
           body: |
-            Unsigned Vice 0.3.0 build (M3 Marisol city district), made by GitHub Actions on a macOS runner.
+            Unsigned Vice 0.4.0 build (M4 Marisol Drive), made by GitHub Actions on a macOS runner.
 
-            M3 adds:
-            - Deterministic Marisol district: fixed seed, 8 x 8 grid of 150 m cells (1.2 km x 1.2 km), roads, raised sidewalks, art-deco and modern buildings from 3 to 14 floors, courtyards, neon signs, a beach strip with sand, promenade, palms, lamps and an ocean edge. All geometry is generated in code and drawn from 43 shared instanced prototypes; no downloaded art.
-            - Chunk streaming: 64 chunks, 2-chunk load and unload budgets per update, 5 x 5 window around the player (clipped at the map edge). HUD shows loaded chunk count and memory; streaming CPU bytes and Metal allocation are reported.
-            - On foot: code-generated humanoid player, third-person shoulder camera, virtual stick, RUN, JUMP, SPRINT buttons, touch drag orbit and pinch zoom. Walk, run and sprint speeds, sprint stamina drain and regeneration, jump, gravity, ground snapping and kerb steps. Screen controls stay inside the landscape safe area.
-            - Collision: circle-vs-AABB building boxes through a 3 x 3 chunk broadphase, analytic ground height, shoreline and city bounds. The player cannot enter a building or fall through the ground; empty chunks return empty lists safely.
-            - Minimap: corner view of the ocean, beach, promenade and 8 x 8 city grid with a player heading arrow.
-            - 6-minute day/night cycle (starts at dusk, 19:12) with a moving sun, interpolated sky presets and a night factor that switches neon, street lamps and lit windows on at night and off in daylight. Day/Night is the default sky; static M1/M2 sky presets remain in Graphics.
-            - M1/M2 graphics stay: cascaded shadows, hardware ray-traced reflections over a static whole-city proxy (SSR or cubemap fallback), wet streets and puddles, rain, SSAO, bloom, auto exposure, EDR/ACES, Graphics screen.
+            M4 adds:
+            - Four drivable cars, each with its own stats and feel: Marisol Coupe (light sports coupe, fastest, sharpest steering, least grip in rain), Harbor Sedan (heavy, slow, stable), Tide Pickup (heaviest, strong engine, slow steering) and Coral Convertible (open top, light).
+            - Parked cars on the promenade, the coastal road and city streets, plus six traffic cars that follow road-grid loops, slow for cars ahead and stop for the player on foot. One parked coupe sits beside the player start.
+            - GET IN / GET OUT button: press GET IN near a stopped car to enter. Press GET OUT to brake to a stop and step out on a clear side. RUN, SPRINT and JUMP hide while driving. A bottom-centre panel shows the car name and speed in km/h.
+            - Driving physics: engine force, brakes, reverse, speed-based bicycle steering, tyre grip with a wet-rain penalty for the coupe, weight-transfer body pitch and roll, suspension bump and kerb speed scrub. Capsule collision with buildings, kerbs, shoreline, city bounds and other cars; the car cannot drive through walls.
+            - Smooth chase camera behind the car, rotatable by drag and zoomable by pinch, with auto-align after a short pause and pull-in when a building blocks the view.
+            - Car headlights and road beams at night, red brake lights while braking, and wet-street neon reflections from the M2/M3 reflection pipeline.
+            - Minimap now shows the road grid, parked cars, moving traffic and your car arrow.
+            - All cars and lamps are code-generated mesh prototypes. On-device rendering, no network.
 
             Controls (landscape):
-            - Move stick (bottom left): walk in the camera direction. Hold RUN to run. Hold SPRINT to sprint while stamina lasts. JUMP jumps.
-            - Drag anywhere outside the controls to orbit the camera. Pinch to zoom.
+            - Move stick: on foot, walk in the camera direction. In a car, up is throttle, down is brake then reverse, left and right steer.
+            - GET IN / GET OUT (bottom right): enter a nearby stopped car or leave your car.
+            - JUMP, RUN, SPRINT: on foot only. Drag outside the controls to orbit the camera; pinch to zoom.
             - GRAPHICS (bottom centre): quality, sky, debug views, SSAO and bloom.
 
-            Self-test: M1 + M2 + M3 math, layout, city, streaming, collision, player and camera checks run before the build.
+            Self-test: M1 + M2 + M3 + M4 math, city, streaming, player, vehicle physics, cars, traffic, chase camera and prototype checks run before the build.
 
             On-device visuals, touch feel, frame rate, ray-traced reflection behaviour, EDR headroom and GPU timestamps need a physical iPhone to confirm.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned, so it cannot go on the App Store, and it must be re-signed every 7 days with a free Apple ID.
-          files: Vice-unsigned.ipa
+          files: Vice_v0.4.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
