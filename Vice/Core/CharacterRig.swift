@@ -426,7 +426,7 @@ enum CharacterRig {
         // M9 fall pose: torso rocks back, arms spread, knees bend.
         if fall > 0.0001 {
             let f = fall
-            hipsOffsetY -= 0.16 * f
+            hipsOffsetY = mix(hipsOffsetY, -0.55, f)
             hipsPitch = mix(hipsPitch, -0.22, f)
             torsoPitch = mix(torsoPitch, -0.42, f)
             torsoRoll = mix(torsoRoll, 0.12 * (idleTime > 0.0 ? 1.0 : -1.0), f * 0.35)

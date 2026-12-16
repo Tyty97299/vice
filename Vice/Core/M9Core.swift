@@ -270,7 +270,7 @@ struct WeatherSystem: Equatable {
         if rain > 0.05 {
             wetness += rain * 0.045 * dt
         } else {
-            let drying = 0.008 + cloud * 0.010
+            let drying = 0.030 + cloud * 0.045
             wetness -= drying * dt
         }
         wetness = min(max(wetness, 0.0), 1.0)
@@ -661,7 +661,7 @@ enum M9TrafficRules {
         let g = gap.isFinite ? gap : 0.0
         let v = currentSpeed.isFinite ? max(currentSpeed, 0.0) : 0.0
         if g <= stopGap { return 0.0 }
-        let desired = min(CarWorld.trafficSpeed, (g - stopGap) * 0.85)
+        let desired = min(CarWorld.trafficSpeed, (g - stopGap) * 0.5)
         return min(desired, max(v + 1.5, 0.0))
     }
 

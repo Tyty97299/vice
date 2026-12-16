@@ -204,13 +204,13 @@ private struct SkinMeshBuilder {
                 )
             }
         }
-        let row = safeSides + 1
         for ring in 0..<safeRings {
             for side in 0..<safeSides {
-                let a = base + UInt32(ring * row + side)
-                let b = base + UInt32(ring * row + side + 1)
-                let c = base + UInt32((ring + 1) * row + side + 1)
-                let d = base + UInt32((ring + 1) * row + side)
+                let nextSide = (side + 1) % safeSides
+                let a = base + UInt32(ring * safeSides + side)
+                let b = base + UInt32(ring * safeSides + nextSide)
+                let c = base + UInt32((ring + 1) * safeSides + nextSide)
+                let d = base + UInt32((ring + 1) * safeSides + side)
                 indices.append(a)
                 indices.append(b)
                 indices.append(c)

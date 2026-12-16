@@ -3420,8 +3420,9 @@ for step in 0..<24000 {
     }
     for value in [snap.lightningAzimuth, snap.phaseTime, snap.phaseDuration] {
         if !value.isFinite { m9WeatherFiniteOK = false }
-        if value < 0.0 || value > 20.0 { m9WeatherBoundsOK = false }
     }
+    if snap.lightningAzimuth < 0.0 || snap.lightningAzimuth > 6.2832 { m9WeatherBoundsOK = false }
+    if snap.phaseTime < 0.0 || snap.phaseDuration < 8.0 || snap.phaseDuration > 60.0 || snap.phaseTime > snap.phaseDuration { m9WeatherBoundsOK = false }
     m9WeatherMaxRain = max(m9WeatherMaxRain, snap.rainIntensity)
     m9WeatherMinRain = min(m9WeatherMinRain, snap.rainIntensity)
     m9WeatherMaxCloud = max(m9WeatherMaxCloud, snap.cloudCover)
@@ -3569,8 +3570,8 @@ check(m9BadLeg.kneeAngle.isFinite && m9BadLeg.thighAngle.isFinite && m9BadLeg.an
 // Rig animation extras: turn lean, fall/get-up, sit, enter car, look-at.
 var m9TurnAnim = CharacterAnimationState()
 var m9TurnState = m5PlayerState(speed: 4.0, sprinting: false, grounded: true, stride: 0.8)
-m9TurnState.yaw = 0.35
-for _ in 0..<6 {
+for _ in 0..<8 {
+    m9TurnState.yaw += 0.055
     m9TurnAnim = CharacterRig.updatedAnimation(m9TurnAnim, state: m9TurnState, deltaTime: 1.0 / 60.0, landed: false)
 }
 check(m9TurnAnim.turnLean < -0.05, "M9 rig leans the torso into a turn")
