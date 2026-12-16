@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v0.6.0.ipa
+    name: Build Vice_v0.7.0.ipa
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -28,7 +28,7 @@ jobs:
       - name: Draw the app icon
         run: python3 Tools/make_icon.py
 
-      - name: Run M1 to M6 math self-test
+      - name: Run M1 to M7 math self-test
         run: |
           set -o pipefail
           swiftc -O \
@@ -38,6 +38,10 @@ jobs:
             Vice/Renderer/CityMeshes.swift \
             Vice/Renderer/CityMeshesM5.swift \
             Vice/Renderer/CityMeshesM6.swift \
+            Vice/Renderer/CityMeshesM7.swift \
+            Vice/Core/EconomyWorld.swift \
+            Vice/Core/MissionWorld.swift \
+            Vice/Core/CashPickupWorld.swift \
             Vice/Core/RenderSettings.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
@@ -60,8 +64,8 @@ jobs:
             Vice/Core/PedestrianWorld.swift \
             Vice/Core/PoliceWorld.swift \
             Tools/M1SelfTest/main.swift \
-            -o /tmp/vice-m6-selftest
-          /tmp/vice-m6-selftest | tee /tmp/m6-selftest.log
+            -o /tmp/vice-m7-selftest
+          /tmp/vice-m7-selftest | tee /tmp/m7-selftest.log
 
       - name: Build for a generic iOS device without signing
         run: |
@@ -76,8 +80,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=0.6.0 \
-            CURRENT_PROJECT_VERSION=7 \
+            MARKETING_VERSION=0.7.0 \
+            CURRENT_PROJECT_VERSION=8 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -114,11 +118,11 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v0.6.0.ipa
+          rm -rf Payload Vice_v0.7.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v0.6.0.ipa
-          SIZE=$(stat -f%z Vice_v0.6.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v0.7.0.ipa
+          SIZE=$(stat -f%z Vice_v0.7.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
@@ -126,8 +130,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v0.6.0-ipa
-          path: Vice_v0.6.0.ipa
+          name: Vice_v0.7.0-ipa
+          path: Vice_v0.7.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -138,38 +142,39 @@ jobs:
           name: xcodebuild-log
           path: |
             /tmp/xcodebuild.log
-            /tmp/m6-selftest.log
+            /tmp/m7-selftest.log
           if-no-files-found: ignore
 
       - name: Attach the IPA to a release
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.6.0
-          name: Vice 0.6.0 — Marisol Wanted (M6, unsigned)
+          tag_name: v0.7.0
+          name: Vice 0.7.0 — Cash & Contracts (M7, unsigned)
           body: |
-            Unsigned Vice 0.6.0 build (M6 Marisol Wanted), made by GitHub Actions on a macOS runner. This release builds on v0.5.0 with realism first: the city is now alive with crowds, smart traffic and a six-star police response.
+            Unsigned Vice 0.7.0 build (M7 Cash & Contracts), made by GitHub Actions on a macOS runner. This release builds on v0.6.0 with a GTA-style money and mission layer on top of the same living city.
 
-            M6 adds:
-            - Pedestrians: forty pooled pedestrians share the articulated lead rig, with eight clothing palettes (colour-varied shirts, trousers, shoes, skin tones, hair styles, heights and walking speeds) and ten outfit parts each. Idle, walk and jog cycles blend from ground speed, feet stay planted with height scaling, and groups stroll the promenade, walk city sidewalks, turn corners, cross at crossings and wait in bus stop crowds. Pedestrians resolve against buildings, never enter the ocean, and step aside or hurry when a car comes close. Some carry a canvas bag in the left hand or hold a lit phone in the raised right hand.
-            - Smart traffic: eighteen cars over nine 300 m lane loops include all four car kinds. Cars follow lane offsets, keep following distance, stop at red lights and stop lines, obey yellow and all-red phases on a 26 second shared signal clock, slow for turns and steer at junctions. Headlights, tail lights, brake lights and night beams stay on moving traffic. No car drives through another car or a building.
-            - Six-star wanted system: six HUD stars rise for hitting a pedestrian, hitting another car, stealing a car and damaging property with cooldown protection. One or two stars send patrol cars that chase and block; three stars add more units and striped roadblock barriers; four stars call a police helicopter with spinning rotor and ground searchlight; five and six stars add faster coupe interceptors and spike strips. Police cars have black-and-white livery painted into the body, gold shields, POLICE lettering, push bars, spotlights, antennas and roof light bars that flash red and blue with coloured light pools on the road and a procedural two-tone siren. Staying out of sight and far from police cools stars one by one until they clear; on foot, patrol units drop officers who chase and arrest you (BUSTED alert).
-            - Realistic detail and speed: shared GPU-instanced prototypes with distance culling, a 40-pedestrian pool, bounded per-frame traffic and police budgets, and all geometry and audio generated on device. No network.
+            M7 adds:
+            - Money: cash on hand sits top right in the HUD and the bank balance lives in the phone menu. Earn cash from missions, dropped pedestrian cash pickups and the convenience store register. Getting busted loses all cash on hand, but the bank is safe. Cash pickups drop from hit pedestrians, play a crouch-and-reach bend on the lead character, and show a floating +$X popup. Cash and bank save on device with outfits, cars, the pry bar and counters.
+            - Shops on foot: walk up to a storefront on the promenade for a USE prompt. LUNA Boutique sells three outfits ($40 Harbor Casual, $120 Neon Nights, $250 Gold Coast) to buy and wear. Marisol Garage repairs your current car for $150 and sells four cars ($4,000 used sedan up to $24,000 coupe), spawning a bought car beside you. Palms Hardware sells a $35 pry bar that lifts the register take from $120 to $160. Tide Mart has a register you can rob: it pays cash at once, starts a 45 second register cooldown and raises wanted stars. No gun store.
+            - Four repeatable missions from the phone: Delivery (pick up a package at the depot and drive across town in 100 seconds for $240), Taxi (stop at the fare marker, drive to a city dropoff, paid $25 plus $0.35 per metre within 150 seconds), Night Street Race (three coastal checkpoints against a rival coupe within 60 seconds for $400) and Store Robbery (rob the Tide Mart counter, then lose your wanted stars within 120 seconds for $150). Each job has a marker, a short on-screen brief, an objective panel with timer bar, a result banner, a fail state and can be replayed at once.
+            - Phone menu: a liquid-glass phone screen opened with the PHONE button. Tabs are Map, Missions, Money, Outfits, Graphics and Settings. The game pauses behind it. Map draws the coast, roads, shops, mission markers, traffic, other cars, a gold arrow for your car and a cyan arrow for you. Money moves cash to and from the bank, Missions starts or aborts jobs, Outfits changes your look, Graphics adjusts quality, sky and sliders live, Settings offers a two-step save reset.
+            - Realistic speed: M7 draws storefronts, beacons and cash wads from 37 new shared GPU-instanced prototypes with distance culling, a 16-wad pickup pool, one rival coupe and bounded per-frame work. All content is generated and saved on device. No network.
 
-            All v0.5.0 features remain: articulated lead character, detailed buildings and cars, street props, driving physics, parked cars, GET IN / GET OUT, chase camera, minimap, day/night cycle, graphics settings and touch controls.
+            All v0.6.0 features remain: driving physics, parked cars, smart traffic, forty pedestrians, six-star police response with roadblocks, helicopter and spike strips, day/night cycle, minimap, graphics settings, GET IN / GET OUT and touch controls.
 
             Controls (landscape):
-            - Move stick: on foot, walk in the camera direction. In a car, up is throttle, down is brake then reverse, left and right steer.
-            - GET IN / GET OUT (bottom right): press GET IN near a stopped car to drive away. GET OUT brakes to a stop and steps out on a clear side.
-            - JUMP, RUN, SPRINT: on foot only. Drag outside the controls to orbit the camera; pinch to zoom.
-            - GRAPHICS (bottom centre): quality, sky, debug views, SSAO and bloom.
-            - Wanted stars appear top centre once a crime is reported; drive away and break line of sight for four seconds per star to cool down.
+            - Move stick: walk on foot, or throttle, brake and steer in a car.
+            - USE (above GET IN): open the nearby shop or register when the prompt appears. Interact on foot near a cash wad to pick it up.
+            - PHONE (bottom centre): open or close the phone menu and pause the game.
+            - GRAPHICS (bottom centre): quick graphics settings shortcut.
+            - GET IN / GET OUT, JUMP, RUN, SPRINT, drag to orbit and pinch to zoom as before.
 
-            Self-test: M1 to M6 checks cover math, city, streaming, player, vehicle physics, cars, traffic signals and lane following, chase camera, the articulated character rig, crowd outfits and accessories, pedestrian safety and avoidance, material prototypes, prop placement, police compositions, spikes, helicopter, cooldown sequence and foot arrest before the build.
+            Self-test: M1 to M7 checks (see the build log) cover math, city, streaming, player, vehicles, cars, traffic, character rig, crowds, police, economy rules, save round trip and sanitising, cash pickups, car damage and repair, robbery wanted stars and all four mission state machines before the build.
 
-            On-device visuals, crowd and animation feel, touch feel, 60 fps performance, siren audio, ray-traced reflection behaviour, EDR headroom and GPU timestamps need a physical iPhone to confirm.
+            On-device visuals, glass blur look, touch feel, mission pacing, 60 fps performance, audio and real device save persistence need a physical iPhone to confirm.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned, so it cannot go on the App Store, and it must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v0.6.0.ipa
+          files: Vice_v0.7.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
