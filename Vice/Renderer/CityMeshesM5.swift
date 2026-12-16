@@ -463,6 +463,7 @@ extension MeshBuilder {
         var paint = SIMD3<Float>(0.70, 0.09, 0.06)
         var paintParams = SIMD4<Float>(0.55, 0.20, 0.0, 0.0)
         var paintDark = SIMD3<Float>(0.10, 0.02, 0.02)
+        var paintDarkParams = SIMD4<Float>(0.40, 0.28, 0.0, 0.0)
         var leather = SIMD3<Float>(0.34, 0.18, 0.10)
         var leatherParams = SIMD4<Float>(0.0, 0.60, 0.0, 0.0)
         var exponent: Float = 0.60
