@@ -375,3 +375,39 @@ extension M20CrowdRules {
         )
     }
 }
+
+// MARK: - Version and release metadata
+
+enum M20Version {
+    static let marketing = "1.10.0"
+    static let build = 22
+    static let label = "VICE 1.10.0 · M20"
+    static let settingsLabel = "VICE 1.10.0 · BUILD 22"
+    static let tag = "v1.10.0"
+    static let ipaName = "Vice_v1.10.0.ipa"
+}
+
+enum M20ReleaseRules {
+    static let expectedBundleID = "com.tyty97299.vice"
+    static let expectedMarketing = M20Version.marketing
+    static let expectedBuild = String(M20Version.build)
+    static let expectedIPAName = M20Version.ipaName
+    /// The IPA stays small and well below the 1 GB app limit.
+    static let minimumIPABytes = 100_000
+    static let maximumIPABytes = 64 * 1024 * 1024
+    static let maximumAppBytes = M16PerformanceGuard.maxAppBytes
+
+    static func ipaSizeIsHealthy(_ bytes: Int) -> Bool {
+        bytes > minimumIPABytes && bytes < maximumIPABytes
+    }
+
+    static func bundleIsCurrent(identifier: String, marketing: String, build: String) -> Bool {
+        identifier == expectedBundleID
+            && marketing == expectedMarketing
+            && build == expectedBuild
+    }
+
+    static func ipaNameMatches(_ name: String, marketing: String) -> Bool {
+        name == "Vice_v\(marketing).ipa"
+    }
+}

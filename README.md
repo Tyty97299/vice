@@ -8,18 +8,46 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.9.0 (build 21) — M19 Phase 1 Engine, Reflections and HUD
+## Status: v1.10.0 (build 22) — M20 Realistic Pedestrians and Crowd Behavior
 
-Vice 1.9.0 is the current release. It builds on v1.8.0 (M18 final review
-sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16 animation and street
-life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14 look pass),
-v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13 combat, firearms
-and consequences), and keeps every earlier feature.
+Vice 1.10.0 is the current release. It builds on v1.9.0 (M19 Phase 1 engine,
+reflections and HUD), v1.8.0 (M18 final review sweep), v1.7.0 (M17 city look
+and bug sweep), v1.6.0 (M16 animation and street life), v1.5.0 (M15 HUD, art
+polish and slower wanted), v1.4.0 (M14 look pass), v1.3.1 (launch crash
+hotfix, LayoutSafety) and v1.3.0 (M13 combat, firearms and consequences), and
+keeps every earlier feature.
 
-### M19 update
+### M20 update
 
-- **Engine map and hook locks**: `docs/ARCHITECTURE_MAP.md` maps all 64 Swift
-  files, 23 shader functions, 9 passes, uniform strides, material flags and 29
+- **Crowd states and motion traits**: `M20Core.swift` adds six crowd states
+  (ambient stroll, idle street life, notice, avoid dodge, panic flee, hit
+  stagger) and per-person motion traits (walk speed, stride cadence, turn
+  rate, reaction delay, boldness). Notice, jog and avoid blends ease in and
+  out smoothly; idle people look around and glance up from their phones.
+- **Personal-space steering**: walkers keep a 0.58 m personal space, stay
+  inside their promenade, sidewalk, foot-patrol and crosswalk lanes, and steer
+  around benches, bins, hydrants, signs, bus stops, traffic lights and cars.
+  Seated people and bus waiters hold their spots. The 48-ped pool and every
+  role count stay unchanged.
+- **Body profiles and cloth tints**: every pedestrian owns gentle shoulder,
+  hip, torso, arm, leg and head proportions solved in local bone space with
+  feet still planted. Twelve subtle cloth tints vary outfit colour per person;
+  police keep their uniform colour. Skin, hair and shoes keep their archetype
+  colour and pose blends stay smooth.
+- **Size and release**: `M20Version` in `M20Core.swift` defines version 1.10.0
+  build 22 and release rules. `Info.plist` reads 1.10.0 build 22, the workflow
+  checks both values, packages `Vice_v1.10.0.ipa` and publishes it under tag
+  `v1.10.0`.
+- **Self-test and CI**: new M20 checks cover crowd states, motion traits,
+  notice blends, personal-space steering, lane bounds, prop and car avoidance,
+  body profiles, cloth tints, shader and renderer tint wiring, project and
+  workflow metadata and the README release names, plus every earlier check
+  and the M13.1 layout source-order check.
+
+### M19 update (kept)
+
+- **Engine map and hook locks**: `docs/ARCHITECTURE_MAP.md` maps all 65 Swift files,
+  23 shader functions, 9 passes, uniform strides, material flags and 29
   UIView classes. `M19Core.swift` locks six gameplay hooks (driving, enter and
   exit, on-foot, combat, minimap, wanted) with real Core rules.
 - **Masked quarter-res reflections**: the scene pass writes a second R8 mask
@@ -324,12 +352,12 @@ xcodebuild -project Vice.xcodeproj -scheme Vice \
 `.github/workflows/build-ipa.yml` runs on every push and on manual dispatch. It
 draws the app icon with `Tools/make_icon.py` and regenerates the M15 atlas and
 icon PNGs with `Tools/generate_m15_assets.py`, builds an unsigned app, packs
-`Payload/Vice.app` into `Vice_v1.9.0.ipa`, checks that the bundle contains
-`Info.plist` (bundle `com.tyty97299.vice`, version `1.9.0`, build `21`),
+`Payload/Vice.app` into `Vice_v1.10.0.ipa`, checks that the bundle contains
+`Info.plist` (bundle `com.tyty97299.vice`, version `1.10.0`, build `22`),
 `default.metallib`, and `Assets.car`, uploads the IPA as the
-`Vice_v1.9.0-ipa` artifact, and attaches it to the release tagged `v1.9.0`.
+`Vice_v1.10.0-ipa` artifact, and attaches it to the release tagged `v1.10.0`.
 Before building, it compiles and runs `Tools/M1SelfTest/main.swift` on macOS to
-check the M1 to M19 math and gameplay checks plus the layout source-order
+check the M1 to M20 math and gameplay checks plus the layout source-order
 check.
 
 Install the unsigned IPA with Sideloadly or AltStore from a computer, signed
@@ -356,7 +384,7 @@ Vice.xcodeproj/       Xcode project and shared scheme
 - GitHub Actions on macOS compiles the app, packages the unsigned IPA, and runs
   the M1 math self-test (see the latest workflow run).
 - The packaged IPA is inspected after download: the Mach-O is arm64, the bundle
-  version is 1.9.0 build 21, and `default.metallib` contains the shader
+  version is 1.10.0 build 22, and `default.metallib` contains the shader
   functions.
 - The renderer has not been run on a physical iPhone yet. On-device visuals,
   the 60 fps target, EDR headroom, GPU timestamp support, and thermal behavior

@@ -5757,12 +5757,12 @@ check(m12Soak.frames == 3600 && m12Soak.interiorArrests >= 0 && m12Soak.eventsEx
 
 // MARK: - M13 combat, firearms, consequences and pooling self-test
 
-checkEqual(M13Version.marketing, "1.9.0", "M19 marketing version is 1.9.0")
-checkEqual(M13Version.build, "21", "M19 build number is 21")
-checkEqual(M13Version.buildNumber, 21, "M19 numeric build number is 21")
-checkEqual(M13Version.releaseTag, "v1.9.0", "M19 release tag is v1.9.0")
-checkEqual(M13Version.ipaName, "Vice_v1.9.0.ipa", "M19 IPA name matches the release")
-check(M13Version.label.contains("1.9.0") && M13Version.settingsLabel.contains("BUILD 21"), "M19 UI labels show 1.9.0 and build 21")
+checkEqual(M13Version.marketing, "1.10.0", "M20 marketing version is 1.10.0")
+checkEqual(M13Version.build, "22", "M20 build number is 22")
+checkEqual(M13Version.buildNumber, 22, "M20 numeric build number is 22")
+checkEqual(M13Version.releaseTag, "v1.10.0", "M20 release tag is v1.10.0")
+checkEqual(M13Version.ipaName, "Vice_v1.10.0.ipa", "M20 IPA name matches the release")
+check(M13Version.label.contains("1.10.0") && M13Version.settingsLabel.contains("BUILD 22"), "M20 UI labels show 1.10.0 and build 22")
 checkEqual(M14Version.marketing, "1.4.0", "M14 version constants remain intact for old checks")
 checkEqual(M14Version.build, 16, "M14 build constant remains intact for old checks")
 checkEqual(M12Version.marketing, "1.2.0", "M12 version constants remain intact for old checks")
@@ -7840,35 +7840,35 @@ if let m18Plist = try? String(contentsOfFile: m18Root + "/Config/Vice-Info.plist
     check(false, "Vice-Info.plist is readable for the M18 release check")
 }
 if let m18Project = try? String(contentsOfFile: m18Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m18Project.components(separatedBy: "MARKETING_VERSION = 1.9.0;").count - 1
-    let buildCount = m18Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 21;").count - 1
+    let marketingCount = m18Project.components(separatedBy: "MARKETING_VERSION = 1.10.0;").count - 1
+    let buildCount = m18Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 22;").count - 1
     check(marketingCount == 2 && buildCount == 2
-          && m18Project.contains("M19Core.swift in Sources")
-          && m18Project.contains("M19Core.swift */"),
-          "M19 Xcode project compiles M19Core and sets 1.9.0 build 21 for Debug and Release")
+          && m18Project.contains("M20Core.swift in Sources")
+          && m18Project.contains("M20Core.swift */"),
+          "M20 Xcode project compiles M20Core and sets 1.10.0 build 22 for Debug and Release")
 } else {
     check(false, "project.pbxproj is readable for the M18 release check")
 }
 if let m18Workflow = try? String(contentsOfFile: m18Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
-    check(m18Workflow.contains("Vice/Core/M19Core.swift")
-          && m18Workflow.contains("Run M1 to M19 math self-test")
-          && m18Workflow.contains("MARKETING_VERSION=1.9.0")
-          && m18Workflow.contains("CURRENT_PROJECT_VERSION=21")
-          && m18Workflow.contains("test \"$SHORT_VERSION\" = \"1.9.0\"")
-          && m18Workflow.contains("test \"$BUILD_NUMBER\" = \"21\""),
-          "M19 workflow compiles M19Core, runs the M19 self-test and checks Info.plist 1.9.0 build 21")
-    check(m18Workflow.contains("Vice_v1.9.0.ipa") && m18Workflow.contains("Vice_v1.9.0-ipa")
-          && m18Workflow.contains("tag_name: v1.9.0") && !m18Workflow.contains("Vice_v1.7.0.ipa"),
-          "M19 workflow packages and releases Vice_v1.9.0.ipa under tag v1.9.0")
+    check(m18Workflow.contains("Vice/Core/M20Core.swift")
+          && m18Workflow.contains("Run M1 to M20 math self-test")
+          && m18Workflow.contains("MARKETING_VERSION=1.10.0")
+          && m18Workflow.contains("CURRENT_PROJECT_VERSION=22")
+          && m18Workflow.contains("test \"$SHORT_VERSION\" = \"1.10.0\"")
+          && m18Workflow.contains("test \"$BUILD_NUMBER\" = \"22\""),
+          "M20 workflow compiles M20Core, runs the M20 self-test and checks Info.plist 1.10.0 build 22")
+    check(m18Workflow.contains("Vice_v1.10.0.ipa") && m18Workflow.contains("Vice_v1.10.0-ipa")
+          && m18Workflow.contains("tag_name: v1.10.0") && !m18Workflow.contains("Vice_v1.8.0.ipa"),
+          "M20 workflow packages and releases Vice_v1.10.0.ipa under tag v1.10.0")
 } else {
     check(false, "build-ipa.yml is readable for the M18 release check")
 }
 if let m18Readme = try? String(contentsOfFile: m18Root + "/README.md", encoding: .utf8) {
-    check(m18Readme.contains("Status: v1.9.0 (build 21)")
-          && m18Readme.contains("### M19 update")
-          && m18Readme.contains("Vice_v1.9.0.ipa")
+    check(m18Readme.contains("Status: v1.10.0 (build 22)")
+          && m18Readme.contains("### M20 update")
+          && m18Readme.contains("Vice_v1.10.0.ipa")
           && !m18Readme.contains("0.1.1"),
-          "M19 README names v1.9.0 build 21, the M19 update and the release IPA")
+          "M20 README names v1.10.0 build 22, the M20 update and the release IPA")
 } else {
     check(false, "README.md is readable for the M18 release check")
 }
@@ -7990,38 +7990,38 @@ check(M19ReleaseRules.ipaNameMatches("Vice_v1.9.0.ipa", marketing: "1.9.0")
 check(M19ReleaseRules.ipaSizeIsHealthy(10_000_000) && !M19ReleaseRules.ipaSizeIsHealthy(1_000),
       "M19 healthy IPA size accepts release-sized builds and rejects tiny ones")
 checkEqual(M19ReleaseRules.maximumAppBytes, 1_000_000_000, "M19 keeps the M16 1 GB app memory cap")
-checkEqual(M13Version.marketing, "1.9.0", "M19 M13Version forwards to marketing 1.9.0")
-checkEqual(M13Version.build, "21", "M19 M13Version forwards to build 21")
+checkEqual(M13Version.marketing, "1.10.0", "M20 M13Version forwards to marketing 1.10.0")
+checkEqual(M13Version.build, "22", "M20 M13Version forwards to build 22")
 if let m19Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m19Project.components(separatedBy: "MARKETING_VERSION = 1.9.0;").count - 1
-    let buildCount = m19Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 21;").count - 1
+    let marketingCount = m19Project.components(separatedBy: "MARKETING_VERSION = 1.10.0;").count - 1
+    let buildCount = m19Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 22;").count - 1
     check(marketingCount == 2 && buildCount == 2
-          && m19Project.contains("M19Core.swift in Sources")
-          && m19Project.contains("M19Core.swift */"),
-          "M19 Xcode project compiles M19Core and sets 1.9.0 build 21 for Debug and Release")
+          && m19Project.contains("M20Core.swift in Sources")
+          && m19Project.contains("M20Core.swift */"),
+          "M20 Xcode project compiles M20Core and sets 1.10.0 build 22 for Debug and Release")
 } else {
     check(false, "project.pbxproj is readable for the M19 release check")
 }
 if let m19Workflow = try? String(contentsOfFile: m19Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
-    check(m19Workflow.contains("Vice/Core/M19Core.swift")
-          && m19Workflow.contains("Run M1 to M19 math self-test")
-          && m19Workflow.contains("MARKETING_VERSION=1.9.0")
-          && m19Workflow.contains("CURRENT_PROJECT_VERSION=21")
-          && m19Workflow.contains("test \"$SHORT_VERSION\" = \"1.9.0\"")
-          && m19Workflow.contains("test \"$BUILD_NUMBER\" = \"21\""),
-          "M19 workflow compiles M19Core, runs the M19 self-test and checks Info.plist 1.9.0 build 21")
-    check(m19Workflow.contains("Vice_v1.9.0.ipa") && m19Workflow.contains("Vice_v1.9.0-ipa")
-          && m19Workflow.contains("tag_name: v1.9.0") && !m19Workflow.contains("Vice_v1.8.0.ipa"),
-          "M19 workflow packages and releases Vice_v1.9.0.ipa under tag v1.9.0")
+    check(m19Workflow.contains("Vice/Core/M20Core.swift")
+          && m19Workflow.contains("Run M1 to M20 math self-test")
+          && m19Workflow.contains("MARKETING_VERSION=1.10.0")
+          && m19Workflow.contains("CURRENT_PROJECT_VERSION=22")
+          && m19Workflow.contains("test \"$SHORT_VERSION\" = \"1.10.0\"")
+          && m19Workflow.contains("test \"$BUILD_NUMBER\" = \"22\""),
+          "M20 workflow compiles M20Core, runs the M20 self-test and checks Info.plist 1.10.0 build 22")
+    check(m19Workflow.contains("Vice_v1.10.0.ipa") && m19Workflow.contains("Vice_v1.10.0-ipa")
+          && m19Workflow.contains("tag_name: v1.10.0") && !m19Workflow.contains("Vice_v1.8.0.ipa"),
+          "M20 workflow packages and releases Vice_v1.10.0.ipa under tag v1.10.0")
 } else {
     check(false, "build-ipa.yml is readable for the M19 release check")
 }
 if let m19Readme = try? String(contentsOfFile: m19Root + "/README.md", encoding: .utf8) {
-    check(m19Readme.contains("Status: v1.9.0 (build 21)")
-          && m19Readme.contains("### M19 update")
-          && m19Readme.contains("Vice_v1.9.0.ipa")
+    check(m19Readme.contains("Status: v1.10.0 (build 22)")
+          && m19Readme.contains("### M20 update")
+          && m19Readme.contains("Vice_v1.10.0.ipa")
           && !m19Readme.contains("0.1.1"),
-          "M19 README names v1.9.0 build 21, the M19 update and the release IPA")
+          "M20 README names v1.10.0 build 22, the M20 update and the release IPA")
 } else {
     check(false, "README.md is readable for the M19 release check")
 }
@@ -8070,8 +8070,10 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
     let missingFlags = (0...20).filter { !m19Map.contains("| \($0) |") }
     check(missingFlags.isEmpty, "M19 engine map lists material flags 0 to 20")
     check(m19Map.contains("M19Core.swift") && m19Map.contains("M19GameplayHooks")
+          && m19Map.contains("M20Core.swift") && m19Map.contains("65 Swift files")
+          && m19Map.contains("38 Core")
           && m19Map.contains("FrameUniforms") && m19Map.contains("ReflectionUniforms"),
-          "M19 engine map names M19Core, the gameplay hooks and the uniform layouts")
+          "M20 engine map names M19Core, the gameplay hooks, M20Core, 65 Swift files and the uniform layouts")
 } else {
     check(false, "docs/ARCHITECTURE_MAP.md is readable for the M19 engine map check")
 }
@@ -8807,6 +8809,87 @@ if let m20ShaderSource = try? String(contentsOfFile: m19Root + "/Vice/Renderer/S
     }
 } else {
     check(false, "Shaders.metal is readable for the M20 tint check")
+}
+
+
+// M20 release metadata, version and engine map.
+checkEqual(M20Version.marketing, "1.10.0", "M20 version constant is 1.10.0")
+checkEqual(M20Version.build, 22, "M20 build constant is 22")
+checkEqual(M20Version.tag, "v1.10.0", "M20 release tag is v1.10.0")
+checkEqual(M20Version.ipaName, "Vice_v1.10.0.ipa", "M20 IPA name is exact")
+check(M20Version.label.contains("1.10.0") && M20Version.label.contains("M20")
+      && M20Version.settingsLabel == "VICE 1.10.0 · BUILD 22",
+      "M20 labels show 1.10.0, M20 and build 22")
+checkEqual(M19Version.marketing, "1.9.0", "M19 version stays historical at 1.9.0")
+checkEqual(M19Version.build, 21, "M19 build stays historical at 21")
+checkEqual(M13Version.marketing, M20Version.marketing, "M20 M13Version forwards the marketing version")
+checkEqual(M13Version.build, String(M20Version.build), "M20 M13Version forwards the build string")
+checkEqual(M13Version.buildNumber, M20Version.build, "M20 M13Version forwards the numeric build")
+checkEqual(M13Version.releaseTag, M20Version.tag, "M20 M13Version forwards the release tag")
+checkEqual(M13Version.ipaName, M20Version.ipaName, "M20 M13Version forwards the IPA name")
+checkEqual(M13Version.label, M20Version.label, "M20 M13Version forwards the UI label")
+checkEqual(M13Version.settingsLabel, M20Version.settingsLabel, "M20 M13Version forwards the settings label")
+checkEqual(M20ReleaseRules.expectedBundleID, "com.tyty97299.vice", "M20 bundle id check is exact")
+check(M20ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.10.0", build: "22"),
+      "M20 bundle check accepts 1.10.0 build 22")
+check(!M20ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.9.0", build: "21")
+      && !M20ReleaseRules.bundleIsCurrent(identifier: "com.other", marketing: "1.10.0", build: "22"),
+      "M20 bundle check rejects old versions and wrong bundle ids")
+check(M20ReleaseRules.ipaNameMatches("Vice_v1.10.0.ipa", marketing: "1.10.0")
+      && !M20ReleaseRules.ipaNameMatches("Vice_v1.9.0.ipa", marketing: "1.10.0"),
+      "M20 IPA name rule requires Vice_v1.10.0.ipa")
+check(M20ReleaseRules.ipaSizeIsHealthy(10_000_000) && !M20ReleaseRules.ipaSizeIsHealthy(1_000),
+      "M20 healthy IPA size accepts release-sized builds and rejects tiny ones")
+checkEqual(M20ReleaseRules.maximumAppBytes, 1_000_000_000, "M20 keeps the M16 1 GB app memory cap")
+if let m20Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
+    let marketingCount = m20Project.components(separatedBy: "MARKETING_VERSION = 1.10.0;").count - 1
+    let buildCount = m20Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 22;").count - 1
+    check(marketingCount == 2 && buildCount == 2
+          && m20Project.contains("M20Core.swift in Sources")
+          && m20Project.contains("B1C0DE00000000000000004A /* M20Core.swift */")
+          && m20Project.contains("C1C0DE00000000000000004A /* M20Core.swift in Sources */"),
+          "M20 Xcode project compiles M20Core and sets 1.10.0 build 22 for Debug and Release")
+    check(!m20Project.contains("MARKETING_VERSION = 1.9.0;")
+          && !m20Project.contains("CURRENT_PROJECT_VERSION = 21;"),
+          "M20 project no longer carries the old 1.9.0 build 21 settings")
+} else {
+    check(false, "project.pbxproj is readable for the M20 release check")
+}
+if let m20Workflow = try? String(contentsOfFile: m19Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
+    check(m20Workflow.contains("Vice/Core/M20Core.swift")
+          && m20Workflow.contains("Run M1 to M20 math self-test")
+          && m20Workflow.contains("MARKETING_VERSION=1.10.0")
+          && m20Workflow.contains("CURRENT_PROJECT_VERSION=22")
+          && m20Workflow.contains("test \"$SHORT_VERSION\" = \"1.10.0\"")
+          && m20Workflow.contains("test \"$BUILD_NUMBER\" = \"22\""),
+          "M20 workflow compiles M20Core, runs the M20 self-test and checks Info.plist 1.10.0 build 22")
+    check(m20Workflow.contains("Vice_v1.10.0.ipa") && m20Workflow.contains("Vice_v1.10.0-ipa")
+          && m20Workflow.contains("tag_name: v1.10.0")
+          && m20Workflow.contains("M20 update:")
+          && m20Workflow.contains("65 Swift files")
+          && !m20Workflow.contains("Vice_v1.9.0.ipa"),
+          "M20 workflow packages and releases Vice_v1.10.0.ipa under tag v1.10.0 with M20 notes")
+} else {
+    check(false, "build-ipa.yml is readable for the M20 release check")
+}
+if let m20Readme = try? String(contentsOfFile: m19Root + "/README.md", encoding: .utf8) {
+    check(m20Readme.contains("Status: v1.10.0 (build 22)")
+          && m20Readme.contains("### M20 update")
+          && m20Readme.contains("Vice_v1.10.0.ipa")
+          && m20Readme.contains("65 Swift files")
+          && !m20Readme.contains("0.1.1"),
+          "M20 README names v1.10.0 build 22, the M20 update and the release IPA")
+} else {
+    check(false, "README.md is readable for the M20 release check")
+}
+if let m20Map = try? String(contentsOfFile: m19Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
+    check(m20Map.contains("v1.10.0 / M20")
+          && m20Map.contains("65 Swift files: 12 App, 38 Core, 15 Renderer")
+          && m20Map.contains("Vice/Core/M20Core.swift")
+          && m20Map.contains("M20BodyProfile"),
+          "M20 engine map names v1.10.0, 65 Swift files and the M20Core rules")
+} else {
+    check(false, "docs/ARCHITECTURE_MAP.md is readable for the M20 release check")
 }
 
 if failures.isEmpty {

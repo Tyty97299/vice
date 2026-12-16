@@ -1,4 +1,4 @@
-# Vice Engine Map (v1.9.0 / M19)
+# Vice Engine Map (v1.10.0 / M20)
 
 This map is the reference for the Phase 1 engine work. It lists every source
 file, the render pass order, the shader functions, the uniform layouts, the
@@ -53,7 +53,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Core/M17Core.swift` | Sky look, wet street look, reset rules. |
 | `Vice/Core/M18Core.swift` | Final review rules, release rules, performance review rules. |
 | `Vice/Core/M19Core.swift` | v1.9.0 version, release rules, gameplay hook locks, reflection/debug/HUD rules. |
-| `Vice/Core/M20Core.swift` | M20 crowd states, motion traits, notice blends, personal-space steering, prop footprints, body profiles and cloth tints. |
+| `Vice/Core/M20Core.swift` | M20Version, crowd states, motion traits, notice blends, personal-space steering, prop footprints, M20BodyProfile and cloth tints. |
 | `Vice/Core/M9Core.swift` | Weather, archetypes, detail texture, quality tiers, prototype budget. |
 | `Vice/Core/M9Skinning.swift` | Skinned character meshes and palettes. |
 | `Vice/Core/MinimapMath.swift` | Minimap projection and heading arrow. |
