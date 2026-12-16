@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v0.4.0.ipa
+    name: Build Vice_v0.5.0.ipa
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -28,7 +28,7 @@ jobs:
       - name: Draw the app icon
         run: python3 Tools/make_icon.py
 
-      - name: Run M1 + M2 + M3 + M4 math self-test
+      - name: Run M1 to M5 math self-test
         run: |
           set -o pipefail
           swiftc -O \
@@ -36,6 +36,7 @@ jobs:
             Vice/Renderer/PassTimestampRecorder.swift \
             Vice/Renderer/ProceduralMesh.swift \
             Vice/Renderer/CityMeshes.swift \
+            Vice/Renderer/CityMeshesM5.swift \
             Vice/Core/RenderSettings.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
@@ -54,9 +55,10 @@ jobs:
             Vice/Core/VehiclePhysics.swift \
             Vice/Core/CarWorld.swift \
             Vice/Core/ChaseCamera.swift \
+            Vice/Core/CharacterRig.swift \
             Tools/M1SelfTest/main.swift \
-            -o /tmp/vice-m4-selftest
-          /tmp/vice-m4-selftest | tee /tmp/m4-selftest.log
+            -o /tmp/vice-m5-selftest
+          /tmp/vice-m5-selftest | tee /tmp/m5-selftest.log
 
       - name: Build for a generic iOS device without signing
         run: |
@@ -71,8 +73,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=0.4.0 \
-            CURRENT_PROJECT_VERSION=5 \
+            MARKETING_VERSION=0.5.0 \
+            CURRENT_PROJECT_VERSION=6 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -109,11 +111,11 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v0.4.0.ipa
+          rm -rf Payload Vice_v0.5.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v0.4.0.ipa
-          SIZE=$(stat -f%z Vice_v0.4.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v0.5.0.ipa
+          SIZE=$(stat -f%z Vice_v0.5.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
@@ -121,8 +123,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v0.4.0-ipa
-          path: Vice_v0.4.0.ipa
+          name: Vice_v0.5.0-ipa
+          path: Vice_v0.5.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -133,39 +135,39 @@ jobs:
           name: xcodebuild-log
           path: |
             /tmp/xcodebuild.log
-            /tmp/m4-selftest.log
+            /tmp/m5-selftest.log
           if-no-files-found: ignore
 
       - name: Attach the IPA to a release
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.4.0
-          name: Vice 0.4.0 — Marisol Drive (M4, unsigned)
+          tag_name: v0.5.0
+          name: Vice 0.5.0 — Marisol Realism (M5, unsigned)
           body: |
-            Unsigned Vice 0.4.0 build (M4 Marisol Drive), made by GitHub Actions on a macOS runner.
+            Unsigned Vice 0.5.0 build (M5 Marisol Realism), made by GitHub Actions on a macOS runner. This release answers the owner feedback that v0.3.0 looked like a blocky Roblox game.
 
-            M4 adds:
-            - Four drivable cars, each with its own stats and feel: Marisol Coupe (light sports coupe, fastest, sharpest steering, least grip in rain), Harbor Sedan (heavy, slow, stable), Tide Pickup (heaviest, strong engine, slow steering) and Coral Convertible (open top, light).
-            - Parked cars on the promenade, the coastal road and city streets, plus six traffic cars that follow road-grid loops, slow for cars ahead and stop for the player on foot. One parked coupe sits beside the player start.
-            - GET IN / GET OUT button: press GET IN near a stopped car to enter. Press GET OUT to brake to a stop and step out on a clear side. RUN, SPRINT and JUMP hide while driving. A bottom-centre panel shows the car name and speed in km/h.
-            - Driving physics: engine force, brakes, reverse, speed-based bicycle steering, tyre grip with a wet-rain penalty for the coupe, weight-transfer body pitch and roll, suspension bump and kerb speed scrub. Capsule collision with buildings, kerbs, shoreline, city bounds and other cars; the car cannot drive through walls.
-            - Smooth chase camera behind the car, rotatable by drag and zoomable by pinch, with auto-align after a short pause and pull-in when a building blocks the view.
-            - Car headlights and road beams at night, red brake lights while braking, and wet-street neon reflections from the M2/M3 reflection pipeline.
-            - Minimap now shows the road grid, parked cars, moving traffic and your car arrow.
-            - All cars and lamps are code-generated mesh prototypes. On-device rendering, no network.
+            M5 adds:
+            - An articulated animated lead replaces the capsule. Sixteen instanced body parts (hips, torso, neck, head, upper and lower arms, hands, upper and lower legs, feet) are driven by hierarchical bone matrices. He has a teal shirt, navy trousers, brown shoes, short hair and simple face details. Procedural animation covers idle breathing and weight shift, walk, jog, sprint, jump, landing crouch and an enter-car climb. Feet stay planted on the ground and arms swing opposite the legs.
+            - Detailed buildings: window grids with glass, frames, mullions, transoms and stone sills; floor slab bands; balconies with railings; cornices and stepped art-deco crowns with neon fins; rooftop AC units, water tanks and antenna masts; striped shop awnings, glass doors, entrance canopies with support posts and warm downlights. Weathered stucco, cast concrete, cut stone and reflective glass materials use new procedural shader detail.
+            - Reworked cars: rounded Z-loft body panels, sloped glass greenhouses, body-colour pillars, wheel-arch flares and dark wheel wells, bumpers, chrome trim, mirrors, grilles, door handles, exhaust tips, twin stripes, spoilers, pickup bed with cargo crates and roll bar, convertible cockpit with seats and chrome-framed windshield. New tyres with five-spoke alloy rims and brake discs; rounded headlight, tail-light and brake-light lenses.
+            - Street and ground detail: asphalt lane dashes, double-yellow centre lines, kerb edge lines, stop bars, zebra crossings and repair patches; raised granite kerbs; tiled sidewalks and promenade paving; rippled sand dunes and a wet shoreline band; benches, bins, hydrants, traffic lights, bus stops, road signs and wall-mounted fire escapes; palms with curved ringed trunks and swaying leaflet fronds.
+            - Lighting and atmosphere: drifting two-layer clouds in the sky, sun and moon glow, height haze and distance fog, filmic ACES tonemapping, SSAO corner shadows, bloom on neon signs, lit windows with blinds and ceiling strips, and coloured neon light pools on the paving that glow at night.
+            - Speed: shared instanced prototypes, distance LOD culling for small street props, and all geometry generated in code on device. No network.
+
+            All v0.4.0 features remain: four drivable cars and driving physics, parked cars and traffic, GET IN / GET OUT, chase camera, minimap, day/night cycle, graphics settings and touch controls.
 
             Controls (landscape):
             - Move stick: on foot, walk in the camera direction. In a car, up is throttle, down is brake then reverse, left and right steer.
-            - GET IN / GET OUT (bottom right): enter a nearby stopped car or leave your car.
+            - GET IN / GET OUT (bottom right): press GET IN near a stopped car to play the enter-car animation and drive away. GET OUT brakes to a stop and steps out on a clear side.
             - JUMP, RUN, SPRINT: on foot only. Drag outside the controls to orbit the camera; pinch to zoom.
             - GRAPHICS (bottom centre): quality, sky, debug views, SSAO and bloom.
 
-            Self-test: M1 + M2 + M3 + M4 math, city, streaming, player, vehicle physics, cars, traffic, chase camera and prototype checks run before the build.
+            Self-test: M1 to M5 checks cover math, city, streaming, player, vehicle physics, cars, traffic, chase camera, the articulated character rig, material prototypes and prop placement before the build.
 
-            On-device visuals, touch feel, frame rate, ray-traced reflection behaviour, EDR headroom and GPU timestamps need a physical iPhone to confirm.
+            On-device visuals, animation feel, touch feel, 60 fps performance, ray-traced reflection behaviour, EDR headroom and GPU timestamps need a physical iPhone to confirm.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned, so it cannot go on the App Store, and it must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v0.4.0.ipa
+          files: Vice_v0.5.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
