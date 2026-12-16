@@ -928,7 +928,7 @@ enum VehiclePhysics {
             let oldForward = forward(yaw: oldYaw)
             let vLongBefore = simd_dot(next.velocity, oldForward)
             let speedAbs = abs(vLongBefore)
-            let powerFactor = M11DamageRules.powerFactor(time: next.engineTime, effects: effects)
+            let powerFactor = VehicleDamageRules.powerFactor(time: next.engineTime, effects: effects)
             let engineLoaded = !effects.engineDead && powerFactor > 0.01
 
             var braking = input.brake || handbrakeOn
