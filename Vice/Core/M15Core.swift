@@ -72,15 +72,16 @@ enum M15HUDPolicy {
     static func missionLineText(title: String, objective: String, timer: String) -> String {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let cleanObjective = objective.trimmingCharacters(in: .whitespacesAndNewlines)
-        var line = cleanTitle
+        let suffix = timer.isEmpty ? "" : "  " + timer
+        let maxBody = max(12, 64 - suffix.count)
+        var body = cleanTitle
         if !cleanObjective.isEmpty {
-            line += line.isEmpty ? cleanObjective : " · " + cleanObjective
+            body += body.isEmpty ? cleanObjective : " · " + cleanObjective
         }
-        if !timer.isEmpty { line += "  " + timer }
-        if line.count > 64 {
-            line = String(line.prefix(61)) + "..."
+        if body.count > maxBody {
+            body = String(body.prefix(max(0, maxBody - 3))) + "..."
         }
-        return line
+        return body + suffix
     }
 
     static func wantedPulseScale(secondsSinceChange: Float) -> Float {
@@ -506,14 +507,15 @@ enum M15AssetCatalog {
     /// Per-tier cap covering the world atlas plus the 15 small icon PNGs
     /// (256x256 RGBA8, generated at 2x and 3x sizes in the asset catalog).
     static func textureBudgetBytes(for quality: GraphicsQuality) -> Int {
-        let iconBytes = iconNames.count * mipmappedTextureBytes(width: iconPixels, height: iconPixels) / 4
+        let iconBytes: Int = iconNames.count * mipmappedTextureBytes(width: iconPixels, height: iconPixels) / 4
+        let atlasCap: Int
         switch quality {
-        case .low: return 2 * 1024 * 1024
-        case .medium: return 8 * 1024 * 1024
-        case .high: return 32 * 1024 * 1024
-        case .ultra: return 48 * 1024 * 1024
+        case .low: atlasCap = 2 * 1024 * 1024
+        case .medium: atlasCap = 8 * 1024 * 1024
+        case .high: atlasCap = 32 * 1024 * 1024
+        case .ultra: atlasCap = 48 * 1024 * 1024
         }
-        + iconBytes
+        return atlasCap + iconBytes
     }
 
     static func estimatedTextureBytes(for quality: GraphicsQuality) -> Int {
@@ -622,8 +624,14 @@ enum M15LookRules {
         let hour = timeOfDay.isFinite ? timeOfDay : 12.0
         let night = min(max(nightFactor.isFinite ? nightFactor : 0.0, 0.0), 1.0)
         let dusk = min(max(sunset.isFinite ? sunset : 0.0, 0.0), 1.0)
-        let midday = max(0.0, 1.0 - min(abs(hour - 13.0) / 5.0, 1.0)) * (1.0 - night)
-        let horizonWarm = min(dusk * 0.20 + max(0.0, 1.0 - abs(hour - 7.0) / 2.5) * 0.12, 0.26)
+        let noonDistance: Float = abs(hour - 13.0) / 5.0
+        let noonCloseness: Float = 1.0 - min(noonDistance, 1.0)
+        let midday: Float = max(0.0, noonCloseness) * (1.0 - night)
+        let dawnDistance: Float = abs(hour - 7.0) / 2.5
+        let dawnCloseness: Float = max(0.0, 1.0 - dawnDistance)
+        let warmDusk: Float = dusk * 0.20
+        let warmDawn: Float = dawnCloseness * 0.12
+        let horizonWarm: Float = min(warmDusk + warmDawn, 0.26)
         let horizon = SIMD3<Float>(
             1.0 + horizonWarm - 0.055 * midday,
             1.0 + horizonWarm * 0.42 - 0.015 * midday,
