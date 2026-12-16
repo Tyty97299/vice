@@ -194,7 +194,11 @@ enum CityProto {
     // vending/ATM fronts append after M14 so old indices stay stable.
     static let m15PropBase = m14PropBase + m14PropCount
     static let m15PropCount = M15PropCatalog.count
-    static let prototypeCount = m15PropBase + m15PropCount
+    // M17 stepped downtown tower prototypes append after M15 so every old
+    // prototype index stays stable.
+    static let m17TowerBase = m15PropBase + m15PropCount
+    static let m17TowerCount = 2
+    static let prototypeCount = m17TowerBase + m17TowerCount
     /// Helicopter rotor hub offset in helicopter body local space.
     static let heliRotorLocalY: Float = 1.32
     static let heliRotorLocalZ: Float = 0.15
@@ -300,6 +304,12 @@ enum CityProto {
     static func building(style: BuildingStyle, floors: Int) -> Int {
         let clamped = min(max(floors, buildingFloorMin), buildingFloorMax)
         return buildingBase + style.rawValue * floorsPerStyle + (clamped - buildingFloorMin)
+    }
+
+    /// M17 stepped downtown tower prototype, indexed by building style.
+    static func m17SteppedTower(style: BuildingStyle) -> Int {
+        let clamped = min(max(style.rawValue, 0), m17TowerCount - 1)
+        return m17TowerBase + clamped
     }
 
     static func sign(wordIndex: Int) -> Int {
@@ -1008,6 +1018,10 @@ enum CityPlan {
                 + Int(random(col: col, row: row, salt: salt) * Float(CityProto.floorsPerStyle))
             let clampedFloors = min(max(floors, CityProto.buildingFloorMin), CityProto.buildingFloorMax)
             let style: BuildingStyle = random(col: col, row: row, salt: salt + 1) < 0.5 ? .artDeco : .modern
+            let downtown = M17FacadeCatalog.usesSteppedTower(
+                downtown: M16TrafficLifeRules.district(forX: cx + offsetX, z: cz + offsetZ) == .downtown
+            )
+            let towerFloors = downtown ? M17FacadeCatalog.towerPrototypeFloors() : clampedFloors
             let wordIndex = min(Int(random(col: col, row: row, salt: salt + 2) * Float(CityProto.signCount)), CityProto.signCount - 1)
             let hashSide = random(col: col, row: row, salt: salt + 3)
             let side: CityFacadeSide
@@ -1029,17 +1043,19 @@ enum CityPlan {
                 centerZ: bz,
                 width: w,
                 depth: d,
-                floors: clampedFloors,
+                floors: towerFloors,
                 style: style,
                 facadeSide: side,
                 signWordIndex: wordIndex,
-                signCenterY: blockGroundY + min(Float(clampedFloors) * floorHeight - 2.4, 5.6 + hashSide * 2.8),
+                signCenterY: blockGroundY + min(Float(towerFloors) * floorHeight - 2.4, 5.6 + hashSide * 2.8),
                 signScale: 0.86 + random(col: col, row: row, salt: salt + 4) * 0.34
             )
             buildings.append(building)
             colliders.append(building.collider)
             instances.append(CityInstanceSpec(
-                prototype: CityProto.building(style: style, floors: clampedFloors),
+                prototype: downtown
+                    ? CityProto.m17SteppedTower(style: style)
+                    : CityProto.building(style: style, floors: clampedFloors),
                 transform: yawTransform(
                     position: SIMD3<Float>(bx, blockGroundY, bz),
                     yaw: 0.0,
@@ -1103,7 +1119,7 @@ enum CityPlan {
                 let escapeYaw: Float = side == .positiveZ ? 0.0 : (side == .negativeZ ? Float.pi : (side == .positiveX ? Float.pi * 0.5 : -Float.pi * 0.5))
                 let escapeX = bx + normalX * (facadeHalf + 0.06) + (normalZ != 0.0 ? escapeAlong : 0.0)
                 let escapeZ = bz + normalZ * (facadeHalf + 0.06) + (normalX != 0.0 ? escapeAlong : 0.0)
-                let stacks = max(1, min(3, (clampedFloors - 1) / 3))
+                let stacks = max(1, min(3, (towerFloors - 1) / 3))
                 for stack in 0..<stacks {
                     let baseY = blockGroundY + 4.25 + Float(stack) * 6.8
                     instances.append(CityInstanceSpec(
@@ -1127,24 +1143,27 @@ enum CityPlan {
                     bz + normalZ * (facadeHalf + out) + tangentZ * along
                 )
             }
+            // On stepped towers keep wall props on the full-width lower tier
+            // so they never float beside a narrower upper tier.
+            let propFloors = downtown ? min(clampedFloors, M17FacadeCatalog.tierStartFloors[1] - 1) : clampedFloors
             let acCount = 1 + (random(col: col, row: row, salt: salt + 20) < 0.55 ? 1 : 0)
             for acIndex in 0..<acCount {
                 let u = salt + 21 + UInt64(acIndex * 7)
                 let along = (random(col: col, row: row, salt: u) - 0.5) * facadeWidth * 0.62
-                let floor = 1 + Int(random(col: col, row: row, salt: u + 1) * Float(max(clampedFloors - 1, 1)))
+                let floor = 1 + Int(random(col: col, row: row, salt: u + 1) * Float(max(propFloors - 1, 1)))
                 let acY = blockGroundY + Float(floor) * 3.0 + 1.35
                 instances.append(CityInstanceSpec(
                     prototype: CityProto.propACUnit,
                     transform: yawTransform(
-                        position: facadePoint(along: along, out: 0.20, y: min(acY, blockGroundY + Float(clampedFloors) * floorHeight - 1.0)),
+                        position: facadePoint(along: along, out: 0.20, y: min(acY, blockGroundY + Float(propFloors) * floorHeight - 1.0)),
                         yaw: faceYaw
                     )
                 ))
             }
             if random(col: col, row: row, salt: salt + 40) < 0.68 {
                 let along = (random(col: col, row: row, salt: salt + 41) - 0.5) * facadeWidth * 0.52
-                let floor = 1 + Int(random(col: col, row: row, salt: salt + 42) * Float(max(clampedFloors - 2, 1)))
-                let balY = blockGroundY + Float(min(floor, max(clampedFloors - 1, 1))) * 3.0 + 0.15
+                let floor = 1 + Int(random(col: col, row: row, salt: salt + 42) * Float(max(propFloors - 2, 1)))
+                let balY = blockGroundY + Float(min(floor, max(propFloors - 1, 1))) * 3.0 + 0.15
                 instances.append(CityInstanceSpec(
                     prototype: CityProto.propBalcony,
                     transform: yawTransform(
@@ -1155,12 +1174,12 @@ enum CityPlan {
             }
             if random(col: col, row: row, salt: salt + 50) < 0.58 {
                 let along = (random(col: col, row: row, salt: salt + 51) - 0.5) * facadeWidth * 0.58
-                let floor = 1 + Int(random(col: col, row: row, salt: salt + 52) * Float(max(clampedFloors - 1, 1)))
-                let laundryY = blockGroundY + Float(min(floor, max(clampedFloors - 1, 1))) * 3.0 + 1.9
+                let floor = 1 + Int(random(col: col, row: row, salt: salt + 52) * Float(max(propFloors - 1, 1)))
+                let laundryY = blockGroundY + Float(min(floor, max(propFloors - 1, 1))) * 3.0 + 1.9
                 instances.append(CityInstanceSpec(
                     prototype: CityProto.propLaundry,
                     transform: yawTransform(
-                        position: facadePoint(along: along, out: 0.30, y: min(laundryY, blockGroundY + Float(clampedFloors) * floorHeight - 1.6)),
+                        position: facadePoint(along: along, out: 0.30, y: min(laundryY, blockGroundY + Float(propFloors) * floorHeight - 1.6)),
                         yaw: faceYaw,
                         scale: SIMD3<Float>(repeating: 0.9 + random(col: col, row: row, salt: salt + 53) * 0.35)
                     )

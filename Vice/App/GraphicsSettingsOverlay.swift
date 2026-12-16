@@ -101,6 +101,15 @@ final class GraphicsSettingsOverlay: UIView {
         preferredWidth.priority = UILayoutPriority(750)
         preferredWidth.isActive = true
 
+        // M17: cap the card to the safe width/height on short or narrow screens
+        // and let the inner scroll view keep every control reachable.
+        let safeWidth = card.widthAnchor.constraint(equalTo: safeAreaLayoutGuide.widthAnchor, constant: -32)
+        safeWidth.priority = UILayoutPriority(500)
+        safeWidth.isActive = true
+        let safeHeight = card.heightAnchor.constraint(equalTo: safeAreaLayoutGuide.heightAnchor, constant: -20)
+        safeHeight.priority = UILayoutPriority(500)
+        safeHeight.isActive = true
+
         configureControls()
         configureContent()
     }
@@ -253,25 +262,41 @@ final class GraphicsSettingsOverlay: UIView {
         rightColumn.setCustomSpacing(4, after: rightColumn.arrangedSubviews[1])
         rightColumn.setCustomSpacing(4, after: rightColumn.arrangedSubviews[3])
 
+        // M17: stack the columns vertically on narrow widths and scroll the
+        // whole panel so nothing clips on short screens.
         let columns = UIStackView(arrangedSubviews: [leftColumn, rightColumn])
-        columns.axis = .horizontal
-        columns.alignment = .top
-        columns.spacing = 24
-        columns.distribution = .fillEqually
+        columns.axis = .vertical
+        columns.alignment = .fill
+        columns.spacing = 12
 
         let content = UIStackView(arrangedSubviews: [header, statusLabel, columns])
         content.axis = .vertical
         content.alignment = .fill
         content.spacing = 10
         content.translatesAutoresizingMaskIntoConstraints = false
-        card.contentView.addSubview(content)
+
+        let scrollView = UIScrollView()
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.showsVerticalScrollIndicator = true
+        scrollView.alwaysBounceVertical = false
+        scrollView.backgroundColor = .clear
+        card.contentView.addSubview(scrollView)
+        scrollView.addSubview(content)
 
         viceActivateConstraints([
-            content.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor, constant: 20),
-            content.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor, constant: -20),
-            content.topAnchor.constraint(equalTo: card.contentView.topAnchor, constant: 14),
-            content.bottomAnchor.constraint(equalTo: card.contentView.bottomAnchor, constant: -16)
+            scrollView.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: card.contentView.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: card.contentView.bottomAnchor),
+            content.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor, constant: 20),
+            content.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor, constant: -20),
+            content.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 14),
+            content.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -16),
+            content.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor, constant: -40)
         ])
+        let fitHeight = scrollView.heightAnchor.constraint(equalTo: content.heightAnchor, constant: 30)
+        fitHeight.priority = UILayoutPriority(750)
+        fitHeight.isActive = true
     }
 
     private func makeSectionLabel(_ text: String) -> UILabel {

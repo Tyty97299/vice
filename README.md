@@ -8,14 +8,53 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.6.0 (build 18) — M16 Animation and Life Pass
+## Status: v1.7.0 (build 19) — M17 City Look and Bug Sweep
 
-Vice 1.6.0 is the current release. It builds on v1.5.0 (M15 HUD, art polish
-and slower wanted), v1.4.0 (M14 look pass), v1.3.1 (launch crash hotfix,
-LayoutSafety) and v1.3.0 (M13 combat, firearms and consequences), and keeps
-every earlier feature.
+Vice 1.7.0 is the current release. It builds on v1.6.0 (M16 animation and
+street life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14 look
+pass), v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13 combat,
+firearms and consequences), and keeps every earlier feature.
 
-### M16 update
+### M17 update
+
+- **Buildings and skyline**: `M17Core.swift` defines the M17 facade catalog,
+  sky look rules, small-screen layout thresholds and bug-fix invariants.
+  Building meshes keep their window grids, frames, reflective glass,
+  balconies, ledges, cornices, storefront awnings, doors, roof parapets,
+  water towers and AC units, and add roll-down metal shutters with slats,
+  modern metal sills and lintels, extra roof AC units and parapet coping.
+  Ground level gains damp grime bands, grime streaks, jagged cracks and
+  patched concrete on the plinth and free wall strips. Two new stepped tower
+  prototypes (indices 288 and 289, 290 shared prototypes total) give every
+  downtown lot three narrowing tiers, window grids with lit night panes,
+  ledges, neon belts, a tiered crown, water tower and AC units. Outer
+  districts keep the existing varied prototypes, sign words and original
+  style with no real brands.
+- **Sky and weather**: the sky shader drifts clouds more slowly with a
+  sun-lit rim and twilight tint, adds a warm dawn/dusk colour band driven by
+  sun elevation, widens the sun glow and low horizon glow, hides stars under
+  cloud or rain so they show only on clear nights, and varies distance haze
+  by time of day and weather. Rain darkens wet asphalt further and raises
+  lamp, neon and lit-window glow through the M17 glow uniform. The weather
+  cycle and the Low and Medium quality caps stay unchanged.
+- **Bug sweep**: the graphics overlay and phone graphics tab scroll inside
+  capped cards so controls no longer clip on short or narrow screens; police
+  respawn clears stale shots, cooldowns and the lingering BUSTED flash; respawn,
+  save reset and street placement release any driven car and zero all car and
+  hold inputs; a downed player cannot finish climbing into a car; entering or
+  leaving a car resets inputs, cancels a stuck reload and clears melee state;
+  the exit door close cue plays after the door timer instead of on the same
+  frame as the open cue; `resetInputs()` clears held horn, handbrake, car
+  toggle and pending exit; and closing the phone or leaving the settings tab
+  disarms a pending CONFIRM RESET. Every fix has a self-test check.
+- **Self-test and CI**: new M17 checks cover version 1.7.0 build 19, prototype
+  and city placement, facade features, ground wear and roof details, lit
+  windows, stepped tier geometry, sky and weather factors, Low/Medium weather
+  caps, layout rules, respawn/car/audio/reset invariants and source-order
+  integration, plus every M1 to M16 check (all 3,129 earlier checks preserved)
+  and the M13.1 layout source-order check.
+
+### M16 update (kept)
 
 - **Character animation**: `M16Core.swift` adds a catalog of 19 clips and
   clean blend channels on top of the M9 16-joint rig: idle weight shifts and
@@ -216,12 +255,12 @@ xcodebuild -project Vice.xcodeproj -scheme Vice \
 `.github/workflows/build-ipa.yml` runs on every push and on manual dispatch. It
 draws the app icon with `Tools/make_icon.py` and regenerates the M15 atlas and
 icon PNGs with `Tools/generate_m15_assets.py`, builds an unsigned app, packs
-`Payload/Vice.app` into `Vice_v1.6.0.ipa`, checks that the bundle contains
-`Info.plist` (bundle `com.tyty97299.vice`, version `1.6.0`, build `18`),
+`Payload/Vice.app` into `Vice_v1.7.0.ipa`, checks that the bundle contains
+`Info.plist` (bundle `com.tyty97299.vice`, version `1.7.0`, build `19`),
 `default.metallib`, and `Assets.car`, uploads the IPA as the
-`Vice_v1.6.0-ipa` artifact, and attaches it to the release tagged `v1.6.0`.
+`Vice_v1.7.0-ipa` artifact, and attaches it to the release tagged `v1.7.0`.
 Before building, it compiles and runs `Tools/M1SelfTest/main.swift` on macOS to
-check the M1 to M16 math and gameplay checks plus the layout source-order
+check the M1 to M17 math and gameplay checks plus the layout source-order
 check.
 
 Install the unsigned IPA with Sideloadly or AltStore from a computer, signed

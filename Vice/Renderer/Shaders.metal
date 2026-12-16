@@ -229,29 +229,44 @@ static float3 evaluateSky(float3 dir, float time, constant FrameUniforms &frame)
     float m14HazeBand = 0.12 * exp(-abs(y - 0.018) * 20.0);
     color = mix(color, mix(frame.hazeColor.rgb, color, 0.40), m14HazeBand);
 
+    // M17: warm dawn/dusk colour band driven by sun elevation.
+    float m17SunElev = frame.cycleParams.z;
+    float m17Twilight = exp(-pow(m17SunElev / 0.20, 2.0));
+    float m17HorizonFalloff = 1.0 - smoothstep(0.02, 0.48, y);
+    float m17Band = m17Twilight * m17HorizonFalloff * exp(-abs(y - 0.07) * 6.0);
+    float3 m17BandColor = mix(color, frame.hazeColor.rgb * float3(1.16, 0.88, 0.72)
+                                        + frame.sunLowColor.rgb * 0.18, 0.62);
+    color = mix(color, m17BandColor, saturate(m17Band * 0.72));
+
     float rainAmt = saturate(frame.weatherParams.x);
     float cloudCover = saturate(frame.weatherParams.z);
     float lightning = saturate(frame.weatherParams.w);
+    float m17Glow = max(frame.skyParams.w, 1.0);
 
-    // Two-layer drifting cloud deck with sun-lit edges. M9 weather raises the
-    // cover, speeds the drift and darkens the overcast sky.
+    // Two-layer drifting cloud deck with slow drift and sun-lit edges. M9
+    // weather raises the cover, speeds the drift and darkens the sky.
     if (y > 0.015) {
-        float2 cloudUV = dir.xz / (y + 0.22) * 0.62
-            + float2(time * (0.0045 + cloudCover * 0.010), time * (0.0018 + cloudCover * 0.004));
+        float cloudWind = 0.84 + 0.30 * saturate(cloudCover + rainAmt * 0.4);
+        float2 cloudDrift = float2(0.0028 + 0.0052 * cloudCover, 0.0011 + 0.0020 * cloudCover) * cloudWind;
+        float2 cloudUV = dir.xz / (y + 0.22) * 0.62 + cloudDrift * time;
         float base = fbmNoise(cloudUV * 1.35 + float2(4.1, 9.2));
         float detail = fbmNoise(cloudUV * 3.10 + float2(13.7, 2.4));
         float lo = mix(0.50, 0.34, cloudCover);
         float hi = mix(0.78, 0.68, cloudCover);
-        float density = smoothstep(lo, hi, base * 0.72 + detail * 0.38);
+        float shape = base * 0.72 + detail * 0.38;
+        float density = smoothstep(lo, hi, shape);
+        float rim = smoothstep(lo * 0.80, hi, shape) * (1.0 - density);
         float horizonFade = smoothstep(0.015, 0.16, y) * (1.0 - smoothstep(0.78, 1.0, y) * 0.30);
         float day = frame.cycleParams.w;
         float sunPeek = pow(saturate(dot(dir, sunDir)), 4.0);
         float3 litCloud = mix(frame.skyHorizonColor.rgb, frame.hazeColor.rgb, 0.55) * 1.10
-                        + frame.sunHighColor.rgb * sunPeek * 0.38;
+                        + frame.sunHighColor.rgb * sunPeek * 0.38
+                        + frame.sunLowColor.rgb * m17Twilight * 0.20 * (1.0 - smoothstep(0.0, 0.55, y));
         float3 darkCloud = frame.skyMiddleColor.rgb * 0.52;
         float3 cloudCol = mix(darkCloud, litCloud, 0.25 + 0.75 * day) * (0.86 + 0.26 * detail);
+        cloudCol += frame.hazeColor.rgb * rim * 0.09 * (0.4 + 0.6 * day);
         cloudCol *= mix(1.0, 0.62, cloudCover);
-        color = mix(color, cloudCol, saturate(density * horizonFade * (0.82 + 0.18 * cloudCover)));
+        color = mix(color, cloudCol, saturate((density + rim * 0.10) * horizonFade * (0.82 + 0.18 * cloudCover)));
     }
 
     // Overcast darkens the whole dome; lightning flashes grey-blue at a
@@ -262,9 +277,13 @@ static float3 evaluateSky(float3 dir, float time, constant FrameUniforms &frame)
     // Warm halo around the sun or moon, softened by cloud and rain haze.
     float sunVisibility = saturate(1.0 - cloudCover * 0.72);
     float sunDot = saturate(dot(dir, sunDir));
+    color += frame.hazeColor.rgb * pow(sunDot, 4.0) * 0.22 * sunIntensity * sunVisibility * m17Glow;
     color += frame.hazeColor.rgb * pow(sunDot, 5.0) * 0.28 * sunIntensity * sunVisibility;
     color += frame.hazeColor.rgb * pow(sunDot, 42.0) * 0.60 * sunIntensity * sunVisibility;
     color += frame.hazeColor.rgb * pow(sunDot, 180.0) * 0.85 * sunIntensity * (0.35 + 0.65 * sunVisibility);
+    // M17 low sun glow along the horizon at dawn and dusk.
+    float m17SunHorizon = pow(saturate(1.0 - y), 5.0) * m17Twilight * saturate(0.35 + 0.65 * sunVisibility);
+    color += frame.sunLowColor.rgb * m17SunHorizon * 0.26 * m17Glow;
 
     // Striped retro disc. At night this is a small pale moon.
     float sunRadius = max(frame.skyParams.x, 0.01);
@@ -293,8 +312,9 @@ static float3 evaluateSky(float3 dir, float time, constant FrameUniforms &frame)
     ocean += frame.hazeColor.rgb * pow(glint, 18.0) * ripple * 0.16 * sunIntensity;
     color = mix(color, ocean, oceanMask);
 
-    // Stars, two scales, only when the preset asks for them.
-    float starAmount = frame.skyParams.y;
+    // Stars, two scales, only on clear nights: clouds and rain hide them.
+    float starClear = (1.0 - smoothstep(0.15, 0.62, cloudCover)) * (1.0 - smoothstep(0.05, 0.35, rainAmt));
+    float starAmount = frame.skyParams.y * smoothstep(0.35, 0.80, frame.cycleParams.x) * starClear;
     if (starAmount > 0.001 && y > 0.02) {
         float3 star = float3(0.0);
         for (int layer = 0; layer < 2; ++layer) {
@@ -316,9 +336,9 @@ static float3 evaluateSky(float3 dir, float time, constant FrameUniforms &frame)
         color += star * starAmount * smoothstep(0.02, 0.25, y);
     }
 
-    // Warm or cool haze right at the horizon line.
+    // Warm or cool haze right at the horizon line, thicker at twilight and in rain.
     float haze = exp(-abs(y) * 46.0);
-    color += frame.hazeColor.rgb * haze * 0.32;
+    color += frame.hazeColor.rgb * haze * (0.32 + 0.10 * m17Twilight + 0.08 * rainAmt);
 
     return max(color, float3(0.0));
 }
@@ -661,6 +681,7 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
     float rainAmt = saturate(frame.weatherParams.x);
     float weatherWet = saturate(frame.weatherParams.y);
     float postReflect = saturate(frame.postParams.w);
+    float m17Glow = max(frame.skyParams.w, 1.0);
 
     // M9 load-time detail map: RG normal XY, B roughness variation, A grime.
     constexpr sampler detailSampler(coord::normalized, filter::linear, address::repeat);
@@ -705,14 +726,16 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
             float shore = saturate((in.worldPosition.z + 652.0) / 100.0);
             baseColor = mix(float3(0.010, 0.040, 0.070), float3(0.020, 0.075, 0.105), shore);
         } else {
-            // Dry asphalt is lighter and matte; rain darkens it and puddles
-            // turn into dark mirrors. Wetness also carries a neon tint at
-            // night so the street glows under the signs.
-            baseColor *= mix(1.0, 0.50, weatherWet);
+            // Dry asphalt is lighter and matte; rain darkens it further and
+            // puddles turn into dark mirrors. Wetness carries a neon tint at
+            // night, boosted by rain, so the street glows under the signs.
+            float m17StreetWet = saturate(weatherWet + rainAmt * 0.28);
+            baseColor *= mix(1.0, 0.42, m17StreetWet);
             baseColor *= 0.86 + 0.24 * detailDirt + 0.10 * (detailRough - 0.5);
-            baseColor *= mix(1.0, 0.45, puddle);
+            baseColor *= mix(1.0, 0.42, puddle);
             baseColor += float3(0.010, 0.012, 0.016) * (1.0 - puddle);
-            baseColor += float3(0.085, 0.040, 0.105) * night * puddle * (0.5 + 0.5 * weatherWet);
+            baseColor += float3(0.085, 0.040, 0.105) * night * puddle
+                       * (0.5 + 0.5 * weatherWet + 0.25 * rainAmt) * m17Glow;
         }
         // Recompute view-dependent values with the rippled normal.
         NdotV = saturate(dot(normal, viewDir));
@@ -841,15 +864,17 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
         metallic = 0.0;
         roughness = mix(0.028, 0.24, grime);
         normal = normalize(normal + float3(detailNx, 0.0, detailNy) * 0.035);
-        wetness = postReflect * mix(0.66, 1.0, weatherWet);
+        wetness = postReflect * mix(0.66, 1.0, saturate(weatherWet + rainAmt * 0.25));
+        baseColor *= mix(1.0, 0.88, rainAmt);
         glassAmount = 1.0;
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
     }
 
-    // M9 neon tube (17): hot emissive core that lights up at night.
+    // M9 neon tube (17): hot emissive core that lights up at night and glows
+    // harder in rain (M17).
     if (materialFlag > 16.5 && materialFlag < 17.5) {
-        emissiveStrength *= 0.70 + 0.55 * night + 0.25 * frame.weatherParams.w;
+        emissiveStrength *= (0.70 + 0.55 * night + 0.25 * frame.weatherParams.w) * mix(1.0, m17Glow, 0.90);
         baseColor = mix(baseColor, float3(1.0, 0.72, 0.82), 0.22);
     }
 
@@ -876,7 +901,7 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
     if (materialFlag < 0.5 && normal.y > 0.25) {
         float topWet = saturate(weatherWet * normal.y);
         roughness = mix(roughness, 0.075, topWet * 0.50);
-        baseColor *= mix(1.0, 0.84, topWet);
+        baseColor *= mix(1.0, 0.78, topWet);
         wetness = max(wetness, postReflect * topWet * 0.32);
         clearcoat = saturate((metallic - 0.22) * 2.6) * saturate(1.0 - roughness * 2.2);
     } else if (materialFlag < 0.5) {
@@ -961,7 +986,7 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
     color += envColor * fresnel * (1.0 - roughness * 0.75);
     if (glassAmount > 0.001) {
         float glassFresnel = 0.06 + 0.94 * pow(1.0 - NdotV, 5.0);
-        color += envColor * glassFresnel * glassAmount * 1.45 * (0.55 + 0.65 * wetness);
+        color += envColor * glassFresnel * glassAmount * 1.45 * (0.55 + 0.65 * wetness) * (1.0 + 0.22 * rainAmt);
     }
     if (clearcoat > 0.001) {
         float coatFresnel = 0.04 + 0.96 * pow(1.0 - NdotV, 5.0);
@@ -975,7 +1000,9 @@ fragment float4 meshFragment(MeshOut in [[stage_in]],
         : ((materialFlag > 16.5 && materialFlag < 17.5)
             ? smoothstep(0.06, 0.36, frame.cycleParams.x)
             : smoothstep(0.12, 0.55, frame.cycleParams.x));
-    color += baseColor * emissiveStrength * emissiveGate;
+    // M17 rain boosts lamps, neon and lit windows, strongest at night.
+    float m17EmissiveBoost = 1.0 + max(m17Glow - 1.0, 0.0) * (0.25 + 0.75 * night);
+    color += baseColor * emissiveStrength * emissiveGate * m17EmissiveBoost;
 
     // Exponential height fog. Colours and density come from the sky preset.
     float fogDistance = length(toCamera);

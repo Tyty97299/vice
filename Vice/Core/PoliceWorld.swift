@@ -256,6 +256,19 @@ struct PoliceWorld {
         return true
     }
 
+    /// M17: clears transient encounter state after a respawn or save reset,
+    /// including stale officer shots and the lingering BUSTED alert flash.
+    mutating func endEncounter() {
+        recentShots.removeAll(keepingCapacity: true)
+        arrestFlash = 0.0
+        crimeCooldowns.removeAll(keepingCapacity: true)
+        m15CrimeCooldowns.removeAll(keepingCapacity: true)
+        backupTimer = 0.0
+        killHeatTimer = 0.0
+        hiddenTimer = 0.0
+        m15HiddenTimer = 0.0
+    }
+
     /// Drops every star and police unit at once. Used when a player respawns
     /// at the safehouse.
     mutating func clearWanted() {

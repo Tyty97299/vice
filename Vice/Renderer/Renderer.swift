@@ -1194,12 +1194,11 @@ final class Renderer {
         }
         playerHealth = PlayerDownRules.maxHealth
         playerArmor = 50.0
-        moveInput = SIMD2<Float>(0, 0)
-        runHeld = false
-        sprintHeld = false
-        jumpRequested = false
-        pendingExit = false
-        carToggleRequested = false
+        resetInputs()
+        weaponFire.cancelReload()
+        pendingEnterCarIndex = nil
+        enterCarProgress = 0.0
+        meleeState.reset()
         emitAudioCue(.missionFail)
     }
 
@@ -1213,23 +1212,39 @@ final class Renderer {
         if missionWorld.isActive, let result = missionWorld.abort() {
             handleMissionResult(result)
         }
-        moveInput = SIMD2<Float>(0, 0)
-        runHeld = false
-        sprintHeld = false
-        jumpRequested = false
-        pendingExit = false
-        carToggleRequested = false
-        pendingAttack = false
-        pendingHeavy = false
-        pendingReload = false
-        pendingDodge = false
-        weaponFire.aimHeld = false
+        resetInputs()
+        weaponFire.cancelReload()
+        pendingEnterCarIndex = nil
+        enterCarProgress = 0.0
         meleeState.activeMove = nil
         combatEffects.clear()
         emitAudioCue(.missionFail)
     }
 
+    /// M17: drops every link to a driven or pending car and clears held drive
+    /// inputs, so respawns, save resets and interior exits always land on foot.
+    private func detachFromDrivenCar() {
+        if let index = drivenCarIndex, index >= 0, index < carWorld.count {
+            let car = carWorld.cars[index]
+            carWorld.leaveCar(index, state: car.state)
+            lastDrivenCarIndex = index
+        }
+        let cleanup = M17RespawnRules.cleared()
+        drivenCarIndex = cleanup.drivenCarIndex
+        pendingEnterCarIndex = cleanup.pendingEnterCarIndex
+        pendingExit = cleanup.pendingExit
+        carToggleRequested = cleanup.carToggleRequested
+        hornHeld = cleanup.hornHeld
+        handbrakeHeld = cleanup.handbrakeHeld
+        enterCarProgress = cleanup.enterProgress
+        exitDoorCarIndex = cleanup.exitDoorCarIndex
+        exitDoorTimer = cleanup.exitDoorTimer
+        resetInputs()
+        weaponFire.cancelReload()
+    }
+
     private func placePlayerOnStreet(_ point: SIMD2<Float>, yaw: Float) {
+        detachFromDrivenCar()
         let px = point.x.isFinite ? point.x : 0.0
         let pz = point.y.isFinite ? point.y : 0.0
         let ground = collisionWorld.groundHeight(x: px, z: pz)
@@ -1257,10 +1272,12 @@ final class Renderer {
     private func finishRespawn() {
         let atSafehouse = playerDown.respawnAtSafehouse
         let point = atSafehouse ? PropertyCatalog.safehouseSpawn : PropertyCatalog.hospitalSpawn
+        detachFromDrivenCar()
         interiorWorld.reset()
         interiorPolice.reset()
         pendingInteriorArrest = false
         policeWorld.clearWanted()
+        policeWorld.endEncounter()
         lastArrestCount = policeWorld.arrestCount
         lastAudioWantedStars = 0
         playerHealth = PlayerDownRules.maxHealth
@@ -1548,6 +1565,8 @@ final class Renderer {
 
     func resetProgress() -> String {
         _ = missionWorld.abort()
+        detachFromDrivenCar()
+        resetInputs()
         economy = EconomyWorld(progress: .empty)
         persistEconomy()
         ownedCarIndices.removeAll()
@@ -1903,6 +1922,12 @@ final class Renderer {
         pendingHeavy = false
         pendingReload = false
         pendingDodge = false
+        // M17: also drop held drive controls and pending car toggles so touches
+        // that were down when the game paused or the lead left a car cannot stick.
+        hornHeld = false
+        handbrakeHeld = false
+        carToggleRequested = false
+        pendingExit = false
         weaponFire.aimHeld = false
     }
 
@@ -4273,10 +4298,9 @@ final class Renderer {
         exitDoorTimer = 0.0
         characterAnimation.enterCarBlend = 0.0
         nearCarIndex = nil
-        moveInput = SIMD2<Float>(0, 0)
-        runHeld = false
-        sprintHeld = false
-        jumpRequested = false
+        resetInputs()
+        weaponFire.cancelReload()
+        meleeState.reset()
         chaseCamera = ChaseCamera.initialState(carYaw: state.yaw)
         lastCameraDragTime = -10.0
         wasDrivenCollided = false
@@ -4351,17 +4375,15 @@ final class Renderer {
         playerState.speed = 0.0
         playerState.isSprinting = false
         playerState.stridePhase = 0.0
-        moveInput = SIMD2<Float>(0, 0)
-        runHeld = false
-        sprintHeld = false
-        jumpRequested = false
+        resetInputs()
+        weaponFire.cancelReload()
+        meleeState.reset()
         orbitYaw = car.state.yaw
         orbitPitch = ThirdPersonCamera.defaultPitch
         cameraDistance = ThirdPersonCamera.defaultDistance
-        hornHeld = false
-        handbrakeHeld = false
+        // M17: the open cue plays now; the close cue plays when the exit door
+        // animation timer finishes in the draw loop, not on the same frame.
         emitAudioCue(.carDoorOpen)
-        emitAudioCue(.carDoorClose)
     }
 
     // MARK: - Draw
@@ -4414,8 +4436,12 @@ final class Renderer {
         var focusPoint = currentFocusPoint()
         if !paused {
             if exitDoorTimer > 0.0 {
+                let hadExitDoor = exitDoorCarIndex != nil
                 exitDoorTimer = max(0.0, exitDoorTimer - deltaTime)
-                if exitDoorTimer <= 0.0 { exitDoorCarIndex = nil }
+                if exitDoorTimer <= 0.0 {
+                    if hadExitDoor { emitAudioCue(.carDoorClose) }
+                    exitDoorCarIndex = nil
+                }
             }
         // M4 simulation: driving or on-foot player, traffic, chunk streaming.
         let jumpNow = jumpRequested
@@ -4465,8 +4491,13 @@ final class Renderer {
             if pendingExit && abs(updated.speed) < 0.7 {
                 exitCar(at: index)
             }
-        } else if let enterIndex = pendingEnterCarIndex, enterIndex >= 0, enterIndex < carWorld.count {
+        } else if let enterIndex = pendingEnterCarIndex,
+                  M17RespawnRules.canContinueEnteringCar(
+                      drivenCarIndex: drivenCarIndex, playerDownActive: downActive,
+                      enterIndex: enterIndex, carCount: carWorld.count
+                  ) {
             // M5 enter-car animation. Movement locks while the lead climbs in.
+            // M17: a down player never finishes climbing into a car.
             enterCarProgress = min(enterCarProgress + deltaTime / CharacterRig.enterCarDuration, 1.0)
             let t = enterCarProgress
             let blend = t * t * (3.0 - 2.0 * t)
@@ -4909,6 +4940,16 @@ final class Renderer {
         // M9 weather lighting: overcast dims key/rim light, cools ambient and
         // thickens fog; lightning lifts key and ambient for a frame.
         let ws = frameWeather
+        let m17SunElevation = DayNightCycle.sunElevation(atTime: timeOfDay)
+        let m17Sky = M17SkyWeatherRules.look(
+            timeOfDay: timeOfDay,
+            nightFactor: nightFactor,
+            sunElevation: m17SunElevation,
+            cloudCover: ws.cloudCover,
+            rain: ws.rainIntensity,
+            wetness: ws.wetness,
+            wind: ws.wind
+        )
         let overcast = min(max(ws.cloudCover * 0.42 + ws.darkness * 0.55, 0.0), 1.0)
         let dim = 1.0 - 0.42 * overcast
         let flash = ws.lightningFlash
@@ -4933,10 +4974,10 @@ final class Renderer {
             skyAmbLit = sky.skyAmbient * (1.0 - 0.26 * overcast) + SIMD3<Float>(0.08, 0.10, 0.16) * flash
             groundAmbLit = sky.groundAmbient * (1.0 - 0.20 * overcast)
             fogLit = sky.fogColor + (fogOvercast - sky.fogColor) * (overcast * 0.65)
-            fogDensity = sky.fogDensity * (1.0 + ws.fogBoost * 1.25)
+            fogDensity = sky.fogDensity * (1.0 + ws.fogBoost * 1.25) * m17Sky.hazeScale
         }
 
-        let m14SunElevation = DayNightCycle.sunElevation(atTime: timeOfDay)
+        let m14SunElevation = m17SunElevation
         let m15Sunset = max(0.0, 1.0 - abs(m14SunElevation) * 2.2)
         let m14Grade = M14LookGrade.grade(
             timeOfDay: timeOfDay,
@@ -4986,7 +5027,7 @@ final class Renderer {
         frameUniforms.oceanNearColor = SIMD4<Float>(sky.oceanNearColor, 1.0)
         frameUniforms.oceanFarColor = SIMD4<Float>(sky.oceanFarColor, 1.0)
         frameUniforms.hazeColor = SIMD4<Float>(sky.hazeColor * m15MiddleTint, 1.0)
-        frameUniforms.skyParams = SIMD4<Float>(sky.sunRadius, sky.starIntensity, sky.sunIntensity * m15Tint.sunIntensityScale, 0.0)
+        frameUniforms.skyParams = SIMD4<Float>(sky.sunRadius, sky.starIntensity, sky.sunIntensity * m15Tint.sunIntensityScale, m17Sky.glowBoost)
         frameUniforms.cascadeSplits = cascadeSetup.splits
         frameUniforms.cascadeTexelSizes = cascadeSetup.texelSizes
         frameUniforms.shadowParams = SIMD4<Float>(0.00035, 1.6, 1.0, 0.0)

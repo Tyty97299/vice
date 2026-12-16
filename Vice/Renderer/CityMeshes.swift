@@ -197,6 +197,11 @@ extension ProceduralMesh {
         result.append(makeCityPrototype { $0.addM15VendingFront() })
         result.append(makeCityPrototype { $0.addM15ATMFront() })
         result.append(makeCityPrototype { $0.addM15ShopBanner() })
+        // M17 stepped downtown tower prototypes (art-deco and modern).
+        for styleValue in 0..<CityProto.m17TowerCount {
+            let style = BuildingStyle(rawValue: styleValue) ?? .artDeco
+            result.append(makeCityPrototype { $0.addM17SteppedTower(style: style) })
+        }
         return result
     }
 
@@ -1441,6 +1446,7 @@ extension MeshBuilder {
         let shopGlassParams = SIMD4<Float>(0.35, 0.14, 0.40, 8.0)
         let darkMetal = SIMD3<Float>(0.055, 0.060, 0.07)
         let darkMetalParams = SIMD4<Float>(0.70, 0.40, 0.0, 6.0)
+        let shutterMetalParams = SIMD4<Float>(0.55, 0.38, 0.0, 19.0)
 
         // Core walls.
         addBox(
@@ -1469,16 +1475,40 @@ extension MeshBuilder {
             let isGround = floor == 0
             for side in 0..<4 {
                 if isGround {
+                    addM17GroundWear(side: side, style: style, wall: wall, floor: f)
                     let bays: [Float] = style == .artDeco ? [-6.4, 6.4] : [-5.1, 5.1]
                     for (k, along) in bays.enumerated() {
                         let shopW: Float = style == .artDeco ? 3.5 : 7.0
                         let shopH: Float = 2.35
                         let shopY: Float = 1.68
-                        addFacadeQuadM5(
-                            side: side, along: along, y: shopY,
-                            width: shopW - 0.12, height: shopH - 0.12, offset: 0.045,
-                            color: warmLit * 0.9, params: shopGlassParams
-                        )
+                        let shutterClosed = k == 0 && (side + f) % 2 == 0
+                        if shutterClosed {
+                            // Roll-down metal shop shutter with slats.
+                            addFacadeQuadM5(
+                                side: side, along: along, y: shopY,
+                                width: shopW - 0.14, height: shopH - 0.14, offset: 0.052,
+                                color: SIMD3<Float>(0.16, 0.18, 0.21), params: shutterMetalParams
+                            )
+                            for slat in 0..<M17FacadeCatalog.shutterSlatCount {
+                                let slatY = shopY - shopH * 0.5 + 0.20 + Float(slat) * ((shopH - 0.34) / Float(M17FacadeCatalog.shutterSlatCount - 1))
+                                addFacadeQuadM5(
+                                    side: side, along: along, y: slatY,
+                                    width: shopW - 0.22, height: 0.050, offset: 0.060,
+                                    color: SIMD3<Float>(0.27, 0.29, 0.32), params: shutterMetalParams
+                                )
+                            }
+                            addFacadeBoxM5(
+                                side: side, along: along, y: shopY + shopH * 0.5 + 0.06,
+                                width: shopW + 0.10, height: 0.18, depth: 0.22, outset: 0.0,
+                                color: darkMetal, params: shutterMetalParams
+                            )
+                        } else {
+                            addFacadeQuadM5(
+                                side: side, along: along, y: shopY,
+                                width: shopW - 0.12, height: shopH - 0.12, offset: 0.045,
+                                color: warmLit * 0.9, params: shopGlassParams
+                            )
+                        }
                         addWindowFrameM5(
                             side: side, along: along, y: shopY, width: shopW, height: shopH,
                             baseOffset: 0.045, thickness: 0.11, color: frameColor, params: frameParams
@@ -1651,6 +1681,17 @@ extension MeshBuilder {
                                     width: 0.06, height: winH - 0.10, offset: 0.12, color: frameColor, params: frameParams
                                 )
                             }
+                            // M17 metal sill and lintel trim on the modern glazing.
+                            addFacadeBoxM5(
+                                side: side, along: along, y: yCenter + 0.10 - winH * 0.5 - 0.045,
+                                width: winW + 0.20, height: 0.10, depth: 0.24, outset: 0.0,
+                                color: darkMetal, params: darkMetalParams
+                            )
+                            addFacadeBoxM5(
+                                side: side, along: along, y: yCenter + 0.10 + winH * 0.5 + 0.11,
+                                width: winW + 0.16, height: 0.11, depth: 0.18, outset: 0.0,
+                                color: darkMetal, params: darkMetalParams
+                            )
                             // Dark spandrel panel under the glazing.
                             addFacadeBoxM5(
                                 side: side, along: along, y: yCenter - winH * 0.5 - 0.08, width: winW + 0.12,
@@ -1750,6 +1791,7 @@ extension MeshBuilder {
                     addBox(center: SIMD3<Float>(lx, height + 0.75, lz), size: SIMD3<Float>(0.08, 0.34, 0.08), color: darkMetal, params: darkMetalParams)
                 }
             }
+            addM17ExtraRoofDetails(style: style, height: height, trim: trim, trimParams: trimParams, darkMetal: darkMetal, darkMetalParams: darkMetalParams)
         } else {
             // Modern parapet, mechanical plant, water tank and antenna mast.
             for side in 0..<4 {
@@ -1786,7 +1828,576 @@ extension MeshBuilder {
             for barY in [Float(height + 2.30), Float(height + 2.58)] {
                 addBox(center: SIMD3<Float>(4.4, barY, 4.3), size: SIMD3<Float>(0.95, 0.055, 0.055), color: darkMetal, params: darkMetalParams)
             }
+            addM17ExtraRoofDetails(style: style, height: height, trim: trim, trimParams: trimParams, darkMetal: darkMetal, darkMetalParams: darkMetalParams)
         }
+    }
+
+    // MARK: - M17 facade wear, roof details and stepped downtown towers
+
+    mutating func addM17GroundWear(side: Int, style: BuildingStyle, wall: SIMD3<Float>, floor: Int) {
+        let plinthOffset = M17FacadeCatalog.plinthFaceOffset
+        let wallOffset = M17FacadeCatalog.wallWearOffset
+        let grimeColor = SIMD3<Float>(0.105, 0.115, 0.090)
+        let grimeParams = SIMD4<Float>(0.0, 0.86, 0.0, 0.0)
+        let crackColor = SIMD3<Float>(0.035, 0.030, 0.026)
+        let crackParams = SIMD4<Float>(0.0, 0.92, 0.0, 0.0)
+        let patchColor = SIMD3<Float>(0.47, 0.46, 0.42) * 0.62 + wall * 0.38
+        let patchParams = SIMD4<Float>(0.02, 0.80, 0.0, 6.0)
+
+        // Damp grime band across the base plinth.
+        addFacadeQuadM5(
+            side: side, along: 0.0, y: 0.14, width: 19.4, height: 0.22,
+            offset: plinthOffset, color: grimeColor, params: grimeParams
+        )
+        // Patched concrete rectangles on the plinth.
+        for k in 0..<3 {
+            let along = -6.8 + Float((floor * 7 + side * 5 + k * 11) % 5) * 3.2
+            let width = 1.25 + Float((side + k) % 3) * 0.22
+            let y = 0.26 + Float((k + side) % 2) * 0.20
+            addFacadeQuadM5(
+                side: side, along: along, y: y, width: width, height: 0.30,
+                offset: plinthOffset + 0.004, color: patchColor, params: patchParams
+            )
+        }
+        // Grime streaks running down the plinth.
+        for k in 0..<4 {
+            let along = -8.0 + Float((floor + side * 3 + k * 7) % 6) * 2.9
+            let h = 0.34 + Float((k + floor) % 3) * 0.10
+            addFacadeQuadM5(
+                side: side, along: along, y: 0.14 + h * 0.5, width: 0.18, height: h,
+                offset: plinthOffset + 0.006, color: wall * 0.42 + SIMD3<Float>(0.035, 0.045, 0.025), params: grimeParams
+            )
+        }
+        // Jagged cracks on the plinth.
+        let crackBase = -5.6 + Float((floor * 3 + side * 7) % 5) * 2.8
+        for seg in 0..<3 {
+            let segAlong = crackBase + Float(seg) * ((side % 2 == 0) ? 0.055 : -0.05)
+            let segY = 0.16 + Float(seg) * 0.14
+            addFacadeQuadM5(
+                side: side, along: segAlong, y: segY, width: 0.040, height: 0.17,
+                offset: plinthOffset + 0.008, color: crackColor, params: crackParams
+            )
+        }
+        // Free wall strips above the plinth between the door and shop bays.
+        let wallAlongs: [Float] = style == .artDeco ? [-2.85, 2.85] : [-1.40, 1.40]
+        let stripW: Float = style == .artDeco ? 2.2 : 0.34
+        for (i, along) in wallAlongs.enumerated() {
+            let patchH = 0.52 + Float((floor + i) % 2) * 0.16
+            let patchY = 1.22 + Float((side + i) % 2) * 0.34
+            addFacadeQuadM5(
+                side: side, along: along + (i == 0 ? -0.15 : 0.12), y: patchY,
+                width: stripW * 0.52, height: patchH, offset: wallOffset,
+                color: patchColor, params: patchParams
+            )
+            for j in 0..<2 {
+                let sx = along + (j == 0 ? -stripW * 0.22 : stripW * 0.24)
+                let sh = 1.35 + Float((floor + side + j) % 3) * 0.22
+                addFacadeQuadM5(
+                    side: side, along: sx, y: 2.74 - sh * 0.5, width: 0.20, height: sh * 0.86,
+                    offset: wallOffset + 0.002, color: grimeColor + wall * 0.10, params: grimeParams
+                )
+            }
+            for seg in 0..<3 {
+                let ca = along + (i == 0 ? -0.34 : 0.28) + Float(seg) * 0.05
+                let cy = 0.92 + Float(seg) * 0.20
+                addFacadeQuadM5(
+                    side: side, along: ca, y: cy, width: 0.035, height: 0.23,
+                    offset: wallOffset + 0.004, color: crackColor, params: crackParams
+                )
+            }
+        }
+    }
+
+    mutating func addM17RoofACUnit(center: SIMD3<Float>, darkMetal: SIMD3<Float>, darkMetalParams: SIMD4<Float>) {
+        addBox(
+            center: center, size: SIMD3<Float>(1.42, 0.60, 1.02),
+            color: SIMD3<Float>(0.31, 0.33, 0.35), params: SIMD4<Float>(0.35, 0.46, 0.0, 6.0)
+        )
+        addBox(
+            center: center + SIMD3<Float>(0.0, 0.325, 0.0), size: SIMD3<Float>(1.16, 0.055, 0.78),
+            color: darkMetal, params: darkMetalParams
+        )
+        for grille in 0..<5 {
+            let gx = center.x - 0.42 + Float(grille) * 0.21
+            addBox(
+                center: SIMD3<Float>(gx, center.y + 0.36, center.z),
+                size: SIMD3<Float>(0.055, 0.03, 0.70), color: darkMetal, params: darkMetalParams
+            )
+        }
+    }
+
+    mutating func addM17ExtraRoofDetails(
+        style: BuildingStyle,
+        height: Float,
+        trim: SIMD3<Float>,
+        trimParams: SIMD4<Float>,
+        darkMetal: SIMD3<Float>,
+        darkMetalParams: SIMD4<Float>
+    ) {
+        if style == .artDeco {
+            // Low roof parapet ring around the art-deco terrace.
+            for side in 0..<4 {
+                addFacadeBoxM5(
+                    side: side, along: 0.0, y: height + 0.42, width: 19.5, height: 0.56, depth: 0.30,
+                    outset: -0.06, color: trim, params: trimParams
+                )
+            }
+            addM17RoofACUnit(center: SIMD3<Float>(7.65, height + 0.74, -1.6), darkMetal: darkMetal, darkMetalParams: darkMetalParams)
+            addM17RoofACUnit(center: SIMD3<Float>(-7.65, height + 0.74, -2.2), darkMetal: darkMetal, darkMetalParams: darkMetalParams)
+        } else {
+            // Metal coping on top of the modern parapet, plus extra AC units.
+            for side in 0..<4 {
+                addFacadeBoxM5(
+                    side: side, along: 0.0, y: height + 0.73, width: 19.85, height: 0.12, depth: 0.42,
+                    outset: -0.06, color: trim, params: trimParams
+                )
+            }
+            addM17RoofACUnit(center: SIMD3<Float>(7.4, height + 0.95, -1.2), darkMetal: darkMetal, darkMetalParams: darkMetalParams)
+            addM17RoofACUnit(center: SIMD3<Float>(-7.4, height + 0.95, 1.4), darkMetal: darkMetal, darkMetalParams: darkMetalParams)
+        }
+    }
+
+    /// Facade quad on a tier face whose half-width differs from the 19.7 m
+    /// core wall (used by the stepped downtown towers).
+    mutating func addM17FacadeQuad(
+        side: Int,
+        half: Float,
+        along: Float,
+        y: Float,
+        width: Float,
+        height: Float,
+        offset: Float,
+        color: SIMD3<Float>,
+        params: SIMD4<Float>
+    ) {
+        let hw = max(width * 0.5, 0.001)
+        let hh = max(height * 0.5, 0.001)
+        let face = max(half, 0.1)
+        switch side {
+        case 0:
+            let z = face + offset
+            addQuad(
+                SIMD3<Float>(along - hw, y - hh, z), SIMD3<Float>(along + hw, y - hh, z),
+                SIMD3<Float>(along + hw, y + hh, z), SIMD3<Float>(along - hw, y + hh, z),
+                normal: SIMD3<Float>(0, 0, 1), color: color, params: params
+            )
+        case 1:
+            let z = -face - offset
+            addQuad(
+                SIMD3<Float>(along + hw, y - hh, z), SIMD3<Float>(along - hw, y - hh, z),
+                SIMD3<Float>(along - hw, y + hh, z), SIMD3<Float>(along + hw, y + hh, z),
+                normal: SIMD3<Float>(0, 0, -1), color: color, params: params
+            )
+        case 2:
+            let x = face + offset
+            addQuad(
+                SIMD3<Float>(x, y - hh, along - hw), SIMD3<Float>(x, y - hh, along + hw),
+                SIMD3<Float>(x, y + hh, along + hw), SIMD3<Float>(x, y + hh, along - hw),
+                normal: SIMD3<Float>(1, 0, 0), color: color, params: params
+            )
+        default:
+            let x = -face - offset
+            addQuad(
+                SIMD3<Float>(x, y - hh, along + hw), SIMD3<Float>(x, y - hh, along - hw),
+                SIMD3<Float>(x, y + hh, along - hw), SIMD3<Float>(x, y + hh, along + hw),
+                normal: SIMD3<Float>(-1, 0, 0), color: color, params: params
+            )
+        }
+    }
+
+    /// Box whose inner face sits `outset` metres outside a tier wall of the
+    /// given half-width, mirroring `addFacadeBoxM5` for stepped towers.
+    mutating func addM17FacadeBox(
+        side: Int,
+        half: Float,
+        along: Float,
+        y: Float,
+        width: Float,
+        height: Float,
+        depth: Float,
+        outset: Float,
+        color: SIMD3<Float>,
+        params: SIMD4<Float>
+    ) {
+        let face = max(half, 0.1)
+        let centerOut = face + outset + depth * 0.5
+        switch side {
+        case 0:
+            addBox(center: SIMD3<Float>(along, y, centerOut), size: SIMD3<Float>(width, height, depth), color: color, params: params)
+        case 1:
+            addBox(center: SIMD3<Float>(along, y, -centerOut), size: SIMD3<Float>(width, height, depth), color: color, params: params)
+        case 2:
+            addBox(center: SIMD3<Float>(centerOut, y, along), size: SIMD3<Float>(depth, height, width), color: color, params: params)
+        default:
+            addBox(center: SIMD3<Float>(-centerOut, y, along), size: SIMD3<Float>(depth, height, width), color: color, params: params)
+        }
+    }
+
+    mutating func addM17WindowFrame(
+        side: Int,
+        half: Float,
+        along: Float,
+        y: Float,
+        width: Float,
+        height: Float,
+        baseOffset: Float,
+        thickness: Float,
+        color: SIMD3<Float>,
+        params: SIMD4<Float>
+    ) {
+        let off = baseOffset + 0.035
+        let t = thickness
+        addM17FacadeQuad(side: side, half: half, along: along, y: y + height * 0.5 - t * 0.5, width: width + t, height: t, offset: off, color: color, params: params)
+        addM17FacadeQuad(side: side, half: half, along: along, y: y - height * 0.5 + t * 0.5, width: width + t, height: t, offset: off, color: color, params: params)
+        addM17FacadeQuad(side: side, half: half, along: along - width * 0.5 + t * 0.5, y: y, width: t, height: height, offset: off, color: color, params: params)
+        addM17FacadeQuad(side: side, half: half, along: along + width * 0.5 - t * 0.5, y: y, width: t, height: height, offset: off, color: color, params: params)
+        addM17FacadeQuad(side: side, half: half, along: along, y: y, width: t * 0.55, height: height - t, offset: off, color: color, params: params)
+        addM17FacadeQuad(side: side, half: half, along: along, y: y + height * 0.12, width: width - t, height: t * 0.5, offset: off, color: color, params: params)
+    }
+
+    /// M17 downtown stepped tower: three setback tiers, window grid with frames
+    /// and reflective glass, lit panes at night, storefront ground floor,
+    /// ground wear, tier ledges, neon belts, parapet, water tower and AC units.
+    mutating func addM17SteppedTower(style: BuildingStyle) {
+        let floorH = CityPlan.floorHeight
+        let f = M17FacadeCatalog.towerFloors
+        let height = Float(f) * floorH
+        let walls: [SIMD3<Float>] = style == .artDeco
+            ? [SIMD3<Float>(0.78, 0.62, 0.48), SIMD3<Float>(0.70, 0.42, 0.36), SIMD3<Float>(0.74, 0.66, 0.50)]
+            : [SIMD3<Float>(0.20, 0.32, 0.38), SIMD3<Float>(0.24, 0.28, 0.34), SIMD3<Float>(0.16, 0.26, 0.33)]
+        let wall = walls[f % walls.count]
+        let wallParams = style == .artDeco
+            ? SIMD4<Float>(0.02, 0.78, 0.0, 5.0)
+            : SIMD4<Float>(0.08, 0.55, 0.0, 6.0)
+        let trim = style == .artDeco ? SIMD3<Float>(0.90, 0.84, 0.72) : SIMD3<Float>(0.15, 0.17, 0.20)
+        let trimParams = style == .artDeco
+            ? SIMD4<Float>(0.03, 0.60, 0.0, 7.0)
+            : SIMD4<Float>(0.55, 0.36, 0.0, 6.0)
+        let frameColor = style == .artDeco ? SIMD3<Float>(0.86, 0.80, 0.68) : SIMD3<Float>(0.075, 0.085, 0.10)
+        let frameParams = style == .artDeco
+            ? SIMD4<Float>(0.10, 0.52, 0.0, 7.0)
+            : SIMD4<Float>(0.72, 0.32, 0.0, 6.0)
+        let neon = CityProto.neonColor(wordIndex: f + style.rawValue)
+        let neonParams = SIMD4<Float>(0.0, 0.30, 5.8, 17.0)
+        let warmLit = SIMD3<Float>(1.00, 0.70, 0.38)
+        let coolLit = SIMD3<Float>(0.62, 0.82, 1.00)
+        let glassDark = SIMD3<Float>(0.035, 0.060, 0.085)
+        let darkMetal = SIMD3<Float>(0.055, 0.060, 0.07)
+        let darkMetalParams = SIMD4<Float>(0.70, 0.40, 0.0, 6.0)
+        let shutterMetalParams = SIMD4<Float>(0.55, 0.38, 0.0, 19.0)
+        let halves = M17FacadeCatalog.tierHalfWidths
+        let starts = M17FacadeCatalog.tierStartFloors
+
+        // Stacked tier volumes and their setback ledges.
+        for tier in 0..<M17FacadeCatalog.tierCount {
+            let startFloor = starts[tier]
+            let endFloor = tier + 1 < starts.count ? starts[tier + 1] : f
+            let y0 = Float(startFloor) * floorH
+            let y1 = Float(endFloor) * floorH
+            let half = halves[tier]
+            let tierWall = wall * (1.0 - Float(tier) * 0.045)
+            addBox(
+                center: SIMD3<Float>(0.0, (y0 + y1) * 0.5, 0.0),
+                size: SIMD3<Float>(half * 2.0, y1 - y0, half * 2.0),
+                color: tierWall, params: wallParams
+            )
+            if tier > 0 {
+                // Projecting stone/metal ledge below each setback.
+                addBox(
+                    center: SIMD3<Float>(0.0, y0 + 0.16, 0.0),
+                    size: SIMD3<Float>(half * 2.0 + 0.90, 0.32, half * 2.0 + 0.90),
+                    color: trim, params: trimParams
+                )
+                addBox(
+                    center: SIMD3<Float>(0.0, y0 + 0.42, 0.0),
+                    size: SIMD3<Float>(half * 2.0 + 0.34, 0.14, half * 2.0 + 0.34),
+                    color: neon, params: SIMD4<Float>(0.0, 0.30, 4.6, 17.0)
+                )
+            }
+        }
+        // Ground plinth and corner piers on the lowest tier.
+        addBox(
+            center: SIMD3<Float>(0.0, 0.35, 0.0),
+            size: SIMD3<Float>(20.12, 0.70, 20.12), color: trim, params: trimParams
+        )
+        for sx in [Float(-1.0), Float(1.0)] {
+            for sz in [Float(-1.0), Float(1.0)] {
+                addBox(
+                    center: SIMD3<Float>(sx * 9.72, 13.6, sz * 9.72),
+                    size: SIMD3<Float>(0.88, 27.2, 0.88), color: trim, params: trimParams
+                )
+            }
+        }
+
+        // Windows, storefronts, awnings, shutters and ground wear by floor.
+        for floor in 0..<f {
+            let tier = M17FacadeCatalog.tierIndex(forFloor: floor)
+            let half = halves[tier]
+            let y0 = Float(floor) * floorH
+            let tierWall = wall * (1.0 - Float(tier) * 0.045)
+            for side in 0..<4 {
+                if floor == 0 {
+                    // Ground-level wear reuses the 19.7 m face helper.
+                    addM17GroundWear(side: side, style: style, wall: wall, floor: f)
+                    let shopAlongs: [Float] = style == .artDeco ? [-5.9, 5.9] : [-5.0, 5.0]
+                    let shopW: Float = style == .artDeco ? 3.5 : 6.4
+                    let shopH: Float = 2.35
+                    let shopY: Float = 1.68
+                    for (k, along) in shopAlongs.enumerated() {
+                        let shutterClosed = k == 1 && (side + style.rawValue) % 2 == 1
+                        if shutterClosed {
+                            addM17FacadeQuad(
+                                side: side, half: half, along: along, y: shopY,
+                                width: shopW - 0.14, height: shopH - 0.14, offset: 0.052,
+                                color: SIMD3<Float>(0.16, 0.18, 0.21), params: shutterMetalParams
+                            )
+                            for slat in 0..<M17FacadeCatalog.shutterSlatCount {
+                                let slatY = shopY - shopH * 0.5 + 0.20 + Float(slat) * ((shopH - 0.34) / Float(M17FacadeCatalog.shutterSlatCount - 1))
+                                addM17FacadeQuad(
+                                    side: side, half: half, along: along, y: slatY,
+                                    width: shopW - 0.22, height: 0.050, offset: 0.060,
+                                    color: SIMD3<Float>(0.27, 0.29, 0.32), params: shutterMetalParams
+                                )
+                            }
+                        } else {
+                            addM17FacadeQuad(
+                                side: side, half: half, along: along, y: shopY,
+                                width: shopW - 0.12, height: shopH - 0.12, offset: 0.045,
+                                color: warmLit * 0.9, params: SIMD4<Float>(0.35, 0.14, 0.40, 8.0)
+                            )
+                        }
+                        addM17WindowFrame(
+                            side: side, half: half, along: along, y: shopY, width: shopW, height: shopH,
+                            baseOffset: 0.045, thickness: 0.11, color: frameColor, params: frameParams
+                        )
+                        // Striped awning above the shop bay.
+                        let stripeA = style == .artDeco ? SIMD3<Float>(0.70, 0.20, 0.18) : SIMD3<Float>(0.10, 0.40, 0.44)
+                        let stripeB = SIMD3<Float>(0.88, 0.82, 0.70)
+                        let stripeCount = 4
+                        let stripeW = (shopW + 0.25) / Float(stripeCount)
+                        for sIdx in 0..<stripeCount {
+                            let sOff = -shopW * 0.5 - 0.125 + stripeW * (Float(sIdx) + 0.5)
+                            addM17FacadeQuad(
+                                side: side, half: half, along: along + sOff, y: 3.04,
+                                width: stripeW - 0.015, height: 0.085, offset: 0.04,
+                                color: sIdx % 2 == 0 ? stripeA : stripeB, params: frameParams
+                            )
+                        }
+                        // Awning valance.
+                        addM17FacadeQuad(
+                            side: side, half: half, along: along, y: 2.885,
+                            width: shopW + 0.25, height: 0.22, offset: 0.04,
+                            color: stripeA, params: frameParams
+                        )
+                    }
+                    // Entrance door with glass, frame, canopy and downlights.
+                    let doorW: Float = 2.35
+                    let doorH: Float = 2.55
+                    let doorY: Float = 1.44
+                    addM17FacadeQuad(
+                        side: side, half: half, along: 0.0, y: doorY, width: doorW - 0.10, height: doorH - 0.10, offset: 0.05,
+                        color: warmLit * 0.82, params: SIMD4<Float>(0.30, 0.16, 0.36, 8.0)
+                    )
+                    addM17WindowFrame(
+                        side: side, half: half, along: 0.0, y: doorY, width: doorW, height: doorH,
+                        baseOffset: 0.05, thickness: 0.12, color: frameColor, params: frameParams
+                    )
+                    addM17FacadeQuad(
+                        side: side, half: half, along: 0.0, y: doorY, width: 0.07, height: doorH - 0.12, offset: 0.12,
+                        color: frameColor, params: frameParams
+                    )
+                    // Canopy, posts and warm downlights over the door.
+                    let canopyColor = style == .artDeco ? trim : darkMetal
+                    let canopyParams = style == .artDeco ? trimParams : darkMetalParams
+                    addFacadeBoxM5(
+                        side: side, along: 0.0, y: 3.02, width: 3.9, height: 0.17, depth: 1.32, outset: 0.0,
+                        color: canopyColor, params: canopyParams
+                    )
+                    for postAlong in [Float(-1.72), Float(1.72)] {
+                        addFacadeBoxM5(
+                            side: side, along: postAlong, y: 1.58, width: 0.075, height: 2.82, depth: 0.075, outset: 1.16,
+                            color: canopyColor, params: canopyParams
+                        )
+                    }
+                    for lampAlong in [Float(-1.0), Float(0.0), Float(1.0)] {
+                        addFacadeBoxM5(
+                            side: side, along: lampAlong, y: 2.915, width: 0.52, height: 0.035, depth: 0.34, outset: 0.42,
+                            color: SIMD3<Float>(1.0, 0.72, 0.40), params: SIMD4<Float>(0.0, 0.3, 5.0, 0.0)
+                        )
+                    }
+                } else {
+                    let yCenter = y0 + 1.80
+                    let bays: [Float]
+                    let winW: Float
+                    let winH: Float = 2.0
+                    if style == .artDeco {
+                        bays = tier == 0 ? [-5.9, 0.0, 5.9] : [-half * 0.46, half * 0.46]
+                        winW = tier == 0 ? 1.90 : 1.62
+                    } else {
+                        bays = tier == 0 ? [-4.6, 4.6] : [-half * 0.45, half * 0.45]
+                        winW = tier == 0 ? 4.6 : max(1.55, half * 0.70)
+                    }
+                    for (k, along) in bays.enumerated() {
+                        let code = (floor * 5 + side * 3 + k * 7 + style.rawValue * 2 + 3) % 7
+                        let lit = code == 1 || code == 4 || (tier == 2 && code == 2)
+                        let useWarm = (code + floor) % 2 == 0
+                        let litColor = useWarm ? warmLit : coolLit
+                        let glassColor = lit ? litColor * 0.93 : glassDark
+                        let glassParams = lit
+                            ? SIMD4<Float>(0.20, 0.22, useWarm ? 0.66 : 0.50, 8.0)
+                            : SIMD4<Float>(0.80, 0.07, 0.0, 8.0)
+                        addM17FacadeQuad(
+                            side: side, half: half, along: along, y: yCenter, width: winW, height: winH,
+                            offset: 0.045, color: glassColor, params: glassParams
+                        )
+                        addM17WindowFrame(
+                            side: side, half: half, along: along, y: yCenter, width: winW, height: winH,
+                            baseOffset: 0.045, thickness: 0.10, color: frameColor, params: frameParams
+                        )
+                        if style == .artDeco {
+                            // Stone sill and lintel.
+                            addM17FacadeBox(
+                                side: side, half: half, along: along, y: yCenter - winH * 0.5 - 0.085,
+                                width: winW + 0.34, height: 0.14, depth: 0.26, outset: -0.01,
+                                color: trim, params: trimParams
+                            )
+                            addM17FacadeBox(
+                                side: side, half: half, along: along, y: yCenter + winH * 0.5 + 0.09,
+                                width: winW + 0.26, height: 0.12, depth: 0.18, outset: -0.01,
+                                color: trim, params: trimParams
+                            )
+                        } else {
+                            // Metal sill, lintel and spandrel.
+                            addM17FacadeBox(
+                                side: side, half: half, along: along, y: yCenter - winH * 0.5 - 0.045,
+                                width: winW + 0.18, height: 0.10, depth: 0.22, outset: -0.03,
+                                color: darkMetal, params: darkMetalParams
+                            )
+                            addM17FacadeBox(
+                                side: side, half: half, along: along, y: yCenter + winH * 0.5 + 0.11,
+                                width: winW + 0.14, height: 0.11, depth: 0.16, outset: -0.02,
+                                color: darkMetal, params: darkMetalParams
+                            )
+                            addM17FacadeBox(
+                                side: side, half: half, along: along, y: yCenter - winH * 0.5 - 0.20,
+                                width: winW + 0.10, height: 0.24, depth: 0.10, outset: -0.02,
+                                color: trim, params: trimParams
+                            )
+                        }
+                        if lit && (floor + k + side) % 3 == 0 {
+                            addM17FacadeQuad(
+                                side: side, half: half, along: along, y: yCenter + winH * 0.28,
+                                width: winW - 0.14, height: winH * 0.36, offset: 0.086,
+                                color: useWarm ? SIMD3<Float>(0.44, 0.30, 0.18) : SIMD3<Float>(0.20, 0.30, 0.40),
+                                params: SIMD4<Float>(0.0, 0.66, 0.0, 8.0)
+                            )
+                        }
+                    }
+                    // Balconies on the lower tier front and right faces.
+                    if style == .artDeco && tier == 0 && floor % 4 == 2 && (side == 0 || side == 2) {
+                        let balY = y0 + 0.76
+                        addFacadeBoxM5(
+                            side: side, along: 0.0, y: balY, width: 4.4, height: 0.15, depth: 1.08, outset: -0.08,
+                            color: trim, params: trimParams
+                        )
+                        addFacadeBoxM5(
+                            side: side, along: 0.0, y: balY + 1.03, width: 4.36, height: 0.07, depth: 0.07, outset: 0.94,
+                            color: darkMetal, params: darkMetalParams
+                        )
+                        for railAlong in [Float(-2.13), Float(2.13)] {
+                            addFacadeBoxM5(
+                                side: side, along: railAlong, y: balY + 0.55, width: 0.07, height: 1.0, depth: 1.02, outset: 0.0,
+                                color: darkMetal, params: darkMetalParams
+                            )
+                        }
+                        for postAlong in [Float(-1.55), Float(-0.52), Float(0.52), Float(1.55)] {
+                            addFacadeBoxM5(
+                                side: side, along: postAlong, y: balY + 0.52, width: 0.055, height: 0.98, depth: 0.055, outset: 0.97,
+                                color: darkMetal, params: darkMetalParams
+                            )
+                        }
+                    }
+                    // Art-deco neon fins running up every tier corner.
+                    if style == .artDeco {
+                        for finAlong in [Float(-half + 0.22), Float(half - 0.22)] {
+                            addM17FacadeQuad(
+                                side: side, half: half, along: finAlong, y: y0 + floorH * 0.5,
+                                width: 0.12, height: floorH - 0.55, offset: 0.025,
+                                color: neon, params: neonParams
+                            )
+                        }
+                    }
+                    // Tier wall has no balcony on the rear/left side; keep the
+                    // window grid flush and add a subtle cornice line.
+                    if floor == starts[tier] && tier > 0 {
+                        addBox(
+                            center: SIMD3<Float>(0.0, y0 + 0.36, 0.0),
+                            size: SIMD3<Float>(half * 2.0 + 0.12, 0.22, half * 2.0 + 0.12),
+                            color: trim, params: trimParams
+                        )
+                    }
+                }
+            }
+        }
+
+        // Top cornice and crown.
+        for side in 0..<4 {
+            addM17FacadeQuad(
+                side: side, half: halves[2], along: 0.0, y: height - 0.10,
+                width: 11.7, height: 0.44, offset: 0.10, color: trim, params: trimParams
+            )
+            addM17FacadeQuad(
+                side: side, half: halves[2], along: 0.0, y: height - 0.42,
+                width: 8.6, height: 0.12, offset: 0.06, color: neon, params: SIMD4<Float>(0.0, 0.30, 4.8, 17.0)
+            )
+        }
+        addBox(center: SIMD3<Float>(0.0, height + 0.16, 0.0), size: SIMD3<Float>(11.7, 0.32, 11.7), color: trim, params: trimParams)
+        if style == .artDeco {
+            addBox(center: SIMD3<Float>(0.0, height + 0.62, 0.0), size: SIMD3<Float>(9.6, 0.60, 9.6), color: trim, params: trimParams)
+            addBox(center: SIMD3<Float>(0.0, height + 1.02, 0.0), size: SIMD3<Float>(7.4, 0.18, 7.4), color: neon, params: SIMD4<Float>(0.0, 0.30, 5.2, 17.0))
+            addBox(center: SIMD3<Float>(0.0, height + 1.46, 0.0), size: SIMD3<Float>(6.0, 0.70, 6.0), color: trim, params: trimParams)
+            addBox(center: SIMD3<Float>(0.0, height + 2.16, 0.0), size: SIMD3<Float>(2.2, 0.72, 2.2), color: trim, params: trimParams)
+            addBox(center: SIMD3<Float>(0.0, height + 2.86, 0.0), size: SIMD3<Float>(0.13, 1.20, 0.13), color: darkMetal, params: darkMetalParams)
+        } else {
+            addBox(center: SIMD3<Float>(0.0, height + 0.74, 0.0), size: SIMD3<Float>(8.8, 0.86, 8.8), color: trim, params: trimParams)
+            addBox(center: SIMD3<Float>(0.0, height + 1.25, 0.0), size: SIMD3<Float>(6.4, 0.22, 6.4), color: neon, params: SIMD4<Float>(0.0, 0.30, 4.4, 17.0))
+            addBox(center: SIMD3<Float>(0.0, height + 1.75, 0.0), size: SIMD3<Float>(4.8, 0.78, 4.8), color: trim, params: trimParams)
+            addBox(center: SIMD3<Float>(0.0, height + 2.95, 0.0), size: SIMD3<Float>(0.13, 2.2, 0.13), color: darkMetal, params: darkMetalParams)
+            for barY in [Float(height + 3.25), Float(height + 3.62)] {
+                addBox(center: SIMD3<Float>(0.0, barY, 0.0), size: SIMD3<Float>(1.15, 0.06, 0.06), color: darkMetal, params: darkMetalParams)
+            }
+        }
+        // Parapet cap ring on the top tier.
+        let topHalf = halves[2]
+        for side in 0..<4 {
+            addBox(
+                center: side < 2 ? SIMD3<Float>(0.0, height + 0.42, side == 0 ? topHalf - 0.16 : -(topHalf - 0.16))
+                    : SIMD3<Float>(side == 2 ? topHalf - 0.16 : -(topHalf - 0.16), height + 0.42, 0.0),
+                size: side < 2 ? SIMD3<Float>(topHalf * 2.0, 0.52, 0.30) : SIMD3<Float>(0.30, 0.52, topHalf * 2.0),
+                color: trim, params: trimParams
+            )
+        }
+        // Rooftop water tower on legs.
+        let tankX: Float = style == .artDeco ? -2.9 : 2.8
+        let tankZ: Float = style == .artDeco ? 2.6 : -2.4
+        let tankBase = height + 1.30
+        for lx in [tankX - 0.56, tankX + 0.56] {
+            for lz in [tankZ - 0.56, tankZ + 0.56] {
+                addBox(
+                    center: SIMD3<Float>(lx, tankBase + 0.34, lz), size: SIMD3<Float>(0.09, 0.68, 0.09),
+                    color: darkMetal, params: darkMetalParams
+                )
+            }
+        }
+        addYLoft([
+            YLoftSection(y: tankBase + 0.66, cx: tankX, cz: tankZ, rx: 0.78, rz: 0.78, exponent: 1.0),
+            YLoftSection(y: tankBase + 1.98, cx: tankX, cz: tankZ, rx: 0.88, rz: 0.88, exponent: 1.0),
+            YLoftSection(y: tankBase + 2.26, cx: tankX, cz: tankZ, rx: 0.30, rz: 0.30, exponent: 1.0)
+        ], ringCount: 14, color: SIMD3<Float>(0.31, 0.20, 0.14), params: SIMD4<Float>(0.06, 0.72, 0.0, 6.0))
+        // Rooftop AC units on the terrace corners.
+        addM17RoofACUnit(center: SIMD3<Float>(3.6, height + 0.78, 3.4), darkMetal: darkMetal, darkMetalParams: darkMetalParams)
+        addM17RoofACUnit(center: SIMD3<Float>(-3.8, height + 0.78, -3.3), darkMetal: darkMetal, darkMetalParams: darkMetalParams)
+        addM17RoofACUnit(center: SIMD3<Float>(3.9, height + 0.78, -3.4), darkMetal: darkMetal, darkMetalParams: darkMetalParams)
     }
 
     // MARK: - M5 street props

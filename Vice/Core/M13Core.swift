@@ -6,13 +6,13 @@ import simd
 // Pure Swift so the self-test can drive every rule without Metal or UIKit.
 
 enum M13Version {
-    static let marketing = M16Version.marketing
-    static let build = String(M16Version.build)
-    static let buildNumber = M16Version.build
-    static let label = M16Version.label
-    static let settingsLabel = M16Version.settingsLabel
-    static let releaseTag = M16Version.tag
-    static let ipaName = M16Version.ipaName
+    static let marketing = M17Version.marketing
+    static let build = String(M17Version.build)
+    static let buildNumber = M17Version.build
+    static let label = M17Version.label
+    static let settingsLabel = M17Version.settingsLabel
+    static let releaseTag = M17Version.tag
+    static let ipaName = M17Version.ipaName
 }
 
 // MARK: - Weapons
@@ -275,6 +275,13 @@ struct WeaponFireState: Equatable {
 
     var isReloading: Bool { reloadTimer > 0.0 }
     var reloadWeapon: WeaponID? { reloadWeaponRaw.flatMap { WeaponID(rawValue: $0) } }
+
+    /// M17: getting into or out of a car cancels an in-progress reload so the
+    /// reload timer and view-model reload blend cannot stick across the switch.
+    mutating func cancelReload() {
+        reloadTimer = 0.0
+        reloadWeaponRaw = nil
+    }
 }
 
 enum WeaponRules {

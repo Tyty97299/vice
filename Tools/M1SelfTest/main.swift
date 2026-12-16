@@ -638,7 +638,7 @@ checkEqual(CityProto.building(style: .modern, floors: 14), 29, "last building pr
 checkEqual(CityProto.signBase, 30, "sign prototype base index")
 checkEqual(CityProto.signCount, 10, "ten neon sign prototypes")
 checkEqual(CityProto.player, 42, "player prototype index")
-checkEqual(CityProto.prototypeCount, 288, "288 shared prototypes including M12, M13, M14 and M15")
+checkEqual(CityProto.prototypeCount, 290, "290 shared prototypes including M12, M13, M14, M15 and M17")
 
 var deterministicCity = true
 var sameChunkInstances = 0
@@ -2373,7 +2373,7 @@ checkEqual(CityProto.storeGarage, 200, "garage storefront prototype index")
 checkEqual(CityProto.cashBundle, 201, "cash wad prototype index")
 checkEqual(CityProto.missionBeaconGold, 202, "gold mission beacon prototype index")
 checkEqual(CityProto.missionBeaconCyan, 203, "cyan mission beacon prototype index")
-checkEqual(CityProto.prototypeCount, 288, "288 shared prototypes including M7, M9, M11, M12, M13, M14 and M15")
+checkEqual(CityProto.prototypeCount, 290, "290 shared prototypes including M7, M9, M11, M12, M13, M14, M15 and M17")
 checkEqual(CityProto.store(kind: .clothing), CityProto.storeClothing, "store prototype lookup for clothing")
 checkEqual(CityProto.store(kind: .garage), CityProto.storeGarage, "store prototype lookup for garage")
 
@@ -3754,7 +3754,7 @@ checkEqual(m9ScaledPalette.count, 16, "M9 scaled pose still builds a full palett
 
 // Prototype, LOD and frame budgets: layout is fixed, tiers are ordered, and
 // per-frame counters never grow past their caps over many frames.
-checkEqual(CityProto.prototypeCount, 288, "M9 city catalog ends at prototype 217 before M11, M12, M13, M14 and M15 append to 288")
+checkEqual(CityProto.prototypeCount, 290, "M9 city catalog ends at prototype 217 before M11, M12, M13, M14, M15 and M17 append to 290")
 checkEqual(M9PrototypeBudget.cityTotalCount, 217, "M9 prototype budget matches the city catalog")
 checkEqual(M9PrototypeBudget.cityBaseCount, 204, "M9 starts after the 204 M1 to M8 prototypes")
 checkEqual(M9PrototypeBudget.decalCount, 5, "M9 adds five street decal prototypes")
@@ -5158,7 +5158,7 @@ check(EngineClass.v8.audioRateScale < EngineClass.fourCylinder.audioRateScale &&
 // Prototype additions and mesh sanity.
 checkEqual(CityProto.m11CarBase, 217, "M11 prototypes append after the M9 catalog")
 checkEqual(CityProto.m12InteriorBase, 236, "M12 interior prototypes append after the M11 catalog")
-checkEqual(CityProto.prototypeCount, 288, "M12 interior, M13 effect, M14 prop and M15 atlas prototypes end at 288")
+checkEqual(CityProto.prototypeCount, 290, "M12 interior, M13 effect, M14 prop, M15 atlas and M17 tower prototypes end at 290")
 checkEqual(CityProto.car(kindIndex: 0), CityProto.carBase, "M11 legacy coupe prototype index is unchanged")
 checkEqual(CityProto.car(kindIndex: 3), CityProto.carBase + 3, "M11 legacy convertible prototype index is unchanged")
 checkEqual(CityProto.car(kindIndex: CarKind.muscle.rawValue), CityProto.m11CarBase, "M11 muscle prototype follows the M9 catalog")
@@ -5724,7 +5724,7 @@ check(GameSaveStore.sanitized(m12NoSlot).storedCars.isEmpty, "stored cars requir
 checkEqual(CityProto.m12InteriorBase, 236, "M12 prototype base is 236")
 checkEqual(CityProto.m12LampBase, 258, "M12 lamp prototypes start after 22 room props")
 checkEqual(CityProto.m13EffectBase, 263, "M13 effect prototypes start after M12 lamps")
-checkEqual(CityProto.prototypeCount, 288, "M12 adds 27 interior prototypes, M13 adds 6 effects, M14 adds 11 props and M15 adds 8 atlas props")
+checkEqual(CityProto.prototypeCount, 290, "M12 adds 27 interior prototypes, M13 adds 6 effects, M14 adds 11 props, M15 adds 8 atlas props and M17 adds 2 towers")
 var m12ProtoOK = true
 for proto in CityProto.m12InteriorBase..<CityProto.m13EffectBase {
     let mesh = prototypes[proto]
@@ -5757,12 +5757,12 @@ check(m12Soak.frames == 3600 && m12Soak.interiorArrests >= 0 && m12Soak.eventsEx
 
 // MARK: - M13 combat, firearms, consequences and pooling self-test
 
-checkEqual(M13Version.marketing, "1.6.0", "M16 marketing version is 1.6.0")
-checkEqual(M13Version.build, "18", "M16 build number is 18")
-checkEqual(M13Version.buildNumber, 18, "M16 numeric build number is 18")
-checkEqual(M13Version.releaseTag, "v1.6.0", "M16 release tag is v1.6.0")
-checkEqual(M13Version.ipaName, "Vice_v1.6.0.ipa", "M16 IPA name matches the release")
-check(M13Version.label.contains("1.6.0") && M13Version.settingsLabel.contains("BUILD 18"), "M16 UI labels show 1.6.0 and build 18")
+checkEqual(M13Version.marketing, "1.7.0", "M17 marketing version is 1.7.0")
+checkEqual(M13Version.build, "19", "M17 build number is 19")
+checkEqual(M13Version.buildNumber, 19, "M17 numeric build number is 19")
+checkEqual(M13Version.releaseTag, "v1.7.0", "M17 release tag is v1.7.0")
+checkEqual(M13Version.ipaName, "Vice_v1.7.0.ipa", "M17 IPA name matches the release")
+check(M13Version.label.contains("1.7.0") && M13Version.settingsLabel.contains("BUILD 19"), "M17 UI labels show 1.7.0 and build 19")
 checkEqual(M14Version.marketing, "1.4.0", "M14 version constants remain intact for old checks")
 checkEqual(M14Version.build, 16, "M14 build constant remains intact for old checks")
 checkEqual(M12Version.marketing, "1.2.0", "M12 version constants remain intact for old checks")
@@ -6706,7 +6706,7 @@ checkEqual(CityProto.m15PropBase, 280, "M15 atlas props start at prototype 280 a
 checkEqual(M15PropCatalog.count, 8, "M15 adds eight atlas-textured prop kinds")
 checkEqual(CityProto.m15PropCount, M15PropKind.allCases.count, "M15 prop count matches the kind enum")
 checkEqual(M15PropCatalog.prototypeCount, 288, "M15 prototype catalog ends at 288")
-check(M15PropCatalog.isValid(prototypeCount: CityProto.prototypeCount), "M15 prop catalog is valid and append-only")
+check(M15PropCatalog.isValid(prototypeCount: M15PropCatalog.prototypeCount), "M15 prop catalog is valid and append-only")
 checkEqual(M15PropCatalog.totalMaxPerChunk, M15PropCatalog.maxPlantedPerChunk, "M15 per-kind limits sum to the per-chunk planting cap")
 var m15ProtoOK = true
 for kind in M15PropKind.allCases {
@@ -6731,7 +6731,7 @@ for row in 0..<CityPlan.chunkCount {
     for col in 0..<CityPlan.chunkCount {
         guard let spec = CityPlan.chunk(col: col, row: row) else { continue }
         var planted = 0
-        for instance in spec.instances where instance.prototype >= CityProto.m15PropBase && instance.prototype < CityProto.prototypeCount {
+        for instance in spec.instances where instance.prototype >= CityProto.m15PropBase && instance.prototype < M15PropCatalog.prototypeCount {
             planted += 1
             m15KindsSeen.insert(instance.prototype - CityProto.m15PropBase)
             let translation = instance.transform.columns.3
@@ -7330,6 +7330,298 @@ if let m16PedSource = try? String(contentsOfFile: m16PedSourcePath, encoding: .u
     check(false, "M16 PedestrianWorld.swift is readable for the integration check")
 }
 
+// MARK: - M17 city look and bug sweep self-test
+
+checkEqual(M17Version.marketing, "1.7.0", "M17 version constant is 1.7.0")
+checkEqual(M17Version.build, 19, "M17 build constant is 19")
+checkEqual(M17Version.tag, "v1.7.0", "M17 release tag is v1.7.0")
+checkEqual(M17Version.ipaName, "Vice_v1.7.0.ipa", "M17 IPA name is exact")
+check(M17Version.label.contains("1.7.0") && M17Version.settingsLabel.contains("BUILD 19"), "M17 labels show 1.7.0 and build 19")
+check(M17Version.marketing != M16Version.marketing && M17Version.build != M16Version.build, "M16 version constants stay historical while M17 is current")
+
+// Facade feature catalog and stepped tower prototypes.
+checkEqual(M17FacadeCatalog.featureCount, M17FacadeFeature.allCases.count, "M17 facade feature count matches the enum")
+checkEqual(M17FacadeCatalog.featureCount, 17, "M17 facade catalog lists 17 layered features")
+check(M17FacadeCatalog.hasAllFeatures(M17FacadeCatalog.requiredFeatures), "M17 required features include facades, skyline and ground wear")
+check(M17FacadeCatalog.requiredFeatures.contains(.shutters) && M17FacadeCatalog.requiredFeatures.contains(.patchedConcrete)
+      && M17FacadeCatalog.requiredFeatures.contains(.steppedTower) && M17FacadeCatalog.requiredFeatures.contains(.litNightWindows),
+      "M17 facade feature set covers shutters, patched concrete, stepped towers and lit windows")
+checkEqual(CityProto.m17TowerBase, 288, "M17 stepped towers append after the M15 catalog at 288")
+checkEqual(CityProto.m17TowerCount, 2, "M17 adds two stepped tower prototypes")
+checkEqual(CityProto.m17SteppedTower(style: .artDeco), CityProto.m17TowerBase, "art-deco stepped tower prototype index")
+checkEqual(CityProto.m17SteppedTower(style: .modern), CityProto.m17TowerBase + 1, "modern stepped tower prototype index")
+checkEqual(CityProto.prototypeCount, CityProto.m17TowerBase + CityProto.m17TowerCount, "M17 prototype count is 290")
+checkEqual(M17FacadeCatalog.tierCount, 3, "stepped towers have three tiers")
+checkEqual(M17FacadeCatalog.tierIndex(forFloor: 0), 0, "ground floor is the lowest tower tier")
+checkEqual(M17FacadeCatalog.tierIndex(forFloor: 8), 1, "floor 8 starts the middle tower tier")
+checkEqual(M17FacadeCatalog.tierIndex(forFloor: 11), 2, "floor 11 starts the top tower tier")
+check(M17FacadeCatalog.tierHalfWidth(forFloor: 0) > M17FacadeCatalog.tierHalfWidth(forFloor: 8)
+      && M17FacadeCatalog.tierHalfWidth(forFloor: 8) > M17FacadeCatalog.tierHalfWidth(forFloor: 11),
+      "stepped tower tiers narrow as they rise")
+check(M17FacadeCatalog.usesSteppedTower(downtown: true) && !M17FacadeCatalog.usesSteppedTower(downtown: false), "only downtown lots use stepped towers")
+check(M17FacadeCatalog.isSteppedTowerPrototype(CityProto.m17TowerBase)
+      && M17FacadeCatalog.isSteppedTowerPrototype(CityProto.m17TowerBase + 1)
+      && !M17FacadeCatalog.isSteppedTowerPrototype(CityProto.m15PropBase), "stepped tower prototype range is exact")
+
+let m17ArtTower = prototypes[CityProto.m17SteppedTower(style: .artDeco)]
+let m17ModernTower = prototypes[CityProto.m17SteppedTower(style: .modern)]
+let m17Art3 = prototypes[CityProto.building(style: .artDeco, floors: 3)]
+let m17Modern3 = prototypes[CityProto.building(style: .modern, floors: 3)]
+var m17TowerFinite = true
+for mesh in [m17ArtTower, m17ModernTower] {
+    if mesh.vertices.count < 2500 || mesh.indices.isEmpty { m17TowerFinite = false }
+    for v in mesh.vertices {
+        if !v.position.x.isFinite || !v.position.y.isFinite || !v.position.z.isFinite { m17TowerFinite = false }
+        if !v.normal.x.isFinite || !v.normal.y.isFinite || !v.normal.z.isFinite { m17TowerFinite = false }
+        if !v.color.x.isFinite || !v.color.y.isFinite || !v.color.z.isFinite { m17TowerFinite = false }
+    }
+}
+check(m17TowerFinite, "both M17 stepped tower prototypes have detailed finite geometry")
+let m17ArtTop = m17ArtTower.vertices.map { $0.position.y }.max() ?? 0.0
+let m17ModernTop = m17ModernTower.vertices.map { $0.position.y }.max() ?? 0.0
+check(m17ArtTop > 49.0 && m17ModernTop > 49.0, "M17 towers rise above 14 floors with a crown and mast")
+func m17MaxExtent(_ mesh: MeshData, yMin: Float, yMax: Float) -> Float {
+    var best: Float = 0.0
+    for v in mesh.vertices where v.position.y >= yMin && v.position.y <= yMax {
+        best = max(best, max(abs(v.position.x), abs(v.position.z)))
+    }
+    return best
+}
+let m17Tier0Extent = m17MaxExtent(m17ArtTower, yMin: 6.0, yMax: 24.0)
+let m17Tier1Extent = m17MaxExtent(m17ArtTower, yMin: 29.0, yMax: 36.0)
+let m17Tier2Extent = m17MaxExtent(m17ArtTower, yMin: 39.0, yMax: 46.0)
+check(m17Tier0Extent > m17Tier1Extent + 1.0 && m17Tier1Extent > m17Tier2Extent + 1.0,
+      "M17 tower tiers step inward as they rise (\(m17Tier0Extent), \(m17Tier1Extent), \(m17Tier2Extent))")
+func m17MeshFeatureCounts(_ mesh: MeshData) -> (lit: Int, glass: Int, shutter: Int, grime: Int, patch: Int, tank: Int, ac: Int) {
+    var lit = 0
+    var glass = 0
+    var shutter = 0
+    var grime = 0
+    var patch = 0
+    var tank = 0
+    var ac = 0
+    for v in mesh.vertices {
+        let flag = v.params.w
+        if flag > 7.5 && flag < 8.5 {
+            glass += 1
+            if v.params.z > 0.3 { lit += 1 }
+        }
+        if flag > 18.5 && flag < 19.5 { shutter += 1 }
+        if flag < 0.5 && v.params.y > 0.80 && v.position.y > 0.04 && v.position.y < 3.0 && v.color.x < 0.45 { grime += 1 }
+        if flag > 5.5 && flag < 6.5 && v.position.y > 0.08 && v.position.y < 2.6 && v.color.x > 0.20 { patch += 1 }
+        if v.position.y > 47.0 && v.color.x > 0.27 && v.color.x < 0.35 && v.color.y > 0.16 && v.color.y < 0.24 { tank += 1 }
+        if v.position.y > 47.5 && v.color.x > 0.29 && v.color.x < 0.33 && v.color.y > 0.31 && v.color.y < 0.35 { ac += 1 }
+    }
+    return (lit, glass, shutter, grime, patch, tank, ac)
+}
+let m17ArtCounts = m17MeshFeatureCounts(m17ArtTower)
+let m17ModernCounts = m17MeshFeatureCounts(m17ModernTower)
+check(m17ArtCounts.glass > 100 && m17ModernCounts.glass > 100, "M17 towers have full window grids of reflective glass")
+check(m17ArtCounts.lit > 20 && m17ModernCounts.lit > 20, "M17 towers have many lit window panes for night")
+check(m17ArtCounts.shutter > 20 && m17ModernCounts.shutter > 20, "M17 towers have roll-down shutters with slats")
+check(m17ArtCounts.grime > 30 && m17ModernCounts.grime > 30 && m17ArtCounts.patch > 20 && m17ModernCounts.patch > 20,
+      "M17 towers have ground grime, cracks and patched concrete")
+check(m17ArtCounts.tank > 8 && m17ModernCounts.tank > 8 && m17ArtCounts.ac > 8 && m17ModernCounts.ac > 8,
+      "M17 towers have rooftop water towers and AC units")
+let m17Art3Counts = m17MeshFeatureCounts(m17Art3)
+let m17Modern3Counts = m17MeshFeatureCounts(m17Modern3)
+check(m17Art3Counts.shutter > 0 && m17Modern3Counts.shutter > 0, "existing building prototypes gained shop shutters")
+check(m17Art3Counts.grime > 15 && m17Modern3Counts.grime > 15 && m17Art3Counts.patch > 10 && m17Modern3Counts.patch > 10,
+      "existing building prototypes gained ground grime, cracks and patches")
+var m17TowerInstances = 0
+var m17TowerArtInstances = 0
+var m17TowerModernInstances = 0
+var m17TowerDistrictOK = true
+var m17StandardBuildings = 0
+for row in 0..<CityPlan.chunkCount {
+    for col in 0..<CityPlan.chunkCount {
+        guard let spec = CityPlan.chunk(col: col, row: row) else { continue }
+        for instance in spec.instances {
+            if M17FacadeCatalog.isSteppedTowerPrototype(instance.prototype) {
+                m17TowerInstances += 1
+                if instance.prototype == CityProto.m17TowerBase { m17TowerArtInstances += 1 }
+                if instance.prototype == CityProto.m17TowerBase + 1 { m17TowerModernInstances += 1 }
+                let t = instance.transform.columns.3
+                if !(abs(t.x) < 180.0 && abs(t.z) < 180.0) { m17TowerDistrictOK = false }
+            } else if instance.prototype >= CityProto.buildingBase && instance.prototype < CityProto.buildingBase + CityProto.buildingCount {
+                m17StandardBuildings += 1
+            }
+        }
+    }
+}
+check(m17TowerInstances > 0 && m17TowerArtInstances > 0 && m17TowerModernInstances > 0 && m17TowerDistrictOK,
+      "downtown lots place both stepped tower styles and only inside downtown")
+check(m17StandardBuildings > 0, "outer districts keep the existing varied building prototypes")
+
+// Sky and weather rules.
+checkNear(M17SkyWeatherRules.twilightBand(sunElevation: 0.0), 1.0, tolerance: 0.001, "twilight band peaks at the horizon")
+check(M17SkyWeatherRules.twilightBand(sunElevation: 0.8) < 0.05 && M17SkyWeatherRules.twilightBand(sunElevation: -0.8) < 0.05,
+      "twilight band fades well above and below the horizon")
+let m17StarsClear = M17SkyWeatherRules.starVisibility(night: 1.0, cloudCover: 0.05, rain: 0.0)
+let m17StarsCloudy = M17SkyWeatherRules.starVisibility(night: 1.0, cloudCover: 0.90, rain: 0.0)
+let m17StarsRainy = M17SkyWeatherRules.starVisibility(night: 1.0, cloudCover: 0.05, rain: 0.60)
+let m17StarsDay = M17SkyWeatherRules.starVisibility(night: 0.05, cloudCover: 0.05, rain: 0.0)
+check(m17StarsClear > 0.90 && m17StarsCloudy < 0.05 && m17StarsRainy < 0.05 && m17StarsDay < 0.05,
+      "stars show only on clear dry nights")
+let m17GlowDry = M17SkyWeatherRules.glowBoost(rain: 0.0, wetness: 0.0, night: 0.0)
+let m17GlowRain = M17SkyWeatherRules.glowBoost(rain: 1.0, wetness: 1.0, night: 1.0)
+check(m17GlowDry == 1.0 && m17GlowRain > 1.25 && m17GlowRain <= M17SkyWeatherRules.maxGlowBoost,
+      "rain boosts lamp and neon glow, capped for performance")
+check(M17SkyWeatherRules.streetDarken(rain: 1.0, wetness: 1.0) > M17SkyWeatherRules.streetDarken(rain: 0.0, wetness: 0.0)
+      && M17SkyWeatherRules.streetDarken(rain: 1.0, wetness: 1.0) <= 0.52,
+      "rain darkens streets more than dry weather within the cap")
+let m17HazeNoon = M17SkyWeatherRules.hazeScale(timeOfDay: 12.0, night: 0.0, rain: 0.0, cloudCover: 0.0)
+let m17HazeNight = M17SkyWeatherRules.hazeScale(timeOfDay: 1.0, night: 1.0, rain: 0.0, cloudCover: 0.0)
+let m17HazeRain = M17SkyWeatherRules.hazeScale(timeOfDay: 12.0, night: 0.0, rain: 1.0, cloudCover: 0.5)
+check(m17HazeNoon >= M17SkyWeatherRules.minHazeScale && m17HazeNoon < m17HazeNight && m17HazeNoon < m17HazeRain
+      && m17HazeRain <= M17SkyWeatherRules.maxHazeScale,
+      "distance haze is thinner at noon and thicker at night and in rain")
+let m17CloudClear = M17SkyWeatherRules.cloudSpeed(cloudCover: 0.0, wind: 1.0)
+let m17CloudOvercast = M17SkyWeatherRules.cloudSpeed(cloudCover: 1.0, wind: 1.0)
+check(m17CloudClear.x > 0.0 && m17CloudClear.x < 0.0045 && m17CloudOvercast.x < 0.010
+      && m17CloudOvercast.x > m17CloudClear.x && m17CloudClear.y > 0.0 && m17CloudClear.y < 0.0018,
+      "cloud drift is slower than M16 and increases gently with cover")
+let m17SkyLook = M17SkyWeatherRules.look(
+    timeOfDay: 19.0, nightFactor: 0.4, sunElevation: 0.02,
+    cloudCover: 0.35, rain: 0.25, wetness: 0.5, wind: 1.0
+)
+check(m17SkyLook.twilight > 0.9 && m17SkyLook.glowBoost > 1.05 && m17SkyLook.hazeScale > m17HazeNoon
+      && m17SkyLook.cloudSpeedX > 0.0 && m17SkyLook.cloudSpeedY > 0.0,
+      "M17 sky look combines twilight, glow, haze and cloud drift")
+let m17Weather = WeatherSystem()
+let m17LowWeather = m17Weather.snapshot(for: .low)
+let m17MedWeather = m17Weather.snapshot(for: .medium)
+check(m17LowWeather.rainIntensity == 0.0 && m17LowWeather.wetness <= 0.12 && m17MedWeather.rainIntensity <= 0.85,
+      "M17 keeps the Low and Medium weather caps fast")
+
+// Small-screen layout rules.
+check(M17LayoutRules.graphicsPanelNeedsScroll(availableHeight: 375) && !M17LayoutRules.graphicsPanelNeedsScroll(availableHeight: 900)
+      && M17LayoutRules.phoneGraphicsNeedsScroll(availableHeight: 240) && !M17LayoutRules.phoneGraphicsNeedsScroll(availableHeight: 520),
+      "M17 layout rules require scrolling on short screens and not on tall ones")
+check(M17LayoutRules.graphicsPanelNeedsScroll(availableHeight: .nan) && M17LayoutRules.graphicsPanelNeedsScroll(availableHeight: -20.0),
+      "M17 layout rules treat NaN and negative heights as needing scroll")
+checkEqual(M17LayoutRules.clampedHeight(.nan, minimum: 10.0, maximum: 20.0), 10.0, "M17 clampedHeight handles NaN safely")
+
+// Bug fixes: respawn, car enter/exit, input reset, stale police state, door cues.
+var m17Cops = PoliceWorld()
+m17Cops.forceInteriorArrest()
+let m17BustedFlash = m17Cops.arrestFlash
+m17Cops.clearWanted()
+let m17FlashAfterClear = m17Cops.arrestFlash
+m17Cops.endEncounter()
+check(m17BustedFlash > 1.0 && m17FlashAfterClear > 1.0 && m17Cops.arrestFlash == 0.0
+      && m17Cops.recentShots.isEmpty && m17Cops.arrestCount == 1,
+      "endEncounter clears the lingering BUSTED flash and stale police shots after respawn")
+var m17ReloadLoadout = WeaponLoadout()
+m17ReloadLoadout.grant(.pistol)
+m17ReloadLoadout.pistolReserve = WeaponCatalog.pistol.maxReserve
+m17ReloadLoadout.equip(.pistol)
+var m17ReloadState = WeaponFireState()
+m17ReloadState.cooldown = 0.25
+let m17ReloadStarted = WeaponRules.startReload(loadout: &m17ReloadLoadout, state: &m17ReloadState)
+m17ReloadState.cancelReload()
+check(m17ReloadStarted && !m17ReloadState.isReloading && m17ReloadState.reloadWeapon == nil && m17ReloadState.cooldown == 0.25,
+      "cancelReload stops a stuck reload timer when entering or leaving a car")
+var m17Cars = CarWorld(world: m6World)
+var m17CarLeaveOK = false
+if m17Cars.count > 0, let entered = m17Cars.enterCar(0) {
+    var moving = entered
+    moving.speed = 8.5
+    m17Cars.leaveCar(0, state: moving)
+    let parked = m17Cars.cars[0].state
+    m17CarLeaveOK = m17Cars.cars[0].parked && parked.speed == 0.0
+        && parked.velocity.x == 0.0 && parked.velocity.y == 0.0
+}
+check(m17CarLeaveOK, "respawning releases the driven car into a parked zero-motion state")
+let m17Cleanup = M17RespawnRules.cleared()
+check(m17Cleanup.isFullyCleared && m17Cleanup == M17RespawnCleanup.cleared
+      && M17RespawnRules.needsCarRelease(drivenCarIndex: 2) && !M17RespawnRules.needsCarRelease(drivenCarIndex: nil),
+      "M17 respawn cleanup drops driven car, pending enter, horn, handbrake and exit state")
+check(M17RespawnRules.canContinueEnteringCar(drivenCarIndex: nil, playerDownActive: false, enterIndex: 1, carCount: 12)
+      && !M17RespawnRules.canContinueEnteringCar(drivenCarIndex: 3, playerDownActive: false, enterIndex: 1, carCount: 12)
+      && !M17RespawnRules.canContinueEnteringCar(drivenCarIndex: nil, playerDownActive: true, enterIndex: 1, carCount: 12)
+      && !M17RespawnRules.canContinueEnteringCar(drivenCarIndex: nil, playerDownActive: false, enterIndex: 99, carCount: 12),
+      "the enter-car animation stops when the lead is down or already driving")
+let m17CuesStart = M17AudioRules.exitCues(elapsed: 0.0, duration: 0.6)
+let m17CuesEnd = M17AudioRules.exitCues(elapsed: 0.6, duration: 0.6)
+check(m17CuesStart == [.carDoorOpen] && m17CuesEnd == [.carDoorOpen, .carDoorClose] && M17AudioRules.exitDoorOpenCueCount() == 1,
+      "car exit plays the door-open cue at once and the close cue only after the timer")
+check(M17ResetRules.shouldCancelOnDismiss(confirmingReset: true) && !M17ResetRules.shouldCancelOnDismiss(confirmingReset: false)
+      && M17ResetRules.confirmationSeconds == 4.0,
+      "reset confirmation rules disarm on phone close and keep the four second window")
+
+// Source-order integration checks for the Renderer, UI and Shader fixes.
+let m17Root = FileManager.default.currentDirectoryPath
+if let m17RendererSource = try? String(contentsOfFile: m17Root + "/Vice/Renderer/Renderer.swift", encoding: .utf8) {
+    check(m17RendererSource.contains("M17SkyWeatherRules.look(")
+          && m17RendererSource.contains("m17Sky.hazeScale")
+          && m17RendererSource.contains("m17Sky.glowBoost"),
+          "M17 renderer feeds sky look rules into haze density and the rain glow uniform")
+    check(m17RendererSource.contains("policeWorld.endEncounter()")
+          && m17RendererSource.contains("detachFromDrivenCar()")
+          && m17RendererSource.contains("M17RespawnRules.canContinueEnteringCar("),
+          "M17 renderer clears police encounters, releases driven cars and guards enter-car while down")
+    if let resetRange = m17RendererSource.range(of: "func resetInputs()") {
+        let resetBlock = String(m17RendererSource[resetRange.lowerBound...].prefix(700))
+        check(resetBlock.contains("hornHeld = false") && resetBlock.contains("handbrakeHeld = false")
+              && resetBlock.contains("carToggleRequested = false") && resetBlock.contains("pendingExit = false"),
+              "resetInputs clears held horn, handbrake, car toggle and pending exit")
+    } else {
+        check(false, "Renderer resetInputs is readable for the M17 input reset check")
+    }
+    if let enterRange = m17RendererSource.range(of: "private func enterCar(at index: Int)"),
+       let enterEnd = m17RendererSource.range(of: "/// Safe standing spot", range: enterRange.upperBound..<m17RendererSource.endIndex) {
+        let block = String(m17RendererSource[enterRange.lowerBound..<enterEnd.lowerBound])
+        check(block.contains("resetInputs()") && block.contains("weaponFire.cancelReload()") && block.contains("meleeState.reset()"),
+              "entering a car resets inputs, cancels reload and clears melee state")
+    } else {
+        check(false, "Renderer enterCar block is readable for the M17 state cleanup check")
+    }
+    if let exitRange = m17RendererSource.range(of: "private func exitCar(at index: Int)"),
+       let exitEnd = m17RendererSource.range(of: "// MARK: - Draw", range: exitRange.upperBound..<m17RendererSource.endIndex) {
+        let block = String(m17RendererSource[exitRange.lowerBound..<exitEnd.lowerBound])
+        check(block.contains("resetInputs()") && block.contains("weaponFire.cancelReload()") && block.contains("meleeState.reset()")
+              && block.contains("emitAudioCue(.carDoorOpen)") && !block.contains("emitAudioCue(.carDoorClose)"),
+              "leaving a car resets inputs, cancels reload and plays only the door-open cue")
+    } else {
+        check(false, "Renderer exitCar block is readable for the M17 state cleanup check")
+    }
+    check(m17RendererSource.contains("if hadExitDoor { emitAudioCue(.carDoorClose) }"),
+          "the exit door close cue plays when the exit animation timer ends")
+} else {
+    check(false, "M17 Renderer.swift is readable for the integration checks")
+}
+if let m17OverlaySource = try? String(contentsOfFile: m17Root + "/Vice/App/GraphicsSettingsOverlay.swift", encoding: .utf8) {
+    check(m17OverlaySource.contains("let scrollView = UIScrollView()")
+          && m17OverlaySource.contains("scrollView.contentLayoutGuide")
+          && m17OverlaySource.contains("fitHeight")
+          && m17OverlaySource.contains("safeHeight"),
+          "M17 graphics overlay scrolls inside a safe-height capped card")
+} else {
+    check(false, "GraphicsSettingsOverlay.swift is readable for the M17 small-screen check")
+}
+if let m17PhoneSource = try? String(contentsOfFile: m17Root + "/Vice/App/PhoneMenuView.swift", encoding: .utf8) {
+    let cancelCalls = m17PhoneSource.components(separatedBy: "settingsView.cancelPendingReset()").count - 1
+    check(m17PhoneSource.contains("private let scrollView = UIScrollView()")
+          && m17PhoneSource.contains("scrollView.contentLayoutGuide")
+          && m17PhoneSource.contains("func cancelPendingReset()")
+          && m17PhoneSource.contains("M17ResetRules.confirmationSeconds")
+          && cancelCalls >= 3,
+          "M17 phone graphics tab scrolls and closing or leaving settings cancels a pending reset")
+} else {
+    check(false, "PhoneMenuView.swift is readable for the M17 small-screen check")
+}
+if let m17ShaderSource = try? String(contentsOfFile: m17Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
+    check(m17ShaderSource.contains("m17Twilight") && m17ShaderSource.contains("cloudDrift")
+          && m17ShaderSource.contains("starClear") && m17ShaderSource.contains("m17Glow"),
+          "M17 sky shader adds twilight band, slow cloud drift, clear-night stars and sun glow")
+    check(m17ShaderSource.contains("m17StreetWet") && m17ShaderSource.contains("m17EmissiveBoost")
+          && m17ShaderSource.contains("m17EmissiveBoost = 1.0 + max(m17Glow - 1.0, 0.0)"),
+          "M17 mesh shader darkens wet streets and boosts lamp, neon and window glow in rain")
+} else {
+    check(false, "Shaders.metal is readable for the M17 sky and rain checks")
+}
+
 // MARK: - M13.1 layout source-order self-test
 
 let layoutRoot = FileManager.default.currentDirectoryPath
@@ -7424,9 +7716,9 @@ if let safetySource = try? String(contentsOfFile: layoutSafetyPath, encoding: .u
 
 
 if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16 self-test passed: \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17 self-test passed: \(totalChecks) checks")
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }

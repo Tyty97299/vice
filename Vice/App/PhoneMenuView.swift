@@ -934,6 +934,7 @@ final class PhoneGraphicsTabView: UIView {
     var onChangeSettings: ((RenderSettings) -> Void)?
 
     private var settings = RenderSettings()
+    private let scrollView = UIScrollView()
     private let qualityControl = UISegmentedControl(items: GraphicsQuality.allCases.map { $0.title })
     private let skyControl = UISegmentedControl(items: SkyPreset.allCases.map { $0.title })
     private let ssaoSlider = UISlider()
@@ -1021,12 +1022,23 @@ final class PhoneGraphicsTabView: UIView {
         stack.axis = .vertical
         stack.alignment = .fill
         stack.spacing = 4
-        addSubview(stack)
+        // M17: scroll the graphics tab so rows cannot clip on short screens.
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.showsVerticalScrollIndicator = true
+        scrollView.alwaysBounceVertical = false
+        scrollView.backgroundColor = .clear
+        addSubview(scrollView)
+        scrollView.addSubview(stack)
         viceActivateConstraints([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 2),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor)
+            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor, constant: 4),
+            stack.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor, constant: -4),
+            stack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 2),
+            stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -4),
+            stack.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor, constant: -8)
         ])
 
         qualityControl.addAction(UIAction { [weak self] _ in self?.qualityChanged() }, for: .valueChanged)
@@ -1313,22 +1325,25 @@ final class PhoneSettingsTabView: UIView {
             onMessage?("Tap CONFIRM RESET to erase cash, bank, outfits and cars.")
             resetWorkItem?.cancel()
             let work = DispatchWorkItem { [weak self] in
-                guard let self = self else { return }
-                self.confirmingReset = false
-                self.resetButton.setTitle("RESET SAVE", for: .normal)
-                self.resetButton.backgroundColor = M7Style.coral.withAlphaComponent(0.15)
+                self?.cancelPendingReset()
             }
             resetWorkItem = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: work)
+            DispatchQueue.main.asyncAfter(deadline: .now() + M17ResetRules.confirmationSeconds, execute: work)
             return
         }
-        confirmingReset = false
-        resetWorkItem?.cancel()
-        resetWorkItem = nil
-        resetButton.setTitle("RESET SAVE", for: .normal)
-        resetButton.backgroundColor = M7Style.coral.withAlphaComponent(0.15)
+        cancelPendingReset()
         let message = onResetProgress?() ?? ""
         onMessage?(message)
+    }
+
+    /// M17: closing the phone or leaving the settings tab disarms a pending
+    /// CONFIRM RESET so the next tap cannot erase the save by surprise.
+    func cancelPendingReset() {
+        resetWorkItem?.cancel()
+        resetWorkItem = nil
+        confirmingReset = false
+        resetButton.setTitle("RESET SAVE", for: .normal)
+        resetButton.backgroundColor = M7Style.coral.withAlphaComponent(0.15)
     }
 
     func update(stats: WorldStats) {
@@ -1603,6 +1618,7 @@ final class PhoneMenuView: UIView {
         statusWorkItem?.cancel()
         statusWorkItem = nil
         statusLabel.text = ""
+        settingsView.cancelPendingReset()
         graphicsView.update(settings: settings)
         audioView.update(settings: audioSettings)
         settingsView.update(controlSettings: controlSettings)
@@ -1624,6 +1640,7 @@ final class PhoneMenuView: UIView {
     func hide() {
         statusWorkItem?.cancel()
         statusWorkItem = nil
+        settingsView.cancelPendingReset()
         isShowing = false
         isHidden = true
         alpha = 1.0
@@ -1670,6 +1687,7 @@ final class PhoneMenuView: UIView {
 
     private func selectTab(_ index: Int) {
         guard index >= 0, index < tabViews.count else { return }
+        if index != 7 { settingsView.cancelPendingReset() }
         selectedTabIndex = index
         for (i, button) in tabButtons.enumerated() {
             let selected = i == index
