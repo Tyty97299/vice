@@ -5221,7 +5221,7 @@ var m12LayoutsOK = true
 for def in InteriorCatalog.all {
     if def.props.count < 4 || def.actions.count < 3 || def.width < 6 || def.depth < 6 || def.height < 2.6 { m12LayoutsOK = false }
     if !def.actions.contains(where: { $0.kind == .exit }) { m12LayoutsOK = false }
-    if !def.soundProfile.title.isEmpty || def.interiorPrompt.isEmpty { m12LayoutsOK = false }
+    if def.soundProfile.title.isEmpty || def.interiorPrompt.isEmpty { m12LayoutsOK = false }
     if abs(def.spawnPoint.x) > def.width * 0.5 || abs(def.spawnPoint.y) > def.depth * 0.5 { m12LayoutsOK = false }
     if abs(def.exitPoint.x) > def.width * 0.5 || abs(def.exitPoint.y) > def.depth * 0.5 { m12LayoutsOK = false }
     for prop in def.props where prop.solid {

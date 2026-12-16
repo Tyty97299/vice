@@ -762,19 +762,20 @@ struct InteriorPoliceTracker {
                 let cMaxX = min(max(blocker.maxX + clearance + 0.06, -def.width * 0.5 + margin), def.width * 0.5 - margin)
                 let cMinZ = min(max(blocker.minZ - clearance - 0.06, -def.depth * 0.5 + margin), def.depth * 0.5 - margin)
                 let cMaxZ = min(max(blocker.maxZ + clearance + 0.06, -def.depth * 0.5 + margin), def.depth * 0.5 - margin)
-                let centerX = (blocker.minX + blocker.maxX) * 0.5
-                let centerZ = (blocker.minZ + blocker.maxZ) * 0.5
-                // Walk around the side of the prop nearest the player: first
-                // line up with that side on the officer's current end, then
-                // move past the prop and let the straight line take over.
-                let sideX = playerLocal.x >= centerX ? cMaxX : cMinX
-                let exitZ = playerLocal.y <= blocker.minZ ? cMinZ : cMaxZ
-                let officerOnX = abs(officer.position.x - sideX) < 0.14
-                let officerZ = officer.position.y >= centerZ ? cMaxZ : cMinZ
-                let waypoint = officerOnX
-                    ? SIMD2<Float>(sideX, exitZ)
-                    : SIMD2<Float>(sideX, officerZ)
-                let toCorner = waypoint - officer.position
+                let corners = [
+                    SIMD2<Float>(cMinX, cMinZ), SIMD2<Float>(cMaxX, cMinZ),
+                    SIMD2<Float>(cMinX, cMaxZ), SIMD2<Float>(cMaxX, cMaxZ)
+                ]
+                var bestCorner = corners[0]
+                var bestCornerDist = Float.greatestFiniteMagnitude
+                for corner in corners {
+                    let d = simd_distance(corner, playerLocal)
+                    if d < bestCornerDist {
+                        bestCornerDist = d
+                        bestCorner = corner
+                    }
+                }
+                let toCorner = bestCorner - officer.position
                 let cornerLen = simd_length(toCorner)
                 if cornerLen > 0.001 {
                     steer = toCorner / cornerLen

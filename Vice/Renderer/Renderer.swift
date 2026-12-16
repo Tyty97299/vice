@@ -1405,12 +1405,6 @@ final class Renderer {
                 return (.exitInterior, action.prompt, nil)
             case .openShop:
                 let shopKind = action.shopKind ?? .convenience
-                if shopKind == .garage {
-                    if economy.ownsGarageSlot {
-                        return (.shop(.garage), action.prompt, ShopCatalog.garage.id)
-                    }
-                    return (.buyGarageSlot, "BUY GARAGE SLOT · $6,000", nil)
-                }
                 if def.id == .safehouse && shopKind == .clothing {
                     return (.changingRoom, action.prompt, nil)
                 }
