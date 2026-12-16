@@ -207,6 +207,7 @@ private struct SkinnedDrawGroup {
     let style: Int
     let count: Int
     let buffer: MTLBuffer
+    let tintBuffer: MTLBuffer
 }
 
 final class Renderer {
@@ -258,6 +259,8 @@ final class Renderer {
     private var skinnedPaletteBuffers: [MTLBuffer?]
     private var skinnedPalettes: [[simd_float4x4]]
     private var skinnedCounts: [Int]
+    private var skinnedTints: [[SIMD4<Float>]]
+    private var skinnedTintBuffers: [MTLBuffer?]
     private var skinnedGroupsBuffer: [SkinnedDrawGroup] = []
     private var skinnedBudgetCount = 0
     private var sprayInstanceBuffer: MTLBuffer?
@@ -542,6 +545,12 @@ final class Renderer {
             repeating: [], count: M9ArchetypeCatalog.styleCount
         )
         self.skinnedCounts = [Int](repeating: 0, count: M9ArchetypeCatalog.styleCount)
+        self.skinnedTints = [[SIMD4<Float>]](
+            repeating: [], count: M9ArchetypeCatalog.styleCount
+        )
+        self.skinnedTintBuffers = [MTLBuffer?](
+            repeating: nil, count: M9ArchetypeCatalog.styleCount
+        )
         self.skinnedPaletteBuffers = [MTLBuffer?](
             repeating: nil, count: M9ArchetypeCatalog.styleCount
         )
@@ -2284,6 +2293,7 @@ final class Renderer {
         skinnedBudgetCount = 0
         for style in 0..<M9ArchetypeCatalog.styleCount {
             skinnedPalettes[style].removeAll(keepingCapacity: true)
+            skinnedTints[style].removeAll(keepingCapacity: true)
             skinnedCounts[style] = 0
         }
         sprayMatrices.removeAll(keepingCapacity: true)
@@ -2801,13 +2811,23 @@ final class Renderer {
 
     /// Adds one skinned character to its style bucket. Returns false when the
     /// hard per-frame skinned instance budget is full.
-    private func addSkinnedCharacter(style: Int, pose: CharacterPoseResult) {
+    private func addSkinnedCharacter(
+        style: Int,
+        pose: CharacterPoseResult,
+        tint: SIMD3<Float> = SIMD3<Float>(1, 1, 1)
+    ) {
         guard skinnedBudgetCount < M9PrototypeBudget.maxSkinnedInstances else { return }
         let count = M9ArchetypeCatalog.styleCount
         let s = ((style % count) + count) % count
         guard s < skinnedPalettes.count else { return }
         let palette = M9SkinCatalog.skinPalette(for: pose)
         skinnedPalettes[s].append(contentsOf: palette)
+        let safeTint: SIMD3<Float> = SIMD3<Float>(
+            tint.x.isFinite ? tint.x : 1.0,
+            tint.y.isFinite ? tint.y : 1.0,
+            tint.z.isFinite ? tint.z : 1.0
+        )
+        skinnedTints[s].append(SIMD4<Float>(safeTint.x, safeTint.y, safeTint.z, 1.0))
         skinnedCounts[s] += 1
         skinnedBudgetCount += 1
         frameBudget.addSkinned(1)
@@ -2970,12 +2990,13 @@ final class Renderer {
                 animation: ped.animation,
                 basePosition: ped.position,
                 yaw: ped.yaw,
-                scale: ped.heightScale
+                scale: ped.heightScale,
+                profile: ped.body
             )
             let angle = fallAngle(dead: ped.combatDead, reaction: ped.combatReaction.kind)
             let pose = tiltedPose(basePose, base: ped.position, yaw: ped.yaw, angle: angle)
             let before = skinnedBudgetCount
-            addSkinnedCharacter(style: ped.style, pose: pose)
+            addSkinnedCharacter(style: ped.style, pose: pose, tint: ped.clothTint)
             if skinnedBudgetCount == before { break }
             addM14ContactShadow(
                 into: &grouped, x: ped.position.x, z: ped.position.z,
@@ -3121,7 +3142,24 @@ final class Renderer {
                 guard let base = pointer.baseAddress else { return }
                 paletteBuffer.contents().copyMemory(from: UnsafeRawPointer(base), byteCount: length)
             }
-            groups.append(SkinnedDrawGroup(style: style, count: count, buffer: paletteBuffer))
+            let tintCount = min(skinnedTints[style].count, count)
+            let tintLength = tintCount * MemoryLayout<SIMD4<Float>>.stride
+            guard tintLength > 0 else { continue }
+            var tintBuffer = skinnedTintBuffers[style]
+            if tintBuffer == nil || tintBuffer!.length < tintLength {
+                let created = device.makeBuffer(length: tintLength, options: .storageModeShared)
+                created?.label = "Skinned Tints \(style)"
+                skinnedTintBuffers[style] = created
+                tintBuffer = created
+            }
+            guard let tintMTL = tintBuffer else { continue }
+            skinnedTints[style].withUnsafeBufferPointer { pointer in
+                guard let base = pointer.baseAddress else { return }
+                tintMTL.contents().copyMemory(from: UnsafeRawPointer(base), byteCount: tintLength)
+            }
+            groups.append(SkinnedDrawGroup(
+                style: style, count: count, buffer: paletteBuffer, tintBuffer: tintMTL
+            ))
         }
     }
 
@@ -5364,6 +5402,7 @@ final class Renderer {
                       let mesh = skinnedMeshes[group.style] else { continue }
                 sceneEncoder.setVertexBuffer(mesh.vertexBuffer, offset: 0, index: 0)
                 sceneEncoder.setVertexBuffer(group.buffer, offset: 0, index: 1)
+                sceneEncoder.setVertexBuffer(group.tintBuffer, offset: 0, index: 3)
                 sceneEncoder.drawIndexedPrimitives(
                     type: .triangle,
                     indexCount: mesh.indexCount,

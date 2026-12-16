@@ -257,6 +257,16 @@ enum CharacterRig {
         ))
     }
 
+    /// M20 local bone scale for per-person body and limb proportions.
+    private static func localScale(_ x: Float, _ y: Float, _ z: Float) -> simd_float4x4 {
+        simd_float4x4(columns: (
+            SIMD4<Float>(x, 0, 0, 0),
+            SIMD4<Float>(0, y, 0, 0),
+            SIMD4<Float>(0, 0, z, 0),
+            SIMD4<Float>(0, 0, 0, 1)
+        ))
+    }
+
     // MARK: - Matrix helpers
 
     private static func translation(_ x: Float, _ y: Float, _ z: Float) -> simd_float4x4 {
@@ -326,7 +336,8 @@ enum CharacterRig {
         basePosition: SIMD3<Float>,
         yaw: Float,
         scale: Float = 1.0,
-        footGroundOffsets: SIMD2<Float> = SIMD2<Float>(0.0, 0.0)
+        footGroundOffsets: SIMD2<Float> = SIMD2<Float>(0.0, 0.0),
+        profile: M20BodyProfile = M20BodyProfile()
     ) -> CharacterPoseResult {
         let safePos = SIMD3<Float>(
             basePosition.x.isFinite ? basePosition.x : 0.0,
@@ -335,6 +346,7 @@ enum CharacterRig {
         )
         let safeYaw = yaw.isFinite ? yaw : 0.0
         let safeScale: Float = (scale.isFinite && scale > 0.1) ? min(max(scale, 0.6), 1.4) : 1.0
+        let bp = M20CrowdRules.sanitizedBodyProfile(profile)
         let idleTime = animation.idleTime.isFinite ? animation.idleTime : 0.0
         let phase = animation.phase.isFinite ? animation.phase : 0.0
 
@@ -732,7 +744,7 @@ enum CharacterRig {
 
         // Left side is +X, right side is -X. Local +Z is forward.
         func armParts(side: Float, forward: Float, elbow: Float) -> (upper: simd_float4x4, lower: simd_float4x4, hand: simd_float4x4) {
-            let shoulder = torso * translation(side * 0.205, 0.41, 0.0)
+            let shoulder = torso * translation(side * 0.205 * bp.shoulder, 0.41, 0.0)
             let upper = shoulder * rotZ(side * armOut) * rotX(-forward) * rotY(side * 0.05)
             let lower = upper * translation(0.0, -0.285, 0.0) * rotX(-elbow)
             let hand = lower * translation(0.0, -0.255, 0.0) * rotX(-0.10)
@@ -757,12 +769,12 @@ enum CharacterRig {
                 thighAdj = thigh
                 kneeAdj = knee
             }
-            let hipJoint = hips * translation(side * 0.095, -0.02, 0.0)
+            let hipJoint = hips * translation(side * 0.095 * bp.hip, -0.02, 0.0)
             let legOut = side * legOutExtra + (-hipShiftX / 0.9)
             let upper = hipJoint * rotZ(legOut) * rotX(-thighAdj)
-            let lower = upper * translation(0.0, -0.45, 0.0) * rotX(kneeAdj)
+            let lower = upper * translation(0.0, -0.45 * bp.legLength, 0.0) * rotX(kneeAdj)
             let footRotation = toe - (hipsPitch - thighAdj + kneeAdj)
-            let foot = lower * translation(0.0, -0.45, 0.0) * rotX(footRotation)
+            let foot = lower * translation(0.0, -0.45 * bp.legLength, 0.0) * rotX(footRotation)
             let solePoints: [SIMD3<Float>] = [
                 SIMD3<Float>(0.0, -ankleHeight, -0.07),
                 SIMD3<Float>(0.0, -ankleHeight, 0.23),
@@ -791,22 +803,26 @@ enum CharacterRig {
         let root = transform(SIMD3<Float>(safePos.x, safePos.y + rootLift, safePos.z), yaw: safeYaw)
             * scaleMatrix(safeScale)
 
+        // M20 body profile: scale each bone in its own local space so limb
+        // thickness, torso width and leg length vary without moving joints.
+        let armScale = localScale(bp.armThickness, 1.0, bp.armThickness)
+        let legScale = localScale(bp.legThickness, bp.legLength, bp.legThickness)
         let parts: [CharacterPartInstance] = [
-            CharacterPartInstance(prototype: CityProto.charHips, transform: root * hips),
-            CharacterPartInstance(prototype: CityProto.charTorso, transform: root * torso),
-            CharacterPartInstance(prototype: CityProto.charNeck, transform: root * neck),
-            CharacterPartInstance(prototype: CityProto.charHead, transform: root * head),
-            CharacterPartInstance(prototype: CityProto.charUpperArm, transform: root * armL.upper),
-            CharacterPartInstance(prototype: CityProto.charLowerArm, transform: root * armL.lower),
-            CharacterPartInstance(prototype: CityProto.charHand, transform: root * armL.hand),
-            CharacterPartInstance(prototype: CityProto.charUpperArm, transform: root * armR.upper),
-            CharacterPartInstance(prototype: CityProto.charLowerArm, transform: root * armR.lower),
-            CharacterPartInstance(prototype: CityProto.charHand, transform: root * armR.hand),
-            CharacterPartInstance(prototype: CityProto.charUpperLeg, transform: root * legL.upper),
-            CharacterPartInstance(prototype: CityProto.charLowerLeg, transform: root * legL.lower),
+            CharacterPartInstance(prototype: CityProto.charHips, transform: root * hips * localScale(bp.hip, 1.0, bp.torsoDepth)),
+            CharacterPartInstance(prototype: CityProto.charTorso, transform: root * torso * localScale(bp.shoulder, 1.0, bp.torsoDepth)),
+            CharacterPartInstance(prototype: CityProto.charNeck, transform: root * neck * localScale(bp.head, 1.0, bp.head)),
+            CharacterPartInstance(prototype: CityProto.charHead, transform: root * head * localScale(bp.head, bp.head, bp.head)),
+            CharacterPartInstance(prototype: CityProto.charUpperArm, transform: root * armL.upper * armScale),
+            CharacterPartInstance(prototype: CityProto.charLowerArm, transform: root * armL.lower * armScale),
+            CharacterPartInstance(prototype: CityProto.charHand, transform: root * armL.hand * armScale),
+            CharacterPartInstance(prototype: CityProto.charUpperArm, transform: root * armR.upper * armScale),
+            CharacterPartInstance(prototype: CityProto.charLowerArm, transform: root * armR.lower * armScale),
+            CharacterPartInstance(prototype: CityProto.charHand, transform: root * armR.hand * armScale),
+            CharacterPartInstance(prototype: CityProto.charUpperLeg, transform: root * legL.upper * legScale),
+            CharacterPartInstance(prototype: CityProto.charLowerLeg, transform: root * legL.lower * legScale),
             CharacterPartInstance(prototype: CityProto.charFoot, transform: root * legL.foot),
-            CharacterPartInstance(prototype: CityProto.charUpperLeg, transform: root * legR.upper),
-            CharacterPartInstance(prototype: CityProto.charLowerLeg, transform: root * legR.lower),
+            CharacterPartInstance(prototype: CityProto.charUpperLeg, transform: root * legR.upper * legScale),
+            CharacterPartInstance(prototype: CityProto.charLowerLeg, transform: root * legR.lower * legScale),
             CharacterPartInstance(prototype: CityProto.charFoot, transform: root * legR.foot)
         ]
 

@@ -8651,6 +8651,164 @@ let m20ParkedAfter = simd_distance(SIMD2<Float>(m20CarPed.position.x, m20CarPed.
 check(m20ParkedAfter > m20ParkedBefore + 0.15,
       "M20 a parked car makes a walker step clear (\(m20ParkedBefore) to \(m20ParkedAfter) m)")
 
+// M20 body profiles, cloth tints and pose blending.
+var m20ProfileAnim = CharacterAnimationState()
+m20ProfileAnim.phase = 0.2
+let m20NeutralDefault = CharacterRig.solve(
+    animation: m20ProfileAnim, basePosition: SIMD3<Float>(0, 0, 0), yaw: 0.0, scale: 1.0
+)
+let m20NeutralExplicit = CharacterRig.solve(
+    animation: m20ProfileAnim, basePosition: SIMD3<Float>(0, 0, 0), yaw: 0.0, scale: 1.0,
+    profile: M20BodyProfile.neutral
+)
+check(m20NeutralDefault.parts[0].transform == m20NeutralExplicit.parts[0].transform
+      && m20NeutralDefault.headHeight == m20NeutralExplicit.headHeight,
+      "M20 neutral body profile leaves the old rig unchanged")
+let m20WideProfile = M20BodyProfile(
+    shoulder: 1.08, hip: 1.08, torsoDepth: 1.08, armThickness: 1.10,
+    legThickness: 1.10, legLength: 1.04, head: 1.04
+)
+let m20NarrowProfile = M20BodyProfile(
+    shoulder: 0.92, hip: 0.92, torsoDepth: 0.92, armThickness: 0.90,
+    legThickness: 0.90, legLength: 0.96, head: 0.96
+)
+let m20WidePose = CharacterRig.solve(
+    animation: m20ProfileAnim, basePosition: SIMD3<Float>(0, 0, 0), yaw: 0.0, scale: 1.0,
+    profile: m20WideProfile
+)
+let m20NarrowPose = CharacterRig.solve(
+    animation: m20ProfileAnim, basePosition: SIMD3<Float>(0, 0, 0), yaw: 0.0, scale: 1.0,
+    profile: m20NarrowProfile
+)
+check(m20WidePose.parts.count == 16 && m20NarrowPose.parts.count == 16,
+      "M20 profiled characters still build all 16 rig parts")
+check(abs(m20WidePose.leftFootSoleY) < 0.03 && abs(m20WidePose.rightFootSoleY) < 0.03,
+      "M20 the broad profile keeps both feet on the ground")
+check(abs(m20NarrowPose.leftFootSoleY) < 0.03 && abs(m20NarrowPose.rightFootSoleY) < 0.03,
+      "M20 the slim profile keeps both feet on the ground")
+check(m20WidePose.headHeight > m20NarrowPose.headHeight + 0.03,
+      "M20 longer legs lift the head (\(m20WidePose.headHeight) vs \(m20NarrowPose.headHeight) m)")
+check(m20WidePose.parts[1].transform != m20NarrowPose.parts[1].transform
+      && m20WidePose.parts[4].transform != m20NarrowPose.parts[4].transform
+      && m20WidePose.parts[10].transform != m20NarrowPose.parts[10].transform,
+      "M20 profiles change torso, arm and leg shapes")
+var m20AllPosePartsFinite = true
+for part in m20WidePose.parts + m20NarrowPose.parts {
+    for c in 0..<4 {
+        for r in 0..<4 {
+            if !part.transform[c][r].isFinite { m20AllPosePartsFinite = false }
+        }
+    }
+}
+check(m20AllPosePartsFinite, "M20 profiled rig matrices stay finite")
+let m20BadProfile = M20BodyProfile(
+    shoulder: 5.0, hip: -2.0, torsoDepth: Float.nan, armThickness: 0.0,
+    legThickness: 99.0, legLength: Float.infinity, head: -0.5
+)
+let m20Sanitized = M20CrowdRules.sanitizedBodyProfile(m20BadProfile)
+check(m20Sanitized.shoulder == 1.15 && m20Sanitized.hip == 0.85 && m20Sanitized.torsoDepth == 1.0
+      && m20Sanitized.armThickness == 0.85 && m20Sanitized.legThickness == 1.15
+      && m20Sanitized.legLength == 1.0 && m20Sanitized.head == 0.90,
+      "M20 body profile sanitizer clamps and repairs bad values")
+let m20Profiles = (0..<48).map { M20CrowdRules.bodyProfile(for: $0) }
+var m20ProfileRangesOK = true
+for p in m20Profiles {
+    if p.shoulder < 0.92 || p.shoulder > 1.08 || p.hip < 0.92 || p.hip > 1.08
+        || p.torsoDepth < 0.92 || p.torsoDepth > 1.08
+        || p.armThickness < 0.90 || p.armThickness > 1.10
+        || p.legThickness < 0.90 || p.legThickness > 1.10
+        || p.legLength < 0.96 || p.legLength > 1.04
+        || p.head < 0.96 || p.head > 1.04 {
+        m20ProfileRangesOK = false
+    }
+}
+check(m20ProfileRangesOK, "M20 every body profile stays inside the gentle range")
+check(Set(m20Profiles.map { $0.shoulder }).count >= 8
+      && Set(m20Profiles.map { $0.legLength }).count >= 8
+      && Set(m20Profiles.map { $0.head }).count >= 8,
+      "M20 body profiles vary across the crowd")
+check(M20CrowdRules.bodyProfile(for: 7) == M20CrowdRules.bodyProfile(for: 7)
+      && M20CrowdRules.bodyProfile(for: -7) == M20CrowdRules.bodyProfile(for: 7),
+      "M20 body profiles are deterministic and accept negative ids")
+check(M20CrowdRules.clothTints.count == 12
+      && Set(M20CrowdRules.clothTints.map { "\($0.x),\($0.y),\($0.z)" }).count == 12,
+      "M20 there are 12 distinct cloth tints")
+var m20TintRangeOK = true
+for tint in M20CrowdRules.clothTints {
+    if tint.x < 0.75 || tint.x > 1.10 || tint.y < 0.75 || tint.y > 1.10 || tint.z < 0.75 || tint.z > 1.10 {
+        m20TintRangeOK = false
+    }
+}
+check(m20TintRangeOK, "M20 cloth tints stay subtle and never go black or blown out")
+check(M20CrowdRules.clothTint(for: 3, style: M9ArchetypeCatalog.policeIndex) == SIMD3<Float>(1, 1, 1),
+      "M20 police keep their uniform colour with no cloth tint")
+let m20CivilianTintKeys = Set((0..<48).compactMap { id -> String? in
+    let style = M9ArchetypeCatalog.pedestrianArchetype(id: id)
+    guard style != M9ArchetypeCatalog.policeIndex else { return nil }
+    let tint = M20CrowdRules.clothTint(for: id, style: style)
+    return "\(tint.x),\(tint.y),\(tint.z)"
+})
+check(m20CivilianTintKeys.count >= 8, "M20 civilian outfits get a spread of cloth tints (\(m20CivilianTintKeys.count) tints)")
+check(m20SteerPeds.peds.count == 48
+      && m20SteerPeds.peds.allSatisfy { $0.body == M20CrowdRules.bodyProfile(for: $0.id)
+          && $0.clothTint == M20CrowdRules.clothTint(for: $0.id, style: $0.style) },
+      "M20 every pedestrian owns a stable body profile and cloth tint")
+let m20PolicePeds = m20SteerPeds.peds.filter { $0.style == M9ArchetypeCatalog.policeIndex }
+check(m20PolicePeds.count == 2 && m20PolicePeds.allSatisfy { $0.clothTint == SIMD3<Float>(1, 1, 1) },
+      "M20 both police pedestrians stay untinted")
+if let m20RigSource = try? String(contentsOfFile: m19Root + "/Vice/Core/CharacterRig.swift", encoding: .utf8) {
+    check(m20RigSource.contains("profile: M20BodyProfile = M20BodyProfile()")
+          && m20RigSource.contains("M20CrowdRules.sanitizedBodyProfile(profile)")
+          && m20RigSource.contains("localScale(bp.armThickness") && m20RigSource.contains("bp.legLength"),
+          "M20 rig solve applies body profiles in local bone space")
+} else {
+    check(false, "CharacterRig.swift is readable for the M20 profile check")
+}
+if let m20WorldSource = try? String(contentsOfFile: m19Root + "/Vice/Core/PedestrianWorld.swift", encoding: .utf8) {
+    check(m20WorldSource.contains("M20CrowdRules.bodyProfile(for:")
+          && m20WorldSource.contains("M20CrowdRules.clothTint(for:")
+          && m20WorldSource.contains("M20CrowdRules.separationPush")
+          && m20WorldSource.contains("M20CrowdRules.clampToCorridor")
+          && m20WorldSource.contains("M20CrowdRules.circlePush"),
+          "M20 pedestrian world stores profiles, tints and steering passes")
+} else {
+    check(false, "PedestrianWorld.swift is readable for the M20 steering check")
+}
+if let m20RendererSource = try? String(contentsOfFile: m19Root + "/Vice/Renderer/Renderer.swift", encoding: .utf8) {
+    check(m20RendererSource.contains("skinnedTintBuffers")
+          && m20RendererSource.contains("setVertexBuffer(group.tintBuffer, offset: 0, index: 3)")
+          && m20RendererSource.contains("addSkinnedCharacter(style: ped.style, pose: pose, tint: ped.clothTint)")
+          && m20RendererSource.contains("profile: ped.body"),
+          "M20 renderer uploads cloth tints and passes body profiles")
+} else {
+    check(false, "Renderer.swift is readable for the M20 tint check")
+}
+if let m20ShaderSource = try? String(contentsOfFile: m19Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
+    check(m20ShaderSource.contains("device const float4 *tints [[buffer(3)]]")
+          && m20ShaderSource.contains("v.params.w > 13.5 && v.params.w < 14.5")
+          && m20ShaderSource.contains("tints[instanceID].rgb"),
+          "M20 cloth shader tints outfit vertices only")
+    if let clothRange = m20ShaderSource.range(of: "device const float4 *tints [[buffer(3)]]") {
+        let tail = String(m20ShaderSource[clothRange.upperBound...])
+        let firstShadow = tail.range(of: "vertex ShadowOut skinnedShadowVertex")
+        let firstUse = tail.range(of: "tints[instanceID].rgb")
+        check(firstShadow != nil && firstUse != nil
+              && firstUse!.lowerBound < firstShadow!.lowerBound,
+              "M20 cloth tint is read only in the scene skinned shader, not the shadow shader")
+    } else {
+        check(false, "M20 cloth tint shader signature is findable")
+    }
+    if let sceneUse = m20ShaderSource.range(of: "tints[instanceID].rgb") {
+        let before = String(m20ShaderSource[..<sceneUse.lowerBound])
+        let clothGate = before.range(of: "v.params.w > 13.5", options: .backwards)
+        let clampUse = before.range(of: "baseColor = clamp(baseColor", options: .backwards)
+        check(clothGate != nil && clampUse != nil,
+              "M20 tint multiplies the cloth flag colour inside the cloth gate")
+    }
+} else {
+    check(false, "Shaders.metal is readable for the M20 tint check")
+}
+
 if failures.isEmpty {
     print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20 self-test passed: \(totalChecks) checks")
 } else {

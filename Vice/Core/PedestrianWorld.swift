@@ -64,6 +64,9 @@ struct Pedestrian {
     var crowdStateTimer: Float = 0.0
     var noticeTimer: Float = 0.0
     var traits: M20MotionTraits = M20MotionTraits.neutral
+    /// M20 body proportions and cloth tint.
+    var body: M20BodyProfile = M20BodyProfile()
+    var clothTint: SIMD3<Float> = SIMD3<Float>(1, 1, 1)
 }
 
 struct PedestrianCombatOutcome: Equatable {
@@ -193,6 +196,8 @@ struct PedestrianWorld {
             let arch = M9ArchetypeCatalog.archetype(forSkinStyle: style)
             let height = arch.heightScale * (0.94 + Float((i * 7 + 3) % 11) / 10.0 * 0.12)
             let traits = M20CrowdRules.traits(for: i)
+            let body = M20CrowdRules.bodyProfile(for: i)
+            let tint = M20CrowdRules.clothTint(for: i, style: style)
             let hasBag = (i % 5 == 0) || (i % 8 == 3)
             let hasPhone = (i % 4 == 1) || (i % 9 == 4)
             var animation = CharacterAnimationState()
@@ -223,7 +228,9 @@ struct PedestrianWorld {
                 nextPauseTimer: 4.0 + Float((i * 3) % 7),
                 waitTimer: 0.0,
                 isSeated: false,
-                traits: traits
+                traits: traits,
+                body: body,
+                clothTint: tint
             ))
         }
         self.peds = built
@@ -335,6 +342,8 @@ struct PedestrianWorld {
                 ped.heightScale = arch.heightScale * (0.94 + Float((pedIndex * 7 + 3) % 11) / 10.0 * 0.12)
                 ped.traits = M20CrowdRules.traits(for: pedIndex)
                 ped.walkSpeed = ped.traits.walkSpeed
+                ped.body = M20CrowdRules.bodyProfile(for: pedIndex)
+                ped.clothTint = M20CrowdRules.clothTint(for: pedIndex, style: ped.style)
                 ped.crowdState = .ambientStroll
                 ped.crowdStateTimer = 0.0
                 ped.noticeTimer = 0.0

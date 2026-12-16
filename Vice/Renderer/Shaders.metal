@@ -482,7 +482,8 @@ vertex MeshOut skinnedVertex(uint vertexID [[vertex_id]],
                              uint instanceID [[instance_id]],
                              device const SkinnedVertex *vertices [[buffer(0)]],
                              device const float4x4 *palettes [[buffer(1)]],
-                             constant FrameUniforms &frame [[buffer(2)]]) {
+                             constant FrameUniforms &frame [[buffer(2)]],
+                             device const float4 *tints [[buffer(3)]]) {
     SkinnedVertex v = vertices[vertexID];
     uint base = instanceID * 16u;
     uint j0 = base + uint(v.joints.x + 0.5);
@@ -502,7 +503,13 @@ vertex MeshOut skinnedVertex(uint vertexID [[vertex_id]],
     out.position = frame.viewProjection * worldPosition;
     out.worldPosition = worldPosition.xyz;
     out.worldNormal = worldNormal;
-    out.color = v.color;
+    // M20 cloth tint: vary outfit colour per person; skin, hair and shoes
+    // keep their archetype colour.
+    float3 baseColor = v.color;
+    if (v.params.w > 13.5 && v.params.w < 14.5) {
+        baseColor = clamp(baseColor * tints[instanceID].rgb, 0.0, 1.0);
+    }
+    out.color = baseColor;
     out.params = v.params;
     out.uv = float2(0.0);
     return out;

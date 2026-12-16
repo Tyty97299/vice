@@ -304,3 +304,74 @@ extension M20CrowdRules {
     }
 }
 
+// MARK: - Body profiles and cloth tints
+
+struct M20BodyProfile: Equatable {
+    var shoulder: Float = 1.0
+    var hip: Float = 1.0
+    var torsoDepth: Float = 1.0
+    var armThickness: Float = 1.0
+    var legThickness: Float = 1.0
+    var legLength: Float = 1.0
+    var head: Float = 1.0
+
+    static let neutral = M20BodyProfile()
+}
+
+extension M20CrowdRules {
+    static let clothTintCount = 12
+    static let clothTints: [SIMD3<Float>] = [
+        SIMD3<Float>(1.00, 1.00, 1.00),
+        SIMD3<Float>(0.86, 0.92, 1.06),
+        SIMD3<Float>(1.06, 0.90, 0.82),
+        SIMD3<Float>(0.82, 1.02, 0.86),
+        SIMD3<Float>(1.06, 0.98, 0.78),
+        SIMD3<Float>(0.90, 0.84, 1.06),
+        SIMD3<Float>(0.78, 0.96, 0.98),
+        SIMD3<Float>(1.04, 0.86, 0.90),
+        SIMD3<Float>(0.92, 1.04, 0.80),
+        SIMD3<Float>(0.82, 0.86, 1.04),
+        SIMD3<Float>(1.02, 0.96, 0.86),
+        SIMD3<Float>(0.88, 0.90, 0.82)
+    ]
+
+    /// Per-person body and limb proportions. Small ranges keep feet planted
+    /// and joints smooth while making the crowd visibly less uniform.
+    static func bodyProfile(for id: Int) -> M20BodyProfile {
+        let safe = id >= 0 ? id : -id
+        let shoulder = 0.92 + Float((safe * 3 + 1) % 11) / 10.0 * 0.16
+        let hip = 0.92 + Float((safe * 5 + 2) % 11) / 10.0 * 0.16
+        let depth = 0.92 + Float((safe * 7 + 3) % 11) / 10.0 * 0.16
+        let arm = 0.90 + Float((safe * 11 + 4) % 9) / 8.0 * 0.20
+        let leg = 0.90 + Float((safe * 13 + 5) % 9) / 8.0 * 0.20
+        let legLength = 0.96 + Float((safe * 17 + 6) % 9) / 8.0 * 0.08
+        let head = 0.96 + Float((safe * 19 + 7) % 9) / 8.0 * 0.08
+        return M20BodyProfile(
+            shoulder: shoulder, hip: hip, torsoDepth: depth,
+            armThickness: arm, legThickness: leg, legLength: legLength, head: head
+        )
+    }
+
+    /// Cloth tint multiplier for one person. Police keep their uniform colour.
+    static func clothTint(for id: Int, style: Int) -> SIMD3<Float> {
+        if style == M9ArchetypeCatalog.policeIndex { return SIMD3<Float>(1, 1, 1) }
+        let safe = id >= 0 ? id : -id
+        let index = (safe * 5 + style * 2 + 1) % clothTintCount
+        return clothTints[index]
+    }
+
+    static func sanitizedBodyProfile(_ profile: M20BodyProfile) -> M20BodyProfile {
+        func clampValue(_ value: Float, _ low: Float, _ high: Float) -> Float {
+            value.isFinite ? min(max(value, low), high) : 1.0
+        }
+        return M20BodyProfile(
+            shoulder: clampValue(profile.shoulder, 0.85, 1.15),
+            hip: clampValue(profile.hip, 0.85, 1.15),
+            torsoDepth: clampValue(profile.torsoDepth, 0.85, 1.15),
+            armThickness: clampValue(profile.armThickness, 0.85, 1.15),
+            legThickness: clampValue(profile.legThickness, 0.85, 1.15),
+            legLength: clampValue(profile.legLength, 0.90, 1.10),
+            head: clampValue(profile.head, 0.90, 1.10)
+        )
+    }
+}
