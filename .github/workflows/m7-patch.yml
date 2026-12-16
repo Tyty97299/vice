@@ -36,7 +36,7 @@ jobs:
               target.write_text(content, encoding='utf-8')
           print('wrote', len(data), 'files')
           PYEOF
-          rm -f .github/workflows/m7-patch.yml
+          git checkout origin/main -- .github/workflows/build-ipa.yml .github/workflows/m7-patch.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
