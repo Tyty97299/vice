@@ -632,8 +632,8 @@ enum CharacterRig {
         let forward = SIMD2<Float>(sinf(safeYaw), cosf(safeYaw))
         let leftForward = (leftHandLocal.x - root.columns.3.x) * forward.x + (leftHandLocal.z - root.columns.3.z) * forward.y
         let rightForward = (rightHandLocal.x - root.columns.3.x) * forward.x + (rightHandLocal.z - root.columns.3.z) * forward.y
-        let headWorld = root * head * SIMD4<Float>(0.0, 0.11, 0.0, 1.0)
-        let hipsWorld = root * hips * SIMD4<Float>(0.0, 0.0, 0.0, 1.0)
+        let headWorld = root * (head * SIMD4<Float>(0.0, 0.11, 0.0, 1.0))
+        let hipsWorld = root * (hips * SIMD4<Float>(0.0, 0.0, 0.0, 1.0))
 
         return CharacterPoseResult(
             parts: parts,
