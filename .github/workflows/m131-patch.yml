@@ -27,7 +27,9 @@ jobs:
               p = f['path']
               if p.startswith('.git') or p.startswith('.github/workflows'):
                   continue
-              os.makedirs(os.path.dirname(p), exist_ok=True)
+              d = os.path.dirname(p)
+              if d:
+                  os.makedirs(d, exist_ok=True)
               open(p, 'w').write(f['content'])
               print('wrote', p, len(f['content']))
           PY
