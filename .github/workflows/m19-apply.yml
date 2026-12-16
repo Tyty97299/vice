@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL --retry 3 --retry-delay 2 "${{ inputs.patch_url }}" -o /tmp/m19.b64
-          base64 -d /tmp/m19.b64 | xz -d > /tmp/m19.patch
+          python3 -c "import base64, lzma; open('/tmp/m19.patch', 'wb').write(lzma.decompress(base64.b64decode(open('/tmp/m19.b64', 'rb').read())))"
           git apply --check /tmp/m19.patch
           git apply /tmp/m19.patch
           git status --short
