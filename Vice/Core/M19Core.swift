@@ -1,0 +1,159 @@
+import Foundation
+import simd
+
+// M19: Phase 1 engine work for v1.9.0. Pure rules for the release, the
+// gameplay hook locks, masked quarter-resolution reflections, the debug
+// toggle and the HUD spacing tokens. No Metal or UIKit so the self-test can
+// drive every rule on CI.
+
+enum M19Version {
+    static let marketing = "1.9.0"
+    static let build = 21
+    static let label = "VICE 1.9.0 · M19"
+    static let settingsLabel = "VICE 1.9.0 · BUILD 21"
+    static let tag = "v1.9.0"
+    static let ipaName = "Vice_v1.9.0.ipa"
+}
+
+enum M19ReleaseRules {
+    static let expectedBundleID = "com.tyty97299.vice"
+    static let expectedMarketing = M19Version.marketing
+    static let expectedBuild = String(M19Version.build)
+    static let expectedIPAName = M19Version.ipaName
+    /// The IPA stays small and well below the 1 GB app limit.
+    static let minimumIPABytes = 100_000
+    static let maximumIPABytes = 64 * 1024 * 1024
+    static let maximumAppBytes = M16PerformanceGuard.maxAppBytes
+
+    static func ipaSizeIsHealthy(_ bytes: Int) -> Bool {
+        bytes > minimumIPABytes && bytes < maximumIPABytes
+    }
+
+    static func bundleIsCurrent(identifier: String, marketing: String, build: String) -> Bool {
+        identifier == expectedBundleID
+            && marketing == expectedMarketing
+            && build == expectedBuild
+    }
+
+    static func ipaNameMatches(_ name: String, marketing: String) -> Bool {
+        name == "Vice_v\(marketing).ipa"
+    }
+}
+
+// MARK: - Gameplay hook locks
+
+/// Gameplay hooks that must keep working while the renderer and HUD change.
+/// Each function drives the real Core rules and returns true when the hook
+/// still behaves as the game expects.
+enum M19GameplayHooks {
+    static let names = ["driving", "enterExit", "onFoot", "combat", "minimap", "wanted"]
+    static let count = 6
+
+    /// Throttle, steering and speed: the coupe accelerates down an open road.
+    static func driving() -> Bool {
+        let world = CityCollisionWorld()
+        let definition = CarCatalog.coupe
+        let start = VehiclePhysics.initialState(
+            definition: definition,
+            position: SIMD2<Float>(-75.0, -146.0),
+            yaw: Float.pi * 0.5,
+            world: world
+        )
+        var state = start
+        for _ in 0..<90 {
+            state = VehiclePhysics.update(
+                state: state,
+                input: VehicleInput(throttle: 1.0, steering: 0.0, brake: false),
+                deltaTime: 1.0 / 60.0,
+                definition: definition,
+                world: world,
+                raining: false
+            )
+        }
+        let moved = simd_length(SIMD2<Float>(
+            state.position.x - start.position.x,
+            state.position.z - start.position.z
+        ))
+        return state.speed > 1.0 && moved > 0.5 && VehiclePhysics.speedKmh(state.speed) > 3.6
+    }
+
+    /// GET IN / GET OUT: the nearest parked car can be entered and left.
+    static func enterExit() -> Bool {
+        let world = CityCollisionWorld()
+        var cars = CarWorld(world: world)
+        guard let first = cars.cars.first else { return false }
+        let point = SIMD2<Float>(first.state.position.x, first.state.position.z)
+        guard let index = cars.nearestCar(to: point, excluding: nil, requireStopped: true) else {
+            return false
+        }
+        guard let entered = cars.enterCar(index) else { return false }
+        cars.setDrivenState(index, state: entered)
+        cars.leaveCar(index, state: entered)
+        return cars.cars[index].parked && abs(cars.cars[index].state.speed) < 0.001
+    }
+
+    /// On-foot movement, sprint and stamina drain.
+    static func onFoot() -> Bool {
+        let world = CityCollisionWorld()
+        var state = PlayerController.startState()
+        let start = state.position
+        for _ in 0..<60 {
+            state = PlayerController.update(
+                state: state,
+                input: PlayerInput(move: SIMD2<Float>(0.0, 1.0), run: true, sprint: true, jump: false),
+                deltaTime: 1.0 / 60.0,
+                cameraYaw: 0.0,
+                world: world
+            )
+        }
+        let moved = simd_length(SIMD2<Float>(
+            state.position.x - start.x,
+            state.position.z - start.z
+        ))
+        return moved > 0.5
+            && state.stamina < PlayerPhysicsConstants.maxStamina
+            && state.speed > 0.5
+    }
+
+    /// Firearm shot and melee punch through the real weapon and melee rules.
+    static func combat() -> Bool {
+        var loadout = WeaponLoadout.empty
+        loadout.grant(.pistol)
+        var fireState = WeaponFireState()
+        let before = loadout.magazine(for: .pistol)
+        let shot = WeaponRules.fire(loadout: &loadout, state: &fireState, aiming: true)
+        var melee = MeleeState()
+        let started = melee.start(.punch)
+        return shot != nil
+            && loadout.magazine(for: .pistol) == before - 1
+            && started
+            && melee.activeMove == .punch
+    }
+
+    /// Minimap projection: centre, north arrow and world-to-map point.
+    static func minimap() -> Bool {
+        let center = MinimapMath.normalized(x: 0.0, z: 0.0)
+        let north = MinimapMath.arrowDirection(yaw: 0.0)
+        let point = MinimapMath.point(
+            x: 0.0, z: 0.0, mapMinX: 10, mapMinY: 20, mapWidth: 100, mapHeight: 80
+        )
+        return abs(center.x - 0.5) < 0.001
+            && abs(center.y - 0.5) < 0.001
+            && abs(north.x) < 0.001
+            && north.y < -0.99
+            && abs(point.x - 60.0) < 0.01
+            && abs(point.y - 60.0) < 0.01
+    }
+
+    /// Wanted stars and the police response composition.
+    static func wanted() -> Bool {
+        var police = PoliceWorld()
+        let raised = police.reportCrime(.stealCar)
+        let composition = PoliceWorld.desiredComposition(for: 1)
+        return raised && police.stars >= 1 && composition.vehicleCount > 0
+    }
+
+    static func allPass() -> Bool {
+        driving() && enterExit() && onFoot() && combat() && minimap() && wanted()
+    }
+}

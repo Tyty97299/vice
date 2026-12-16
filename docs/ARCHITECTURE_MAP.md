@@ -1,0 +1,244 @@
+# Vice Engine Map (v1.9.0 / M19)
+
+This map is the reference for the Phase 1 engine work. It lists every source
+file, the render pass order, the shader functions, the uniform layouts, the
+material flags, the HUD views and the gameplay hooks that the self-test locks.
+Keep it in step with the code when a file, pass, shader or flag changes.
+
+## 1. Source layout
+
+64 Swift files: 12 App, 37 Core, 15 Renderer. One Metal shader file
+(`Vice/Renderer/Shaders.metal`, 23 functions). One self-test
+(`Tools/M1SelfTest/main.swift`).
+
+### App (12)
+
+| File | Role |
+| --- | --- |
+| `Vice/App/AppDelegate.swift` | App entry, window and root controller. |
+| `Vice/App/GameAudioEngine.swift` | Audio playback, cues and music mix. |
+| `Vice/App/GameViewController.swift` | MTKView delegate, touch controls, HUD, minimap, status text, frame log. |
+| `Vice/App/GraphicsSettingsOverlay.swift` | In-game graphics panel. |
+| `Vice/App/LayoutSafety.swift` | `viceActivateConstraints` and hierarchy checks. |
+| `Vice/App/M12Views.swift` | Interior fade, down overlay, event picker, status HUD. |
+| `Vice/App/M13Views.swift` | Crosshair and weapon HUD. |
+| `Vice/App/M14PlayerView.swift` | First-person viewmodel (gloves, sleeves, pistol, shotgun). |
+| `Vice/App/M7HUDViews.swift` | Shared HUD style, glass card, cash, mission, performance, loading, first-run card. |
+| `Vice/App/PhoneAudioTabView.swift` | Phone audio tab. |
+| `Vice/App/PhoneMenuView.swift` | Phone shell, map, missions, money, outfits, weapons, graphics and settings tabs. |
+| `Vice/App/ShopOverlayView.swift` | Shop overlay. |
+
+### Core (37)
+
+| File | Role |
+| --- | --- |
+| `Vice/Core/AudioCore.swift` | Audio settings, cue rules and mix math. |
+| `Vice/Core/CarWorld.swift` | Traffic, parked cars, enter/leave, damage, obstacles. |
+| `Vice/Core/CascadeMath.swift` | Shadow cascade fitting and texel snapping. |
+| `Vice/Core/CashPickupWorld.swift` | Cash pickup drops and collection. |
+| `Vice/Core/CharacterRig.swift` | Character skeleton and animation poses. |
+| `Vice/Core/ChaseCamera.swift` | Chase camera pose and smoothing. |
+| `Vice/Core/CityPlan.swift` | City grid, chunks, collision boxes, ground height. |
+| `Vice/Core/CityStreamer.swift` | Chunk streaming and budgets. |
+| `Vice/Core/DayNightCycle.swift` | Time of day, sun elevation and night factor. |
+| `Vice/Core/EconomyWorld.swift` | Cash, bank, shops, outfits, property, saves. |
+| `Vice/Core/ExposureMath.swift` | Auto exposure math. |
+| `Vice/Core/M10Core.swift` | Adaptive quality, loading screen, performance overlay model. |
+| `Vice/Core/M11Core.swift` | Car damage, tyres, repair, traffic life. |
+| `Vice/Core/M12Core.swift` | Interiors, property upkeep, street events, health and down state. |
+| `Vice/Core/M13Core.swift` | Weapons, ammo, melee, hit reactions, combat effects, version forwarders. |
+| `Vice/Core/M14Core.swift` | Viewmodel animation, shoulder camera, contact shadows. |
+| `Vice/Core/M15Core.swift` | HUD policy, HUD layout, wanted heat, atlas catalog. |
+| `Vice/Core/M16Core.swift` | Performance budgets, traffic life, ambient set pieces. |
+| `Vice/Core/M17Core.swift` | Sky look, wet street look, reset rules. |
+| `Vice/Core/M18Core.swift` | Final review rules, release rules, performance review rules. |
+| `Vice/Core/M19Core.swift` | v1.9.0 version, release rules, gameplay hook locks, reflection/debug/HUD rules. |
+| `Vice/Core/M9Core.swift` | Weather, archetypes, detail texture, quality tiers, prototype budget. |
+| `Vice/Core/M9Skinning.swift` | Skinned character meshes and palettes. |
+| `Vice/Core/MinimapMath.swift` | Minimap projection and heading arrow. |
+| `Vice/Core/MissionWorld.swift` | Mission definitions, stages, timers and rivals. |
+| `Vice/Core/NightDriveCamera.swift` | Night Drive camera path. |
+| `Vice/Core/PedestrianWorld.swift` | Pedestrian simulation and crowd. |
+| `Vice/Core/PlayerController.swift` | On-foot movement, sprint, stamina, collision. |
+| `Vice/Core/PoliceWorld.swift` | Wanted stars, police units, officers, spikes, helicopter. |
+| `Vice/Core/ProceduralText.swift` | Procedural neon and sign text. |
+| `Vice/Core/ReflectionMath.swift` | Reflection backend choice, Fresnel, denoise weight, resolution. |
+| `Vice/Core/RenderSettings.swift` | Quality tiers, debug views, settings store. |
+| `Vice/Core/RenderTypes.swift` | Uniform structs shared with Metal. |
+| `Vice/Core/SkyPresets.swift` | Sky presets and sky colours. |
+| `Vice/Core/ThirdPersonCamera.swift` | Third-person camera pose. |
+| `Vice/Core/VehiclePhysics.swift` | Car catalog and vehicle physics. |
+| `Vice/Core/WetStreetMath.swift` | Puddle mask and rain ripple math. |
+
+### Renderer (15)
+
+| File | Role |
+| --- | --- |
+| `Vice/Renderer/CityMeshes.swift` | City mesh builder, collision world, reflection proxy. |
+| `Vice/Renderer/CityMeshesM11.swift` | M11 car and traffic meshes. |
+| `Vice/Renderer/CityMeshesM12.swift` | M12 interior and property meshes. |
+| `Vice/Renderer/CityMeshesM14.swift` | M14 viewmodel and contact shadow meshes. |
+| `Vice/Renderer/CityMeshesM15.swift` | M15 atlas signs, billboards, road markings. |
+| `Vice/Renderer/CityMeshesM5.swift` | M5 surface materials and props. |
+| `Vice/Renderer/CityMeshesM6.swift` | M6 traffic and city detail. |
+| `Vice/Renderer/CityMeshesM7.swift` | M7 shops, doors and mission props. |
+| `Vice/Renderer/CityMeshesM9.swift` | M9 glass, neon, decals, metal and characters. |
+| `Vice/Renderer/DeviceCapabilities.swift` | GPU family and ray tracing capability summary. |
+| `Vice/Renderer/FrameMetrics.swift` | Frame timing samples and FPS. |
+| `Vice/Renderer/Math.swift` | Matrix, vector and colour helpers. |
+| `Vice/Renderer/PassTimestampRecorder.swift` | GPU pass timestamp sampling. |
+| `Vice/Renderer/ProceduralMesh.swift` | City prototypes and reflection proxy. |
+| `Vice/Renderer/Renderer.swift` | Metal renderer: pipelines, targets, passes, simulation, HUD snapshot. |
+
+### Other
+
+- `Vice/Renderer/Shaders.metal` — all vertex, fragment and compute shaders.
+- `Tools/M1SelfTest/main.swift` — pure-math self-test, runs on macOS CI.
+- `Config/Vice-Info.plist` — bundle id, version keys from the project.
+- `Vice.xcodeproj/project.pbxproj` — app target, source list, version settings.
+- `.github/workflows/build-ipa.yml` — CI self-test, unsigned IPA build and release.
+- `docs/ARCHITECTURE_MAP.md` — this map.
+
+## 2. Frame graph (encoder order)
+
+| # | Pass | Encoder | Output | Timed |
+| --- | --- | --- | --- | --- |
+| 1 | Shadow cascades | Render (depth only) | `shadowTextures` (2 or 3 depth maps) | `shadow` |
+| 2 | Scene HDR | Render | `sceneTexture` (RGBA16F) + `depthTexture` (Depth32F) | `scene` |
+| 3 | Reflection trace | Compute | `reflectionRawTexture` | `reflections` |
+| 4 | Reflection denoise | Compute | `reflectionBlurTexture` | `reflections` |
+| 5 | SSAO | Compute | `ssaoRawTexture` (half res) | `ssao` |
+| 6 | SSAO blur | Compute | `ssaoBlurTexture` (half res) | `ssaoBlur` |
+| 7 | Bloom downsample / upsample | Compute | `bloomDownTextures`, `bloomUpTextures`, `bloomResultTexture` | `bloom` |
+| 8 | Auto exposure | Compute | `exposureTextures` ping-pong | `exposure` |
+| 9 | Tone map / composite | Render | Drawable (SDR sRGB or EDR RGBA16F) | `toneMap` |
+
+Scene pass draw order: sky full-screen triangle, instanced city prototypes,
+skinned characters, tyre spray (additive), rain streaks (additive).
+
+Reflection backend choice (`ReflectionMath.resolveBackend`):
+
+| Quality | Preferred | Fallback when RT is not ready |
+| --- | --- | --- |
+| Low | cubemap | cubemap |
+| Medium | screen-space | screen-space |
+| High | ray-traced | screen-space |
+| Ultra | ray-traced | screen-space |
+
+## 3. Shader functions (23)
+
+### Vertex (9)
+
+| Function | Pipeline |
+| --- | --- |
+| `skyVertex` | Sky |
+| `meshVertex` | Mesh (legacy single-model path) |
+| `shadowVertex` | Shadow depth (legacy single-model path) |
+| `cityVertex` | City instanced PBR, tyre spray |
+| `cityShadowVertex` | City shadow depth |
+| `skinnedVertex` | Skinned character PBR |
+| `skinnedShadowVertex` | Skinned character shadow depth |
+| `rainVertex` | Rain |
+| `toneMapVertex` | Tone map |
+
+### Fragment (5)
+
+| Function | Pipeline |
+| --- | --- |
+| `skyFragment` | Sky |
+| `meshFragment` | City instanced PBR, skinned character PBR |
+| `rainFragment` | Rain |
+| `sprayFragment` | Tyre spray |
+| `toneMapFragment` | Tone map / composite |
+
+### Compute (9)
+
+| Function | Pipeline |
+| --- | --- |
+| `ssaoKernel` | SSAO |
+| `ssaoBlurKernel` | SSAO blur |
+| `reflectionRTKernel` | Reflection RT |
+| `reflectionSSRKernel` | Reflection SSR |
+| `reflectionCubemapKernel` | Reflection cubemap |
+| `reflectionDenoiseKernel` | Reflection denoise |
+| `bloomDownsample` | Bloom downsample |
+| `bloomUpsample` | Bloom upsample |
+| `autoExposureKernel` | Auto exposure |
+
+## 4. Uniform layouts
+
+| Struct | Stride | Notes |
+| --- | --- | --- |
+| `FrameUniforms` | 1056 | Scene, shadow, reflection and tone-map passes. |
+| `SSAOUniforms` | 240 | Half-res SSAO. |
+| `SSAOBlurUniforms` | 48 | Bilateral SSAO blur. |
+| `BloomUniforms` | 32 | Bloom downsample and upsample. |
+| `ExposureUniforms` | 32 | Auto exposure. |
+| `ReflectionUniforms` | 384 | Reflection trace and denoise. |
+
+`FrameUniforms.postParams.w` carries the reflection strength. `fogParams.y`
+carries the M14 High-tier reflection boost. `ReflectionUniforms.params2.w` is
+free for the M19 Low denoise flag.
+
+## 5. Material flags (`MeshVertex.params.w`)
+
+| Flag | Surface | Shader handling |
+| --- | --- | --- |
+| 0 | Generic / car paint / tyres | PBR, rain wetting on up-facing faces, clearcoat on metallic paint, tread on rubber. |
+| 1 | Wet street | Procedural puddles, ripples, darkening, reflection wetness. |
+| 2 | Ocean water | Full wetness, stronger ripples, shore colour blend. |
+| 3 | Lamp / beam emissive | Always-on emissive gate. |
+| 4 | Reserved | No special branch. |
+| 5 | Weathered stucco | Noise, grain, stains. |
+| 6 | Concrete | Mottle and seams. |
+| 7 | Stone | Speckle and courses. |
+| 8 | Glass | Tinted, grimy, reflective wetness mask. |
+| 9 | Foliage | No detail map, vertex sway in `cityVertex`. |
+| 10 | Sidewalk tiles | Tile joints and tone. |
+| 11 | Sand | Ripples and grain. |
+| 12 | Promenade paving | Tile joints and tone. |
+| 13 | Character skin | Pores, wrap light, warm rim. |
+| 14 | Character cloth | Weave and seams. |
+| 15 | Character hair | Strand striations and sheen. |
+| 16 | Character shoe | Polished leather. |
+| 17 | Neon tube | Night and rain emissive boost. |
+| 18 | Decals | Wet sheen and contact shadow. |
+| 19 | Metal | Metallic boost and wet sheen. |
+| 20 | Atlas PNG surface | World atlas sample, wear, grime, night emissive. |
+
+## 6. HUD and UI views (29 `UIView` classes)
+
+- `GameViewController` — root controller and HUD owner.
+- `GameHUDView` — legacy title and stats panels (hidden by default; opt-in debug panel in M19).
+- `MoveStickView` — virtual move stick.
+- `WantedHUDView` — six-star wanted HUD.
+- `MinimapView` — minimap, markers and north marker.
+- `GraphicsSettingsOverlay` — in-game graphics panel.
+- `M7GlassCardView` — frosted glass card with sheen and rim.
+- `CashHUDView` — cash and bank pill with popup.
+- `MissionHUDView` — mission line and result banner.
+- `PerformanceOverlayView` — compact performance numbers.
+- `LoadingOverlayView` — loading screen.
+- `FirstRunCardView` — first-run controls card.
+- `M12StatusHUDView`, `M12DownOverlayView`, `M12EventPickerView`, `InteriorFadeView` — M12 HUD.
+- `M13CrosshairView`, `M13WeaponHUDView` — M13 combat HUD.
+- `M14PlayerView` — first-person viewmodel.
+- `PhoneMenuView`, `PhoneMapView`, `PhoneMissionsTabView`, `PhoneMoneyTabView`, `PhoneOutfitsTabView`, `PhoneWeaponsTabView`, `PhoneGraphicsTabView`, `PhoneSettingsTabView`, `PhoneAudioTabView` — phone shell and tabs.
+- `ShopOverlayView` — shop overlay.
+
+## 7. Gameplay hooks locked by M19
+
+`M19GameplayHooks` in `Vice/Core/M19Core.swift` drives the real Core rules:
+
+| Hook | Core API |
+| --- | --- |
+| Driving | `VehiclePhysics.initialState` / `update`, `CarCatalog` |
+| Enter / exit | `CarWorld.nearestCar` / `enterCar` / `setDrivenState` / `leaveCar` |
+| On foot | `PlayerController.startState` / `update`, stamina |
+| Combat | `WeaponLoadout.grant`, `WeaponRules.fire`, `MeleeState.start` |
+| Minimap | `MinimapMath.normalized` / `arrowDirection` / `point` |
+| Wanted | `PoliceWorld.reportCrime`, `desiredComposition` |
+
+The M19 self-test section in `Tools/M1SelfTest/main.swift` checks these hooks
+and checks that this map lists every Swift file, shader function and material
+flag.

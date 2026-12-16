@@ -7965,11 +7965,86 @@ if let safetySource = try? String(contentsOfFile: layoutSafetyPath, encoding: .u
     check(false, "M13.1 LayoutSafety.swift is readable for the layout audit")
 }
 
+// MARK: - M19 engine map, gameplay hooks and release rules
+
+let m19Root = FileManager.default.currentDirectoryPath
+
+checkEqual(M19Version.marketing, "1.9.0", "M19 version constant is 1.9.0")
+checkEqual(M19Version.build, 21, "M19 build constant is 21")
+checkEqual(M19Version.tag, "v1.9.0", "M19 release tag is v1.9.0")
+checkEqual(M19Version.ipaName, "Vice_v1.9.0.ipa", "M19 IPA name is exact")
+check(M19Version.label.contains("1.9.0") && M19Version.label.contains("M19")
+      && M19Version.settingsLabel == "VICE 1.9.0 · BUILD 21",
+      "M19 labels show 1.9.0, M19 and build 21")
+checkEqual(M18Version.marketing, "1.8.0", "M18 version constants stay historical at 1.8.0")
+checkEqual(M18Version.build, 20, "M18 build constant stays historical at 20")
+checkEqual(M19ReleaseRules.expectedBundleID, "com.tyty97299.vice", "M19 bundle id check is exact")
+check(M19ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.9.0", build: "21"),
+      "M19 bundle check accepts 1.9.0 build 21")
+check(!M19ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.8.0", build: "20")
+      && !M19ReleaseRules.bundleIsCurrent(identifier: "com.other", marketing: "1.9.0", build: "21"),
+      "M19 bundle check rejects old versions and wrong bundle ids")
+check(M19ReleaseRules.ipaNameMatches("Vice_v1.9.0.ipa", marketing: "1.9.0")
+      && !M19ReleaseRules.ipaNameMatches("Vice_v1.8.0.ipa", marketing: "1.9.0"),
+      "M19 IPA name rule requires Vice_v1.9.0.ipa")
+check(M19ReleaseRules.ipaSizeIsHealthy(10_000_000) && !M19ReleaseRules.ipaSizeIsHealthy(1_000),
+      "M19 healthy IPA size accepts release-sized builds and rejects tiny ones")
+checkEqual(M19ReleaseRules.maximumAppBytes, 1_000_000_000, "M19 keeps the M16 1 GB app memory cap")
+
+// Gameplay hook locks.
+checkEqual(M19GameplayHooks.count, 6, "M19 locks six gameplay hooks")
+checkEqual(M19GameplayHooks.names.count, M19GameplayHooks.count, "M19 hook names match the hook count")
+check(M19GameplayHooks.driving(), "M19 hook: driving accelerates and moves the car")
+check(M19GameplayHooks.enterExit(), "M19 hook: enter and exit a parked car")
+check(M19GameplayHooks.onFoot(), "M19 hook: on-foot sprint moves and drains stamina")
+check(M19GameplayHooks.combat(), "M19 hook: firearm shot and melee punch")
+check(M19GameplayHooks.minimap(), "M19 hook: minimap projection and north arrow")
+check(M19GameplayHooks.wanted(), "M19 hook: wanted stars and police response")
+check(M19GameplayHooks.allPass(), "M19 all gameplay hooks pass together")
+
+// Engine map completeness.
+let m19MapPath = m19Root + "/docs/ARCHITECTURE_MAP.md"
+if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
+    var swiftFiles: [String] = []
+    if let enumerator = FileManager.default.enumerator(atPath: m19Root + "/Vice") {
+        for case let path as String in enumerator where path.hasSuffix(".swift") {
+            swiftFiles.append((path as NSString).lastPathComponent)
+        }
+    }
+    let missingFiles = swiftFiles.filter { !m19Map.contains($0) }.sorted()
+    check(swiftFiles.count == 64 && missingFiles.isEmpty,
+          "M19 engine map lists all 64 Swift files (missing: \(missingFiles.prefix(4).joined(separator: ", ")))")
+    if let m19Shader = try? String(contentsOfFile: m19Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
+        var shaderFunctions: [String] = []
+        for line in m19Shader.components(separatedBy: "\n") {
+            for prefix in ["vertex ", "fragment ", "kernel "] {
+                guard line.hasPrefix(prefix) else { continue }
+                let rest = line.dropFirst(prefix.count)
+                if let name = rest.split(separator: "(").first,
+                   let last = name.split(separator: " ").last {
+                    shaderFunctions.append(String(last))
+                }
+            }
+        }
+        let missingFunctions = shaderFunctions.filter { !m19Map.contains($0) }
+        check(shaderFunctions.count == 23 && missingFunctions.isEmpty,
+              "M19 engine map lists all 23 shader functions (missing: \(missingFunctions.prefix(4).joined(separator: ", ")))")
+    } else {
+        check(false, "Shaders.metal is readable for the M19 engine map check")
+    }
+    let missingFlags = (0...20).filter { !m19Map.contains("| \($0) |") }
+    check(missingFlags.isEmpty, "M19 engine map lists material flags 0 to 20")
+    check(m19Map.contains("M19Core.swift") && m19Map.contains("M19GameplayHooks")
+          && m19Map.contains("FrameUniforms") && m19Map.contains("ReflectionUniforms"),
+          "M19 engine map names M19Core, the gameplay hooks and the uniform layouts")
+} else {
+    check(false, "docs/ARCHITECTURE_MAP.md is readable for the M19 engine map check")
+}
 
 if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18 self-test passed: \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19 self-test passed: \(totalChecks) checks")
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }
