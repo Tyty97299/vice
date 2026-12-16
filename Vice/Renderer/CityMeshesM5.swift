@@ -359,8 +359,8 @@ extension MeshBuilder {
         addXLoft([
             XLoftSection(x: -0.50, cy: 0, cz: 0, ry: 0.74, rz: 0.74, exponent: 0.96),
             XLoftSection(x: -0.455, cy: 0, cz: 0, ry: 0.94, rz: 0.94, exponent: 0.96),
-            XLoftSection(x: -0.34, cy: 0, cz: 0, ry: 1.00, rz: 1.00, exponent: 0.96),
-            XLoftSection(x: 0.34, cy: 0, cz: 0, ry: 1.00, rz: 1.00, exponent: 0.96),
+            XLoftSection(x: -0.34, cy: 0, cz: 0, ry: 0.985, rz: 0.985, exponent: 0.96),
+            XLoftSection(x: 0.34, cy: 0, cz: 0, ry: 0.985, rz: 0.985, exponent: 0.96),
             XLoftSection(x: 0.455, cy: 0, cz: 0, ry: 0.94, rz: 0.94, exponent: 0.96),
             XLoftSection(x: 0.50, cy: 0, cz: 0, ry: 0.74, rz: 0.74, exponent: 0.96)
         ], ringCount: 24, color: tyre, params: tyreParams)
@@ -889,8 +889,6 @@ extension MeshBuilder {
         let zNose = car.zHull
         let hw = car.hw
         let belt = car.belt
-        let paint = car.paint
-        let paintParams = car.paintParams
         // Dark open cockpit tub.
         addRoundedBox(center: SIMD3<Float>(0, belt + 0.015, -0.30), size: SIMD3<Float>(hw * 1.55, 0.055, 1.74), roundness: 0.42, color: car.dark, params: car.darkParams)
         // Cream leather seats and headrests.

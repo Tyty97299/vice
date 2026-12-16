@@ -231,16 +231,16 @@ enum CharacterRig {
 
         // Landing pose: crouch on both feet, arms forward for balance.
         if land > 0.0001 {
-            thighForwardL += 0.34 * land
-            thighForwardR += 0.34 * land
-            kneeBendL += 0.58 * land
-            kneeBendR += 0.58 * land
+            thighForwardL += 0.40 * land
+            thighForwardR += 0.40 * land
+            kneeBendL += 0.68 * land
+            kneeBendR += 0.68 * land
             armForwardL += 0.38 * land
             armForwardR += 0.38 * land
             elbowBendL += 0.20 * land
             elbowBendR += 0.20 * land
             torsoPitch += 0.16 * land
-            hipsOffsetY -= 0.20 * land
+            hipsOffsetY -= 0.22 * land
         }
 
         // Enter-car pose: duck, tuck knees and reach for the door.
@@ -293,7 +293,7 @@ enum CharacterRig {
             let legOut = side * legOutExtra + (-hipShiftX / 0.9)
             let upper = hipJoint * rotZ(legOut) * rotX(-thigh)
             let lower = upper * translation(0.0, -0.45, 0.0) * rotX(knee)
-            let footRotation = toe + (hipsPitch - thigh + knee)
+            let footRotation = toe - (hipsPitch - thigh + knee)
             let foot = lower * translation(0.0, -0.45, 0.0) * rotX(footRotation)
             let solePoints: [SIMD3<Float>] = [
                 SIMD3<Float>(0.0, -ankleHeight, -0.07),
