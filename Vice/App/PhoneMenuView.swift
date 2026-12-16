@@ -344,7 +344,7 @@ private final class MissionCardView: UIView {
     private let accent: UIColor
     private let statusLabel = M7Style.label("", size: 8.5, weight: .semibold, color: M7Style.gold)
     private let actionButton: UIButton
-    private var isActiveMission = false
+    private(set) var isActiveMission = false
 
     init(kind: MissionKind) {
         self.kind = kind
