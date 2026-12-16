@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v1.9.0.ipa
+    name: Build Vice_v1.10.0.ipa
     runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
@@ -29,7 +29,7 @@ jobs:
       - name: Draw the M15 PNG atlas and icons
         run: python3 Tools/generate_m15_assets.py
 
-      - name: Run M1 to M19 math self-test
+      - name: Run M1 to M20 math self-test
         run: |
           set -o pipefail
           swiftc -O \
@@ -62,6 +62,7 @@ jobs:
             Vice/Core/M17Core.swift \
             Vice/Core/M18Core.swift \
             Vice/Core/M19Core.swift \
+            Vice/Core/M20Core.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
             Vice/Core/ExposureMath.swift \
@@ -110,8 +111,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=1.9.0 \
-            CURRENT_PROJECT_VERSION=21 \
+            MARKETING_VERSION=1.10.0 \
+            CURRENT_PROJECT_VERSION=22 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -149,14 +150,14 @@ jobs:
           BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")
           echo "Bundle: $BUNDLE_ID version $SHORT_VERSION build $BUILD_NUMBER"
           test "$BUNDLE_ID" = "com.tyty97299.vice"
-          test "$SHORT_VERSION" = "1.9.0"
-          test "$BUILD_NUMBER" = "21"
+          test "$SHORT_VERSION" = "1.10.0"
+          test "$BUILD_NUMBER" = "22"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v1.9.0.ipa
+          rm -rf Payload Vice_v1.10.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.9.0.ipa
-          SIZE=$(stat -f%z Vice_v1.9.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.10.0.ipa
+          SIZE=$(stat -f%z Vice_v1.10.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
@@ -164,8 +165,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v1.9.0-ipa
-          path: Vice_v1.9.0.ipa
+          name: Vice_v1.10.0-ipa
+          path: Vice_v1.10.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -183,25 +184,24 @@ jobs:
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.9.0
-          name: Vice 1.9.0 — M19 Phase 1 Engine, Reflections and HUD (build 21, unsigned)
+          tag_name: v1.10.0
+          name: Vice 1.10.0 — M20 Crowd States, Steering and Body Profiles (build 22, unsigned)
           body: |
-            Unsigned Vice 1.9.0 (build 21), built by GitHub Actions on a macOS runner on top of v1.8.0.
+            Unsigned Vice 1.10.0 (build 22), built by GitHub Actions on a macOS runner on top of v1.9.0.
 
-            M19 update:
-            - Engine map and hook locks: docs/ARCHITECTURE_MAP.md maps all 64 Swift files, 23 shader functions, 9 passes, uniform strides, material flags and 29 UIView classes. M19Core.swift locks six gameplay hooks with real Core rules.
-            - Masked quarter-res reflections: the scene pass writes an R8 mask for wet road and puddles, ocean, car clearcoat, glass and key storefronts. High and Ultra trace only masked pixels at quarter resolution with one ray per masked pixel, cheap environment on misses and atomic ray counters logged once per second. Low runs a real cubemap fallback at quarter resolution with a 2x2 box denoise and 0.55 frame strength. Medium and the SSR fallback stay at half resolution.
-            - Zero shader stalls: SDR and EDR tone-map pipelines compile at init and only swap on format change. Shadow maps and atlases are cached for all four tiers at init; target sets are cached per quality and size on the first frame. The first frame warms the reflection pipelines before the loading overlay can dismiss. Memory pressure keeps only the active tier.
-            - Debug toggle and HUD cleanup: raw renderer text (SDR, REFL, EDR headroom, timings, HW RT, chunks, memory) sits behind a DEBUG INFO switch that defaults off in both graphics screens. Normal HUD and status lines show plain text only, and quality summaries are plain by default. The hidden legacy stats panel becomes the opt-in debug panel; the performance overlay needs both switches on. M19HUDTokens applies 4/8 pt spacing, stronger borders and text contrast to touch controls, glass cards, overlays and the minimap (1.8 pt border, 1.2 arrow scale, 10 pt north marker).
-            - Release: version 1.9.0 build 21, Info.plist checked by CI, IPA named Vice_v1.9.0.ipa, README updated.
+            M20 update:
+            - Crowd states and motion traits: M20Core.swift adds six crowd states (ambient stroll, idle street life, notice, avoid dodge, panic flee, hit stagger), per-person motion traits (walk speed, stride cadence, turn rate, reaction delay, boldness) and smooth notice blends for look, phone and glance.
+            - Personal-space steering: walkers keep a 0.58 m personal space, stay inside their promenade, sidewalk, foot-patrol and crosswalk lanes, and steer around benches, bins, hydrants, signs, bus stops, traffic lights and cars. Seated people and bus waiters hold their spots.
+            - Body profiles and cloth tints: every pedestrian owns gentle shoulder, hip, torso, arm, leg and head proportions solved in local bone space, with feet still planted. Twelve subtle cloth tints vary outfit colour per person while police keep their uniform colour. Skin, hair and shoes keep their archetype colour; pose blends stay smooth.
+            - Release: version 1.10.0 build 22, Info.plist checked by CI, IPA named Vice_v1.10.0.ipa, README and engine map updated (65 Swift files).
 
-            All v1.8.0 features remain: hidden legacy title card, compact phone legends, reusable renderer buffers, stepped towers and layered facades, sky and weather look, character animation, car effects, ambient street life, traffic lights and queues, performance guard, HUD rework, PNG atlases, realism polish, slower wanted, first-person view, combat, firearms, police, consequences, interiors, driving, missions and layout safety.
+            All v1.9.0 features remain: masked quarter-res reflections, zero shader stalls, debug toggle and HUD cleanup, engine map and gameplay hook locks, and every earlier milestone.
 
-            Self-test: M1 to M19 checks including the M13.1 layout source-order check.
+            Self-test: M1 to M20 checks including the M13.1 layout source-order check.
 
-            Not checked without a real iPhone: masked quarter-res ray-traced reflections and the Low cubemap fallback on an iPhone 15 Pro, per-frame ray counts and frame pacing on Low, Medium, High and Ultra, shader warm-up and preset switching without stalls, the DEBUG INFO toggle and plain HUD text, touch button spacing, minimap contrast and safe-area padding on an iPhone 15 Pro screen, EDR headroom, thermal behavior and memory pressure.
+            Not checked without a real iPhone: crowd steering and pose blending in motion on an iPhone 15 Pro, cloth tints and body profiles under real lighting, frame pacing with the extra steering pass and per-instance tint buffer, and every earlier on-device visual, touch, EDR and thermal check.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned and must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v1.9.0.ipa
+          files: Vice_v1.10.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
