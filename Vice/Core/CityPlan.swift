@@ -635,6 +635,7 @@ enum CityPlan {
 
     private static func beachChunk(coord: CityChunkCoord, center: SIMD2<Float>) -> CityChunkSpec {
         let cx = center.x
+        let cz = center.y
         var instances: [CityInstanceSpec] = []
         instances.reserveCapacity(16)
 
