@@ -1,0 +1,55 @@
+name: M7 patch
+
+on:
+  workflow_dispatch:
+    inputs:
+      payload_url:
+        required: true
+      payload_sha256:
+        required: true
+      message:
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Apply files
+        env:
+          PAYLOAD_URL: ${{ inputs.payload_url }}
+          PAYLOAD_SHA256: ${{ inputs.payload_sha256 }}
+          COMMIT_MESSAGE: ${{ inputs.message }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o /tmp/m7_payload.b64 "$PAYLOAD_URL"
+          echo "$PAYLOAD_SHA256  /tmp/m7_payload.b64" | sha256sum -c -
+          python3 - <<'PYEOF'
+          import base64, json, lzma
+          from pathlib import Path
+          raw = lzma.decompress(base64.b64decode(Path('/tmp/m7_payload.b64').read_text().strip()))
+          data = json.loads(raw.decode('utf-8'))
+          count = 0
+          for name, content in data.items():
+              if name.startswith('.github/workflows/'):
+                  raise SystemExit('refusing to touch workflow file ' + name)
+              target = Path(name)
+              target.parent.mkdir(parents=True, exist_ok=True)
+              target.write_text(content, encoding='utf-8')
+              count += 1
+          print('wrote', count, 'files')
+          PYEOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git reset -q -- .github/workflows
+          git commit -m "$COMMIT_MESSAGE"
+          git push origin HEAD:main
