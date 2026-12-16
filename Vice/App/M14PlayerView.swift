@@ -264,8 +264,8 @@ final class M14PlayerView: UIView {
             fill(ctx, path: rrect(-108 + CGFloat(i) * 20, -30, 14, 6, 2), color: polymer)
         }
         // Trigger guard and trigger.
-        let guard = ellipse(-46, -12, 23, 19)
-        stroke(ctx, path: guard, color: polymer, width: 6.0)
+        let triggerGuard = ellipse(-46, -12, 23, 19)
+        stroke(ctx, path: triggerGuard, color: polymer, width: 6.0)
         let trigger = CGMutablePath()
         trigger.move(to: CGPoint(x: -46, y: -26))
         trigger.addQuadCurve(to: CGPoint(x: -42, y: -4), control: CGPoint(x: -35, y: -14))
@@ -341,8 +341,8 @@ final class M14PlayerView: UIView {
         stroke(ctx, path: receiver, color: UIColor(white: 0.015, alpha: 0.95), width: 2.0)
         fill(ctx, path: rrect(-54, -92, 30, 14, 3), color: UIColor(red: 0.028, green: 0.03, blue: 0.034, alpha: 1.0))
         fill(ctx, path: rrect(4, -104, 18, 9, 3), color: steelDark)
-        let guard = ellipse(-24, -24, 27, 21)
-        stroke(ctx, path: guard, color: steelDark, width: 6.5)
+        let triggerGuard = ellipse(-24, -24, 27, 21)
+        stroke(ctx, path: triggerGuard, color: steelDark, width: 6.5)
         let trigger = CGMutablePath()
         trigger.move(to: CGPoint(x: -24, y: -40))
         trigger.addQuadCurve(to: CGPoint(x: -19, y: -16), control: CGPoint(x: -11, y: -27))
