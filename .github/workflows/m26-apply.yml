@@ -1,5 +1,6 @@
 name: M26 apply
 on:
+  workflow_dispatch:
   push:
     paths:
       - '.m26apply/ready'
