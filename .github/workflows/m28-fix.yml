@@ -28,12 +28,12 @@ jobs:
         run: |
           set -euo pipefail
           rm -f /tmp/m28.b64 /tmp/m28.patch
-          for id in EJZKR8V9W 7LJRLNHZG BTCCGDMQ5 2ZRN594DY C6B5XUTDZ 3TZM7MP66 57D9CZWRC 73S5UL98K; do
+          for id in AUX2JLSRV 37XJUXQRG AWJ6WXYJM FNUVMR47D 76A48BNBK GLXWFFLF8 D4EAZNPZP G3EHZ4CYG; do
             curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors "https://dpaste.com/${id}.txt" >> /tmp/m28.b64
             sleep 1
           done
           tr -d '\n\r ' < /tmp/m28.b64 | base64 -d > /tmp/m28.patch
-          echo "b018e2ea69b4a97c9acfd5bbbf734aaa188d19a44fab2f3a5a8242bfbfd15592  /tmp/m28.patch" | sha256sum -c -
+          echo "8ddf4f85daf5a450364f6650e398212416feb897178f4cf16c131f27e98470b8  /tmp/m28.patch" | sha256sum -c -
           git apply --whitespace=nowarn /tmp/m28.patch
 
       - name: Generate M28 assets
@@ -44,7 +44,6 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -- .github/workflows/build-ipa.yml
           git add \
             .github/release_body.md \
             CHANGELOG.md \
