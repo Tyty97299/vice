@@ -608,11 +608,12 @@ private struct SkinMeshBuilder {
                 M28Ring(center: SIMD3<Float>(side * hipW * 0.42, 0.02, 0), rx: hipW * 0.64, rz: depth * 0.94, color: arch.top, params: cloth, jointA: 1, jointB: 0, weightB: 0.25),
                 M28Ring(center: SIMD3<Float>(side * hipW * 0.42, 0.16, 0), rx: hipW * 0.60, rz: depth * 0.89, color: arch.top, params: cloth, jointA: 1, jointB: 0, weightB: 0.08),
                 M28Ring(center: SIMD3<Float>(side * shoulderW * 0.42, 0.29, 0), rx: shoulderW * 0.60, rz: depth * 0.84, color: arch.top, params: cloth, jointA: 1, jointB: 1, weightB: 0.0),
-                M28Ring(center: SIMD3<Float>(side * shoulderW * 0.46, 0.37, 0), rx: shoulderW * 0.57, rz: depth * 0.78, color: arch.top, params: cloth, jointA: 1, jointB: 1, weightB: 0.0),
-                M28Ring(center: SIMD3<Float>(side * shoulderW * 0.58, 0.405, 0), rx: shoulderW * 0.43, rz: depth * 0.56, color: arch.top, params: cloth, jointA: 1, jointB: 4, weightB: 0.10),
-                // Rounded shoulder cap and deltoid.
-                M28Ring(center: SIMD3<Float>(side * shoulderX, 0.438, 0), rx: armR * 1.18, rz: armR * 1.10, color: arch.top, params: cloth, jointA: 1, jointB: 4, weightB: 0.34),
-                M28Ring(center: armCenter(0.055), rx: armR * 1.19, rz: armR * 1.12, color: arch.top, params: cloth, jointA: 4, jointB: 1, weightB: 0.42),
+                M28Ring(center: SIMD3<Float>(side * shoulderW * 0.48, 0.37, 0), rx: shoulderW * 0.58, rz: depth * 0.78, color: arch.top, params: cloth, jointA: 1, jointB: 1, weightB: 0.0),
+                M28Ring(center: SIMD3<Float>(side * shoulderW * 0.50, 0.392, 0), rx: shoulderW * 0.54, rz: depth * 0.66, color: arch.top, params: cloth, jointA: 1, jointB: 1, weightB: 0.0),
+                M28Ring(center: SIMD3<Float>(side * shoulderW * 0.66, 0.420, 0), rx: shoulderW * 0.40, rz: depth * 0.58, color: arch.top, params: cloth, jointA: 1, jointB: 4, weightB: 0.10),
+                // Rounded shoulder cap and deltoid that blend into the sleeve.
+                M28Ring(center: SIMD3<Float>(side * shoulderX, 0.438, 0), rx: armR * 1.14, rz: armR * 1.08, color: arch.top, params: cloth, jointA: 1, jointB: 4, weightB: 0.34),
+                M28Ring(center: armCenter(0.055), rx: armR * 1.16, rz: armR * 1.10, color: arch.top, params: cloth, jointA: 4, jointB: 1, weightB: 0.42),
                 // Fitted sleeve down the biceps and rolled hem.
                 M28Ring(center: armCenter(0.130), rx: armR * 1.09, rz: armR * 1.03, color: arch.top, params: cloth, jointA: 4, jointB: 1, weightB: 0.11),
                 M28Ring(center: armCenter(0.190), rx: armR * 1.03, rz: armR * 0.98, color: seamTop, params: cloth, jointA: 4, jointB: 4, weightB: 0.0),
@@ -915,20 +916,16 @@ private struct SkinMeshBuilder {
             otherJoint: 2, otherWeightTop: 0.30, otherWeightBottom: 0.0,
             yOffset: 0.474
         )
-        // M28 folded shirt collar: a raised stand band and two rounded leaves
-        // with tips that sit on the upper chest on either side of the throat.
+        // M28 folded shirt collar: a raised stand band and two swept leaves
+        // that fold from the neck sides down to a V on the upper chest.
         for side in [Float(1.0), Float(-1.0)] {
-            addEllipsoid(
-                bone: 1, center: SIMD3<Float>(side * 0.050, 0.434, depth * 0.74),
-                radii: SIMD3<Float>(0.042, 0.021, 0.011),
-                lonCount: 9, latCount: 3, color: arch.top * 0.90, params: cloth,
-                otherJoint: 2, otherWeight: 0.10
-            )
-            addEllipsoid(
-                bone: 1, center: SIMD3<Float>(side * 0.036, 0.408, depth * 0.79),
-                radii: SIMD3<Float>(0.026, 0.014, 0.009),
-                lonCount: 8, latCount: 2, color: seamTop, params: cloth
-            )
+            let collarRings: [M28Ring] = [
+                M28Ring(center: SIMD3<Float>(side * 0.066, 0.458, depth * 0.52), rx: 0.020, rz: 0.014, color: seamTop, params: cloth, jointA: 1, jointB: 2, weightB: 0.25),
+                M28Ring(center: SIMD3<Float>(side * 0.054, 0.442, depth * 0.68), rx: 0.022, rz: 0.015, color: arch.top * 0.94, params: cloth, jointA: 1, jointB: 2, weightB: 0.12),
+                M28Ring(center: SIMD3<Float>(side * 0.036, 0.420, depth * 0.80), rx: 0.020, rz: 0.013, color: seamTop, params: cloth, jointA: 1, jointB: 1, weightB: 0.0),
+                M28Ring(center: SIMD3<Float>(side * 0.018, 0.398, depth * 0.86), rx: 0.014, rz: 0.010, color: seamTop, params: cloth, jointA: 1, jointB: 1, weightB: 0.0)
+            ]
+            addM28Limb(referenceJoint: 1, rings: collarRings, sides: 8)
         }
         for side in [Float(1.0), Float(-1.0)] {
             // M27: no raised chest pocket or lump buttons. The chest stays

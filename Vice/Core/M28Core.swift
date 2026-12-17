@@ -216,10 +216,12 @@ enum M28ShoreRules {
     static let bandScale: Float = 60.0
 
     static func shoreOffset(_ x: Float) -> Float {
+        // M28: periodic 150 m wave so the curved shoreline stays continuous
+        // across the 150 m beach chunks while the shader reproduces the exact
+        // same curve from the chunk-local x.
         let safeX = x.isFinite ? x : 0.0
-        return 2.8 * sinf(safeX * 0.052 + 0.3)
-            + 1.4 * sinf(safeX * 0.121 + 1.9)
-            + 2.2 * sinf(safeX * 0.027 + 0.7)
+        let phase = safeX * (2.0 * Float.pi / 150.0)
+        return 3.2 * sinf(phase + 0.35) + 1.6 * sinf(2.0 * phase + 1.9)
     }
 
     static func shoreZ(_ x: Float) -> Float {
@@ -595,8 +597,8 @@ enum M28SnapshotCatalog {
             index: index, name: "m28Close_characterHeadShoulders1_2m", group: "m28CloseUp",
             district: "m28CloseUp", focus: "characterHeadShoulders1_2m",
             timeOfDay: midday, rain: 0.0,
-            camera: SIMD3<Float>(-30.0, 1.47, -470.8),
-            target: SIMD3<Float>(-30.0, 1.40, -472.0),
+            camera: SIMD3<Float>(-30.0, 1.62, -470.8),
+            target: SIMD3<Float>(-30.0, 1.60, -472.0),
             fov: 34.0, peds: [headPed]
         ))
         index += 1
@@ -606,8 +608,8 @@ enum M28SnapshotCatalog {
             index: index, name: "m28Close_shorelineFoamGround", group: "m28CloseUp",
             district: "m28CloseUp", focus: "shorelineFoamGround",
             timeOfDay: midday, rain: 0.0,
-            camera: SIMD3<Float>(-20.0, 0.32, -547.4),
-            target: SIMD3<Float>(-20.0, 0.10, -554.2),
+            camera: SIMD3<Float>(-20.0, 0.34, -549.2),
+            target: SIMD3<Float>(-20.0, 0.0, -551.4),
             fov: 44.0
         ))
         index += 1

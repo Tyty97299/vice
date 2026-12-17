@@ -959,9 +959,13 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             // sun glitter. M27: the shoreline follows an irregular curved waterline;
             // M28: the water, wet sand and foam share the exact M28ShoreRules
             // curve with a thin lacy foam edge and calmer glint.
-            float m28ShoreOffset = 2.8 * sin(in.worldPosition.x * 0.052 + 0.3)
-                + 1.4 * sin(in.worldPosition.x * 0.121 + 1.9)
-                + 2.2 * sin(in.worldPosition.x * 0.027 + 0.7);
+            // M28: shoreline is chunk-local (150 m beach chunks) so the foam
+            // curve matches the sand and water geometry exactly.
+            float m28ChunkCx = -525.0 + 150.0 * floor((in.worldPosition.x + 600.0) / 150.0);
+            float m28LocalX = in.worldPosition.x - m28ChunkCx;
+            float m28ShorePhase = m28LocalX * 0.041887902;
+            float m28ShoreOffset = 3.2 * sin(m28ShorePhase + 0.35)
+                + 1.6 * sin(2.0 * m28ShorePhase + 1.9);
             float shore = saturate(1.0 + (in.worldPosition.z - (-552.0 + m28ShoreOffset)) / 60.0);
             float3 deepWater = float3(0.012, 0.055, 0.090);
             float3 shallowWater = float3(0.050, 0.42, 0.40);
@@ -970,12 +974,14 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float foamLace = fbmNoise(in.worldPosition.xz * float2(0.34, 1.05) + float2(time * 0.09, -time * 0.18));
             float foamLace2 = fbmNoise(in.worldPosition.xz * float2(0.95, 2.25) + float2(-time * 0.07, time * 0.11));
             float foamLine = shore + 0.012 * foamPhase + 0.016 * (foamLace - 0.5);
-            float foamEdge = smoothstep(0.972, 0.992, foamLine) * (1.0 - smoothstep(1.002, 1.026, foamLine));
-            float foamLaceMask = smoothstep(0.42, 0.74, foamLace) * smoothstep(0.28, 0.70, foamLace2);
-            float foamSoft = smoothstep(0.935, 0.988, shore) * foamLaceMask * 0.30;
-            float foam = saturate(foamEdge * (0.34 + 0.66 * foamLaceMask) + foamSoft);
-            foam *= 1.0 - smoothstep(1.006, 1.032, shore);
-            baseColor = mix(baseColor, float3(0.74, 0.84, 0.84), foam * 0.80);
+            float foamEdge = smoothstep(0.970, 0.990, foamLine) * (1.0 - smoothstep(1.000, 1.022, foamLine));
+            float foamTrail = smoothstep(0.944, 0.970, shore + 0.010 * foamPhase) * (1.0 - smoothstep(0.970, 0.990, shore));
+            float foamLaceMask = smoothstep(0.40, 0.72, foamLace) * smoothstep(0.26, 0.68, foamLace2);
+            float foamSoft = smoothstep(0.935, 0.988, shore) * foamLaceMask * 0.45;
+            float foam = saturate(foamEdge * (0.42 + 0.58 * foamLaceMask)
+                + foamTrail * (0.22 + 0.58 * foamLaceMask) + foamSoft);
+            foam *= 1.0 - smoothstep(1.004, 1.030, shore);
+            baseColor = mix(baseColor, float3(0.86, 0.92, 0.92), foam * 0.92);
             float waveA = fbmNoise(in.worldPosition.xz * 0.16 + float2(time * 0.09, 0.0));
             float waveB = fbmNoise(in.worldPosition.xz * 0.33 - float2(0.0, time * 0.10));
             float waveFade = 1.0 - smoothstep(0.82, 1.0, shore);
@@ -1233,7 +1239,10 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float ripple = fbmNoise(wp.xz * 0.42 + float2(dune * 2.3, 1.9)) * 2.0 - 1.0;
             float grain = fbmNoise(wp.xz * 7.0 + wp.y * 2.0) * 2.0 - 1.0;
             float footprint = smoothstep(0.76, 0.84, fbmNoise(wp.xz * 1.50 + float2(13.0, 4.0)));
-            float m28SandShoreOff = 2.8 * sin(wp.x * 0.052 + 0.3) + 1.4 * sin(wp.x * 0.121 + 1.9) + 2.2 * sin(wp.x * 0.027 + 0.7);
+            float m28SandChunkCx = -525.0 + 150.0 * floor((wp.x + 600.0) / 150.0);
+            float m28SandLocalX = wp.x - m28SandChunkCx;
+            float m28SandPhase = m28SandLocalX * 0.041887902;
+            float m28SandShoreOff = 3.2 * sin(m28SandPhase + 0.35) + 1.6 * sin(2.0 * m28SandPhase + 1.9);
             float sandShore = 1.0 + (wp.z - (-552.0 + m28SandShoreOff)) / 60.0;
             float wetBand = smoothstep(0.962, 1.006, sandShore);
             float dryTint = smoothstep(0.80, 0.99, sandShore) * (1.0 - smoothstep(1.0, 1.09, sandShore));

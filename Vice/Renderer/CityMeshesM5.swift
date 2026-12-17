@@ -520,63 +520,78 @@ extension MeshBuilder {
         )
     }
 
-    /// M28 wheel arch: the body loft leaves a circular opening, a deep dark
-    /// inner well sits behind the tyre and a rolled painted lip frames the
-    /// opening at the body side. No flat dark disc over the wheel, no flare.
-    mutating func addM5WheelArch(car: M5CarBuild, side: Float, wheelZ: Float) {
+    /// M28 wheel arch: a dark opening band and a rolled painted lip follow
+    /// the body side around the top of the tyre. The body loft stays solid and
+    /// smooth (no torn triangles); the tyre sits in front of the dark band.
+    mutating func addM5WheelArch(car: M5CarBuild, side: Float, wheelZ: Float, bodyExponent: Float) {
         let R = car.R
         let hw = car.hw
+        let midY = car.bottom + car.lowerH * 0.5
+        let ry = max(car.lowerH * 0.5, 0.05)
+        let e = max(bodyExponent, 0.12)
+        func bodySideX(_ y: Float) -> Float {
+            let t = min(abs((y - midY) / ry), 0.995)
+            let inner = max(1.0 - powf(t, 2.0 / e), 0.0001)
+            return hw * powf(inner, e * 0.5)
+        }
         let wellColor = SIMD3<Float>(0.008, 0.009, 0.011)
         let wellParams = SIMD4<Float>(0.04, 0.88, 0.0, 0.0)
-        // Deep dark well: capped just behind the tyre face, 28 cm deep.
         // M26: larger wheel well built as an upper arch band that stays above
         // the ground line, so no vertex dips below y = 0.
-        let innerX = side * (hw - 0.30)
-        let outerX = side * (hw - 0.034)
-        let wellSegments = 22
-        let halfArc: Float = 2.55
-        let wellX: [Float] = [innerX, outerX]
-        let wellRadii: [Float] = [R * 1.085, R * 1.095]
-        var wellBase: [[UInt32]] = []
-        for layer in 0..<2 {
+        let archCutR = R * 1.115
+        let halfArc: Float = 1.62
+        let segments = 24
+        var bandBase: [[UInt32]] = []
+        for radius in [R * 1.015, archCutR] {
             var row: [UInt32] = []
-            let radius = wellRadii[layer]
-            for k in 0...wellSegments {
-                let t = Float(k) / Float(wellSegments)
+            for k in 0...segments {
+                let t = Float(k) / Float(segments)
                 let angle = -halfArc + t * 2.0 * halfArc
-                let p = SIMD3<Float>(wellX[layer], R + cosf(angle) * radius, wheelZ + sinf(angle) * radius)
-                let n = SIMD3<Float>(-side, 0.0, 0.0)
+                let cy = cosf(angle)
+                let cz = sinf(angle)
+                let y = R + cy * radius
+                let p = SIMD3<Float>(side * (bodySideX(y) + 0.006), y, wheelZ + cz * radius)
+                let n = SIMD3<Float>(side, 0.0, 0.0)
                 row.append(addLoftVertex(p, normal: n, color: wellColor, params: wellParams))
             }
-            wellBase.append(row)
+            bandBase.append(row)
         }
-        for k in 0..<wellSegments {
-            let a = wellBase[0][k]
-            let b = wellBase[1][k]
-            let c = wellBase[1][k + 1]
-            let d = wellBase[0][k + 1]
+        for k in 0..<segments {
+            let a = bandBase[0][k]
+            let b = bandBase[1][k]
+            let c = bandBase[1][k + 1]
+            let d = bandBase[0][k + 1]
             addTriangle(a, c, b)
             addTriangle(a, d, c)
         }
         // Rolled painted lip ring (an open annulus, not a filled disc).
-        addM28ArchLip(car: car, side: side, wheelZ: wheelZ)
+        addM28ArchLip(car: car, side: side, wheelZ: wheelZ, bodyExponent: bodyExponent)
         // M27 flush wheel arch marker: no paint flare, no wheel-flare geometry.
         // M25 wheel arch marker: the lip stays inside the tyre clearance.
     }
 
-    /// Painted rolled arch lip: four-point profile swept around the wheel.
-    mutating func addM28ArchLip(car: M5CarBuild, side: Float, wheelZ: Float) {
+    /// Painted rolled arch lip: five-point profile swept along the body side
+    /// around the wheel. Follows the curved body surface so it never floats.
+    mutating func addM28ArchLip(car: M5CarBuild, side: Float, wheelZ: Float, bodyExponent: Float) {
         let R = car.R
         let hw = car.hw
-        let segments = 22
-        let halfArc: Float = 2.55
-        // (dx from body side, radius, normal blend toward radial)
+        let midY = car.bottom + car.lowerH * 0.5
+        let ry = max(car.lowerH * 0.5, 0.05)
+        let e = max(bodyExponent, 0.12)
+        func bodySideX(_ y: Float) -> Float {
+            let t = min(abs((y - midY) / ry), 0.995)
+            let inner = max(1.0 - powf(t, 2.0 / e), 0.0001)
+            return hw * powf(inner, e * 0.5)
+        }
+        let segments = 24
+        let halfArc: Float = 1.62
+        // (dx out from body surface, radius, normal blend toward radial)
         let profile: [(Float, Float, Float)] = [
-            (0.030, R * 1.105, 0.15),
-            (0.026, R * 1.160, 0.55),
-            (0.006, R * 1.185, 0.78),
-            (-0.006, R * 1.155, 0.90),
-            (0.000, R * 1.105, 0.85)
+            (0.006, R * 1.100, 0.15),
+            (0.018, R * 1.155, 0.55),
+            (0.024, R * 1.185, 0.78),
+            (0.014, R * 1.170, 0.90),
+            (0.006, R * 1.120, 0.85)
         ]
         var base: [[UInt32]] = []
         for (dx, radius, radialMix) in profile {
@@ -586,7 +601,8 @@ extension MeshBuilder {
                 let angle = -halfArc + t * 2.0 * halfArc
                 let cy = cosf(angle)
                 let cz = sinf(angle)
-                let p = SIMD3<Float>(side * (hw + dx), R + cy * radius, wheelZ + cz * radius)
+                let y = R + cy * radius
+                let p = SIMD3<Float>(side * (bodySideX(y) + dx), y, wheelZ + cz * radius)
                 let radial = SIMD3<Float>(0.0, cy, cz)
                 let axis = SIMD3<Float>(side, 0.0, 0.0)
                 let n = simd_normalize(axis * (1.0 - radialMix) + radial * radialMix)
@@ -715,7 +731,9 @@ extension MeshBuilder {
         // M28: smoother rounded body loft with extra z sections that follow
         // the wheel arches, a gentle taper at nose and tail, and circular
         // wheel-arch openings cut out of the sides so the tyres sit inside.
-        let bodyExponent: Float = (kind == .pickup || kind == .van || kind == .buggy) ? 0.82 : 0.88
+        // M28: a boxy superellipse keeps the body sides upright at the wheel
+        // arches so the tyres sit inside the fenders, with soft rounded corners.
+        let bodyExponent: Float = (kind == .pickup || kind == .van || kind == .buggy) ? 0.24 : 0.27
         let axleZ = def.wheelbase * 0.5
         let archCutR = R * 1.115
         var sectionZ: [Float] = [-L, -L + 0.10, -zHull * 0.94, -zHull * 0.55, 0.0, zHull * 0.55, zHull * 0.94, L - 0.02]
@@ -746,15 +764,9 @@ extension MeshBuilder {
                 exponent: bodyExponent
             ))
         }
-        addZLoft(bodySections, ringCount: 24, color: paint, params: paintParams, exclude: { p in
-            guard abs(p.x) > hw * 0.68 else { return false }
-            for sz in [Float(-1.0), Float(1.0)] {
-                let dz = p.z - sz * axleZ
-                let dy = p.y - R
-                if dz * dz + dy * dy < archCutR * archCutR { return true }
-            }
-            return false
-        })
+        // M28: keep the loft solid and smooth; the arch opening is the dark
+        // band and lip added at each wheel, so no triangles are torn out.
+        addZLoft(bodySections, ringCount: 32, color: paint, params: paintParams, exclude: { _ in false })
         // Upright front fascia panel under the bumper.
         addRoundedBox(
             center: SIMD3<Float>(0, bottom + lowerH * 0.52, L - 0.035),
@@ -780,15 +792,15 @@ extension MeshBuilder {
         let rockerHalf = max((axleZ - R * 1.62), 0.24)
         for side in [Float(-1.0), Float(1.0)] {
             addRoundedBox(
-                center: SIMD3<Float>(side * (hw - 0.006), bottom + 0.095, 0.0),
-                size: SIMD3<Float>(0.030, 0.115, rockerHalf * 2.0), roundness: 0.4,
+                center: SIMD3<Float>(side * (hw + 0.002), bottom + 0.095, 0.0),
+                size: SIMD3<Float>(0.028, 0.115, rockerHalf * 2.0), roundness: 0.4,
                 color: dark, params: darkParams
             )
         }
-        // Wheel arches at all four corners (open body cutouts, deep wells).
+        // Wheel arches at all four corners (dark opening band and rolled lip).
         for side in [Float(-1.0), Float(1.0)] {
             for sz in [Float(-1.0), Float(1.0)] {
-                addM5WheelArch(car: car, side: side, wheelZ: sz * axleZ)
+                addM5WheelArch(car: car, side: side, wheelZ: sz * axleZ, bodyExponent: bodyExponent)
             }
         }
 

@@ -123,9 +123,11 @@ extension MeshBuilder {
                 size: SIMD3<Float>(halfWidth * 2.0, height, wallT),
                 color: wall, params: wallParams
             )
+            // M28: floor slab sits at ground level (was at half height, which
+            // blocked the shop window with a grey band across the glass).
             addBox(
-                center: SIMD3<Float>(0.0, height * 0.5, 0.0),
-                size: SIMD3<Float>(halfWidth * 2.0, 0.28, depth),
+                center: SIMD3<Float>(0.0, 0.12, 0.0),
+                size: SIMD3<Float>(halfWidth * 2.0, 0.24, depth),
                 color: wall, params: wallParams
             )
             for side in [Float(-1.0), Float(1.0)] {
