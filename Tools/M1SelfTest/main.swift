@@ -9519,8 +9519,10 @@ check(m22Pool.acquire() == m22SlotB && m22Pool.peakActive == 3 && m22Pool.totalA
       && m22Pool.totalReleases == 1,
       "M22 pool reuses the freed slot without growing")
 m22Pool.reset()
+var m22ZeroPool = M22Pool(capacity: 0)
+let m22NegPool = M22Pool(capacity: -4)
 check(m22Pool.activeCount == 0 && m22Pool.availableCount == 3 && m22Pool.peakActive == 3
-      && m22Pool.capacity == 3 && M22Pool(capacity: 0).acquire() == nil && M22Pool(capacity: -4).capacity == 0,
+      && m22Pool.capacity == 3 && m22ZeroPool.acquire() == nil && m22NegPool.capacity == 0,
       "M22 pool reset restores capacity and clamps bad capacities")
 
 // Asset catalog, atlas cells and budgets.

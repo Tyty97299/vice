@@ -665,7 +665,7 @@ enum CityPlan {
                     z: cz + corner.y, yaw: Float(k) * 0.6, scale: 1.0
                 ))
             }
-            for (k, corner) in [SIMD2<Float>(-61.5, -59.0), SIMD2<Float>(61.5, 60.0)].enumerated() {
+            for corner in [SIMD2<Float>(-61.5, -59.0), SIMD2<Float>(61.5, 60.0)] {
                 out.append(M14Placement(
                     kind: .roadWorkSign, x: cx + corner.x, y: gy, z: cz + corner.y,
                     yaw: corner.x < 0 ? -Float.pi * 0.5 : Float.pi * 0.5, scale: 1.0

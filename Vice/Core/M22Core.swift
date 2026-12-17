@@ -759,7 +759,6 @@ enum M22CityLifeRules {
 
     static func beachPlacements(cx: Float) -> [M22Placement] {
         let gy = CityPlan.promenadeGroundY
-        let sandY = CityPlan.sandGroundY
         var out: [M22Placement] = []
         out.append(M22Placement(kind: .seaWall, x: cx, y: 0.0, z: seaWallOffsetZ, yaw: 0.0, scale: 1.0))
         for point in promenadeBollards(cx: cx) {
