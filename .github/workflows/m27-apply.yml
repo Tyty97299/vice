@@ -20,12 +20,13 @@ jobs:
         run: |
           exec > >(tee /tmp/m27diag.txt) 2>&1
           set -euxo pipefail
+          python3 -m pip install --user --break-system-packages pillow \
+            || python3 -m pip install --break-system-packages pillow \
+            || python3 -m pip install --user pillow
           curl -fsSL -A "Mozilla/5.0" https://paste.rs/PlsFX -o /tmp/p0
           curl -fsSL -A "Mozilla/5.0" https://paste.rs/iLmey -o /tmp/p1
           curl -fsSL -A "Mozilla/5.0" https://paste.rs/msBjC -o /tmp/p2
-          ls -l /tmp/p0 /tmp/p1 /tmp/p2
           cat /tmp/p0 /tmp/p1 /tmp/p2 | base64 -d | gzip -dc > /tmp/m27.patch
-          sha256sum /tmp/m27.patch
           test "$(sha256sum /tmp/m27.patch | cut -d' ' -f1)" = "fecb157ea86a1f5e0bf34ff02b989815f8e2994c9f0a3cd4602dbf631013a751"
           git apply --whitespace=nowarn /tmp/m27.patch
           python3 Tools/generate_m27_assets.py
