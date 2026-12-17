@@ -1,0 +1,39 @@
+name: Apply M27 fix patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply fix patch
+        run: |
+          exec > >(tee /tmp/m27diag.txt) 2>&1
+          set -euxo pipefail
+          curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors -A "Mozilla/5.0" https://dpaste.com/877H8MZU2.txt -o /tmp/fix.b64
+          base64 -d /tmp/fix.b64 | gzip -dc > /tmp/fix.patch
+          test "$(sha256sum /tmp/fix.patch | cut -d' ' -f1)" = "386247dcc6dc05416c774e017ac0e6b8b96778768c8517e43779332004cfb334"
+          git apply --whitespace=nowarn /tmp/fix.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Tools/M1SelfTest/main.swift
+          git commit -m "[skip ci] M27: fix self-test night fill check"
+          git push
+
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m27-apply-diag
+          path: /tmp/m27diag.txt
+          if-no-files-found: ignore
