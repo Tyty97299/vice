@@ -967,7 +967,7 @@ extension MeshBuilder {
         addRoundedBox(
             center: SIMD3<Float>(0, belt + 0.035, -zNose * 0.90),
             size: SIMD3<Float>(hw * 1.46, 0.032, 0.12), roundness: 0.35,
-            color: paintDark, params: car.paintDarkParams
+            color: car.paintDark, params: car.paintDarkParams
         )
         addRoundedBox(
             center: SIMD3<Float>(0, belt - 0.04, -(car.L - 0.215)),
@@ -994,6 +994,8 @@ extension MeshBuilder {
         let wT = hw * 0.80
         let zFT = zFront - insetFront
         let zRT = zRear + insetRear
+        let midZ = (zFront + zRear) * 0.5
+        let midZT = (zFT + zRT) * 0.5
         // Flat roof panel.
         addRoundedBox(
             center: SIMD3<Float>(0, yRoof + 0.020, (zFT + zRT) * 0.5),
