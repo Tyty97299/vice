@@ -62,8 +62,9 @@ extension MeshBuilder {
 
     // MARK: - Signs
 
-    /// Places block letters as thin boxes on a wall. The text reads left to
-    /// right in +X and faces -Z (the storefront front plane).
+    /// Places block letters as thin boxes on a wall. The text faces -Z (the
+    /// storefront front plane); seen from -Z, screen right is world -X, so the
+    /// glyphs advance toward -X to read left to right.
     mutating func addM7SignText(
         _ text: String,
         centerX: Float,
@@ -77,7 +78,7 @@ extension MeshBuilder {
         guard !characters.isEmpty else { return }
         let advance = cell * 6.0
         let totalWidth = Float(characters.count - 1) * advance + cell * 5.0
-        let startX = centerX - totalWidth * 0.5
+        let startX = centerX + totalWidth * 0.5
         // startX is the left edge of the first glyph cell.
         let topY = centerY + cell * 3.5
         for (charIndex, character) in characters.enumerated() {
@@ -86,7 +87,7 @@ extension MeshBuilder {
                 let rowChars = Array(rows[row])
                 guard rowChars.count == 5 else { continue }
                 for col in 0..<5 where rowChars[col] == "1" {
-                    let x = startX + Float(charIndex) * advance + (Float(col) + 0.5) * cell
+                    let x = startX - Float(charIndex) * advance - (Float(col) + 0.5) * cell
                     let y = topY - (Float(row) + 0.5) * cell
                     addBox(
                         center: SIMD3<Float>(x, y, z),

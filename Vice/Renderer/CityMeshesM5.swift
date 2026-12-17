@@ -415,8 +415,8 @@ extension MeshBuilder {
     mutating func addM5Wheel() {
         let tyre = SIMD3<Float>(0.020, 0.023, 0.028)
         let tyreParams = SIMD4<Float>(0.02, 0.86, 0.0, 0.0)
-        let silver = SIMD3<Float>(0.70, 0.73, 0.77)
-        let silverParams = SIMD4<Float>(0.92, 0.18, 0.0, 0.0)
+        let silver = SIMD3<Float>(0.56, 0.59, 0.63)
+        let silverParams = SIMD4<Float>(0.80, 0.30, 0.0, 0.0)
         let gunmetal = SIMD3<Float>(0.14, 0.15, 0.17)
         let gunmetalParams = SIMD4<Float>(0.82, 0.32, 0.0, 0.0)
         addXLoft([
@@ -429,43 +429,43 @@ extension MeshBuilder {
         ], ringCount: 24, color: tyre, params: tyreParams)
         // Alloy rim barrel and lips.
         addXLoft([
-            XLoftSection(x: -0.505, cy: 0, cz: 0, ry: 0.72, rz: 0.72, exponent: 0.96),
-            XLoftSection(x: -0.47, cy: 0, cz: 0, ry: 0.67, rz: 0.67, exponent: 0.96),
-            XLoftSection(x: -0.20, cy: 0, cz: 0, ry: 0.62, rz: 0.62, exponent: 0.96),
-            XLoftSection(x: 0.20, cy: 0, cz: 0, ry: 0.62, rz: 0.62, exponent: 0.96),
-            XLoftSection(x: 0.47, cy: 0, cz: 0, ry: 0.67, rz: 0.67, exponent: 0.96),
-            XLoftSection(x: 0.505, cy: 0, cz: 0, ry: 0.72, rz: 0.72, exponent: 0.96)
+            XLoftSection(x: -0.505, cy: 0, cz: 0, ry: 0.63, rz: 0.63, exponent: 0.96),
+            XLoftSection(x: -0.47, cy: 0, cz: 0, ry: 0.585, rz: 0.585, exponent: 0.96),
+            XLoftSection(x: -0.20, cy: 0, cz: 0, ry: 0.545, rz: 0.545, exponent: 0.96),
+            XLoftSection(x: 0.20, cy: 0, cz: 0, ry: 0.545, rz: 0.545, exponent: 0.96),
+            XLoftSection(x: 0.47, cy: 0, cz: 0, ry: 0.585, rz: 0.585, exponent: 0.96),
+            XLoftSection(x: 0.505, cy: 0, cz: 0, ry: 0.63, rz: 0.63, exponent: 0.96)
         ], ringCount: 22, color: silver, params: silverParams)
         // Dark wheel face dish and brake disc.
         for side in [Float(-1.0), Float(1.0)] {
             addXLoft([
-                XLoftSection(x: side * 0.475, cy: 0, cz: 0, ry: 0.625, rz: 0.625, exponent: 0.98),
-                XLoftSection(x: side * 0.505, cy: 0, cz: 0, ry: 0.60, rz: 0.60, exponent: 0.98)
+                XLoftSection(x: side * 0.475, cy: 0, cz: 0, ry: 0.555, rz: 0.555, exponent: 0.98),
+                XLoftSection(x: side * 0.505, cy: 0, cz: 0, ry: 0.53, rz: 0.53, exponent: 0.98)
             ], ringCount: 20, color: gunmetal, params: gunmetalParams)
             // Five broad alloy spokes on each face.
             for k in 0..<5 {
                 let angle = Float(k) * (2.0 * Float.pi / 5.0) + 0.12
                 let radial = SIMD3<Float>(0.0, cosf(angle), sinf(angle))
                 let tangent = SIMD3<Float>(0.0, -sinf(angle), cosf(angle))
-                let center = SIMD3<Float>(side * 0.515, 0.0, 0.0) + radial * 0.405
+                let center = SIMD3<Float>(side * 0.515, 0.0, 0.0) + radial * 0.345
                 addOrientedBox(
                     center: center, axisX: SIMD3<Float>(1, 0, 0), axisY: radial, axisZ: tangent,
-                    halfX: 0.045, halfY: 0.235, halfZ: 0.052, color: silver, params: silverParams
+                    halfX: 0.045, halfY: 0.195, halfZ: 0.052, color: silver, params: silverParams
                 )
                 addOrientedBox(
                     center: center + SIMD3<Float>(side * 0.036, 0.0, 0.0), axisX: SIMD3<Float>(1, 0, 0), axisY: radial, axisZ: tangent,
-                    halfX: 0.018, halfY: 0.205, halfZ: 0.030, color: silver * 0.86, params: silverParams
+                    halfX: 0.018, halfY: 0.170, halfZ: 0.030, color: silver * 0.86, params: silverParams
                 )
             }
             // Centre cap and five lug nuts.
             addXLoft([
-                XLoftSection(x: side * 0.49, cy: 0, cz: 0, ry: 0.215, rz: 0.215, exponent: 0.98),
-                XLoftSection(x: side * 0.545, cy: 0, cz: 0, ry: 0.175, rz: 0.175, exponent: 0.98)
+                XLoftSection(x: side * 0.49, cy: 0, cz: 0, ry: 0.19, rz: 0.19, exponent: 0.98),
+                XLoftSection(x: side * 0.545, cy: 0, cz: 0, ry: 0.155, rz: 0.155, exponent: 0.98)
             ], ringCount: 18, color: silver, params: silverParams)
             for k in 0..<5 {
                 let angle = Float(k) * (2.0 * Float.pi / 5.0)
                 addEllipsoid(
-                    center: SIMD3<Float>(side * 0.55, cosf(angle) * 0.115, sinf(angle) * 0.115),
+                    center: SIMD3<Float>(side * 0.55, cosf(angle) * 0.10, sinf(angle) * 0.10),
                     radii: SIMD3<Float>(0.022, 0.035, 0.035), rings: 5, sectors: 8, color: gunmetal, params: gunmetalParams
                 )
             }
@@ -594,8 +594,8 @@ extension MeshBuilder {
             leatherParams = SIMD4<Float>(0.0, 0.66, 0.0, 0.0)
         }
         let belt = bottom + lowerH * 0.96
-        let chrome = SIMD3<Float>(0.78, 0.80, 0.83)
-        let chromeParams = SIMD4<Float>(0.95, 0.10, 0.0, 0.0)
+        let chrome = SIMD3<Float>(0.62, 0.65, 0.68)
+        let chromeParams = SIMD4<Float>(0.85, 0.30, 0.0, 0.0)
         let dark = SIMD3<Float>(0.028, 0.031, 0.036)
         let darkParams = SIMD4<Float>(0.15, 0.62, 0.0, 0.0)
         // M24: darker, richer tinted glass.

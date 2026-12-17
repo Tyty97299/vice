@@ -614,6 +614,27 @@ enum M24SnapshotCatalog {
         return nil
     }
 
+    /// Returns a sign-free side face of the same building (perpendicular to
+    /// the front), so material shots never land on a building sign.
+    static func sideFacade(style: BuildingStyle) -> (point: SIMD3<Float>, normal: SIMD3<Float>, tangent: SIMD3<Float>, building: CityBuildingSpec)? {
+        guard let found = findBuilding(style: style),
+              let front = buildingFacade(col: found.col, row: found.row, buildingIndex: found.index) else {
+            return nil
+        }
+        let b = front.building
+        let point: SIMD3<Float>
+        let normal: SIMD3<Float>
+        if abs(front.normal.z) > 0.5 {
+            point = SIMD3<Float>(b.centerX + b.width * 0.5, CityPlan.blockGroundY, b.centerZ)
+            normal = SIMD3<Float>(1.0, 0.0, 0.0)
+        } else {
+            point = SIMD3<Float>(b.centerX, CityPlan.blockGroundY, b.centerZ + b.depth * 0.5)
+            normal = SIMD3<Float>(0.0, 0.0, 1.0)
+        }
+        let tangent = SIMD3<Float>(normal.z, 0.0, -normal.x)
+        return (point: point, normal: normal, tangent: tangent, building: b)
+    }
+
     // MARK: Builders
 
     private struct DistrictAnchor {
@@ -798,11 +819,11 @@ enum M24SnapshotCatalog {
         let midday = timesOfDay[2]
         let golden = timesOfDay[4]
         let night = timesOfDay[7]
-        let stuccoFacade = facadePoint(style: .artDeco)
-        let concreteFacade = facadePoint(style: .modern)
-        let glassFacade = facadePoint(style: .artDeco)
+        let stuccoFacade = sideFacade(style: .artDeco)
+        let concreteFacade = sideFacade(style: .modern)
+        let glassFacade = sideFacade(style: .artDeco)
         let metalLamp = M24HeroProp(
-            prototype: CityProto.lamp, x: -25.0, y: 0.16, z: -466.0, yaw: 0.0, scale: 1.0
+            prototype: CityProto.lamp, x: -48.0, y: 0.05, z: -490.5, yaw: 0.0, scale: 1.0
         )
         let woodBench = M24HeroProp(
             prototype: CityProto.bench, x: -21.0, y: 0.16, z: -470.0, yaw: 0.3, scale: 1.0
@@ -812,37 +833,37 @@ enum M24SnapshotCatalog {
         materialSpecs.append(("asphalt", SIMD3<Float>(0.0, 1.35, -310.0), SIMD3<Float>(0.0, 0.0, -303.0), 55.0, [], [], []))
         // 1 sidewalk: the block-corner sidewalk strip east of the (-75, -375) block.
         materialSpecs.append(("sidewalk", SIMD3<Float>(-9.2, 1.5, -348.0), SIMD3<Float>(-9.6, 0.16, -344.0), 55.0, [], [], []))
-        // 2 stucco: art deco facade at 6 m.
+        // 2 stucco: art deco window bay on a sign-free side face at 5.5 m.
         if let f = stuccoFacade {
-            let cam = f.point + f.normal * 6.0 + SIMD3<Float>(0.0, 4.8, 0.0)
-            let tgt = f.point + f.normal * 0.05 + SIMD3<Float>(0.0, 4.8, 0.0)
-            materialSpecs.append(("stucco", cam, tgt, 55.0, [], [], []))
-        } else {
-            materialSpecs.append(("stucco", SIMD3<Float>(0.0, 4.8, -322.0), SIMD3<Float>(0.0, 4.8, -310.0), 55.0, [], [], []))
-        }
-        // 3 concrete: modern facade at 7 m.
-        if let f = concreteFacade {
-            let cam = f.point + f.normal * 7.0 + SIMD3<Float>(0.0, 5.2, 0.0)
+            let cam = f.point + f.normal * 5.5 + SIMD3<Float>(0.0, 5.2, 0.0)
             let tgt = f.point + f.normal * 0.05 + SIMD3<Float>(0.0, 5.2, 0.0)
-            materialSpecs.append(("concrete", cam, tgt, 55.0, [], [], []))
+            materialSpecs.append(("stucco", cam, tgt, 46.0, [], [], []))
         } else {
-            materialSpecs.append(("concrete", SIMD3<Float>(0.0, 5.2, -330.0), SIMD3<Float>(0.0, 5.2, -318.0), 55.0, [], [], []))
+            materialSpecs.append(("stucco", SIMD3<Float>(0.0, 5.2, -322.0), SIMD3<Float>(0.0, 5.2, -310.0), 46.0, [], [], []))
         }
-        // 4 stone: sea wall north face on the promenade.
-        materialSpecs.append(("stone", SIMD3<Float>(-30.0, 1.35, -481.6), SIMD3<Float>(-30.0, 0.55, -486.0), 50.0, [], [], []))
-        // 5 glass: upper-floor window of an art deco facade.
-        if let f = glassFacade {
-            let windowPoint = f.point + f.tangent * 6.4 + SIMD3<Float>(0.0, 5.4, 0.0)
-            let cam = windowPoint + f.normal * 3.0
-            materialSpecs.append(("glass", cam, windowPoint, 50.0, [], [], []))
+        // 3 concrete: modern window band on a sign-free side face at 8 m.
+        if let f = concreteFacade {
+            let cam = f.point + f.normal * 8.0 + f.tangent * 4.6 + SIMD3<Float>(0.0, 5.2, 0.0)
+            let tgt = f.point + f.normal * 0.05 + f.tangent * 4.6 + SIMD3<Float>(0.0, 5.2, 0.0)
+            materialSpecs.append(("concrete", cam, tgt, 50.0, [], [], []))
         } else {
-            materialSpecs.append(("glass", SIMD3<Float>(0.0, 5.4, -330.0), SIMD3<Float>(0.0, 5.4, -318.0), 50.0, [], [], []))
+            materialSpecs.append(("concrete", SIMD3<Float>(0.0, 5.2, -330.0), SIMD3<Float>(0.0, 5.2, -318.0), 50.0, [], [], []))
+        }
+        // 4 stone: sunlit sea wall face seen from the sand at 3 m.
+        materialSpecs.append(("stone", SIMD3<Float>(-19.0, 1.10, -488.9), SIMD3<Float>(-19.0, 0.62, -486.2), 44.0, [], [], []))
+        // 5 glass: upper-floor window of an art deco side face at 3 m.
+        if let f = glassFacade {
+            let cam = f.point + f.normal * 3.0 + SIMD3<Float>(0.0, 5.2, 0.0)
+            let tgt = f.point + f.normal * 0.05 + SIMD3<Float>(0.0, 5.2, 0.0)
+            materialSpecs.append(("glass", cam, tgt, 46.0, [], [], []))
+        } else {
+            materialSpecs.append(("glass", SIMD3<Float>(0.0, 5.2, -330.0), SIMD3<Float>(0.0, 5.2, -318.0), 46.0, [], [], []))
         }
         // 6 car paint: deep red coupe on the beach road, lit from the north.
         let heroCar = M24HeroCar(x: -30.0, z: -453.5, y: 0.0, yaw: 1.5708, kind: 0)
         materialSpecs.append(("carPaint", SIMD3<Float>(-30.0, 1.15, -449.3), SIMD3<Float>(-30.0, 0.72, -453.5), 48.0, [heroCar], [], []))
         // 7 metal: promenade lamp post at 2 m.
-        materialSpecs.append(("metal", SIMD3<Float>(-23.4, 1.35, -464.4), SIMD3<Float>(-25.0, 1.5, -466.0), 50.0, [], [], [metalLamp]))
+        materialSpecs.append(("metal", SIMD3<Float>(-46.0, 2.3, -488.6), SIMD3<Float>(-48.0, 3.4, -490.5), 52.0, [], [], [metalLamp]))
         // 8 wood: bench at 2 m.
         materialSpecs.append(("wood", SIMD3<Float>(-19.4, 0.95, -468.4), SIMD3<Float>(-21.0, 0.55, -470.0), 50.0, [], [], [woodBench]))
         for spec in materialSpecs {
@@ -870,7 +891,7 @@ enum M24SnapshotCatalog {
         let streetCrowd4 = crowd(center: SIMD3<Float>(0.8, 0.0, -313.5), count: 4, seed: 15, camera: streetCam, radius: 0.8)
         let debugSpecs: [(String, Float, Float, SIMD3<Float>, SIMD3<Float>, [M24HeroCar], [M24HeroPed])] = [
             ("shadows", midday, 0.0, streetCam, streetTarget, streetCars, streetCrowd4),
-            ("ssao", midday, 0.0, streetCam, streetTarget, streetCars, streetCrowd4),
+            ("ssao", midday, 0.0, shopCam, shopTarget, [], shopCrowd4),
             ("bloom", night, 0.0, shopCam, shopTarget, [], shopCrowd3),
             ("reflections", night, 0.25, streetCam, streetTarget, streetCars, streetCrowd4),
             ("envReflections", midday, 0.0, streetCam, streetTarget, streetCars, streetCrowd4),
@@ -1004,9 +1025,9 @@ enum M24SnapshotCatalog {
         // 6. Close cameras.
         // 6a. Building front with a small group at the entrance.
         if let f = stuccoFacade {
-            let cam = f.point + f.normal * 9.0 + SIMD3<Float>(0.0, 5.2, 0.0)
-            let tgt = f.point + f.normal * 0.05 + SIMD3<Float>(0.0, 6.8, 0.0)
-            let shopFront = f.point + f.normal * 2.0
+            let cam = f.point + f.normal * 8.5 + SIMD3<Float>(0.0, 5.0, 0.0)
+            let tgt = f.point + f.normal * 0.05 + f.tangent * 1.8 + SIMD3<Float>(0.0, 6.0, 0.0)
+            let shopFront = f.point + f.normal * 1.6
             func frontPed(_ offset: Float, _ style: Int, _ tint: SIMD3<Float>) -> M24HeroPed {
                 let px = shopFront.x + f.tangent.x * offset
                 let pz = shopFront.z + f.tangent.z * offset
@@ -1021,7 +1042,7 @@ enum M24SnapshotCatalog {
             out.append(makeShot(
                 index: index, name: "close_building", group: "closeUp", district: "closeUp",
                 focus: "building", timeOfDay: midday, rain: 0.0, camera: cam, target: tgt,
-                fov: 55.0, peds: peds
+                fov: 62.0, peds: peds
             ))
         } else {
             out.append(makeShot(
@@ -1051,23 +1072,23 @@ enum M24SnapshotCatalog {
         ))
         index += 1
         // 6d. Crowd at about 3 m.
-        let crowdCam = SIMD3<Float>(-30.0, 1.65, -466.0)
-        let crowdPeds = crowd(center: SIMD3<Float>(-30.0, 0.16, -461.8), count: 6, seed: 32, camera: crowdCam, radius: 0.55)
+        let crowdCam = SIMD3<Float>(-44.0, 1.65, -493.0)
+        let crowdPeds = crowd(center: SIMD3<Float>(-44.0, 0.05, -497.4), count: 6, seed: 32, camera: crowdCam, radius: 0.55)
         out.append(makeShot(
             index: index, name: "close_crowd3m", group: "closeUp", district: "closeUp",
             focus: "crowd3m", timeOfDay: midday, rain: 0.0,
-            camera: crowdCam, target: SIMD3<Float>(-30.0, 1.1, -462.0),
-            fov: 48.0, peds: crowdPeds
+            camera: crowdCam, target: SIMD3<Float>(-44.0, 1.1, -497.0),
+            fov: 46.0, peds: crowdPeds
         ))
         index += 1
         // 6e. Bench at 2 m.
         let closeBench = M24HeroProp(
-            prototype: CityProto.bench, x: -24.0, y: 0.16, z: -466.0, yaw: 0.25, scale: 1.0
+            prototype: CityProto.bench, x: -18.0, y: 0.16, z: -482.2, yaw: 0.15, scale: 1.0
         )
         out.append(makeShot(
             index: index, name: "close_lampBench2m", group: "closeUp", district: "closeUp",
-            focus: "lampBench2m", timeOfDay: timesOfDay[6], rain: 0.0,
-            camera: SIMD3<Float>(-25.4, 1.35, -464.5), target: SIMD3<Float>(-24.0, 0.95, -466.0),
+            focus: "lampBench2m", timeOfDay: golden, rain: 0.0,
+            camera: SIMD3<Float>(-19.6, 1.3, -480.4), target: SIMD3<Float>(-18.0, 0.92, -482.0),
             fov: 50.0, props: [closeBench]
         ))
         index += 1

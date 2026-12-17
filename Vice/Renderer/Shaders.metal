@@ -1265,10 +1265,10 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         float4 paintNR = m21CarPaintNormalRough.sample(m21PaintSampler, paintUV);
         float3 paintN = paintNR.xyz * 2.0 - 1.0;
         float3 carORM = m23CarPaintORM.sample(m21PaintSampler, paintUV).rgb;
-        normal = normalize(normal + float3(paintN.x, 0.0, paintN.y) * 0.35 * metallic);
+        normal = normalize(normal + float3(paintN.x, 0.0, paintN.y) * 0.12 * metallic);
         ao = carORM.r;
         metallic = carORM.b;
-        roughness = clamp(mix(roughness, carORM.g, 0.45), 0.045, 1.0);
+        roughness = clamp(mix(roughness, max(carORM.g, 0.10), 0.40), 0.07, 1.0);
         clearcoat = min(clearcoat * 1.28 + 0.10 + 0.18 * metallic, 1.0);
         baseColor *= 1.035;
     }

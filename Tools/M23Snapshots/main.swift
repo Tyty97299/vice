@@ -418,7 +418,7 @@ final class M23SnapshotRenderer {
         let sunElev = DayNightCycle.sunElevation(atTime: timeOfDay)
         let rain = shot.rain
         let wetness = rain * 0.85
-        let cloudCover = rain * 0.5
+        let cloudCover = min(rain * 0.5 + 0.24, 0.75)
         let sky = DayNightCycle.state(atTime: timeOfDay)
         let keyDirection = simd_normalize(sky.keyDirection)
         let sunDirection = simd_normalize(sky.sunDirection)
@@ -571,7 +571,7 @@ final class M23SnapshotRenderer {
             grouped[CityProto.car(kindIndex: car.kind), default: []].append(body)
             let shadowMatrix = CityPlan.yawTransform(
                 position: SIMD3<Float>(car.x, car.y + 0.014, car.z), yaw: car.yaw,
-                scale: SIMD3<Float>(def.halfWidth * 2.15, 1.0, def.halfLength * 2.05)
+                scale: SIMD3<Float>(def.halfWidth * 1.72, 1.0, def.halfLength * 1.66)
             )
             grouped[M14PropKind.contactShadow.prototypeIndex, default: []].append(shadowMatrix)
             let bodyHalfW = def.halfWidth * 0.86
@@ -937,13 +937,12 @@ final class M23SnapshotRenderer {
         if !(targetExposure > 0.01) || !(targetExposure < 64.0) {
             targetExposure = 1.0
         }
-        // M24: keep the metered exposure inside the calibrated band so close
-        // subjects neither blow out nor crush; night shots stay brighter.
-        if night > 0.5 {
-            targetExposure = min(max(targetExposure, 0.62), 1.35)
-        } else {
-            targetExposure = min(max(targetExposure, 0.40), 0.80)
-        }
+        // M24: a fixed time-of-day exposure curve keeps the look consistent
+        // across shots: bright daylight, a short dusk ramp and a low night
+        // exposure so emissives and bloom read without blowing out.
+        let m24Night = min(max(night, 0.0), 1.0)
+        let m24Knob = 1.0 - powf(1.0 - m24Night, 2.2)
+        targetExposure = 0.46 * (1.0 - m24Knob) + 0.17 * m24Knob
 
         // MARK: Frame 2 - seed the target exposure, tone map and read back.
         guard let toneBuffer = queue.makeCommandBuffer() else {
