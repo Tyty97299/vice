@@ -903,9 +903,11 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     constexpr sampler m23RepeatSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat, max_anisotropy(8));
     constexpr sampler m23ClampSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(8));
     constexpr sampler m23EnvSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
-    bool detailAllowed = !(materialFlag > 2.5 && materialFlag < 4.5)
+    bool detailAllowed = !(materialFlag > 1.5 && materialFlag < 2.5)
+        && !(materialFlag > 2.5 && materialFlag < 4.5)
         && !(materialFlag > 7.5 && materialFlag < 8.5)
         && !(materialFlag > 8.5 && materialFlag < 9.5)
+        && !(materialFlag > 10.5 && materialFlag < 11.5)
         && !(materialFlag > 16.5 && materialFlag < 18.5)
         && !(materialFlag > 24.5 && materialFlag < 25.5)
         && !(materialFlag > 27.5 && materialFlag < 28.5)
@@ -973,17 +975,18 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float3 shallowWater = float3(0.050, 0.42, 0.40);
             baseColor = mix(deepWater, shallowWater, smoothstep(0.58, 0.985, shore));
             float foamPhase = 0.5 + 0.5 * sin(time * 0.55 + in.worldPosition.x * 0.18);
-            float foamLace = fbmNoise(in.worldPosition.xz * float2(0.34, 1.05) + float2(time * 0.09, -time * 0.18));
-            float foamLace2 = fbmNoise(in.worldPosition.xz * float2(0.95, 2.25) + float2(-time * 0.07, time * 0.11));
-            float foamLine = shore + 0.010 * foamPhase + 0.014 * (foamLace - 0.5);
-            float foamEdge = smoothstep(0.982, 0.994, foamLine) * (1.0 - smoothstep(1.000, 1.014, foamLine));
-            float foamTrail = smoothstep(0.962, 0.982, shore + 0.008 * foamPhase) * (1.0 - smoothstep(0.982, 0.996, shore));
-            float foamLaceMask = smoothstep(0.42, 0.68, foamLace) * smoothstep(0.30, 0.66, foamLace2);
-            float foamSoft = smoothstep(0.955, 0.990, shore) * foamLaceMask * 0.22;
-            float foam = saturate(foamEdge * (0.30 + 0.70 * foamLaceMask)
-                + foamTrail * (0.15 + 0.55 * foamLaceMask) + foamSoft);
-            foam *= 1.0 - smoothstep(1.002, 1.020, shore);
-            baseColor = mix(baseColor, float3(0.88, 0.94, 0.94), foam * 0.88);
+            float foamLace = fbmNoise(in.worldPosition.xz * float2(1.15, 1.75) + float2(time * 0.06, -time * 0.12));
+            float foamLace2 = fbmNoise(in.worldPosition.xz * float2(3.4, 4.6) + float2(-time * 0.05, time * 0.08));
+            float foamMask = smoothstep(0.46, 0.64, foamLace) * smoothstep(0.40, 0.62, foamLace2);
+            // Seaward distance in metres from the shared curved waterline.
+            float seaDist = (-552.0 + m28ShoreOffset) - in.worldPosition.z;
+            float edgeN = seaDist + 0.10 * (foamPhase - 0.5) + 0.14 * (foamLace - 0.5);
+            float foamEdge = smoothstep(0.02, 0.10, edgeN) * (1.0 - smoothstep(0.30, 0.72, edgeN));
+            float foamTrail = smoothstep(0.55, 0.95, edgeN) * (1.0 - smoothstep(0.95, 1.50, edgeN));
+            float foamSoft = smoothstep(0.15, 0.50, edgeN) * (1.0 - smoothstep(0.60, 1.10, edgeN)) * foamMask * 0.20;
+            float foam = saturate(foamEdge * (0.30 + 0.70 * foamMask)
+                + foamTrail * (0.12 + 0.55 * foamMask) + foamSoft);
+            baseColor = mix(baseColor, float3(0.90, 0.95, 0.95), foam * 0.92);
             float waveA = fbmNoise(in.worldPosition.xz * 0.16 + float2(time * 0.09, 0.0));
             float waveB = fbmNoise(in.worldPosition.xz * 0.33 - float2(0.0, time * 0.10));
             float waveFade = 1.0 - smoothstep(0.82, 1.0, shore);
@@ -1245,9 +1248,12 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float m28SandLocalX = wp.x - m28SandChunkCx;
             float m28SandPhase = m28SandLocalX * 0.041887902;
             float m28SandShoreOff = 3.2 * sin(m28SandPhase + 0.35) + 1.6 * sin(2.0 * m28SandPhase + 1.9);
-            float sandShore = 1.0 + (wp.z - (-552.0 + m28SandShoreOff)) / 60.0;
-            float wetBand = smoothstep(0.962, 1.006, sandShore);
-            float dryTint = smoothstep(0.80, 0.99, sandShore) * (1.0 - smoothstep(1.0, 1.09, sandShore));
+            float m28SandShoreZ = -552.0 + m28SandShoreOff;
+            // M28: the wet band is a narrow strip 0...2 m landward of the
+            // curved waterline, so dry sand stays pale and the edge reads dark.
+            float wetDist = wp.z - m28SandShoreZ;
+            float wetBand = smoothstep(0.02, 0.26, wetDist) * (1.0 - smoothstep(1.2, 2.3, wetDist));
+            float dryTint = smoothstep(1.8, 2.6, wetDist);
             baseColor = mix(baseColor, float3(0.72, 0.62, 0.45), 0.58);
             baseColor *= 0.95 + 0.07 * drift + 0.015 * ripple + 0.010 * grain;
             baseColor *= 0.97 + 0.05 * dune;
