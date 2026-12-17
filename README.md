@@ -35,9 +35,14 @@ are invented Marisol names; no real brands, logos or characters are used.
 - **Texture pipeline**: `M21TextureLibrary.swift` loads textures with
 `MTKTextureLoader`, sRGB for colour and emissive maps, linear for normal and
 roughness maps, generated mipmaps and private GPU storage. `Tools/cook_m21_assets.py`
-cooks ASTC PVR files in CI and keeps the source PNG as fallback. The world
+cooks ASTC KTX/PVR files in CI and keeps the source PNG as fallback. The world
 texture budget is 24 MB on Low, 40 MB on Medium, 64 MB on High and 80 MB on
 Ultra; the IPA target is 80 MB and the hard cap is 150 MB.
+- **UI integration**: the HUD cash, bank, health, armour and weapon chips
+load the 15 Marisol icons from `M21Assets/source`; the phone uses the Marisol
+wallpaper behind its tabs and the tab icons, and both minimaps draw the
+Marisol city map under their live roads and markers. Storefronts, posters,
+billboards, plates and signs ride on the M21 world atlas.
 - **Vehicles and street materials**: car paint gains a clearcoat layer and
 flake normal/roughness map. Wheels spin and steer, brake lights and
 headlights gain night glow and longer beams, and worn road, curb, sidewalk,

@@ -23,6 +23,18 @@ enum HUDMoney {
     }
 }
 
+/// M21 UI art loaded from the bundled Marisol asset folder. Falls back to an
+/// asset-catalog image when the folder copy is absent.
+enum M21UIAssets {
+    static func image(_ name: String) -> UIImage? {
+        if let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "M21Assets/source"),
+           let image = UIImage(contentsOfFile: url.path) {
+            return image
+        }
+        return UIImage(named: name)
+    }
+}
+
 enum M7Style {
     static let cyan = UIColor(red: 0.42, green: 0.88, blue: 1.0, alpha: 1.0)
     static let gold = UIColor(red: 1.0, green: 0.80, blue: 0.30, alpha: 1.0)
@@ -188,8 +200,8 @@ final class M7GlassCardView: UIView {
 /// Top-right cash balance with a floating "+$X" popup on every gain.
 final class CashHUDView: UIView {
     private let card = M7GlassCardView(frame: .zero, style: .systemUltraThinMaterialDark)
-    private let cashIcon = UIImageView(image: UIImage(named: "M15IconCash"))
-    private let bankIcon = UIImageView(image: UIImage(named: "M15IconBank"))
+    private let cashIcon = UIImageView(image: M21UIAssets.image("M21IconCash"))
+    private let bankIcon = UIImageView(image: M21UIAssets.image("M21IconBank"))
     private let amountLabel = M7Style.label("$0", size: 17, weight: .heavy, color: M7Style.mint, mono: true, alignment: .right)
     private let bankLabel = M7Style.label("BANK $0", size: 9.5, weight: .heavy, color: M7Style.cyan, mono: true, alignment: .right)
     private let popupLabel = M7Style.label("", size: 14, weight: .heavy, color: M7Style.mint, mono: true, alignment: .right)

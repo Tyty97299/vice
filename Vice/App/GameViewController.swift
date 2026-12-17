@@ -2571,6 +2571,11 @@ final class MinimapView: UIView {
             }
         }
 
+        // M21 Marisol minimap art under the live road grid and blips.
+        if let mapArt = M21UIAssets.image("M21MinimapCity") {
+            mapArt.draw(in: mapRect, blendMode: .normal, alpha: 0.62)
+        }
+
         // Road grid with dark outer road edges, lighter asphalt and a dashed
         // centre line so the road network reads at a glance.
         let gridTop = point(0, CityPlan.halfExtent).y

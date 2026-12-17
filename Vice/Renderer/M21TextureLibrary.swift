@@ -98,6 +98,8 @@ final class M21TextureLibrary {
         var loaded: MTLTexture?
 
         if let cookedURL = bundle.url(
+            forResource: name, withExtension: "ktx", subdirectory: "M21Assets/cooked"
+        ) ?? bundle.url(
             forResource: name, withExtension: "pvr", subdirectory: "M21Assets/cooked"
         ) {
             loaded = try? loader.newTexture(

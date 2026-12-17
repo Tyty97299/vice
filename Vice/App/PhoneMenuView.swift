@@ -58,6 +58,10 @@ final class PhoneMapView: UIView {
         // Land base.
         ctx.setFillColor(UIColor(red: 0.060, green: 0.105, blue: 0.165, alpha: 1.0).cgColor)
         ctx.fill(mapRect)
+        // M21 Marisol minimap art under the live roads and markers.
+        if let mapArt = M21UIAssets.image("M21MinimapCity") {
+            mapArt.draw(in: mapRect, blendMode: .normal, alpha: 0.58)
+        }
 
         // Ocean, sand and promenade bands along the south edge.
         let yOcean = mapPoint(0.0, CityPlan.shoreMinZ).y
@@ -1397,6 +1401,7 @@ final class PhoneMenuView: UIView {
 
     private let dimView = UIView()
     private let phoneCard = M7GlassCardView(frame: .zero, style: .systemUltraThinMaterialDark)
+    private let wallpaperView = UIImageView(image: M21UIAssets.image("M21WallpaperSunset"))
     private let titleLabel = M7Style.label("", size: 17, weight: .heavy, color: .white)
     private let clockLabel = M7Style.label("PAUSED · 00:00", size: 8.5, weight: .heavy, color: M7Style.cyan, mono: true)
     private let statusLabel = M7Style.label("", size: 10, weight: .semibold, color: M7Style.mint, alignment: .right)
@@ -1429,6 +1434,14 @@ final class PhoneMenuView: UIView {
 
         phoneCard.cornerRadius = 32
         addSubview(phoneCard)
+        wallpaperView.translatesAutoresizingMaskIntoConstraints = false
+        wallpaperView.contentMode = .scaleAspectFill
+        wallpaperView.clipsToBounds = true
+        wallpaperView.alpha = 0.18
+        wallpaperView.isUserInteractionEnabled = false
+        wallpaperView.layer.cornerRadius = 32
+        wallpaperView.layer.cornerCurve = .continuous
+        phoneCard.addSubview(wallpaperView)
 
         titleLabel.attributedText = NSAttributedString(
             string: "VICE PHONE",
@@ -1461,15 +1474,15 @@ final class PhoneMenuView: UIView {
 
         let tabTitles = ["MAP", "MISSIONS", "MONEY", "WEAPONS", "OUTFITS", "GRAPHICS", "AUDIO", "SETTINGS"]
         let tabIcons = [
-            "M15IconPhoneMap", "M15IconPhoneMissions", "M15IconPhoneMoney", "M15IconPhoneWeapons",
-            "M15IconPhoneOutfits", "M15IconPhoneGraphics", "M15IconPhoneAudio", "M15IconPhoneSettings"
+            "M21IconPhoneMap", "M21IconPhoneMissions", "M21IconPhoneMoney", "M21IconPhoneWeapons",
+            "M21IconPhoneOutfits", "M21IconPhoneGraphics", "M21IconPhoneAudio", "M21IconPhoneSettings"
         ]
         for (index, title) in tabTitles.enumerated() {
             let button = UIButton(type: .system)
             button.translatesAutoresizingMaskIntoConstraints = false
             button.setTitle(title, for: .normal)
             let iconSize = CGFloat(M18ReviewRules.tabIconPointSize)
-            let tabIcon = UIImage(named: tabIcons[index])?.preparingThumbnail(of: CGSize(width: iconSize, height: iconSize))?.withRenderingMode(.alwaysOriginal)
+            let tabIcon = M21UIAssets.image(tabIcons[index])?.preparingThumbnail(of: CGSize(width: iconSize, height: iconSize))?.withRenderingMode(.alwaysOriginal)
             button.setImage(tabIcon, for: .normal)
             button.imageView?.contentMode = .scaleAspectFit
             button.titleLabel?.font = UIFont.systemFont(ofSize: 9, weight: .heavy)
@@ -1507,6 +1520,11 @@ final class PhoneMenuView: UIView {
         }
 
         viceActivateConstraints([
+            wallpaperView.leadingAnchor.constraint(equalTo: phoneCard.leadingAnchor),
+            wallpaperView.trailingAnchor.constraint(equalTo: phoneCard.trailingAnchor),
+            wallpaperView.topAnchor.constraint(equalTo: phoneCard.topAnchor),
+            wallpaperView.bottomAnchor.constraint(equalTo: phoneCard.bottomAnchor),
+
             dimView.leadingAnchor.constraint(equalTo: leadingAnchor),
             dimView.trailingAnchor.constraint(equalTo: trailingAnchor),
             dimView.topAnchor.constraint(equalTo: topAnchor),

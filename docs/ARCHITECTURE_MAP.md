@@ -102,7 +102,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 - `.github/workflows/build-ipa.yml` — CI self-test, unsigned IPA build and release.
 - `Vice/M21Assets/` — original Marisol source PNGs, manifest and cooked ASTC PVR files.
 - `Tools/generate_m21_assets.py` — composes the Marisol source art and PBR maps.
-- `Tools/cook_m21_assets.py` — cooks ASTC PVR textures in CI with PNG fallback.
+- `Tools/cook_m21_assets.py` — cooks ASTC KTX/PVR textures in CI with PNG fallback.
 - `docs/ASSET_PROVENANCE.md` — asset ledger, prompts, hashes and originality rules.
 - `docs/ARCHITECTURE_MAP.md` — this map.
 
@@ -321,8 +321,10 @@ flag.
 - **Assets**: `Vice/M21Assets/manifest.json` lists 45 original source PNGs.
   `M21TextureLibrary` loads them with `MTKTextureLoader` using `.SRGB` for
   colour/emissive maps, linear for normal/roughness, generated mipmaps and
-  private storage. Cooked ASTC PVR files in `Vice/M21Assets/cooked` win; the
-  source PNG is the fallback.
+  private storage. Cooked ASTC KTX/PVR files in `Vice/M21Assets/cooked` win;
+  the source PNG is the fallback. `M21UIAssets` in `M7HUDViews.swift` loads
+  the HUD and phone icons, phone wallpaper and minimap art directly from the
+  bundled `M21Assets/source` folder.
 - **Budgets**: world textures fit 24 MB on Low, 40 MB on Medium, 64 MB on High
   and 80 MB on Ultra. The IPA target is 80 MB and the hard cap is 150 MB.
 - **Vehicles and streets**: `M21VehicleRules` and `M21StreetRules` cover

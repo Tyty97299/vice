@@ -484,7 +484,7 @@ def build_manifest():
             "srgb": srgb,
             "mipmaps": True,
             "sourceFormat": "png",
-            "gpuFormat": "astc4x4" if kind not in ("wallpaper", "minimap", "poster", "billboard", "storefront", "icon") else "rgba8",
+            "gpuFormat": "astc4x4" if kind not in ("wallpaper", "minimap", "poster", "billboard", "storefront", "icon", "plate") else "rgba8",
             "pbrMaps": pbr,
             "originalName": "Marisol",
             "sourceArt": source,

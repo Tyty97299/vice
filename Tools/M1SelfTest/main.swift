@@ -9230,8 +9230,10 @@ if let m21LoaderSource = try? String(contentsOfFile: m21LoaderPath, encoding: .u
           && m21LoaderSource.contains("MTKTextureLoader.Origin.topLeft")
           && m21LoaderSource.contains("M21Assets/cooked")
           && m21LoaderSource.contains("M21Assets/source")
+          && m21LoaderSource.contains("withExtension: \"ktx\"")
+          && m21LoaderSource.contains("withExtension: \"pvr\"")
           && m21LoaderSource.contains("dropCache"),
-          "M21TextureLibrary uses MTKTextureLoader with sRGB, mipmaps, private storage, cooked PVR and PNG fallback")
+          "M21TextureLibrary uses MTKTextureLoader with sRGB, mipmaps, private storage, cooked KTX/PVR and PNG fallback")
 } else {
     check(false, "M21TextureLibrary.swift is readable for the M21 check")
 }
@@ -9274,6 +9276,38 @@ if let m21Renderer = try? String(contentsOfFile: m21Root + "/Vice/Renderer/Rende
           "M21 renderer applies lighting, glow, brake halos and headlight beams")
 } else {
     check(false, "Renderer.swift is readable for the M21 check")
+}
+if let m21HUD = try? String(contentsOfFile: m21Root + "/Vice/App/M7HUDViews.swift", encoding: .utf8) {
+    check(m21HUD.contains("enum M21UIAssets") && m21HUD.contains("M21Assets/source")
+          && m21HUD.contains("M21IconCash") && m21HUD.contains("M21IconBank"),
+          "M21 HUD loads Marisol cash and bank icons from the bundled asset folder")
+} else {
+    check(false, "M7HUDViews.swift is readable for the M21 UI check")
+}
+if let m21M12Source = try? String(contentsOfFile: m21Root + "/Vice/App/M12Views.swift", encoding: .utf8),
+   let m21M13Source = try? String(contentsOfFile: m21Root + "/Vice/App/M13Views.swift", encoding: .utf8) {
+    check(m21M12Source.contains("M21IconHealth") && m21M12Source.contains("M21IconArmor")
+          && m21M13Source.contains("M21IconWeaponFists")
+          && m21M13Source.contains("M21IconWeaponPistol")
+          && m21M13Source.contains("M21IconWeaponShotgun"),
+          "M21 health, armour and weapon HUDs use the Marisol icons")
+} else {
+    check(false, "M12Views.swift and M13Views.swift are readable for the M21 UI check")
+}
+if let m21PhoneSource = try? String(contentsOfFile: m21Root + "/Vice/App/PhoneMenuView.swift", encoding: .utf8) {
+    check(m21PhoneSource.contains("M21IconPhoneMap") && m21PhoneSource.contains("M21IconPhoneSettings")
+          && m21PhoneSource.contains("M21WallpaperSunset")
+          && m21PhoneSource.contains("M21MinimapCity")
+          && m21PhoneSource.contains("M21UIAssets.image"),
+          "M21 phone uses the Marisol tab icons, wallpaper and map art")
+} else {
+    check(false, "PhoneMenuView.swift is readable for the M21 UI check")
+}
+if let m21GVCSource = try? String(contentsOfFile: m21Root + "/Vice/App/GameViewController.swift", encoding: .utf8) {
+    check(m21GVCSource.contains("M21UIAssets.image(\"M21MinimapCity\")"),
+          "M21 HUD minimap draws the Marisol map art under the live blips")
+} else {
+    check(false, "GameViewController.swift is readable for the M21 UI check")
 }
 if let m21Project = try? String(contentsOfFile: m21Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
     check(m21Project.contains("B1C0DE00000000000000004C /* M21TextureLibrary.swift */")

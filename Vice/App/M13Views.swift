@@ -88,11 +88,11 @@ final class M13WeaponHUDView: UIView {
     // M15 compact weapon chip: PNG weapon icon, name and ammo on one row,
     // anchored just left of the fire/punch buttons instead of mid-screen.
     private let card = M7GlassCardView(frame: .zero, style: .systemUltraThinMaterialDark)
-    private let iconView = UIImageView(image: UIImage(named: "M15IconWeaponFists"))
+    private let iconView = UIImageView(image: M21UIAssets.image("M21IconWeaponFists"))
     private let titleLabel = M7Style.label("FISTS", size: 7.5, weight: .heavy, color: M7Style.secondaryText)
     private let ammoLabel = M7Style.label("1/3", size: 12.5, weight: .black, color: M7Style.gold, mono: true)
     private let reloadBar = UIProgressView(progressViewStyle: .bar)
-    private var lastIconName = "M15IconWeaponFists"
+    private var lastIconName = "M21IconWeaponFists"
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -166,18 +166,18 @@ final class M13WeaponHUDView: UIView {
             )
             ammoLabel.text = "\(weapon.magazine)/\(weapon.reserve)"
             ammoLabel.textColor = weapon.magazine == 0 ? M7Style.coral : M7Style.cyan
-            let iconName = equipped == .shotgun ? "M15IconWeaponShotgun" : "M15IconWeaponPistol"
+            let iconName = equipped == .shotgun ? "M21IconWeaponShotgun" : "M21IconWeaponPistol"
             if iconName != lastIconName {
                 lastIconName = iconName
-                iconView.image = UIImage(named: iconName)
+                iconView.image = M21UIAssets.image(iconName)
             }
         } else {
             titleLabel.text = "FISTS"
             ammoLabel.text = "\(stats.m13MeleeCombo)/\(MeleeCatalog.maxCombo)"
             ammoLabel.textColor = M7Style.gold
-            if lastIconName != "M15IconWeaponFists" {
-                lastIconName = "M15IconWeaponFists"
-                iconView.image = UIImage(named: lastIconName)
+            if lastIconName != "M21IconWeaponFists" {
+                lastIconName = "M21IconWeaponFists"
+                iconView.image = M21UIAssets.image(lastIconName)
             }
         }
         reloadBar.isHidden = stats.m13ReloadProgress <= 0.0
