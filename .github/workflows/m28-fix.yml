@@ -1,0 +1,34 @@
+name: M28 compile fix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply M9Skinning brace fix
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors https://dpaste.com/AWWDQRKMP.txt > /tmp/m9fix.b64
+          tr -d '\n\r ' < /tmp/m9fix.b64 | base64 -d > /tmp/m9fix.patch
+          echo "dce6223414c1f2f575ce68d8e2b2ba604f704143cee2bddbea6be38bcb8370a9  /tmp/m9fix.patch" | sha256sum -c -
+          git apply --whitespace=nowarn /tmp/m9fix.patch
+
+      - name: Commit fix
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Vice/Core/M9Skinning.swift
+          git commit -m "Fix extra closing brace in M9Skinning [skip ci]"
+          git push origin HEAD:main
