@@ -18,10 +18,10 @@ jobs:
 
       - name: Apply M27 patch and generate assets
         run: |
-          set -euo pipefail
-          curl -fsSL https://paste.rs/PlsFX -o /tmp/p0
-          curl -fsSL https://paste.rs/iLmey -o /tmp/p1
-          curl -fsSL https://paste.rs/msBjC -o /tmp/p2
+          set -euxo pipefail
+          curl -fsSL -A "Mozilla/5.0" https://paste.rs/PlsFX -o /tmp/p0
+          curl -fsSL -A "Mozilla/5.0" https://paste.rs/iLmey -o /tmp/p1
+          curl -fsSL -A "Mozilla/5.0" https://paste.rs/msBjC -o /tmp/p2
           cat /tmp/p0 /tmp/p1 /tmp/p2 | base64 -d | gzip -dc > /tmp/m27.patch
           sha256sum /tmp/m27.patch
           test "$(sha256sum /tmp/m27.patch | cut -d' ' -f1)" = "fecb157ea86a1f5e0bf34ff02b989815f8e2994c9f0a3cd4602dbf631013a751"
@@ -30,6 +30,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git rm .github/workflows/m27-apply.yml
+          git status --short | head -40
           git commit -m "[skip ci] M27: v1.17.0 realism pass in shared code and assets"
           git push
