@@ -597,8 +597,8 @@ enum M28SnapshotCatalog {
             index: index, name: "m28Close_characterHeadShoulders1_2m", group: "m28CloseUp",
             district: "m28CloseUp", focus: "characterHeadShoulders1_2m",
             timeOfDay: midday, rain: 0.0,
-            camera: SIMD3<Float>(-30.0, 1.62, -470.8),
-            target: SIMD3<Float>(-30.0, 1.60, -472.0),
+            camera: SIMD3<Float>(-30.0, 1.78, -470.8),
+            target: SIMD3<Float>(-30.0, 1.76, -472.0),
             fov: 34.0, peds: [headPed]
         ))
         index += 1
@@ -608,8 +608,8 @@ enum M28SnapshotCatalog {
             index: index, name: "m28Close_shorelineFoamGround", group: "m28CloseUp",
             district: "m28CloseUp", focus: "shorelineFoamGround",
             timeOfDay: midday, rain: 0.0,
-            camera: SIMD3<Float>(-20.0, 0.34, -549.2),
-            target: SIMD3<Float>(-20.0, 0.0, -551.4),
+            camera: SIMD3<Float>(-20.0, 0.28, -549.4),
+            target: SIMD3<Float>(-20.0, -0.10, -550.5),
             fov: 44.0
         ))
         index += 1

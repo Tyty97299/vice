@@ -11,12 +11,15 @@ enum WetStreetMath {
     }
 
     static func hash21(_ x: Float, _ y: Float) -> Float {
-        var px = fract(x * 123.34)
-        var py = fract(y * 456.21)
-        let d = px * (px + 45.32) + py * (py + 45.32)
+        // M28: precision-safe hash in lockstep with Shaders.metal.
+        var px = fract(x * 0.1031)
+        var py = fract(y * 0.1031)
+        let pz = px
+        let d = px * (py + 33.33) + py * (pz + 33.33) + pz * (px + 33.33)
         px += d
         py += d
-        return fract(px * py)
+        let fz = fract(pz + d)
+        return fract((px + py) * fz)
     }
 
     static func valueNoise(_ x: Float, _ y: Float) -> Float {

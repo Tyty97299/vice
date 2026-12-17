@@ -189,9 +189,11 @@ static float3 safeNormalize(float3 v, float3 fallback) {
 
 // Keep in lockstep with Vice/Core/WetStreetMath.swift.
 static float hash21(float2 p) {
-    p = fract(p * float2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
+    // M28: precision-safe hash so noise at world-scale coordinates (beach z
+    // about -550) stays smooth instead of quantizing into stripes or blocks.
+    float3 p3 = fract(float3(p.x, p.y, p.x) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
 }
 
 static float valueNoise(float2 p) {
@@ -973,22 +975,22 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float foamPhase = 0.5 + 0.5 * sin(time * 0.55 + in.worldPosition.x * 0.18);
             float foamLace = fbmNoise(in.worldPosition.xz * float2(0.34, 1.05) + float2(time * 0.09, -time * 0.18));
             float foamLace2 = fbmNoise(in.worldPosition.xz * float2(0.95, 2.25) + float2(-time * 0.07, time * 0.11));
-            float foamLine = shore + 0.012 * foamPhase + 0.016 * (foamLace - 0.5);
-            float foamEdge = smoothstep(0.970, 0.990, foamLine) * (1.0 - smoothstep(1.000, 1.022, foamLine));
-            float foamTrail = smoothstep(0.944, 0.970, shore + 0.010 * foamPhase) * (1.0 - smoothstep(0.970, 0.990, shore));
-            float foamLaceMask = smoothstep(0.40, 0.72, foamLace) * smoothstep(0.26, 0.68, foamLace2);
-            float foamSoft = smoothstep(0.935, 0.988, shore) * foamLaceMask * 0.45;
-            float foam = saturate(foamEdge * (0.42 + 0.58 * foamLaceMask)
-                + foamTrail * (0.22 + 0.58 * foamLaceMask) + foamSoft);
-            foam *= 1.0 - smoothstep(1.004, 1.030, shore);
-            baseColor = mix(baseColor, float3(0.86, 0.92, 0.92), foam * 0.92);
+            float foamLine = shore + 0.010 * foamPhase + 0.014 * (foamLace - 0.5);
+            float foamEdge = smoothstep(0.982, 0.994, foamLine) * (1.0 - smoothstep(1.000, 1.014, foamLine));
+            float foamTrail = smoothstep(0.962, 0.982, shore + 0.008 * foamPhase) * (1.0 - smoothstep(0.982, 0.996, shore));
+            float foamLaceMask = smoothstep(0.42, 0.68, foamLace) * smoothstep(0.30, 0.66, foamLace2);
+            float foamSoft = smoothstep(0.955, 0.990, shore) * foamLaceMask * 0.22;
+            float foam = saturate(foamEdge * (0.30 + 0.70 * foamLaceMask)
+                + foamTrail * (0.15 + 0.55 * foamLaceMask) + foamSoft);
+            foam *= 1.0 - smoothstep(1.002, 1.020, shore);
+            baseColor = mix(baseColor, float3(0.88, 0.94, 0.94), foam * 0.88);
             float waveA = fbmNoise(in.worldPosition.xz * 0.16 + float2(time * 0.09, 0.0));
             float waveB = fbmNoise(in.worldPosition.xz * 0.33 - float2(0.0, time * 0.10));
             float waveFade = 1.0 - smoothstep(0.82, 1.0, shore);
-            normal = normalize(normal + float3((waveA - 0.5) * 0.045, 0.0, (waveB - 0.5) * 0.045) * waveFade);
+            normal = normalize(normal + float3((waveA - 0.5) * 0.032, 0.0, (waveB - 0.5) * 0.032) * waveFade);
             float3 waterR = reflect(-viewDir, normal);
             float waterGlint = pow(saturate(dot(waterR, normalize(frame.sunDirection.xyz))), 72.0);
-            baseColor += frame.sunHighColor.rgb * waterGlint * 0.11 * (1.0 - night);
+            baseColor += frame.sunHighColor.rgb * waterGlint * 0.065 * (1.0 - night);
         } else {
             // Dry asphalt is lighter and matte; rain darkens it further and
             // puddles turn into dark mirrors. Wetness carries a neon tint at
@@ -1658,7 +1660,12 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     // M28: stronger haze band from 90 m to 440 m (0.68 day, 0.34 night).
     float3 m27HazeCol = mix(frame.hazeColor.rgb, frame.skyHorizonColor.rgb, 0.35);
     float m28HazeStrength = mix(0.68, 0.34, m21Night);
-    fogCol = mix(fogCol, m27HazeCol, smoothstep(90.0, 440.0, fogDistance) * m28HazeStrength);
+    float m28DistanceHaze = smoothstep(90.0, 440.0, fogDistance) * m28HazeStrength;
+    fogCol = mix(fogCol, m27HazeCol, m28DistanceHaze);
+    // M28: apply a direct aerial-perspective mix so the distant skyline reads
+    // as soft blue-grey haze instead of crisp dark towers.
+    direct = mix(direct, m27HazeCol, m28DistanceHaze * 0.85);
+    indirect = mix(indirect, m27HazeCol, m28DistanceHaze * 0.85);
     direct = mix(direct, fogCol, fogFactor);
     indirect = mix(indirect, fogCol, fogFactor);
 

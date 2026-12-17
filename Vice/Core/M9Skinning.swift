@@ -598,7 +598,7 @@ private struct SkinMeshBuilder {
         // the wrist and palm base. No ball shoulder, ball elbow or torso tubes.
         let armDrop = cosf(0.105)
         let armReach = sinf(0.105)
-        let shoulderX: Float = 0.205
+        let shoulderX: Float = 0.192
         for side in [Float(1.0), Float(-1.0)] {
             let armCenter: (Float) -> SIMD3<Float> = { d in
                 SIMD3<Float>(side * (shoulderX + armReach * d), 0.438 - armDrop * d, 0.0)
@@ -610,10 +610,10 @@ private struct SkinMeshBuilder {
                 M28Ring(center: SIMD3<Float>(side * shoulderW * 0.42, 0.29, 0), rx: shoulderW * 0.60, rz: depth * 0.84, color: arch.top, params: cloth, jointA: 1, jointB: 1, weightB: 0.0),
                 M28Ring(center: SIMD3<Float>(side * shoulderW * 0.48, 0.37, 0), rx: shoulderW * 0.58, rz: depth * 0.78, color: arch.top, params: cloth, jointA: 1, jointB: 1, weightB: 0.0),
                 M28Ring(center: SIMD3<Float>(side * shoulderW * 0.50, 0.392, 0), rx: shoulderW * 0.54, rz: depth * 0.66, color: arch.top, params: cloth, jointA: 1, jointB: 1, weightB: 0.0),
-                M28Ring(center: SIMD3<Float>(side * shoulderW * 0.66, 0.420, 0), rx: shoulderW * 0.40, rz: depth * 0.58, color: arch.top, params: cloth, jointA: 1, jointB: 4, weightB: 0.10),
+                M28Ring(center: SIMD3<Float>(side * shoulderW * 0.62, 0.414, 0), rx: shoulderW * 0.42, rz: depth * 0.58, color: arch.top, params: cloth, jointA: 1, jointB: 4, weightB: 0.10),
                 // Rounded shoulder cap and deltoid that blend into the sleeve.
-                M28Ring(center: SIMD3<Float>(side * shoulderX, 0.438, 0), rx: armR * 1.14, rz: armR * 1.08, color: arch.top, params: cloth, jointA: 1, jointB: 4, weightB: 0.34),
-                M28Ring(center: armCenter(0.055), rx: armR * 1.16, rz: armR * 1.10, color: arch.top, params: cloth, jointA: 4, jointB: 1, weightB: 0.42),
+                M28Ring(center: SIMD3<Float>(side * shoulderX, 0.432, 0), rx: armR * 1.08, rz: armR * 1.04, color: arch.top, params: cloth, jointA: 1, jointB: 4, weightB: 0.34),
+                M28Ring(center: armCenter(0.055), rx: armR * 1.10, rz: armR * 1.06, color: arch.top, params: cloth, jointA: 4, jointB: 1, weightB: 0.42),
                 // Fitted sleeve down the biceps and rolled hem.
                 M28Ring(center: armCenter(0.130), rx: armR * 1.09, rz: armR * 1.03, color: arch.top, params: cloth, jointA: 4, jointB: 1, weightB: 0.11),
                 M28Ring(center: armCenter(0.190), rx: armR * 1.03, rz: armR * 0.98, color: seamTop, params: cloth, jointA: 4, jointB: 4, weightB: 0.0),
