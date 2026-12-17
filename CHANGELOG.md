@@ -95,6 +95,20 @@ golden-hour polish.
   replaced that call with the explicit lerp
   `m23Light.fogColor + (fogOvercast - m23Light.fogColor) * (overcast * 0.22)`.
 
+- 2026-12-17 — Run `49971137942` (commit `f33ced4`, run #108): every job
+  passed. `snapshots-probe` rendered the probe shot, the 108 pictures, the
+  contact sheet and the zip; the arm64 fallback was skipped. `build` passed the
+  3696-check self-test, built the generic iOS app, packaged
+  `Vice_v1.13.0.ipa` (65,096,214 bytes; Info.plist 1.13.0 build 25, bundle
+  `com.tyty97299.vice`, 21 cooked M23 KTX maps, no code signature) and the
+  release job attached both assets to `v1.13.0`. Checking the screenshots zip
+  showed all 108 PNGs were identical RGBA (0,0,0,0): the harness read the tone
+  map target with `getBytes` from a shared sRGB texture and got zeros on the
+  Apple Paravirtual device. Fix: `Tools/M23Snapshots/main.swift` renders into a
+  private texture, blits it into a shared `MTLBuffer`, reads the buffer, and
+  now fails the probe or render step if any picture is blank or near-black.
+  The blank screenshots zip must be replaced by a following green run.
+
 ## [1.12.0] - 2026-12-16
 
 Build 24 · M22 · Phase 4: thermal and performance smarts plus city life props.

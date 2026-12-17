@@ -46,6 +46,7 @@ final class M23SnapshotRenderer {
     let ssaoRaw: MTLTexture
     let ssaoBlur: MTLTexture
     let outputTexture: MTLTexture
+    let readbackBuffer: MTLBuffer
     let dummyShadow: MTLTexture
     let dummyDetail: MTLTexture
     let dummyBloom: MTLTexture
@@ -95,7 +96,11 @@ final class M23SnapshotRenderer {
         self.depthTexture = try makeTarget(.depth32Float, width, height, usage: [.renderTarget, .shaderRead], storage: .private, label: "Scene Depth")
         self.ssaoRaw = try makeTarget(.r8Unorm, max(1, width / 2), max(1, height / 2), usage: [.shaderRead, .shaderWrite], storage: .private, label: "SSAO Raw")
         self.ssaoBlur = try makeTarget(.r8Unorm, max(1, width / 2), max(1, height / 2), usage: [.shaderRead, .shaderWrite], storage: .private, label: "SSAO Blur")
-        self.outputTexture = try makeTarget(.rgba8Unorm_srgb, width, height, usage: [.renderTarget, .shaderRead], storage: .shared, label: "Snapshot Output")
+        self.outputTexture = try makeTarget(.rgba8Unorm_srgb, width, height, usage: [.renderTarget, .shaderRead], storage: .private, label: "Snapshot Output")
+        guard let readback = device.makeBuffer(length: width * height * 4, options: .storageModeShared) else {
+            throw RendererError.targetAllocationFailed("readback buffer")
+        }
+        self.readbackBuffer = readback
 
         func makeDummy(_ format: MTLPixelFormat, bytes: [UInt8], label: String) throws -> MTLTexture {
             let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: 1, height: 1, mipmapped: false)
@@ -515,15 +520,30 @@ final class M23SnapshotRenderer {
         tone.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         tone.endEncoding()
 
+        // Copy the private tone-map target into a shared buffer for CPU readback.
+        guard let blit = commandBuffer.makeBlitCommandEncoder() else {
+            throw RendererError.targetAllocationFailed("readback blit encoder")
+        }
+        blit.label = "M23 Readback"
+        blit.copy(
+            from: outputTexture, sourceSlice: 0, sourceLevel: 0,
+            sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+            sourceSize: MTLSize(width: width, height: height, depth: 1),
+            to: readbackBuffer, destinationOffset: 0,
+            destinationBytesPerRow: width * 4,
+            destinationBytesPerImage: width * height * 4
+        )
+        blit.endEncoding()
+
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()
         if let error = commandBuffer.error {
             throw RendererError.pipelineFailed("command buffer: \(error.localizedDescription)")
         }
 
-        var bytes = [UInt8](repeating: 0, count: width * height * 4)
-        outputTexture.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
-        return bytes
+        let length = width * height * 4
+        let pointer = readbackBuffer.contents().bindMemory(to: UInt8.self, capacity: length)
+        return Array(UnsafeBufferPointer(start: pointer, count: length))
     }
 }
 
@@ -545,6 +565,42 @@ func writePNG(_ bytes: [UInt8], width: Int, height: Int, to url: URL) throws {
         throw RendererError.targetAllocationFailed("png encode")
     }
     try png.write(to: url)
+}
+
+struct PictureStats {
+    let pixels: Int
+    let alphaNonZero: Int
+    let rgbNonZero: Int
+    let meanRGB: Double
+    let meanAlpha: Double
+}
+
+func pictureStats(_ bytes: [UInt8]) -> PictureStats {
+    let pixels = bytes.count / 4
+    var alphaNonZero = 0
+    var rgbNonZero = 0
+    var sumRGB: UInt64 = 0
+    var sumAlpha: UInt64 = 0
+    bytes.withUnsafeBufferPointer { buf in
+        guard let base = buf.baseAddress else { return }
+        for i in 0..<pixels {
+            let r = Int(base[i * 4])
+            let g = Int(base[i * 4 + 1])
+            let b = Int(base[i * 4 + 2])
+            let a = Int(base[i * 4 + 3])
+            if a != 0 { alphaNonZero += 1 }
+            if r + g + b > 0 { rgbNonZero += 1 }
+            sumRGB += UInt64(r + g + b)
+            sumAlpha += UInt64(a)
+        }
+    }
+    return PictureStats(
+        pixels: pixels,
+        alphaNonZero: alphaNonZero,
+        rgbNonZero: rgbNonZero,
+        meanRGB: Double(sumRGB) / Double(max(1, pixels * 3)),
+        meanAlpha: Double(sumAlpha) / Double(max(1, pixels))
+    )
 }
 
 func main() {
@@ -587,6 +643,15 @@ func main() {
         var manifest: [[String: Any]] = []
         for (index, shot) in shots.enumerated() {
             let bytes = try renderer.render(shot: shot, elapsed: Float(index) * 0.37)
+            let stats = pictureStats(bytes)
+            let blankThreshold = stats.pixels / 100
+            if stats.alphaNonZero < stats.pixels / 2 || stats.rgbNonZero < blankThreshold || stats.meanRGB < 0.5 {
+                print("M23Snapshots: blank or near-black picture \(shot.id): alpha>0 \(stats.alphaNonZero)/\(stats.pixels), rgb>0 \(stats.rgbNonZero)/\(stats.pixels), meanRGB \(stats.meanRGB), meanAlpha \(stats.meanAlpha)")
+                exit(1)
+            }
+            if probe {
+                print("M23Snapshots: probe stats alpha>0 \(stats.alphaNonZero)/\(stats.pixels), rgb>0 \(stats.rgbNonZero)/\(stats.pixels), meanRGB \(stats.meanRGB), meanAlpha \(stats.meanAlpha)")
+            }
             let url = outURL.appendingPathComponent(shot.id + ".png")
             try writePNG(bytes, width: M23SnapshotCatalog.width, height: M23SnapshotCatalog.height, to: url)
             manifest.append([
