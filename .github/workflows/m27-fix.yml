@@ -1,0 +1,31 @@
+name: M27 fix apply
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch
+        run: |
+          set -euo pipefail
+          echo ok > /tmp/m27diag.txt
+          curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors https://dpaste.com/47MPTB95V.txt -o /tmp/m27vis.b64
+          base64 -d /tmp/m27vis.b64 > /tmp/m27vis.patch
+          echo "37102d758cfd5deb43e3850c88f84bfd206eab6af0848ce7db0b26a01f2ab8c0  /tmp/m27vis.patch" | sha256sum -c -
+          git apply --whitespace=nowarn /tmp/m27vis.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Vice/Core/M9Skinning.swift Vice/Core/M27Core.swift
+          git commit -m "Refine M27 character hands, shoulders and shots 168/169 framing [skip ci]"
+          git push
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m27diag
+          path: /tmp/m27diag.txt
