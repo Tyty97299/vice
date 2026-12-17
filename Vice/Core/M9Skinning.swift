@@ -664,7 +664,7 @@ private struct SkinMeshBuilder {
             for f in 0..<4 {
                 let z = fingerSpread[f] * armR * 1.18
                 let len = fingerLengths[f]
-                let baseY = -0.082
+                let baseY: Float = -0.082
                 addEllipsoid(
                     bone: hand, center: SIMD3<Float>(0, baseY, z),
                     radii: SIMD3<Float>(armR * 0.17, 0.024, armR * 0.145),
