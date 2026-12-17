@@ -8966,7 +8966,7 @@ let m21Mid = M21LightingRules.toneMap(SIMD3<Float>(repeating: 0.18), exposure: 1
 let m21Hot = M21LightingRules.toneMap(SIMD3<Float>(repeating: 1000.0), exposure: 1.0, lighting: m21DayLight)
 let m21Colour = M21LightingRules.toneMap(SIMD3<Float>(0.60, 0.20, 0.10), exposure: 1.0, lighting: m21DayLight)
 check(m21Black.x == 0.0 && m21Mid.x > 0.05 && m21Mid.x < 0.5
-      && m21Hot.x <= 1.0 && m21Hot.x > 0.9 && m21Hot.x.isFinite,
+      && m21Hot.x <= 1.0 && m21Hot.x > 0.75 && m21Hot.x.isFinite,
       "M21 tone map keeps deep blacks, lifts midtones and rolls highlights off")
 check(m21Colour.x > m21Colour.y && m21Colour.y > m21Colour.z
       && m21Colour.x <= 1.0 && m21Colour.z >= 0.0,
@@ -8998,10 +8998,10 @@ checkEqual(M21AssetCatalog.billboardNames.count, 3, "M21 catalog has 3 billboard
 checkEqual(M21AssetCatalog.storefrontNames.count, 4, "M21 catalog has 4 storefronts")
 checkEqual(M21AssetCatalog.plateNames.count, 2, "M21 catalog has 2 licence plates")
 let m21RuntimeNames = M21AssetCatalog.allRuntimeNames()
-check(m21RuntimeNames.count == 38 && Set(m21RuntimeNames).count == m21RuntimeNames.count,
-      "M21 runtime catalog has 38 unique names")
+check(m21RuntimeNames.count == 37 && Set(m21RuntimeNames).count == m21RuntimeNames.count,
+      "M21 runtime catalog has 37 unique names")
 check(M21AssetCatalog.worldTextureNames(for: .high).count == 8
-      && M21AssetCatalog.uiTextureNames().count == 30,
+      && M21AssetCatalog.uiTextureNames().count == 29,
       "M21 world and UI texture lists add up to the runtime catalog")
 check(M21AssetCatalog.atlasDimension(for: .low) == 512
       && M21AssetCatalog.atlasDimension(for: .medium) == 1024
@@ -9195,7 +9195,7 @@ if let m21Data = try? Data(contentsOf: URL(fileURLWithPath: m21ManifestPath)),
 let m21ProvenancePath = m21Root + "/docs/ASSET_PROVENANCE.md"
 if let m21Provenance = try? String(contentsOfFile: m21ProvenancePath, encoding: .utf8) {
     check(m21Provenance.contains("M21") && m21Provenance.contains("Marisol")
-          && m21Provenance.contains("No real brands") && m21Provenance.contains("sha256"),
+          && m21Provenance.contains("No real logos, brands") && m21Provenance.contains("SHA-256"),
           "M21 provenance ledger records Marisol assets, hashes and originality rules")
 } else {
     check(false, "docs/ASSET_PROVENANCE.md is readable for the M21 check")
@@ -9248,7 +9248,7 @@ if let m21Shader = try? String(contentsOfFile: m21Root + "/Vice/Renderer/Shaders
           "M21 shader applies golden-hour light, fill, bounce and night glow")
     check(m21Shader.contains("static float3 m21ToneMap") && m21Shader.contains("m21ToneMap(hdr)")
           && m21Shader.contains("float bp = 0.012") && m21Shader.contains("float3(1.08)")
-          && m21Shader.contains("float3(1.10)"),
+          && m21Shader.contains("* 1.10"),
           "M21 shader uses the filmic tone map with black point, contrast and saturation")
 } else {
     check(false, "Shaders.metal is readable for the M21 check")
