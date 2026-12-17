@@ -61,72 +61,28 @@ jobs:
 
       - name: Run M1 to M25 math self-test
         run: |
-          set -o pipefail
-          swiftc -O \
-            Vice/Renderer/Math.swift \
-            Vice/Renderer/PassTimestampRecorder.swift \
-            Vice/Renderer/ProceduralMesh.swift \
-            Vice/Renderer/CityMeshes.swift \
-            Vice/Renderer/CityMeshesM5.swift \
-            Vice/Renderer/CityMeshesM6.swift \
-            Vice/Renderer/CityMeshesM7.swift \
-            Vice/Renderer/CityMeshesM9.swift \
-            Vice/Renderer/CityMeshesM11.swift \
-            Vice/Renderer/CityMeshesM12.swift \
-            Vice/Renderer/CityMeshesM14.swift \
-            Vice/Renderer/CityMeshesM15.swift \
-            Vice/Renderer/CityMeshesM22.swift \
-            Vice/Core/EconomyWorld.swift \
-            Vice/Core/MissionWorld.swift \
-            Vice/Core/CashPickupWorld.swift \
-            Vice/Core/RenderSettings.swift \
-            Vice/Core/AudioCore.swift \
-            Vice/Core/M9Core.swift \
-            Vice/Core/M9Skinning.swift \
-            Vice/Core/M10Core.swift \
-            Vice/Core/M11Core.swift \
-            Vice/Core/M12Core.swift \
-            Vice/Core/M13Core.swift \
-            Vice/Core/M14Core.swift \
-            Vice/Core/M15Core.swift \
-            Vice/Core/M16Core.swift \
-            Vice/Core/M17Core.swift \
-            Vice/Core/M18Core.swift \
-            Vice/Core/M19Core.swift \
-            Vice/Core/M20Core.swift \
-            Vice/Core/M21Core.swift \
-            Vice/Core/M22Core.swift \
-            Vice/Core/M23Core.swift \
-            Vice/Core/M24Core.swift \
-            Vice/Core/M25Core.swift \
-            Vice/Core/SkyPresets.swift \
-            Vice/Core/CascadeMath.swift \
-            Vice/Core/ExposureMath.swift \
-            Vice/Core/RenderTypes.swift \
-            Vice/Core/ReflectionMath.swift \
-            Vice/Core/NightDriveCamera.swift \
-            Vice/Core/WetStreetMath.swift \
-            Vice/Core/ProceduralText.swift \
-            Vice/Core/CityPlan.swift \
-            Vice/Core/CityStreamer.swift \
-            Vice/Core/PlayerController.swift \
-            Vice/Core/ThirdPersonCamera.swift \
-            Vice/Core/DayNightCycle.swift \
-            Vice/Core/MinimapMath.swift \
-            Vice/Core/VehiclePhysics.swift \
-            Vice/Core/CarWorld.swift \
-            Vice/Core/ChaseCamera.swift \
-            Vice/Core/CharacterRig.swift \
-            Vice/Core/PedestrianWorld.swift \
-            Vice/Core/PoliceWorld.swift \
-            Tools/M1SelfTest/main.swift \
-            -o /tmp/vice-m11-selftest
           set +e
+          # Vice/Core/M21Core.swift Vice/Core/M22Core.swift Vice/Core/M23Core.swift
+          # Vice/Core/M24Core.swift Vice/Core/M25Core.swift Vice/Renderer/CityMeshesM22.swift
+          swiftc -O \
+            Vice/Renderer/Math.swift Vice/Renderer/PassTimestampRecorder.swift Vice/Renderer/ProceduralMesh.swift \
+            Vice/Renderer/CityMeshes*.swift \
+            Vice/Core/*.swift \
+            Tools/M1SelfTest/main.swift \
+            -o /tmp/vice-m11-selftest > /tmp/selftest-compile.log 2>&1
+          COMPILE=$?
+          if [ "$COMPILE" -ne 0 ]; then
+            grep -E "error:" /tmp/selftest-compile.log | head -40 | sed 's/%/%25/g' | while IFS= read -r line; do
+              echo "::error title=SelfTestCompile::$line"
+            done
+            tail -n 12 /tmp/selftest-compile.log
+            exit $COMPILE
+          fi
           /tmp/vice-m11-selftest > /tmp/m11-selftest.log 2>&1
           STATUS=$?
-          tail -n 12 /tmp/m11-selftest.log
+          tail -n 40 /tmp/m11-selftest.log
           if [ "$STATUS" -ne 0 ]; then
-            LINES=$(grep -E "FAIL:|self-test FAILED|Fatal|error" /tmp/m11-selftest.log | head -12 | sed 's/%/%25/g')
+            LINES=$(grep -E "FAIL:|self-test FAILED|Fatal|error" /tmp/m11-selftest.log | head -40 | sed 's/%/%25/g')
             if [ -z "$LINES" ]; then LINES=$(tail -n 6 /tmp/m11-selftest.log | sed 's/%/%25/g'); fi
             printf '%s\n' "$LINES" | while IFS= read -r line; do
               echo "::error title=SelfTest::$line"
@@ -246,11 +202,12 @@ jobs:
     name: M25 offscreen snapshots (macos-15-intel probe)
     runs-on: macos-15-intel
     timeout-minutes: 35
-    steps:
+    steps: &snapshot_steps
       - name: Check out
         uses: actions/checkout@v4
 
       - *install_pillow
+
       - name: Generate M22 prop atlas
         run: python3 Tools/generate_m22_assets.py
 
@@ -270,68 +227,22 @@ jobs:
       - &snapshot_compile
         name: Compile the M25 snapshot harness
         run: |
-          set -euo pipefail
+          set +e
           swiftc -O \
-            Vice/Renderer/Math.swift \
-            Vice/Renderer/PassTimestampRecorder.swift \
-            Vice/Renderer/ProceduralMesh.swift \
-            Vice/Renderer/CityMeshes.swift \
-            Vice/Renderer/CityMeshesM5.swift \
-            Vice/Renderer/CityMeshesM6.swift \
-            Vice/Renderer/CityMeshesM7.swift \
-            Vice/Renderer/CityMeshesM9.swift \
-            Vice/Renderer/CityMeshesM11.swift \
-            Vice/Renderer/CityMeshesM12.swift \
-            Vice/Renderer/CityMeshesM14.swift \
-            Vice/Renderer/CityMeshesM15.swift \
-            Vice/Renderer/CityMeshesM22.swift \
-            Vice/Renderer/M23TextureLibrary.swift \
-            Vice/Renderer/M23Environment.swift \
-            Vice/Core/EconomyWorld.swift \
-            Vice/Core/MissionWorld.swift \
-            Vice/Core/CashPickupWorld.swift \
-            Vice/Core/RenderSettings.swift \
-            Vice/Core/AudioCore.swift \
-            Vice/Core/M9Core.swift \
-            Vice/Core/M9Skinning.swift \
-            Vice/Core/M10Core.swift \
-            Vice/Core/M11Core.swift \
-            Vice/Core/M12Core.swift \
-            Vice/Core/M13Core.swift \
-            Vice/Core/M14Core.swift \
-            Vice/Core/M15Core.swift \
-            Vice/Core/M16Core.swift \
-            Vice/Core/M17Core.swift \
-            Vice/Core/M18Core.swift \
-            Vice/Core/M19Core.swift \
-            Vice/Core/M20Core.swift \
-            Vice/Core/M21Core.swift \
-            Vice/Core/M22Core.swift \
-            Vice/Core/M23Core.swift \
-            Vice/Core/M24Core.swift \
-            Vice/Core/M25Core.swift \
-            Vice/Core/SkyPresets.swift \
-            Vice/Core/CascadeMath.swift \
-            Vice/Core/ExposureMath.swift \
-            Vice/Core/RenderTypes.swift \
-            Vice/Core/ReflectionMath.swift \
-            Vice/Core/NightDriveCamera.swift \
-            Vice/Core/WetStreetMath.swift \
-            Vice/Core/ProceduralText.swift \
-            Vice/Core/CityPlan.swift \
-            Vice/Core/CityStreamer.swift \
-            Vice/Core/PlayerController.swift \
-            Vice/Core/ThirdPersonCamera.swift \
-            Vice/Core/DayNightCycle.swift \
-            Vice/Core/MinimapMath.swift \
-            Vice/Core/VehiclePhysics.swift \
-            Vice/Core/CarWorld.swift \
-            Vice/Core/ChaseCamera.swift \
-            Vice/Core/CharacterRig.swift \
-            Vice/Core/PedestrianWorld.swift \
-            Vice/Core/PoliceWorld.swift \
+            Vice/Renderer/Math.swift Vice/Renderer/PassTimestampRecorder.swift Vice/Renderer/ProceduralMesh.swift \
+            Vice/Renderer/CityMeshes*.swift \
+            Vice/Renderer/M21TextureLibrary.swift Vice/Renderer/M23TextureLibrary.swift Vice/Renderer/M23Environment.swift \
+            Vice/Core/*.swift \
             Tools/M23Snapshots/main.swift \
-            -o /tmp/m23-snapshots
+            -o /tmp/m23-snapshots > /tmp/snapshot-compile.log 2>&1
+          STATUS=$?
+          if [ "$STATUS" -ne 0 ]; then
+            grep -E "error:" /tmp/snapshot-compile.log | head -40 | sed 's/%/%25/g' | while IFS= read -r line; do
+              echo "::error title=SnapshotCompile::$line"
+            done
+            tail -n 12 /tmp/snapshot-compile.log
+          fi
+          exit $STATUS
 
       - name: Probe offscreen Metal
         run: /tmp/m23-snapshots --metallib /tmp/Shaders.metallib --out /tmp/m23-shots --probe
@@ -362,50 +273,7 @@ jobs:
     if: always() && needs.snapshots-probe.result != 'success'
     runs-on: macos-26
     timeout-minutes: 35
-    steps:
-      - name: Check out
-        uses: actions/checkout@v4
-
-      - *install_pillow
-      - name: Generate M22 prop atlas
-        run: python3 Tools/generate_m22_assets.py
-
-      - name: Generate M23 PBR source maps
-        run: python3 Tools/generate_m23_assets.py
-
-      - name: Generate M25 sign and face atlases
-        run: python3 Tools/generate_m25_assets.py
-
-      - name: Compile the real Metal shaders for macOS offscreen rendering
-        run: |
-          set -euo pipefail
-          xcrun -sdk macosx metal -c Vice/Renderer/Shaders.metal -o /tmp/Shaders.air
-          xcrun -sdk macosx metallib /tmp/Shaders.air -o /tmp/Shaders.metallib
-          ls -lh /tmp/Shaders.metallib
-
-      - *snapshot_compile
-      - name: Probe offscreen Metal
-        run: /tmp/m23-snapshots --metallib /tmp/Shaders.metallib --out /tmp/m23-shots --probe
-
-      - name: Render the 161 M25 test pictures
-        run: /tmp/m23-snapshots --metallib /tmp/Shaders.metallib --out /tmp/m23-shots
-
-      - name: Build the contact sheet and zip
-        run: |
-          set -euo pipefail
-          python3 Tools/make_m23_contact_sheet.py /tmp/m23-shots /tmp/m23-shots/contact_sheet.png
-          cd /tmp/m23-shots
-          zip -r "$GITHUB_WORKSPACE/Vice_v1.15.0_screenshots.zip" . -x '*.DS_Store'
-          cd "$GITHUB_WORKSPACE"
-          ls -lh Vice_v1.15.0_screenshots.zip
-
-      - name: Upload the screenshots artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: m25-screenshots
-          path: Vice_v1.15.0_screenshots.zip
-          if-no-files-found: error
-          retention-days: 90
+    steps: *snapshot_steps
 
   release:
     name: Publish v1.15.0 release assets
