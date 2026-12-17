@@ -20,9 +20,9 @@ jobs:
         run: |
           exec > >(tee /tmp/m27diag.txt) 2>&1
           set -euxo pipefail
-          curl -fsSL -A "Mozilla/5.0" https://dpaste.com/GEQTQEZLF.txt -o /tmp/fix.b64
+          curl -fsSL -A "Mozilla/5.0" https://dpaste.com/6CENS8MD3.txt -o /tmp/fix.b64
           base64 -d /tmp/fix.b64 | gzip -dc > /tmp/fix.patch
-          test "$(sha256sum /tmp/fix.patch | cut -d' ' -f1)" = "06269064aebee7a88948b2de7ddeda70f4bc07d0558029b52b38c6407198e421"
+          test "$(sha256sum /tmp/fix.patch | cut -d' ' -f1)" = "898a06a4558c6218c917a716177f438e4b3a5e32744290697214df107d81eeb1"
           git apply --whitespace=nowarn /tmp/fix.patch
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
