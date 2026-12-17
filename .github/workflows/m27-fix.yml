@@ -20,14 +20,14 @@ jobs:
         run: |
           exec > >(tee /tmp/m27diag.txt) 2>&1
           set -euxo pipefail
-          curl -fsSL -A "Mozilla/5.0" https://dpaste.com/DZF5YCBQG.txt -o /tmp/fix.b64
+          curl -fsSL -A "Mozilla/5.0" https://dpaste.com/7UZ7F727Q.txt -o /tmp/fix.b64
           base64 -d /tmp/fix.b64 | gzip -dc > /tmp/fix.patch
-          test "$(sha256sum /tmp/fix.patch | cut -d' ' -f1)" = "d65a3b0827359d6f3d0cce24b9a0c4a3fa62720031c736f9f85bb38349c01e61"
+          test "$(sha256sum /tmp/fix.patch | cut -d' ' -f1)" = "45b84511d998024920c1cf1ec64cedf5d74a269af9a4abffdbd05e6f34569a53"
           git apply --whitespace=nowarn /tmp/fix.patch
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Vice/Renderer/CityMeshesM5.swift
-          git commit -m "[skip ci] M27: fix trunk lip paintDark reference"
+          git commit -m "[skip ci] M27: fix car glass normals, hair cap and pillar refs"
           git push
 
       - name: Upload diagnostics
