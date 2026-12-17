@@ -1,0 +1,35 @@
+name: M24 final changelog and cleanup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply final changelog
+        run: python3 .github/m24h_apply.py
+      - name: Clean temporary M24 apply files
+        run: |
+          rm -rf .github/__pycache__
+          rm -f .github/m24*_apply.py .github/m24*_patch_*.b64
+          rm -f .github/workflows/m24*-apply.yml .github/m24h_apply.py .github/m24h_patch_0.b64 .github/workflows/m24h-apply.yml
+      - name: Validate
+        run: |
+          python3 Tools/check_changelog.py
+          python3 -m py_compile Tools/check_changelog.py
+          git diff --check
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "M24 final: changelog for run #117 green, remove temporary apply files [skip ci]"
+          git push origin HEAD:main
