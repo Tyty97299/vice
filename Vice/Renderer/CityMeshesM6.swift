@@ -451,52 +451,14 @@ extension MeshBuilder {
         }
     }
 
-    /// Coloured radial light pool for police cars, gated to night by shader
-    /// flag 0 like the existing neon pools.
+    /// M25 soft radial police light pool: one quad, flag 25, discarded by day.
     mutating func addM6PolicePool(color: SIMD3<Float>) {
-        let radii: [Float] = [0.14, 0.32, 0.52, 0.71, 0.88, 1.0]
-        let strength: [Float] = [1.0, 0.86, 0.66, 0.44, 0.22, 0.04]
-        let asphalt = SIMD3<Float>(0.050, 0.053, 0.062)
-        let sectors = 18
-        for ringIndex in 0..<(radii.count - 1) {
-            let r0 = radii[ringIndex]
-            let r1 = radii[ringIndex + 1]
-            let s0 = strength[ringIndex]
-            let s1 = strength[ringIndex + 1]
-            let c0 = asphalt + color * (0.62 * s0)
-            let c1 = asphalt + color * (0.62 * s1)
-            for k in 0..<sectors {
-                let a0 = Float(k) * (2.0 * Float.pi / Float(sectors))
-                let a1 = Float(k + 1) * (2.0 * Float.pi / Float(sectors))
-                let p0 = SIMD3<Float>(cosf(a0) * r0, 0.0, sinf(a0) * r0)
-                let p1 = SIMD3<Float>(cosf(a1) * r0, 0.0, sinf(a1) * r0)
-                let p2 = SIMD3<Float>(cosf(a1) * r1, 0.0, sinf(a1) * r1)
-                let p3 = SIMD3<Float>(cosf(a0) * r1, 0.0, sinf(a0) * r1)
-                let p0v = addLoftVertex(p0, normal: SIMD3<Float>(0, 1, 0), color: c0, params: SIMD4<Float>(0.0, 0.34, 4.8 * s0, 0.0))
-                let p1v = addLoftVertex(p1, normal: SIMD3<Float>(0, 1, 0), color: c0, params: SIMD4<Float>(0.0, 0.34, 4.8 * s0, 0.0))
-                let p2v = addLoftVertex(p2, normal: SIMD3<Float>(0, 1, 0), color: c1, params: SIMD4<Float>(0.0, 0.34, 4.8 * s1, 0.0))
-                let p3v = addLoftVertex(p3, normal: SIMD3<Float>(0, 1, 0), color: c1, params: SIMD4<Float>(0.0, 0.34, 4.8 * s1, 0.0))
-                addTriangle(p0v, p2v, p1v)
-                addTriangle(p0v, p3v, p2v)
-            }
-        }
-        let centerColor = asphalt + color * 0.82
-        let centerVertex = addLoftVertex(
-            SIMD3<Float>(0, 0, 0), normal: SIMD3<Float>(0, 1, 0), color: centerColor,
-            params: SIMD4<Float>(0.0, 0.34, 6.2, 0.0)
+        addM25PoolQuad(
+            center: SIMD3<Float>(0.0, 0.0, 0.0),
+            radius: 1.0,
+            color: color,
+            strength: 1.05
         )
-        var ringVertices: [UInt32] = []
-        for k in 0..<sectors {
-            let angle = Float(k) * (2.0 * Float.pi / Float(sectors))
-            ringVertices.append(addLoftVertex(
-                SIMD3<Float>(cosf(angle) * radii[0], 0.0, sinf(angle) * radii[0]),
-                normal: SIMD3<Float>(0, 1, 0), color: centerColor,
-                params: SIMD4<Float>(0.0, 0.34, 6.2, 0.0)
-            ))
-        }
-        for k in 0..<sectors {
-            addTriangle(centerVertex, ringVertices[(k + 1) % sectors], ringVertices[k])
-        }
     }
 
     // MARK: - Police helicopter
@@ -695,51 +657,14 @@ extension MeshBuilder {
         }
     }
 
-    /// Bright warm-white searchlight pool drawn on the ground target.
+    /// M25 soft radial searchlight pool: one quad, flag 25, discarded by day.
     mutating func addM6SearchlightPool() {
-        let warm = SIMD3<Float>(1.0, 0.94, 0.78)
-        let radii: [Float] = [0.10, 0.24, 0.42, 0.62, 0.82, 1.0]
-        let strength: [Float] = [1.0, 0.88, 0.70, 0.50, 0.28, 0.05]
-        let sectors = 20
-        for ringIndex in 0..<(radii.count - 1) {
-            let r0 = radii[ringIndex]
-            let r1 = radii[ringIndex + 1]
-            let s0 = strength[ringIndex]
-            let s1 = strength[ringIndex + 1]
-            let c0 = SIMD3<Float>(0.10, 0.10, 0.085) + warm * (0.78 * s0)
-            let c1 = SIMD3<Float>(0.10, 0.10, 0.085) + warm * (0.78 * s1)
-            for k in 0..<sectors {
-                let a0 = Float(k) * (2.0 * Float.pi / Float(sectors))
-                let a1 = Float(k + 1) * (2.0 * Float.pi / Float(sectors))
-                let p0 = SIMD3<Float>(cosf(a0) * r0, 0.0, sinf(a0) * r0)
-                let p1 = SIMD3<Float>(cosf(a1) * r0, 0.0, sinf(a1) * r0)
-                let p2 = SIMD3<Float>(cosf(a1) * r1, 0.0, sinf(a1) * r1)
-                let p3 = SIMD3<Float>(cosf(a0) * r1, 0.0, sinf(a0) * r1)
-                let p0v = addLoftVertex(p0, normal: SIMD3<Float>(0, 1, 0), color: c0, params: SIMD4<Float>(0.0, 0.24, 2.8 * s0, 3.0))
-                let p1v = addLoftVertex(p1, normal: SIMD3<Float>(0, 1, 0), color: c0, params: SIMD4<Float>(0.0, 0.24, 2.8 * s0, 3.0))
-                let p2v = addLoftVertex(p2, normal: SIMD3<Float>(0, 1, 0), color: c1, params: SIMD4<Float>(0.0, 0.24, 2.8 * s1, 3.0))
-                let p3v = addLoftVertex(p3, normal: SIMD3<Float>(0, 1, 0), color: c1, params: SIMD4<Float>(0.0, 0.24, 2.8 * s1, 3.0))
-                addTriangle(p0v, p2v, p1v)
-                addTriangle(p0v, p3v, p2v)
-            }
-        }
-        let coreColor = SIMD3<Float>(0.16, 0.15, 0.12) + warm * 0.92
-        let centerVertex = addLoftVertex(
-            SIMD3<Float>(0, 0, 0), normal: SIMD3<Float>(0, 1, 0), color: coreColor,
-            params: SIMD4<Float>(0.0, 0.20, 3.6, 3.0)
+        addM25PoolQuad(
+            center: SIMD3<Float>(0.0, 0.0, 0.0),
+            radius: 1.0,
+            color: SIMD3<Float>(1.0, 0.94, 0.78),
+            strength: 1.15
         )
-        var ringVertices: [UInt32] = []
-        for k in 0..<sectors {
-            let angle = Float(k) * (2.0 * Float.pi / Float(sectors))
-            ringVertices.append(addLoftVertex(
-                SIMD3<Float>(cosf(angle) * radii[0], 0.0, sinf(angle) * radii[0]),
-                normal: SIMD3<Float>(0, 1, 0), color: coreColor,
-                params: SIMD4<Float>(0.0, 0.20, 3.6, 3.0)
-            ))
-        }
-        for k in 0..<sectors {
-            addTriangle(centerVertex, ringVertices[(k + 1) % sectors], ringVertices[k])
-        }
     }
 
     // MARK: - Spike strip and roadblock barrier

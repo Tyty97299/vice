@@ -19,9 +19,9 @@ def main():
         print("usage: make_m23_contact_sheet.py <shots_dir> <out_png>")
         sys.exit(2)
     shots_dir, out_png = sys.argv[1], sys.argv[2]
-    files = sorted(glob.glob(os.path.join(shots_dir, "m24_*.png")))
+    files = sorted(glob.glob(os.path.join(shots_dir, "m25_*.png")))
     if not files:
-        print("No m24_*.png files found in", shots_dir)
+        print("No m25_*.png files found in", shots_dir)
         sys.exit(1)
     cols = 12
     rows = (len(files) + cols - 1) // cols

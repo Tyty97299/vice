@@ -340,23 +340,8 @@ extension MeshBuilder {
         )
     }
 
+    /// M25: flat contact-shadow quads are retired. SSAO and the shadow
+    /// cascades ground cars and characters without visible geometry.
     mutating func addM14ContactShadow() {
-        // Soft-edged dark ground patch. Drawn as an instanced quad under
-        // vehicles and characters; capped by M14PropCatalog.
-        let decal = SIMD4<Float>(0.0, 0.95, 0.0, 18.0)
-        // M24 four-layer contact shadow: a dense core with stepped lighter
-        // rims so the patch fades out instead of ending in a hard rectangle.
-        let layers: [(half: Float, color: SIMD3<Float>, y: Float)] = [
-            (0.68, SIMD3<Float>(0.115, 0.115, 0.130), 0.0),
-            (0.57, SIMD3<Float>(0.062, 0.062, 0.072), 0.002),
-            (0.45, SIMD3<Float>(0.027, 0.027, 0.033), 0.004),
-            (0.31, SIMD3<Float>(0.008, 0.008, 0.010), 0.006)
-        ]
-        for layer in layers {
-            addFlatQuad(
-                x0: -layer.half, x1: layer.half, zNear: layer.half, zFar: -layer.half, y: layer.y,
-                color: layer.color, params: decal
-            )
-        }
     }
 }

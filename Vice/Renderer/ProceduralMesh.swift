@@ -112,6 +112,62 @@ struct MeshBuilder {
         indices.append(base + 3)
     }
 
+    /// M25 clean sign quad: one atlas cell, clamped UVs, facing `yaw`.
+    mutating func addM25SignQuad(
+        center: SIMD3<Float>,
+        width: Float,
+        height: Float,
+        yaw: Float,
+        cell: Int,
+        emissive: Float,
+        tint: SIMD3<Float> = SIMD3<Float>(1.0, 1.0, 1.0),
+        vInset: Float = 0.0
+    ) {
+        let rect = M25MaterialRules.signCellRect(cell)
+        let inset = min(max(vInset, 0.0), 0.46)
+        let v0 = rect.v0 + (rect.v1 - rect.v0) * inset
+        let v1 = rect.v1 - (rect.v1 - rect.v0) * inset
+        let normal = SIMD3<Float>(sinf(yaw), 0.0, cosf(yaw))
+        let right = SIMD3<Float>(cosf(yaw), 0.0, -sinf(yaw))
+        let up = SIMD3<Float>(0.0, 1.0, 0.0)
+        let hw = width * 0.5
+        let hh = height * 0.5
+        let p0 = center - right * hw - up * hh
+        let p1 = center + right * hw - up * hh
+        let p2 = center + right * hw + up * hh
+        let p3 = center - right * hw + up * hh
+        let params = SIMD4<Float>(0.02, 0.58, emissive, M25MaterialRules.signFlag)
+        addAtlasQuad(
+            p0, p1, p2, p3,
+            normal: normal, color: tint, params: params,
+            uv0: SIMD2<Float>(rect.u0, v1), uv1: SIMD2<Float>(rect.u1, v1),
+            uv2: SIMD2<Float>(rect.u1, v0), uv3: SIMD2<Float>(rect.u0, v0)
+        )
+    }
+
+    /// M25 soft radial light pool: one quad, UV 0..1, flag 25. The fragment
+    /// shader applies the radial falloff and discards it in daylight.
+    mutating func addM25PoolQuad(
+        center: SIMD3<Float>,
+        radius: Float,
+        color: SIMD3<Float>,
+        strength: Float
+    ) {
+        let r = max(radius, 0.2)
+        let y = center.y
+        let p0 = SIMD3<Float>(center.x - r, y, center.z - r)
+        let p1 = SIMD3<Float>(center.x + r, y, center.z - r)
+        let p2 = SIMD3<Float>(center.x + r, y, center.z + r)
+        let p3 = SIMD3<Float>(center.x - r, y, center.z + r)
+        let params = SIMD4<Float>(0.0, 0.90, strength, M25MaterialRules.poolFlag)
+        addAtlasQuad(
+            p0, p1, p2, p3,
+            normal: SIMD3<Float>(0.0, 1.0, 0.0), color: color, params: params,
+            uv0: SIMD2<Float>(0.0, 1.0), uv1: SIMD2<Float>(1.0, 1.0),
+            uv2: SIMD2<Float>(1.0, 0.0), uv3: SIMD2<Float>(0.0, 0.0)
+        )
+    }
+
     mutating func addBox(
         center: SIMD3<Float>,
         size: SIMD3<Float>,
@@ -643,12 +699,20 @@ struct MeshBuilder {
         // M24: curved trunk made of seven tapered segments with raised ring
         // scars and M22 bark atlas panels over the full height. No striped
         // alternating trunk colours.
+        // M25: wider base flare, stronger ring bands and a fuller crown.
         let segments = 7
         var previous = base
-        var previousRadius: Float = 0.27
+        var previousRadius: Float = 0.34
         var crown = base + SIMD3<Float>(0.0, height, 0.0)
         let barkRect = M22AssetCatalog.cellRect(0)
         let barkParams = MeshBuilder.m22Params(metallic: 0.0, roughness: 0.86, emissive: 0.0)
+        // Base flare: roots widen into the ground.
+        addYLoft([
+            YLoftSection(y: base.y - 0.02, cx: base.x, cz: base.z, rx: 0.52, rz: 0.52, exponent: 0.92),
+            YLoftSection(y: base.y + 0.16, cx: base.x, cz: base.z, rx: 0.43, rz: 0.43, exponent: 0.94),
+            YLoftSection(y: base.y + 0.42, cx: base.x, cz: base.z, rx: 0.35, rz: 0.35, exponent: 0.96),
+            YLoftSection(y: base.y + 0.62, cx: base.x, cz: base.z, rx: 0.32, rz: 0.32, exponent: 0.98)
+        ], ringCount: 14, color: trunkColor * 0.72, params: trunkParams)
         for segment in 1...segments {
             let t = Float(segment) / Float(segments)
             let bendX = 0.55 * sinf(seed + t * 2.25) * t * t
@@ -658,7 +722,7 @@ struct MeshBuilder {
                 base.y + height * t,
                 base.z + bendZ
             )
-            let topRadius = 0.255 * (1.0 - t * 0.44)
+            let topRadius = 0.30 * (1.0 - t * 0.48)
             addTrunkSegment(
                 bottom: previous, top: top,
                 radiusBottom: previousRadius, radiusTop: topRadius,
@@ -709,74 +773,83 @@ struct MeshBuilder {
         }
         crown.y += 0.34
 
-        // Eleven arching fronds. Each has a spine and individual leaflets.
+        // M25: sixteen arching fronds with many narrow leaflets that droop
+        // in an arc, plus a ring of shorter upright fronds for a fuller crown.
         // Vertex params.z stores sway weight, flag 9 marks foliage.
-        let fronds = 11
-        let leafRows = 7
-        let spineSegments = 7
-        let leafColorA = SIMD3<Float>(0.045, 0.24, 0.085)
-        let leafColorB = SIMD3<Float>(0.085, 0.33, 0.115)
-        let leafColorC = SIMD3<Float>(0.065, 0.28, 0.070)
+        let fronds = 16
+        let leafRows = 11
+        let spineSegments = 8
+        let leafColorA = SIMD3<Float>(0.040, 0.235, 0.080)
+        let leafColorB = SIMD3<Float>(0.085, 0.335, 0.115)
+        let leafColorC = SIMD3<Float>(0.060, 0.275, 0.065)
 
-        func spinePoint(dir: SIMD3<Float>, length: Float, t: Float) -> SIMD3<Float> {
-            let lift = 0.72 * sinf(t * Float.pi * 0.86)
-            let droop = 1.62 * t * t
+        func spinePoint(dir: SIMD3<Float>, length: Float, t: Float, liftScale: Float = 1.0, droopScale: Float = 1.0) -> SIMD3<Float> {
+            let lift = 0.86 * liftScale * sinf(t * Float.pi * 0.82)
+            let droop = 1.95 * droopScale * t * t
             return crown + dir * (length * t) + up * (lift - droop)
         }
 
-        for frond in 0..<fronds {
-            let angle = Float(frond) * (2.0 * Float.pi / Float(fronds)) + seed
+        func addFrond(angle: Float, length: Float, liftScale: Float, droopScale: Float, color: SIMD3<Float>, rows: Int) {
             let cosA = cosf(angle)
             let sinA = sinf(angle)
             let dir = SIMD3<Float>(cosA, 0.0, sinA)
             let side = SIMD3<Float>(-sinA, 0.0, cosA)
-            let length: Float = 3.05 + 0.35 * sinf(seed * 3.0 + Float(frond) * 1.7)
-            let frondColor = frond % 3 == 0 ? leafColorB : (frond % 3 == 1 ? leafColorA : leafColorC)
             let spineNormal = simd_normalize(up + dir * 0.35)
-
             // Central rachis ribbon.
             for s in 0..<spineSegments {
                 let t0 = Float(s) / Float(spineSegments)
                 let t1 = Float(s + 1) / Float(spineSegments)
-                let p0 = spinePoint(dir: dir, length: length, t: t0)
-                let p1 = spinePoint(dir: dir, length: length, t: t1)
-                let w0: Float = 0.050 * (1.0 - t0 * 0.72)
-                let w1: Float = 0.050 * (1.0 - t1 * 0.72)
+                let p0 = spinePoint(dir: dir, length: length, t: t0, liftScale: liftScale, droopScale: droopScale)
+                let p1 = spinePoint(dir: dir, length: length, t: t1, liftScale: liftScale, droopScale: droopScale)
+                let w0: Float = 0.042 * (1.0 - t0 * 0.74)
+                let w1: Float = 0.042 * (1.0 - t1 * 0.74)
                 let weight = 0.18 + 0.82 * powf(t1, 1.35)
                 addQuad(
                     p0 - side * w0, p0 + side * w0, p1 + side * w1, p1 - side * w1,
-                    normal: spineNormal, color: frondColor * 0.82,
+                    normal: spineNormal, color: color * 0.80,
                     params: SIMD4<Float>(0.0, 0.62, weight, 9.0)
                 )
             }
-            // Leaflets on both sides of the spine.
-            for row in 0..<leafRows {
-                let t = (Float(row) + 0.5) / Float(leafRows) * 0.94 + 0.04
-                let p = spinePoint(dir: dir, length: length, t: t)
-                let pBefore = spinePoint(dir: dir, length: length, t: max(t - 0.04, 0.0))
-                let pAfter = spinePoint(dir: dir, length: length, t: min(t + 0.04, 1.0))
+            // Narrow leaflets on both sides of the spine.
+            for row in 0..<rows {
+                let t = (Float(row) + 0.5) / Float(rows) * 0.94 + 0.04
+                let p = spinePoint(dir: dir, length: length, t: t, liftScale: liftScale, droopScale: droopScale)
+                let pBefore = spinePoint(dir: dir, length: length, t: max(t - 0.035, 0.0), liftScale: liftScale, droopScale: droopScale)
+                let pAfter = spinePoint(dir: dir, length: length, t: min(t + 0.035, 1.0), liftScale: liftScale, droopScale: droopScale)
                 var tangent = pAfter - pBefore
                 tangent = simd_length_squared(tangent) > 1.0e-8 ? simd_normalize(tangent) : dir
-                let leafLength = (0.98 - 0.44 * t) * (0.86 + 0.20 * sinf(seed + Float(row) * 2.3 + Float(frond)))
+                let leafLength = (0.78 - 0.36 * t) * (0.86 + 0.20 * sinf(seed + Float(row) * 2.3 + angle * 1.7))
                 let swayWeight = min(max(0.20 + 0.80 * powf(t, 1.30), 0.0), 1.0)
                 for sideSign in [Float(-1.0), Float(1.0)] {
                     let outward = side * sideSign
-                    let droopVec = up * (-0.34 * leafLength) + tangent * (0.22 * leafLength)
-                    let innerA = p - tangent * 0.115 + up * 0.015
-                    let innerB = p + tangent * 0.115 + up * 0.015
+                    let droopVec = up * (-0.56 * leafLength) + tangent * (0.18 * leafLength)
+                    let innerA = p - tangent * 0.052 + up * 0.012
+                    let innerB = p + tangent * 0.052 + up * 0.012
                     let outerCenter = p + outward * leafLength + droopVec
-                    let outerA = outerCenter - tangent * 0.030
-                    let outerB = outerCenter + tangent * 0.040
+                    let outerA = outerCenter - tangent * 0.010
+                    let outerB = outerCenter + tangent * 0.016
                     let leafNormal = simd_normalize(up * 0.86 + outward * 0.30 + tangent * 0.20)
-                    let tone = 0.90 + 0.12 * sinf(Float(row) * 1.9 + sideSign + seed)
-                    let color = frondColor * tone
+                    let tone = 0.88 + 0.16 * sinf(Float(row) * 1.9 + sideSign + seed)
                     addQuad(
                         innerA, innerB, outerB, outerA,
-                        normal: leafNormal, color: color,
+                        normal: leafNormal, color: color * tone,
                         params: SIMD4<Float>(0.0, 0.66, swayWeight, 9.0)
                     )
                 }
             }
+        }
+
+        for frond in 0..<fronds {
+            let angle = Float(frond) * (2.0 * Float.pi / Float(fronds)) + seed
+            let length: Float = 3.15 + 0.38 * sinf(seed * 3.0 + Float(frond) * 1.7)
+            let frondColor = frond % 3 == 0 ? leafColorB : (frond % 3 == 1 ? leafColorA : leafColorC)
+            addFrond(angle: angle, length: length, liftScale: 1.0, droopScale: 1.0, color: frondColor, rows: leafRows)
+        }
+        // Shorter upright fronds fill the centre of the crown.
+        for frond in 0..<6 {
+            let angle = Float(frond) * (2.0 * Float.pi / 6.0) + seed * 1.7 + 0.4
+            let length: Float = 1.85 + 0.22 * sinf(seed + Float(frond) * 2.1)
+            addFrond(angle: angle, length: length, liftScale: 1.45, droopScale: 0.55, color: leafColorB * 1.05, rows: 8)
         }
     }
 
@@ -800,15 +873,21 @@ struct MeshBuilder {
         let lanternY = base.y + height + 0.26
         // M24: warm lantern at a softer HDR level so bloom makes a halo
         // instead of a hard white ellipse.
+        // M25: smaller lens and lower emissive so the halo stays tight.
         addBox(
             center: SIMD3<Float>(base.x, lanternY, base.z),
-            size: SIMD3<Float>(0.36, 0.44, 0.36),
-            color: SIMD3<Float>(1.00, 0.56, 0.22),
-            params: SIMD4<Float>(0.0, 0.30, 6.5, 0.0)
+            size: SIMD3<Float>(0.26, 0.34, 0.26),
+            color: SIMD3<Float>(1.00, 0.62, 0.30),
+            params: SIMD4<Float>(0.0, 0.30, 3.0, 0.0)
         )
         addBox(
-            center: SIMD3<Float>(base.x, lanternY + 0.29, base.z),
-            size: SIMD3<Float>(0.48, 0.10, 0.48),
+            center: SIMD3<Float>(base.x, lanternY + 0.24, base.z),
+            size: SIMD3<Float>(0.40, 0.09, 0.40),
+            color: poleColor, params: poleParams
+        )
+        addBox(
+            center: SIMD3<Float>(base.x, lanternY - 0.20, base.z),
+            size: SIMD3<Float>(0.34, 0.06, 0.34),
             color: poleColor, params: poleParams
         )
     }

@@ -604,14 +604,52 @@ extension MeshBuilder {
             }
         }
 
+        // M25: ground-floor restaurant fronts, awnings and cornices replace
+        // the old vertical neon fins and crown belts.
+        let awningColor = style == .artDeco
+            ? SIMD3<Float>(0.62, 0.20, 0.22)
+            : SIMD3<Float>(0.14, 0.34, 0.40)
+        let awningParams = SIMD4<Float>(0.0, 0.78, 0.0, 0.0)
+        for side in 0..<4 {
+            // Dark storefront glass with a stone frame.
+            addCityFacadePanel(
+                side: side, along: 0.0, y: 1.55,
+                width: 13.4, height: 2.35,
+                color: SIMD3<Float>(0.035, 0.060, 0.085),
+                params: SIMD4<Float>(0.55, 0.12, 0.0, 0.0)
+            )
+            for mullion in [Float(-6.7), Float(-2.2), Float(2.2), Float(6.7)] {
+                addCityFacadePanel(
+                    side: side, along: mullion, y: 1.55,
+                    width: 0.16, height: 2.35,
+                    color: trim, params: trimParams
+                )
+            }
+            addCityFacadePanel(
+                side: side, along: 0.0, y: 2.82,
+                width: 13.8, height: 0.18,
+                color: trim, params: trimParams
+            )
+            // Sloped awning over the pavement.
+            addCityFacadePanel(
+                side: side, along: 0.0, y: 3.05,
+                width: 12.6, height: 0.14,
+                color: awningColor, params: awningParams
+            )
+            addCityFacadePanel(
+                side: side, along: 0.0, y: 2.92,
+                width: 12.6, height: 0.16,
+                color: awningColor * 0.72, params: awningParams
+            )
+        }
         if style == .artDeco {
-            // Vertical neon fins and a stepped crown with a neon belt.
+            // Stone pilasters and a stepped crown with a stone belt.
             for side in 0..<4 {
                 for along in [Float(-8.7), Float(8.7)] {
                     addCityFacadePanel(
                         side: side, along: along, y: height * 0.5 + 1.0,
-                        width: 0.38, height: max(height - 2.8, 1.2),
-                        color: neon, params: neonParams
+                        width: 0.42, height: max(height - 2.8, 1.2),
+                        color: trim, params: trimParams
                     )
                 }
             }
@@ -623,7 +661,7 @@ extension MeshBuilder {
             addBox(
                 center: SIMD3<Float>(0.0, height + 0.76, 0.0),
                 size: SIMD3<Float>(16.15, 0.18, 16.15),
-                color: neon, params: neonParams
+                color: trim * 0.90, params: trimParams
             )
             addBox(
                 center: SIMD3<Float>(0.0, height + 1.12, 0.0),
@@ -636,14 +674,12 @@ extension MeshBuilder {
                 color: trim, params: trimParams
             )
         } else {
-            // Modern rooftop band, mechanical box and antenna.
-            for side in 0..<4 {
-                addCityFacadePanel(
-                    side: side, along: 0.0, y: height - 0.42,
-                    width: 14.0, height: 0.16,
-                    color: neon, params: SIMD4<Float>(0.0, 0.30, 4.5, 0.0)
-                )
-            }
+            // Modern cornice, mechanical box and antenna.
+            addBox(
+                center: SIMD3<Float>(0.0, height - 0.28, 0.0),
+                size: SIMD3<Float>(20.30, 0.34, 20.30),
+                color: trim, params: trimParams
+            )
             addBox(
                 center: SIMD3<Float>(0.0, height + 0.32, 0.0),
                 size: SIMD3<Float>(17.0, 0.64, 17.0),
@@ -665,59 +701,25 @@ extension MeshBuilder {
 
     // MARK: - Neon signs
 
+    /// M25 clean city sign: one atlas cell on a quad facing +Z, with a dark
+    /// backing box. No block-letter boxes and no pattern bleed.
     mutating func addCitySign(text: String, color: SIMD3<Float>) {
-        let columns = ProceduralText.columnCount(for: text)
-        let cells = ProceduralText.litCells(for: text)
-        guard columns > 0, !cells.isEmpty else { return }
-        let cell: Float = 0.34
-        let textWidth = Float(columns) * cell
-        let textHeight = Float(ProceduralText.glyphHeight) * cell
-        let panelWidth = textWidth + 0.55
-        let panelHeight = textHeight + 0.50
-        let backing = SIMD3<Float>(0.025, 0.028, 0.045)
-        let borderParams = SIMD4<Float>(0.25, 0.35, 7.0, 0.0)
-        let cellParams = SIMD4<Float>(0.0, 0.30, 9.0, 0.0)
-
+        let cell = M25MaterialRules.signCellIndex(for: text) ?? 6
+        let panelWidth: Float = 2.05
+        let panelHeight: Float = 1.85
         addBox(
             center: SIMD3<Float>(0.0, 0.0, 0.0),
-            size: SIMD3<Float>(panelWidth, panelHeight, 0.18),
-            color: backing, params: SIMD4<Float>(0.25, 0.35, 0.0, 0.0)
+            size: SIMD3<Float>(panelWidth, panelHeight, 0.16),
+            color: SIMD3<Float>(0.025, 0.028, 0.045),
+            params: SIMD4<Float>(0.25, 0.35, 0.0, 0.0)
         )
-        addBox(
-            center: SIMD3<Float>(0.0, panelHeight * 0.5 - 0.09, 0.10),
-            size: SIMD3<Float>(panelWidth, 0.10, 0.08),
-            color: color, params: borderParams
+        addM25SignQuad(
+            center: SIMD3<Float>(0.0, 0.0, 0.10),
+            width: panelWidth - 0.10, height: panelHeight - 0.10,
+            yaw: 0.0, cell: cell, emissive: M25MaterialRules.signEmissive,
+            tint: SIMD3<Float>(1.0, 1.0, 1.0), vInset: 0.0
         )
-        addBox(
-            center: SIMD3<Float>(0.0, -panelHeight * 0.5 + 0.09, 0.10),
-            size: SIMD3<Float>(panelWidth, 0.10, 0.08),
-            color: color, params: borderParams
-        )
-        addBox(
-            center: SIMD3<Float>(-panelWidth * 0.5 + 0.09, 0.0, 0.10),
-            size: SIMD3<Float>(0.10, panelHeight, 0.08),
-            color: color, params: borderParams
-        )
-        addBox(
-            center: SIMD3<Float>(panelWidth * 0.5 - 0.09, 0.0, 0.10),
-            size: SIMD3<Float>(0.10, panelHeight, 0.08),
-            color: color, params: borderParams
-        )
-        let letterZ: Float = 0.105
-        for litCell in cells {
-            let x = (Float(litCell.column) - Float(columns - 1) * 0.5) * cell
-            let y = (Float(ProceduralText.glyphHeight - 1) * 0.5 - Float(litCell.row)) * cell
-            let hw = cell * 0.36
-            let hh = cell * 0.36
-            addQuad(
-                SIMD3<Float>(x - hw, y - hh, letterZ),
-                SIMD3<Float>(x + hw, y - hh, letterZ),
-                SIMD3<Float>(x + hw, y + hh, letterZ),
-                SIMD3<Float>(x - hw, y + hh, letterZ),
-                normal: SIMD3<Float>(0.0, 0.0, 1.0),
-                color: color, params: cellParams
-            )
-        }
+        _ = color
     }
 
     // MARK: - Player humanoid
@@ -2137,7 +2139,7 @@ extension MeshBuilder {
                 addBox(
                     center: SIMD3<Float>(0.0, y0 + 0.42, 0.0),
                     size: SIMD3<Float>(half * 2.0 + 0.34, 0.14, half * 2.0 + 0.34),
-                    color: neon, params: SIMD4<Float>(0.0, 0.30, 4.6, 17.0)
+                    color: trim, params: trimParams
                 )
             }
         }
@@ -2343,13 +2345,13 @@ extension MeshBuilder {
                             )
                         }
                     }
-                    // Art-deco neon fins running up every tier corner.
+                    // M25: stone pilasters replace the old art-deco neon fins.
                     if style == .artDeco {
                         for finAlong in [Float(-half + 0.22), Float(half - 0.22)] {
                             addM17FacadeQuad(
                                 side: side, half: half, along: finAlong, y: y0 + floorH * 0.5,
-                                width: 0.12, height: floorH - 0.55, offset: 0.025,
-                                color: neon, params: neonParams
+                                width: 0.16, height: floorH - 0.55, offset: 0.025,
+                                color: trim, params: trimParams
                             )
                         }
                     }
@@ -2374,19 +2376,19 @@ extension MeshBuilder {
             )
             addM17FacadeQuad(
                 side: side, half: halves[2], along: 0.0, y: height - 0.42,
-                width: 8.6, height: 0.12, offset: 0.06, color: neon, params: SIMD4<Float>(0.0, 0.30, 4.8, 17.0)
+                width: 8.6, height: 0.12, offset: 0.06, color: trim, params: trimParams
             )
         }
         addBox(center: SIMD3<Float>(0.0, height + 0.16, 0.0), size: SIMD3<Float>(11.7, 0.32, 11.7), color: trim, params: trimParams)
         if style == .artDeco {
             addBox(center: SIMD3<Float>(0.0, height + 0.62, 0.0), size: SIMD3<Float>(9.6, 0.60, 9.6), color: trim, params: trimParams)
-            addBox(center: SIMD3<Float>(0.0, height + 1.02, 0.0), size: SIMD3<Float>(7.4, 0.18, 7.4), color: neon, params: SIMD4<Float>(0.0, 0.30, 5.2, 17.0))
+            addBox(center: SIMD3<Float>(0.0, height + 1.02, 0.0), size: SIMD3<Float>(7.4, 0.18, 7.4), color: trim, params: trimParams)
             addBox(center: SIMD3<Float>(0.0, height + 1.46, 0.0), size: SIMD3<Float>(6.0, 0.70, 6.0), color: trim, params: trimParams)
             addBox(center: SIMD3<Float>(0.0, height + 2.16, 0.0), size: SIMD3<Float>(2.2, 0.72, 2.2), color: trim, params: trimParams)
             addBox(center: SIMD3<Float>(0.0, height + 2.86, 0.0), size: SIMD3<Float>(0.13, 1.20, 0.13), color: darkMetal, params: darkMetalParams)
         } else {
             addBox(center: SIMD3<Float>(0.0, height + 0.74, 0.0), size: SIMD3<Float>(8.8, 0.86, 8.8), color: trim, params: trimParams)
-            addBox(center: SIMD3<Float>(0.0, height + 1.25, 0.0), size: SIMD3<Float>(6.4, 0.22, 6.4), color: neon, params: SIMD4<Float>(0.0, 0.30, 4.4, 17.0))
+            addBox(center: SIMD3<Float>(0.0, height + 1.25, 0.0), size: SIMD3<Float>(6.4, 0.22, 6.4), color: trim, params: trimParams)
             addBox(center: SIMD3<Float>(0.0, height + 1.75, 0.0), size: SIMD3<Float>(4.8, 0.78, 4.8), color: trim, params: trimParams)
             addBox(center: SIMD3<Float>(0.0, height + 2.95, 0.0), size: SIMD3<Float>(0.13, 2.2, 0.13), color: darkMetal, params: darkMetalParams)
             for barY in [Float(height + 3.25), Float(height + 3.62)] {
@@ -2663,47 +2665,16 @@ extension MeshBuilder {
         }
     }
 
-    /// Soft neon light pool on the street. Opaque additive-style rings fade
-    /// into asphalt tone by day and glow strongly at night.
+    /// M25 soft radial light pool: one quad with flag 25. The fragment shader
+    /// applies the radial falloff and discards it in daylight, so there is no
+    /// visible disc or ring geometry by day.
     mutating func addNeonPool(color: SIMD3<Float>) {
-        let radii: [Float] = [0.16, 0.34, 0.53, 0.71, 0.87, 1.0]
-        let strength: [Float] = [1.0, 0.84, 0.62, 0.40, 0.20, 0.04]
-        let asphalt = SIMD3<Float>(0.050, 0.053, 0.062)
-        let sectors = 18
-        let baseY: Float = 0.0
-        for ringIndex in 0..<(radii.count - 1) {
-            let r0 = radii[ringIndex]
-            let r1 = radii[ringIndex + 1]
-            let s0 = strength[ringIndex]
-            let s1 = strength[ringIndex + 1]
-            let c0 = asphalt + color * (0.52 * s0)
-            let c1 = asphalt + color * (0.52 * s1)
-            for k in 0..<sectors {
-                let a0 = Float(k) * (2.0 * Float.pi / Float(sectors))
-                let a1 = Float(k + 1) * (2.0 * Float.pi / Float(sectors))
-                let p0 = SIMD3<Float>(cosf(a0) * r0, baseY, sinf(a0) * r0)
-                let p1 = SIMD3<Float>(cosf(a1) * r0, baseY, sinf(a1) * r0)
-                let p2 = SIMD3<Float>(cosf(a1) * r1, baseY, sinf(a1) * r1)
-                let p3 = SIMD3<Float>(cosf(a0) * r1, baseY, sinf(a0) * r1)
-                let p0v = addLoftVertex(p0, normal: SIMD3<Float>(0, 1, 0), color: c0, params: SIMD4<Float>(0.0, 0.42, 3.6 * s0, 0.0))
-                let p1v = addLoftVertex(p1, normal: SIMD3<Float>(0, 1, 0), color: c0, params: SIMD4<Float>(0.0, 0.42, 3.6 * s0, 0.0))
-                let p2v = addLoftVertex(p2, normal: SIMD3<Float>(0, 1, 0), color: c1, params: SIMD4<Float>(0.0, 0.42, 3.6 * s1, 0.0))
-                let p3v = addLoftVertex(p3, normal: SIMD3<Float>(0, 1, 0), color: c1, params: SIMD4<Float>(0.0, 0.42, 3.6 * s1, 0.0))
-                addTriangle(p0v, p2v, p1v)
-                addTriangle(p0v, p3v, p2v)
-            }
-        }
-        // Bright centre disc.
-        let cCenter = asphalt + color * 0.68
-        let cVertex = addLoftVertex(SIMD3<Float>(0, baseY, 0), normal: SIMD3<Float>(0, 1, 0), color: cCenter, params: SIMD4<Float>(0.0, 0.42, 4.8, 0.0))
-        var ringVerts: [UInt32] = []
-        for k in 0..<sectors {
-            let a = Float(k) * (2.0 * Float.pi / Float(sectors))
-            ringVerts.append(addLoftVertex(SIMD3<Float>(cosf(a) * radii[0], baseY, sinf(a) * radii[0]), normal: SIMD3<Float>(0, 1, 0), color: cCenter, params: SIMD4<Float>(0.0, 0.42, 4.8, 0.0)))
-        }
-        for k in 0..<sectors {
-            addTriangle(cVertex, ringVerts[(k + 1) % sectors], ringVerts[k])
-        }
+        addM25PoolQuad(
+            center: SIMD3<Float>(0.0, 0.0, 0.0),
+            radius: 1.0,
+            color: color,
+            strength: M25MaterialRules.poolStrength
+        )
     }
 
     // MARK: - Ray-tracing reflection proxy
@@ -2734,11 +2705,11 @@ extension MeshBuilder {
                 color: SIMD3<Float>(0.55, 0.48, 0.40),
                 params: SIMD4<Float>(0.05, 0.55, 0.0, 0.0)
             )
-            addBox(
+            let shopCell = M25MaterialRules.signCellIndex(for: shop.name) ?? 6
+            addM25SignQuad(
                 center: SIMD3<Float>(shop.center.x, shop.center.y + 2.9, shop.center.z - 1.55),
-                size: SIMD3<Float>(shop.width * 0.72, 0.55, 0.18),
-                color: SIMD3<Float>(1.0, 0.55, 0.30),
-                params: SIMD4<Float>(0.0, 0.30, 5.0, 0.0)
+                width: shop.width * 0.72, height: 0.55, yaw: Float.pi,
+                cell: shopCell, emissive: M25MaterialRules.signEmissive, vInset: 0.34
             )
         }
         for row in 0..<CityPlan.chunkCount {

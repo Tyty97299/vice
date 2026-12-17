@@ -4,6 +4,70 @@ All notable changes to Vice are recorded here. Versions follow the M10–M23
 milestone sequence. Every CI run and every fix must add a dated line under the
 current version's **CI run** section.
 
+## [1.15.0] - 2026-12-17
+
+Build 27 · M25 · Visual polish pass: fixes the 10 prioritized flaws from the
+v1.14.0 screenshots in the shared shaders, renderer, character builder and city
+meshes, adds 7 close-up shots (161 total) and keeps the snapshot harness on the
+same passes.
+
+### Added
+
+- `Vice/Core/M25Core.swift` with `M25Version`, `M25ReleaseRules`,
+  `M25MaterialRules`, `M25LightingRules`, `M25CloudRules`,
+  `M25SnapshotCatalog` (161 shots) and `M25ChangelogRules`.
+- `Tools/generate_m25_assets.py` and `Vice/M25Assets`: a clean 4x4 sign atlas
+  (one word or logo per cell) and a 4x2 face atlas at High and Low sizes, with
+  manifest and provenance.
+- 7 new close-up shots (indices 154 to 160): character face at 1.5 m, car
+  front 3/4 at 3 m, readable night sign, trash bin, hydrant, sidewalk artifact
+  check and sky clouds.
+
+### Changed
+
+- `Vice/Core/M9Skinning.swift` is now the one shared skinned character builder
+  for the iPhone app and the snapshot harness. The vertex is 112 bytes with a
+  face UV; the head samples the face atlas; the neck connects into the torso;
+  shoulders, elbows, hands, hair, clothing folds and seams are part of the
+  shared mesh. `Renderer.swift` draws pedestrians and officers through
+  `addSkinnedCharacter(style:pose:tint:)`.
+- Light pools are one soft radial additive quad (flag 25) with a fragment
+  falloff and a daylight discard; the black contact-shadow quad and decal
+  patches are retired.
+- Signs use the clean atlas (flag 28) with clamped UVs, mipmaps, 8x
+  anisotropic filtering and lower emissive; storefront block letters are
+  retired.
+- Cars are rebuilt with modern rounded shells, wheel arches, dark glass
+  greenhouses with pillars, integrated lamps, normal paint and subtle chrome.
+- Palms are rebuilt with feathered drooping fronds, a fuller crown and ringed
+  trunks with a base flare; facades replace purple neon fins with stone
+  pilasters, cornices, awnings and ground-floor storefronts.
+- Bloom threshold rises to 1.20, bloom mips drop to 3 Low / 4 High, the
+  composite weight is lowered, lamp lenses shrink and lamp emissive is 3.0.
+- Sidewalks are warmer with subtle joints and per-tile variation; sand uses
+  fbm dune ripples; M22/M23 source maps are softened and normal scale is
+  corrected; car-paint flake is gated to mid-metallic paint.
+- Clouds are rewritten as soft billowing fbm with a low, wide shape and gentle
+  rim; kept only if the probe sky shot reads as soft clouds, otherwise removed.
+- Version 1.15.0 build 27, 74 Swift files (12 App, 43 Core, 19 Renderer);
+  workflow packages `Vice_v1.15.0.ipa` and `Vice_v1.15.0_screenshots.zip` under
+  tag `v1.15.0`.
+
+### Fixed
+
+- Flat tan, yellow, purple and black disc/quad ground artifacts in day and
+  night shots.
+- Floating heads and disconnected necks on pedestrians in the app and the
+  harness.
+- Pattern bleed and unreadable text on signs; speckle on metal, chrome, sand
+  and facades.
+- Blank white wall slab behind the convenience store.
+- Blown-out night bloom halos and unreadable lit text.
+
+### CI run
+
+- 2026-12-17 — Pending first v1.15.0 apply and probe run.
+
 ## [1.14.0] - 2026-12-17
 
 Build 26 · M24 · Visual fidelity pass: fixes all 11 flaws from the v1.13.0

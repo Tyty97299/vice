@@ -62,9 +62,8 @@ extension MeshBuilder {
 
     // MARK: - Signs
 
-    /// Places block letters as thin boxes on a wall. The text faces -Z (the
-    /// storefront front plane); seen from -Z, screen right is world -X, so the
-    /// glyphs advance toward -X to read left to right.
+    /// M25: block-letter boxes are retired. Storefront signs now draw one
+    /// clean atlas cell on a quad facing -Z, with clamped UVs and mipmaps.
     mutating func addM7SignText(
         _ text: String,
         centerX: Float,
@@ -74,29 +73,26 @@ extension MeshBuilder {
         color: SIMD3<Float>,
         params: SIMD4<Float>
     ) {
-        let characters = Array(text.uppercased())
-        guard !characters.isEmpty else { return }
-        let advance = cell * 6.0
-        let totalWidth = Float(characters.count - 1) * advance + cell * 5.0
-        let startX = centerX + totalWidth * 0.5
-        // startX is the left edge of the first glyph cell.
-        let topY = centerY + cell * 3.5
-        for (charIndex, character) in characters.enumerated() {
-            guard character != " ", let rows = M7BlockFont.glyphs[character], rows.count == 7 else { continue }
-            for row in 0..<7 {
-                let rowChars = Array(rows[row])
-                guard rowChars.count == 5 else { continue }
-                for col in 0..<5 where rowChars[col] == "1" {
-                    let x = startX - Float(charIndex) * advance - (Float(col) + 0.5) * cell
-                    let y = topY - (Float(row) + 0.5) * cell
-                    addBox(
-                        center: SIMD3<Float>(x, y, z),
-                        size: SIMD3<Float>(cell * 0.94, cell * 0.94, 0.045),
-                        color: color, params: params
-                    )
-                }
-            }
-        }
+        _ = (text, centerX, centerY, z, cell, color, params)
+    }
+
+    /// M25 clean storefront sign board facing -Z (the shop front plane).
+    mutating func addM7SignBoard(
+        _ text: String,
+        centerX: Float,
+        centerY: Float,
+        z: Float,
+        width: Float,
+        height: Float,
+        emissive: Float = M25MaterialRules.signEmissive,
+        vInset: Float = 0.34
+    ) {
+        let cell = M25MaterialRules.signCellIndex(for: text) ?? 6
+        addM25SignQuad(
+            center: SIMD3<Float>(centerX, centerY, z),
+            width: width, height: height, yaw: Float.pi,
+            cell: cell, emissive: emissive, vInset: vInset
+        )
     }
 
     // MARK: - Storefronts
@@ -149,6 +145,74 @@ extension MeshBuilder {
                 color: trim, params: trimParams
             )
         }
+        // M25 rear facade: the back of every shop is a finished wall with a
+        // service door, two dark windows, an awning, a sign and a cornice,
+        // never a blank pale slab.
+        let rearZ = halfDepth + 0.02
+        let rearWall = wall * 0.86
+        addBox(
+            center: SIMD3<Float>(0.0, height * 0.5, rearZ + 0.015),
+            size: SIMD3<Float>(halfWidth * 2.0 - 0.50, height - 0.55, 0.05),
+            color: rearWall, params: wallParams
+        )
+        addBox(
+            center: SIMD3<Float>(0.0, height - 0.34, rearZ + 0.10),
+            size: SIMD3<Float>(halfWidth * 2.0 + 0.10, 0.18, 0.20),
+            color: trim, params: trimParams
+        )
+        // Service door.
+        addBox(
+            center: SIMD3<Float>(0.0, 1.12, rearZ + 0.06),
+            size: SIMD3<Float>(0.95, 2.05, 0.08),
+            color: trim * 0.72, params: trimParams
+        )
+        addBox(
+            center: SIMD3<Float>(0.0, 1.12, rearZ + 0.10),
+            size: SIMD3<Float>(0.80, 1.88, 0.04),
+            color: SIMD3<Float>(0.16, 0.18, 0.20), params: SIMD4<Float>(0.25, 0.42, 0.0, 0.0)
+        )
+        addBox(
+            center: SIMD3<Float>(0.30, 1.08, rearZ + 0.13),
+            size: SIMD3<Float>(0.05, 0.16, 0.05),
+            color: SIMD3<Float>(0.62, 0.58, 0.46), params: SIMD4<Float>(0.75, 0.28, 0.0, 0.0)
+        )
+        // Two dark rear windows with frames.
+        for side in [Float(-1.0), Float(1.0)] {
+            let wx = side * min(halfWidth * 0.58, 1.55)
+            addBox(
+                center: SIMD3<Float>(wx, 1.62, rearZ + 0.06),
+                size: SIMD3<Float>(1.05, 0.95, 0.07),
+                color: trim, params: trimParams
+            )
+            addBox(
+                center: SIMD3<Float>(wx, 1.62, rearZ + 0.10),
+                size: SIMD3<Float>(0.90, 0.80, 0.04),
+                color: SIMD3<Float>(0.035, 0.060, 0.085), params: SIMD4<Float>(0.55, 0.12, 0.0, 0.0)
+            )
+        }
+        // Rear awning.
+        addBox(
+            center: SIMD3<Float>(0.0, 2.42, rearZ + 0.30),
+            size: SIMD3<Float>(halfWidth * 1.55, 0.10, 0.62),
+            color: base, params: baseParams
+        )
+        // Rear sign: clean MARISOL cell facing +Z.
+        addM25SignQuad(
+            center: SIMD3<Float>(0.0, height - 0.72, rearZ + 0.075),
+            width: 1.45, height: 0.42, yaw: 0.0,
+            cell: 6, emissive: 0.85, vInset: 0.34
+        )
+        // Rear vent and conduit.
+        addBox(
+            center: SIMD3<Float>(halfWidth * 0.62, height - 0.72, rearZ + 0.08),
+            size: SIMD3<Float>(0.42, 0.34, 0.10),
+            color: trim * 0.80, params: trimParams
+        )
+        addBox(
+            center: SIMD3<Float>(-halfWidth * 0.78, height * 0.5, rearZ + 0.07),
+            size: SIMD3<Float>(0.07, height - 0.9, 0.07),
+            color: trim * 0.78, params: trimParams
+        )
         return halfDepth
     }
 
@@ -315,9 +379,9 @@ extension MeshBuilder {
             size: SIMD3<Float>(5.68, 0.58, 0.12), roundness: 0.3,
             color: dark, params: darkParams
         )
-        addM7SignText(
-            "LUNA BOUTIQUE", centerX: 0.0, centerY: 3.14, z: fz - 0.15, cell: 0.069,
-            color: SIMD3<Float>(1.0, 0.62, 0.60), params: SIMD4<Float>(0.0, 0.28, 3.4, 3.0)
+        addM7SignBoard(
+            "LUNA BOUTIQUE", centerX: 0.0, centerY: 3.14, z: fz - 0.155,
+            width: 2.45, height: 0.56, emissive: 1.15, vInset: 0.34
         )
         for side in [Float(-1.0), Float(1.0)] {
             addEllipsoid(
@@ -331,7 +395,7 @@ extension MeshBuilder {
     private mutating func addM7ConvenienceStore() {
         let halfW = ShopCatalog.convenience.width * 0.5
         let height: Float = 3.42
-        let wall = SIMD3<Float>(0.82, 0.88, 0.82)
+        let wall = SIMD3<Float>(0.60, 0.68, 0.66)
         let wallParams = SIMD4<Float>(0.0, 0.82, 0.0, 5.0)
         let teal = SIMD3<Float>(0.055, 0.34, 0.38)
         let tealParams = SIMD4<Float>(0.08, 0.44, 0.0, 0.0)
@@ -394,9 +458,9 @@ extension MeshBuilder {
             size: SIMD3<Float>(1.16, 0.38, 0.08), roundness: 0.28,
             color: dark, params: darkParams
         )
-        addM7SignText(
-            "OPEN", centerX: -0.42, centerY: 2.28, z: fz - 0.21, cell: 0.052,
-            color: SIMD3<Float>(1.0, 0.34, 0.62), params: SIMD4<Float>(0.0, 0.25, 3.8, 3.0)
+        addM7SignBoard(
+            "OPEN", centerX: -0.42, centerY: 2.28, z: fz - 0.205,
+            width: 0.72, height: 0.36, emissive: 1.25, vInset: 0.28
         )
         // Counter silhouette behind the left edge of the glass.
         addBox(
@@ -450,9 +514,9 @@ extension MeshBuilder {
             size: SIMD3<Float>(5.85, 0.62, 0.13), roundness: 0.3,
             color: base, params: baseParams
         )
-        addM7SignText(
-            "TIDE MART", centerX: 0.0, centerY: 3.05, z: fz - 0.165, cell: 0.105,
-            color: SIMD3<Float>(0.70, 0.98, 1.0), params: SIMD4<Float>(0.0, 0.25, 3.5, 3.0)
+        addM7SignBoard(
+            "TIDE MART", centerX: 0.0, centerY: 3.05, z: fz - 0.155,
+            width: 2.25, height: 0.56, emissive: 1.15, vInset: 0.34
         )
         // Rooftop edge light strip.
         addBox(
@@ -609,9 +673,9 @@ extension MeshBuilder {
             size: SIMD3<Float>(6.15, 0.60, 0.13), roundness: 0.25,
             color: dark, params: darkParams
         )
-        addM7SignText(
-            "PALMS HARDWARE", centerX: 0.0, centerY: 3.20, z: fz - 0.165, cell: 0.070,
-            color: SIMD3<Float>(1.0, 0.74, 0.30), params: SIMD4<Float>(0.0, 0.28, 3.2, 3.0)
+        addM7SignBoard(
+            "PALMS HARDWARE", centerX: 0.0, centerY: 3.20, z: fz - 0.155,
+            width: 2.65, height: 0.56, emissive: 1.15, vInset: 0.34
         )
 
         // Wooden crates stacked beside the door.
@@ -749,9 +813,9 @@ extension MeshBuilder {
             size: SIMD3<Float>(6.90, 0.56, 0.13), roundness: 0.25,
             color: navy, params: navyParams
         )
-        addM7SignText(
-            "MARISOL GARAGE", centerX: 0.0, centerY: 3.48, z: fz - 0.165, cell: 0.078,
-            color: SIMD3<Float>(0.98, 0.98, 1.0), params: SIMD4<Float>(0.0, 0.25, 3.0, 3.0)
+        addM7SignBoard(
+            "MARISOL GARAGE", centerX: 0.0, centerY: 3.48, z: fz - 0.155,
+            width: 2.65, height: 0.54, emissive: 1.15, vInset: 0.34
         )
         addBox(
             center: SIMD3<Float>(0.0, 3.255, fz - 0.15),

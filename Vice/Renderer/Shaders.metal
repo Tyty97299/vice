@@ -104,7 +104,8 @@ struct MeshVertex {
     float2 uv;     // M15 atlas UV within the cell rect (flag 20)
 };
 
-// M9 skinned character vertex, 96 bytes. Joints are four float indices.
+// M9 skinned character vertex, 112 bytes. Joints are four float indices.
+// M25 adds uv for the face atlas on skin vertices.
 struct SkinnedVertex {
     float3 position;
     float3 normal;
@@ -112,6 +113,7 @@ struct SkinnedVertex {
     float4 params;   // metallic, roughness, emissive, material flag (13..16)
     float4 joints;
     float4 weights;
+    float2 uv;
 };
 
 struct FullScreenOut {
@@ -262,25 +264,26 @@ static float3 evaluateSky(float3 dir, float time, constant FrameUniforms &frame)
     float m17Glow = max(frame.skyParams.w, 1.0);
 
     // M24 clouds: domain-warped soft fbm with no hard rectangular patches.
-    // Keep in lockstep with M24CloudRules in M24Core.swift.
+    // M25 clouds: soft billowing fbm with a low, wide shape and gentle rim.
+    // Keep in lockstep with M25CloudRules in M25Core.swift.
     if (y > 0.015) {
-        float cloudWind = 0.84 + 0.30 * saturate(cloudCover + rainAmt * 0.4);
-        float2 cloudDrift = float2(0.0028 + 0.0052 * cloudCover, 0.0011 + 0.0020 * cloudCover) * cloudWind;
-        float2 cloudP = dir.xz / (y + 0.35) * 0.42 + cloudDrift * time;
+        float cloudWind = 0.80 + 0.25 * saturate(cloudCover + rainAmt * 0.4);
+        float2 cloudDrift = float2(0.0022 + 0.0040 * cloudCover, 0.0009 + 0.0016 * cloudCover) * cloudWind;
+        float2 cloudP = dir.xz / (y + 0.42) * 0.36 + cloudDrift * time;
         float2 warp = float2(
-            fbmNoise(cloudP * 0.70 + float2(4.1, 9.2)),
-            fbmNoise(cloudP * 0.70 + float2(17.3, 2.8))
+            fbmNoise(cloudP * 0.55 + float2(4.1, 9.2)),
+            fbmNoise(cloudP * 0.55 + float2(17.3, 2.8))
         ) - 0.5;
         float2 cloudQ = cloudP + warp * 0.85;
-        float base = fbmNoise(cloudQ * 1.15 + float2(4.1, 9.2));
-        float detail = fbmNoise(cloudQ * 2.60 + float2(13.7, 2.4));
-        float shape = base * 0.78 + detail * 0.22;
-        float lo = mix(0.54, 0.36, cloudCover);
-        float hi = lo + mix(0.20, 0.26, cloudCover);
+        float base = fbmNoise(cloudQ * 0.95 + float2(4.1, 9.2));
+        float detail = fbmNoise(cloudQ * 2.10 + float2(13.7, 2.4));
+        float shape = base * 0.72 + detail * 0.28;
+        float lo = mix(0.44, 0.30, cloudCover);
+        float hi = lo + mix(0.22, 0.28, cloudCover);
         float density = smoothstep(lo, hi, shape);
         density = density * density * (3.0 - 2.0 * density);
         float rim = smoothstep(lo * 0.86, hi, shape) * (1.0 - density);
-        float horizonFade = smoothstep(0.01, 0.30, y) * (1.0 - smoothstep(0.85, 1.0, y) * 0.35);
+        float horizonFade = smoothstep(0.02, 0.32, y) * (1.0 - smoothstep(0.85, 1.0, y) * 0.35);
         float day = frame.cycleParams.w;
         float sunPeek = pow(saturate(dot(dir, sunDir)), 4.0);
         float3 litCloud = mix(frame.skyHorizonColor.rgb, frame.hazeColor.rgb, 0.55) * 1.10
@@ -288,9 +291,9 @@ static float3 evaluateSky(float3 dir, float time, constant FrameUniforms &frame)
                         + frame.sunLowColor.rgb * m17Twilight * 0.20 * (1.0 - smoothstep(0.0, 0.55, y));
         float3 darkCloud = frame.skyMiddleColor.rgb * 0.52;
         float3 cloudCol = mix(darkCloud, litCloud, 0.25 + 0.75 * day) * (0.86 + 0.26 * detail);
-        cloudCol += frame.hazeColor.rgb * rim * 0.09 * (0.4 + 0.6 * day);
+        cloudCol += frame.hazeColor.rgb * rim * 0.08 * (0.4 + 0.6 * day);
         cloudCol *= mix(1.0, 0.62, cloudCover);
-        color = mix(color, cloudCol, saturate((density + rim * 0.10) * horizonFade * 0.78 * (0.82 + 0.18 * cloudCover)));
+        color = mix(color, cloudCol, saturate((density + rim * 0.08) * horizonFade * 0.72 * (0.82 + 0.18 * cloudCover)));
     }
 
     // Overcast darkens the whole dome; lightning flashes grey-blue at a
@@ -565,7 +568,7 @@ vertex MeshOut skinnedVertex(uint vertexID [[vertex_id]],
     }
     out.color = baseColor;
     out.params = v.params;
-    out.uv = float2(0.0);
+    out.uv = v.uv;
     return out;
 }
 
@@ -794,7 +797,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
                              texture2d<float, access::sample> m23CharacterAlbedo [[texture(22)]],
                              texture2d<float, access::sample> m23CharacterNormal [[texture(23)]],
                              texture2d<float, access::sample> m23CharacterORM [[texture(24)]],
-                             texture2d<float, access::sample> m23AtlasORM [[texture(25)]]) {
+                             texture2d<float, access::sample> m23AtlasORM [[texture(25)]],
+                             texture2d<float, access::sample> m25SignAtlas [[texture(26)]],
+                             texture2d<float, access::sample> m25FaceAtlas [[texture(27)]]) {
     float3 normal = normalize(in.worldNormal);
     float3 toCamera = frame.cameraPosition.xyz - in.worldPosition;
     float3 viewDir = toCamera / max(length(toCamera), 1.0e-5);
@@ -817,8 +822,28 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float m21Golden = exp(-pow((frame.cycleParams.z - 0.16) / 0.20, 2.0));
     float m21Night = saturate(frame.cycleParams.x);
 
+    // M25 soft light pools (flag 25): one radial quad, discarded in daylight.
+    if (materialFlag > 24.5 && materialFlag < 25.5) {
+        float poolGate = smoothstep(0.08, 0.42, night);
+        if (poolGate < 0.01) {
+            discard_fragment();
+        }
+        float2 poolUV = in.uv * 2.0 - 1.0;
+        float poolR = saturate(length(poolUV));
+        float falloff = pow(saturate(1.0 - poolR), 2.2);
+        float strength = max(in.params.z, 0.0);
+        float3 asphalt = float3(0.030, 0.033, 0.040);
+        float3 poolColor = mix(asphalt, baseColor * 1.35, falloff);
+        float3 poolLit = poolColor * (0.30 + 0.70 * falloff) * strength * poolGate;
+        SceneOut poolOut;
+        poolOut.color = float4(poolLit, 0.0);
+        poolOut.mask = float4(0.0);
+        poolOut.indirect = float4(0.0);
+        return poolOut;
+    }
+
     // M9 load-time detail map: RG normal XY, B roughness variation, A grime.
-    constexpr sampler detailSampler(coord::normalized, filter::linear, address::repeat);
+    constexpr sampler detailSampler(coord::normalized, filter::linear, address::repeat, max_anisotropy(8));
     float2 detailUV = in.worldPosition.xz * 0.37 + float2(in.worldPosition.y * 0.23, in.worldPosition.y * 0.19);
     float4 detail = detailTexture.sample(detailSampler, detailUV);
     float detailNx = detail.r * 2.0 - 1.0;
@@ -829,13 +854,15 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float clearcoat = 0.0;
     float ao = 1.0;
     float roadRough = 0.68;
-    constexpr sampler m23RepeatSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat);
-    constexpr sampler m23ClampSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
+    constexpr sampler m23RepeatSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat, max_anisotropy(8));
+    constexpr sampler m23ClampSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(8));
     constexpr sampler m23EnvSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
     bool detailAllowed = !(materialFlag > 2.5 && materialFlag < 4.5)
         && !(materialFlag > 7.5 && materialFlag < 8.5)
         && !(materialFlag > 8.5 && materialFlag < 9.5)
         && !(materialFlag > 16.5 && materialFlag < 18.5)
+        && !(materialFlag > 24.5 && materialFlag < 25.5)
+        && !(materialFlag > 27.5 && materialFlag < 28.5)
         && materialFlag < 21.5;
     if (detailAllowed) {
         float detailScale = (materialFlag > 12.5 && materialFlag < 16.5) ? 0.07 : 0.15;
@@ -853,7 +880,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         if (!isWater) {
             // M21 road PBR: worn asphalt albedo, cracks and patches in the
             // normal map, and roughness/wear from the packed map.
-            constexpr sampler m21RoadSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat);
+            constexpr sampler m21RoadSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat, max_anisotropy(8));
             float2 roadUV = in.worldPosition.xz * 0.12;
             float3 roadAlbedo = m21RoadAlbedo.sample(m21RoadSampler, roadUV).rgb;
             float4 roadNR = m21RoadNormalRough.sample(m21RoadSampler, roadUV);
@@ -958,11 +985,35 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         float3 cAlb = m23CharacterAlbedo.sample(m23ClampSampler, cuv2).rgb;
         float3 cN = m23CharacterNormal.sample(m23ClampSampler, cuv2).rgb * 2.0 - 1.0;
         float3 cORM = m23CharacterORM.sample(m23ClampSampler, cuv2).rgb;
-        baseColor = mix(baseColor, cAlb * in.color * 1.25, 0.55);
-        normal = normalize(normal + T * cN.x * m23.pbrParams.w + B * cN.y * m23.pbrParams.w);
+        // M25 face atlas: skin vertices on the head carry face UVs.
+        float faceMask = (materialFlag > 12.5 && materialFlag < 13.5 && (in.uv.x + in.uv.y) > 0.001) ? 1.0 : 0.0;
+        if (faceMask > 0.5) {
+            constexpr sampler faceSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(8));
+            float3 faceColor = m25FaceAtlas.sample(faceSampler, in.uv).rgb;
+            baseColor = mix(baseColor, faceColor, 1.0);
+        }
+        baseColor = mix(baseColor, cAlb * in.color * 1.25, 0.55 * (1.0 - faceMask));
+        normal = normalize(normal + T * cN.x * m23.pbrParams.w * (1.0 - 0.65 * faceMask) + B * cN.y * m23.pbrParams.w * (1.0 - 0.65 * faceMask));
         ao = cORM.r;
         roughness = clamp(mix(roughness, cORM.g, 0.65), 0.08, 1.0);
         metallic = cORM.b;
+        NdotV = saturate(dot(normal, viewDir));
+        NdotVClamped = max(NdotV, 1.0e-4);
+    }
+
+    // M25 clean sign atlas (flag 28): one word or logo per cell, clamped UVs,
+    // mipmapped and anisotropic, with restrained night emissive so text stays
+    // readable instead of blooming into a white blob.
+    if (materialFlag > 27.5 && materialFlag < 28.5) {
+        constexpr sampler signSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(8));
+        float4 sprite = m25SignAtlas.sample(signSampler, in.uv);
+        float wear = fbmNoise(in.worldPosition.xz * 1.1 + in.worldPosition.y * 0.7);
+        baseColor = sprite.rgb * in.color;
+        baseColor *= 0.94 + 0.06 * wear;
+        metallic = 0.02;
+        roughness = 0.58;
+        ao = 1.0;
+        emissiveStrength = max(in.params.z, 0.0) * 0.55;
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
     }
@@ -971,7 +1022,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     // street signs, road markings, plates, vending and ATM fronts. UVs are
     // already inside the cell rect; wear and dirt break up repetition.
     if (materialFlag > 19.5 && materialFlag < 20.5) {
-        constexpr sampler atlasSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
+        constexpr sampler atlasSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(8));
         float4 sprite = worldAtlas.sample(atlasSampler, in.uv);
         float wear = fbmNoise(in.worldPosition.xz * 1.35 + float2(in.worldPosition.y * 0.7, 3.1));
         float grime = smoothstep(0.50, 0.92, fbmNoise(in.worldPosition.xz * 3.7 + in.worldPosition.y * 1.9));
@@ -1003,7 +1054,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     // wood, bin metal, bollard stripe, lamp metal, shore foam and the
     // MARISOL BEACH lifeguard sign. UVs already sit inside one atlas cell.
     if (materialFlag > 21.5 && materialFlag < 22.5) {
-        constexpr sampler m22Sampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
+        constexpr sampler m22Sampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(8));
         float4 sprite = m22PropsAtlas.sample(m22Sampler, in.uv);
         float wear = fbmNoise(in.worldPosition.xz * 1.9 + float2(in.worldPosition.y * 0.8, 5.3));
         float3 pN = m23PropsNormal.sample(m22Sampler, in.uv).rgb * 2.0 - 1.0;
@@ -1053,35 +1104,38 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             baseColor *= 1.0 - 0.14 * (1.0 - course);
             roughness = clamp(roughness + (speck - 0.5) * 0.12, 0.18, 0.95);
         } else if (materialFlag > 9.5 && materialFlag < 10.5) {
-            float2 tile = wp.xz / 1.5;
+            float2 tile = wp.xz / 1.35;
             float2 cell = floor(tile);
             float2 f = fract(tile);
             float2 edge = min(f, 1.0 - f);
-            float joint = smoothstep(0.0, 0.045, min(edge.x, edge.y));
+            float joint = smoothstep(0.0, 0.035, min(edge.x, edge.y));
             float tone = hash21(cell + float2(3.1, 7.7));
+            float m25Warm = fbmNoise(wp.xz * 0.55 + float2(1.7, 4.3));
             // M21 sidewalk PBR: worn slabs, cracks and stains.
-            constexpr sampler m21WalkSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat);
+            constexpr sampler m21WalkSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat, max_anisotropy(8));
             float2 walkUV = wp.xz * 0.50;
             float3 walkAlbedo = m21SidewalkAlbedo.sample(m21WalkSampler, walkUV).rgb;
             float4 walkNR = m21SidewalkNormalRough.sample(m21WalkSampler, walkUV);
             float3 walkN = walkNR.xyz * 2.0 - 1.0;
             float3 walkORM = m23SidewalkORM.sample(m21WalkSampler, walkUV).rgb;
             // M24: concrete/tan terrazzo sidewalk with subtle slab tone.
-            baseColor = mix(baseColor, walkAlbedo * float3(1.04, 0.99, 0.92), 0.86);
-            baseColor *= (0.94 + 0.10 * tone) * (0.78 + 0.22 * joint);
-            normal = normalize(normal + float3(walkN.x, 0.0, walkN.y) * m23.pbrParams.y);
+            // M25: warmer, less uniform sidewalk with subtle joints and per-tile variation.
+            baseColor = mix(baseColor, walkAlbedo * float3(1.08, 1.01, 0.92), 0.88);
+            baseColor *= (0.92 + 0.13 * tone) * (0.86 + 0.14 * joint) * (0.94 + 0.10 * m25Warm);
+            normal = normalize(normal + float3(walkN.x, 0.0, walkN.y) * m23.pbrParams.y * 0.75);
             ao = walkORM.r;
             metallic = walkORM.b;
-            roughness = clamp(mix(walkORM.g, walkNR.b, 0.25) + (tone - 0.5) * 0.10, 0.20, 1.0);
+            roughness = clamp(mix(walkORM.g, walkNR.b, 0.25) + (tone - 0.5) * 0.12, 0.20, 1.0);
         } else if (materialFlag > 10.5 && materialFlag < 11.5) {
-            float ripplePhase = wp.x * 0.85 + wp.z * 0.45 + fbmNoise(wp.xz * 0.22) * 5.0;
-            float ripple = sin(ripplePhase);
-            float grain = hash21(floor(wp.xz * 6.0 + wp.y * 2.0));
+            // M25: fbm dune ripple and grain replace the horizontal sine banding.
+            float dune = fbmNoise(wp.xz * 0.18 + float2(3.1, 7.7));
+            float ripple = fbmNoise(wp.xz * 0.55 + float2(dune * 2.3, 1.9)) * 2.0 - 1.0;
+            float grain = hash21(floor(wp.xz * 14.0 + wp.y * 2.0));
             // M24: warm beige sand with soft dune ripple and grain.
             baseColor = mix(baseColor, float3(0.58, 0.46, 0.30), 0.35);
-            baseColor *= 0.88 + 0.10 * ripple + 0.14 * grain;
-            baseColor *= 0.94 + 0.10 * fbmNoise(wp.xz * 0.35);
-            normal = normalize(normal + float3(cos(ripplePhase) * 0.12, 0.0, cos(ripplePhase) * 0.07));
+            baseColor *= 0.91 + 0.07 * ripple + 0.07 * grain;
+            baseColor *= 0.94 + 0.10 * dune;
+            normal = normalize(normal + float3((fbmNoise(wp.xz * 0.9 + 1.0) - 0.5) * 0.16, 0.0, (fbmNoise(wp.xz * 0.9 + 5.0) - 0.5) * 0.16));
         } else if (materialFlag > 11.5) {
             float2 tile = wp.xz / 2.2;
             float2 cell = floor(tile);
@@ -1090,7 +1144,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float joint = smoothstep(0.0, 0.05, min(edge.x, edge.y));
             float tone = hash21(cell + float2(11.3, 5.9));
             // M21 promenade PBR: same worn concrete set at a wider scale.
-            constexpr sampler m21PromSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat);
+            constexpr sampler m21PromSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat, max_anisotropy(8));
             float2 promUV = wp.xz * 0.35;
             float3 promAlbedo = m21SidewalkAlbedo.sample(m21PromSampler, promUV).rgb;
             float4 promNR = m21SidewalkNormalRough.sample(m21PromSampler, promUV);
@@ -1245,7 +1299,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     // M9 metal (19): AC units, railings, poles, bins and wiper arms.
     if (materialFlag > 18.5 && materialFlag < 19.5) {
         metallic = max(metallic, 0.55);
-        roughness = clamp(roughness + (detailRough - 0.5) * 0.28 + (1.0 - weatherWet) * 0.05, 0.08, 0.95);
+        roughness = clamp(roughness + (detailRough - 0.5) * 0.12 + (1.0 - weatherWet) * 0.05, 0.08, 0.95);
         wetness = max(wetness, postReflect * saturate(weatherWet * 0.48));
     }
 
@@ -1261,17 +1315,18 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     }
 
     // M21 car paint: clearcoat layer plus a flake normal/roughness map.
-    if (materialFlag < 0.5 && metallic > 0.25) {
-        constexpr sampler m21PaintSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat);
+    // M25: gate the flake map to mid-metallic paint so chrome and trim do not sparkle.
+    if (materialFlag < 0.5 && metallic > 0.25 && metallic < 0.78) {
+        constexpr sampler m21PaintSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat, max_anisotropy(8));
         float2 paintUV = float2(in.worldPosition.x + in.worldPosition.z * 0.37,
                                 in.worldPosition.y * 0.65 + in.worldPosition.z * 0.21) * 0.35;
         float4 paintNR = m21CarPaintNormalRough.sample(m21PaintSampler, paintUV);
         float3 paintN = paintNR.xyz * 2.0 - 1.0;
         float3 carORM = m23CarPaintORM.sample(m21PaintSampler, paintUV).rgb;
-        normal = normalize(normal + float3(paintN.x, 0.0, paintN.y) * 0.12 * metallic);
+        normal = normalize(normal + float3(paintN.x, 0.0, paintN.y) * 0.06 * metallic);
         ao = carORM.r;
         metallic = carORM.b;
-        roughness = clamp(mix(roughness, max(carORM.g, 0.10), 0.40), 0.07, 1.0);
+        roughness = clamp(mix(roughness, max(carORM.g, 0.10), 0.25), 0.07, 1.0);
         clearcoat = min(clearcoat * 1.28 + 0.10 + 0.18 * metallic, 1.0);
         baseColor *= 1.035;
     }
@@ -2412,7 +2467,9 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     float night = saturate(frame.cycleParams.x);
     float rainAmt = saturate(frame.weatherParams.x);
     hdr += reflection * reflectionWeight;
-    hdr += bloom * max(frame.bloomParams.x, 0.0) * (0.86 + 0.16 * night + 0.04 * night * night + 0.22 * rainAmt);
+    // M25 night bloom: smaller halo radius and a lower composite weight keep
+    // lamp lenses small and lit sign text readable.
+    hdr += bloom * max(frame.bloomParams.x, 0.0) * (0.70 + 0.10 * night + 0.04 * night * night + 0.12 * rainAmt);
     hdr += float3(0.52, 0.58, 0.78) * frame.weatherParams.w * 0.10;
     hdr *= exposure;
 

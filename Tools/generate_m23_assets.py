@@ -265,19 +265,23 @@ def draw_world_cell(albedo, height, index, x0, y0, size):
             d.line(pts, fill=(38, 38, 40), width=max(1, size // 150))
             h.line(pts, fill=64, width=max(1, size // 150))
     elif index == 10:  # sand
+        # M25: soft dune ripples and fine grain replace the horizontal lines.
         d.rectangle([x0, y0, x1, y1], fill=(200, 180, 140))
         h.rectangle([x0, y0, x1, y1], fill=128)
-        for k in range(26):
-            yy = y0 + size * k // 26
+        for k in range(7):
+            yy = y0 + size * (k + 0.5) / 7.0
+            amp = size * 0.018
             pts = []
-            for s in range(17):
-                xx = x0 + size * s // 16
-                pts.append((xx, yy + int(math.sin(s * 0.7 + k * 0.5) * size * 0.012)))
-            d.line(pts, fill=(184, 164, 126), width=max(1, size // 200))
-            h.line(pts, fill=118, width=max(1, size // 180))
-        for _ in range(size * 6):
+            for s in range(21):
+                xx = x0 + size * s // 20
+                phase = s * 0.42 + k * 1.7
+                yy2 = yy + math.sin(phase) * amp + math.sin(phase * 2.3 + 1.1) * amp * 0.45
+                pts.append((xx, int(yy2)))
+            d.line(pts, fill=(192, 172, 134), width=max(2, size // 90))
+            h.line(pts, fill=120, width=max(2, size // 80))
+        for _ in range(size * 4):
             px, py = rng.randint(x0, x1 - 1), rng.randint(y0, y1 - 1)
-            v = rng.randint(-18, 18)
+            v = rng.randint(-9, 9)
             d.point((px, py), fill=(200 + v, 180 + v, 140 + v))
             h.point((px, py), fill=clamp8(128 + v))
     elif index == 11:  # palm bark
@@ -361,7 +365,10 @@ def build_world_atlas(size):
         cx = (idx % 4) * cell
         cy = (idx // 4) * cell
         draw_world_cell(albedo, height, idx, cx, cy, cell)
-    normal = normal_from_height(height, 2.2)
+    # M25: light blur removes single-pixel speckle before the normal pass.
+    albedo = albedo.filter(ImageFilter.GaussianBlur(0.45))
+    height = height.filter(ImageFilter.GaussianBlur(0.55))
+    normal = normal_from_height(height, 1.5)
     orm = Image.new("RGB", (size, size), (255, 128, 0))
     for idx in range(16):
         cx = (idx % 4) * cell

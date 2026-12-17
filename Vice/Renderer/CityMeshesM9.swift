@@ -79,56 +79,12 @@ extension MeshBuilder {
         )
     }
 
+    /// M25: flat dark decal quads are retired. SSAO and the shadow cascades
+    /// ground props without visible rectangles or stains.
     mutating func addM9DecalPatch() {
-        let decal = SIMD4<Float>(0.0, 0.78, 0.0, 18.0)
-        addFlatQuad(
-            x0: -1.25, x1: 1.15, zNear: 1.75, zFar: -1.65, y: 0.0,
-            color: SIMD3<Float>(0.033, 0.035, 0.039), params: decal
-        )
-        addFlatQuad(
-            x0: -0.95, x1: 0.72, zNear: 0.85, zFar: -0.55, y: 0.002,
-            color: SIMD3<Float>(0.028, 0.030, 0.034), params: decal
-        )
-        addFlatQuad(
-            x0: -1.35, x1: 1.25, zNear: -1.55, zFar: -1.67, y: 0.003,
-            color: SIMD3<Float>(0.015, 0.016, 0.019), params: decal
-        )
-        // Tar seam squiggle.
-        for i in 0..<4 {
-            let z0 = 1.45 - Float(i) * 0.82
-            let z1 = z0 - 0.78
-            let x = -0.85 + Float(i % 2) * 0.22
-            addFlatQuad(
-                x0: x - 0.045, x1: x + 0.045, zNear: z0, zFar: z1, y: 0.004,
-                color: SIMD3<Float>(0.012, 0.012, 0.014), params: decal
-            )
-        }
     }
 
     mutating func addM9DecalStain() {
-        let decal = SIMD4<Float>(0.0, 0.55, 0.0, 18.0)
-        let dark = SIMD3<Float>(0.030, 0.028, 0.025)
-        addFlatQuad(
-            x0: -1.0, x1: 1.0, zNear: 1.0, zFar: -1.0, y: 0.0,
-            color: SIMD3<Float>(0.105, 0.10, 0.092), params: decal
-        )
-        let rings: [(Float, Float, Float)] = [
-            (0.82, 0.0, 0.0), (0.62, 0.08, 0.05), (0.45, -0.10, -0.06),
-            (0.28, 0.06, -0.02), (0.16, -0.14, 0.08)
-        ]
-        for (index, ring) in rings.enumerated() {
-            let r = ring.0
-            let shade = dark * (1.0 - Float(index) * 0.12)
-            addFlatQuad(
-                x0: ring.1 - r, x1: ring.1 + r, zNear: ring.2 + r, zFar: ring.2 - r, y: 0.002 + Float(index) * 0.001,
-                color: shade, params: decal
-            )
-        }
-        // Small oily rainbow sheen.
-        addFlatQuad(
-            x0: -0.24, x1: 0.16, zNear: 0.12, zFar: -0.22, y: 0.010,
-            color: SIMD3<Float>(0.09, 0.075, 0.10), params: decal
-        )
     }
 
     // MARK: - Facade and street props

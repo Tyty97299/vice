@@ -6,13 +6,13 @@ import simd
 // Pure Swift so the self-test can drive every rule without Metal or UIKit.
 
 enum M13Version {
-    static let marketing = M24Version.marketing
-    static let build = String(M24Version.build)
-    static let buildNumber = M24Version.build
-    static let label = M24Version.label
-    static let settingsLabel = M24Version.settingsLabel
-    static let releaseTag = M24Version.tag
-    static let ipaName = M24Version.ipaName
+    static let marketing = M25Version.marketing
+    static let build = String(M25Version.build)
+    static let buildNumber = M25Version.build
+    static let label = M25Version.label
+    static let settingsLabel = M25Version.settingsLabel
+    static let releaseTag = M25Version.tag
+    static let ipaName = M25Version.ipaName
 }
 
 // MARK: - Weapons

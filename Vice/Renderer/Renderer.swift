@@ -260,6 +260,8 @@ final class Renderer {
     private var m23Textures: M23TextureSet
     private var m23Environment: M23EnvironmentCapture
     private var m22PropsAtlasTexture: MTLTexture
+    private var m25SignAtlasTexture: MTLTexture
+    private var m25FaceAtlasTexture: MTLTexture
     private var worldAtlasTexture: MTLTexture
     private let skinnedMeshes: [SkinnedPrototypeMesh?]
     private var skinnedPaletteBuffers: [MTLBuffer?]
@@ -494,6 +496,19 @@ final class Renderer {
             kind: .worldAtlas,
             quality: initialSettings.quality,
             assetFolder: "M22Assets"
+        )
+        // M25: clean sign atlas and face atlas, mipmapped and sRGB.
+        self.m25SignAtlasTexture = m21Library.texture(
+            named: M25MaterialRules.signAtlasName(for: initialSettings.quality),
+            kind: .worldAtlas,
+            quality: initialSettings.quality,
+            assetFolder: "M25Assets"
+        )
+        self.m25FaceAtlasTexture = m21Library.texture(
+            named: M25MaterialRules.faceAtlasName(for: initialSettings.quality),
+            kind: .worldAtlas,
+            quality: initialSettings.quality,
+            assetFolder: "M25Assets"
         )
         // M23: full PBR maps (albedo, normal, ORM) and runtime sky capture.
         let m23Library = M23TextureLibrary(device: device)
@@ -1152,6 +1167,18 @@ final class Renderer {
                 kind: .worldAtlas,
                 quality: clamped.quality,
                 assetFolder: "M22Assets"
+            )
+            m25SignAtlasTexture = m21Library.texture(
+                named: M25MaterialRules.signAtlasName(for: clamped.quality),
+                kind: .worldAtlas,
+                quality: clamped.quality,
+                assetFolder: "M25Assets"
+            )
+            m25FaceAtlasTexture = m21Library.texture(
+                named: M25MaterialRules.faceAtlasName(for: clamped.quality),
+                kind: .worldAtlas,
+                quality: clamped.quality,
+                assetFolder: "M25Assets"
             )
             // M23: swap the PBR maps and rebuild the sky cubemap for the tier.
             m23Textures = m23Library.loadSet(quality: clamped.quality)
@@ -2967,20 +2994,9 @@ final class Renderer {
         x: Float, z: Float, groundY: Float, yaw: Float,
         width: Float, length: Float, focus: SIMD2<Float>
     ) {
-        guard x.isFinite, z.isFinite, groundY.isFinite else { return }
-        guard m14ContactShadowCount < M14PropCatalog.maxContactShadowsPerFrame else { return }
-        let dx = x - focus.x
-        let dz = z - focus.y
-        let cull = M14PropCatalog.highDetailCullDistance * 0.82
-        if dx * dx + dz * dz > cull * cull { return }
-        m14ContactShadowCount += 1
-        let w = max(width.isFinite ? width : 1.0, 0.4)
-        let l = max(length.isFinite ? length : 1.0, 0.4)
-        let matrix = CityPlan.yawTransform(
-            position: SIMD3<Float>(x, groundY + 0.014, z),
-            yaw: yaw, scale: SIMD3<Float>(w, 1.0, l)
-        )
-        grouped[M14PropKind.contactShadow.prototypeIndex, default: []].append(matrix)
+        // M25: flat contact-shadow quads are gone. SSAO and the shadow
+        // cascades ground cars and characters without visible geometry.
+        _ = (grouped, x, z, groundY, yaw, width, length, focus)
     }
 
     /// Adds one skinned character to its style bucket. Returns false when the
@@ -3464,10 +3480,13 @@ final class Renderer {
                 yaw: ped.yaw,
                 scale: ped.heightScale
             )
-            for (index, part) in pose.parts.enumerated() {
-                let partType = Renderer.posePartType[min(index, Renderer.posePartType.count - 1)]
-                grouped[CityProto.pedPart(style: ped.style, part: partType), default: []].append(part.transform)
-            }
+            // M25: pedestrians draw through the shared skinned character
+            // builder, the same mesh path the snapshot harness uses.
+            addSkinnedCharacter(
+                style: ped.style,
+                pose: pose,
+                tint: M20CrowdRules.clothTint(for: ped.id, style: ped.style)
+            )
             if ped.hasBag {
                 grouped[CityProto.bag, default: []].append(pose.leftHandTransform * bagLocal)
             }
@@ -3485,10 +3504,7 @@ final class Renderer {
                 yaw: officer.yaw,
                 scale: 1.0
             )
-            for (index, part) in pose.parts.enumerated() {
-                let partType = Renderer.posePartType[min(index, Renderer.posePartType.count - 1)]
-                grouped[CityProto.pedPart(style: CityProto.pedPoliceStyle, part: partType), default: []].append(part.transform)
-            }
+            addSkinnedCharacter(style: CityProto.pedPoliceStyle, pose: pose, tint: SIMD3<Float>(1, 1, 1))
         }
     }
 
@@ -5344,9 +5360,9 @@ final class Renderer {
             rain: ws.rainIntensity,
             quality: settings.quality
         )
-        // M24: thin far-only fog, stronger SSAO and contact shadows, lower
-        // bloom threshold. Shared with the snapshot harness.
-        let m24Light = M24LightingRules.lighting(
+        // M25: thin far-only fog, SSAO grounding, higher bloom threshold and
+        // a smaller halo. Shared with the snapshot harness.
+        let m25Light = M25LightingRules.lighting(
             timeOfDay: timeOfDay,
             nightFactor: nightFactor,
             sunElevation: m17SunElevation,
@@ -5369,8 +5385,8 @@ final class Renderer {
             // M24 golden-hour and night fog: thin far-only aerial haze,
             // warm at golden hour, dark blue at night, a little thicker in
             // rain, with a small overcast tint.
-            fogLit = m24Light.fogColor + (fogOvercast - m24Light.fogColor) * (overcast * 0.22)
-            fogDensity = m24Light.fogDensity * (1.0 + ws.fogBoost * 0.45) * m17Sky.hazeScale
+            fogLit = m25Light.fogColor + (fogOvercast - m25Light.fogColor) * (overcast * 0.22)
+            fogDensity = m25Light.fogDensity * (1.0 + ws.fogBoost * 0.45) * m17Sky.hazeScale
         }
 
         let m14SunElevation = m17SunElevation
@@ -5423,7 +5439,7 @@ final class Renderer {
             sky.fogHeightFalloff,
             settings.quality.tier == .high ? m14Grade.reflectionBoost : 0.0,
             Float(settings.debugView.rawValue),
-            M24LightingRules.ssaoIndirectStrength
+            M25LightingRules.ssaoIndirectStrength
         )
         let m15MiddleTint = SIMD3<Float>(repeating: 1.0) + (m15Tint.horizonTint - SIMD3<Float>(repeating: 1.0)) * 0.35
         frameUniforms.skyHorizonColor = SIMD4<Float>(sky.horizonColor * m15Tint.horizonTint, 1.0)
@@ -5441,15 +5457,21 @@ final class Renderer {
         let bloomScale = M16PerformanceGuard.bloomIntensityScale(
             quality: settings.quality, enabled: settings.bloomEnabled
         )
-        // M24: the saved threshold slider keeps its range, shifted so the
-        // default 1.05 lands on the M24 threshold of 0.85.
-        let m24BloomThreshold = min(
-            max(M24LightingRules.bloomThreshold + (settings.bloomThreshold - 1.05), RenderSettings.bloomThresholdRange.lowerBound),
+        // M25: the saved threshold slider keeps its range, shifted so the
+        // default 1.05 lands on the M25 threshold of 1.20.
+        let m25BloomThreshold = min(
+            max(M25LightingRules.bloomThreshold + (settings.bloomThreshold - 1.05), RenderSettings.bloomThresholdRange.lowerBound),
             RenderSettings.bloomThresholdRange.upperBound
         )
+        let m25BloomIntensity = M25LightingRules.bloomIntensity(
+            nightFactor: nightFactor,
+            goldenHour: m25Light.goldenHour,
+            rain: ws.rainIntensity,
+            quality: settings.quality
+        )
         frameUniforms.bloomParams = SIMD4<Float>(
-            sky.bloomIntensity * m15Tint.bloomBoost * bloomScale * m21Light.bloomScale,
-            m24BloomThreshold,
+            m25BloomIntensity * m15Tint.bloomBoost * m21Light.bloomScale,
+            m25BloomThreshold,
             m14Grade.warmth,
             m14Grade.filmic
         )
@@ -5509,10 +5531,10 @@ final class Renderer {
             M23MaterialRules.characterNormalStrength
         )
         m23Uniforms.contactParams = SIMD4<Float>(
-            m24Light.contactShadowStrength,
-            M24LightingRules.contactShadowRadius,
-            M24LightingRules.contactShadowHeight,
-            M24LightingRules.ssaoIndirectStrength
+            m25Light.contactShadowStrength,
+            M25LightingRules.contactShadowRadius,
+            M25LightingRules.contactShadowHeight,
+            M25LightingRules.ssaoIndirectStrength
         )
         // M23: capture the current sky before the scene pass so IBL and
         // reflections sample this frame's golden-hour or night environment.
@@ -5673,6 +5695,9 @@ final class Renderer {
         sceneEncoder.setFragmentTexture(m23Textures.characterNormal, index: 23)
         sceneEncoder.setFragmentTexture(m23Textures.characterORM, index: 24)
         sceneEncoder.setFragmentTexture(m23Textures.atlasORM, index: 25)
+        // M25 clean sign atlas and face atlas.
+        sceneEncoder.setFragmentTexture(m25SignAtlasTexture, index: 26)
+        sceneEncoder.setFragmentTexture(m25FaceAtlasTexture, index: 27)
         for draw in instanceDrawsBuffer {
             guard draw.prototype >= 0, draw.prototype < prototypeMeshes.count,
                   let mesh = prototypeMeshes[draw.prototype] else { continue }
@@ -5896,12 +5921,12 @@ final class Renderer {
         ssaoUniforms.view = viewMatrix
         ssaoUniforms.projection = projectionMatrix
         ssaoUniforms.invProjection = invProjection
-        // M24: wider, stronger SSAO kernel. Supersedes M23LightingRules.ssaoSamples.
+        // M25: SSAO kernel shared with the snapshot harness.
         ssaoUniforms.params0 = SIMD4<Float>(
-            M24LightingRules.ssaoRadius,
-            M24LightingRules.ssaoBias,
-            max(settings.ssaoIntensity, M24LightingRules.ssaoIntensity),
-            Float(M24LightingRules.ssaoSamples(for: settings.quality))
+            M25LightingRules.ssaoRadius,
+            M25LightingRules.ssaoBias,
+            max(settings.ssaoIntensity, M25LightingRules.ssaoIntensity),
+            Float(M25LightingRules.ssaoSamples(for: settings.quality))
         )
         ssaoUniforms.params1 = SIMD4<Float>(
             Float(renderWidth), Float(renderHeight), Float(halfWidth), Float(halfHeight)
@@ -6336,7 +6361,7 @@ final class Renderer {
         newRawReflection.label = "Reflection Raw \(reflectionSize.width)x\(reflectionSize.height)"
         newBlurReflection.label = "Reflection Denoised \(reflectionSize.width)x\(reflectionSize.height)"
 
-        let mipCount = max(2, min(quality.bloomMipCount, 8))
+        let mipCount = max(2, min(M25LightingRules.bloomMipCount(for: quality), 8))
         var newDown: [MTLTexture] = []
         var newUp: [MTLTexture] = []
         newDown.reserveCapacity(mipCount)

@@ -179,6 +179,12 @@ def build(size, name):
         cx = (idx % cols) * cell
         cy = (idx // cols) * (size // rows)
         draw_cell(img, idx, cx, cy, cell)
+    # M25: soften noisy metal and bark cells so they do not sparkle at range.
+    for idx, radius in ((0, 0.8), (3, 1.2), (5, 1.0)):
+        cx = (idx % cols) * cell
+        cy = (idx // cols) * (size // rows)
+        crop = img.crop((cx, cy, cx + cell, cy + cell)).filter(ImageFilter.GaussianBlur(radius))
+        img.paste(crop, (cx, cy))
     # Tiny inset seams keep mip seams dark and cells clearly separated.
     d = ImageDraw.Draw(img)
     for c in range(cols + 1):

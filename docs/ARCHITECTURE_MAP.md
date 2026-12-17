@@ -1,4 +1,4 @@
-# Vice Engine Map (v1.14.0 / M24)
+# Vice Engine Map (v1.15.0 / M25)
 
 This map is the reference for the Phase 1 engine work. It lists every source
 file, the render pass order, the shader functions, the uniform layouts, the
@@ -7,7 +7,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 
 ## 1. Source layout
 
-73 Swift files: 12 App, 42 Core, 19 Renderer. One Metal shader file
+74 Swift files: 12 App, 43 Core, 19 Renderer. One Metal shader file
 (`Vice/Renderer/Shaders.metal`, 25 functions). One self-test
 (`Tools/M1SelfTest/main.swift`).
 
@@ -28,7 +28,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/App/PhoneMenuView.swift` | Phone shell, map, missions, money, outfits, weapons, graphics and settings tabs. |
 | `Vice/App/ShopOverlayView.swift` | Shop overlay. |
 
-### Core (42)
+### Core (43)
 
 | File | Role |
 | --- | --- |
@@ -58,6 +58,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Core/M22Core.swift` | M22Version, M22UpdateRules, M22Frustum, M22CullRules, M22LodRules, M22Pool, M22AssetCatalog, M22CityLifeRules, M22PropCatalog and M22ShoreRules. |
 | `Vice/Core/M23Core.swift` | M23Version, M23ReleaseRules, M23MaterialRules, M23AssetCatalog, M23LightingRules, M23SnapshotCatalog, M23ChangelogRules. |
 | `Vice/Core/M24Core.swift` | M24Version, M24ReleaseRules, M24FogRules, M24CloudRules, M24MaterialRules, M24LightingRules, M24SnapshotCatalog (154 shots), M24ChangelogRules. |
+| `Vice/Core/M25Core.swift` | M25Version, M25ReleaseRules, M25MaterialRules, M25LightingRules, M25CloudRules, M25SnapshotCatalog (161 shots), M25ChangelogRules. |
 | `Vice/Core/M9Core.swift` | Weather, archetypes, detail texture, quality tiers, prototype budget. |
 | `Vice/Core/M9Skinning.swift` | Skinned character meshes and palettes. |
 | `Vice/Core/MinimapMath.swift` | Minimap projection and heading arrow. |
@@ -414,3 +415,40 @@ flag.
   passes.
 - **Changelog**: `M24ChangelogRules` and `Tools/check_changelog.py` require
   every version from 1.0.0 to 1.14.0 and a dated CI run entry under 1.14.0.
+
+## 13. M25 visual polish pass
+
+- **Version and release**: `M25Version` defines 1.15.0 build 27, tag `v1.15.0`,
+  `Vice_v1.15.0.ipa` and `Vice_v1.15.0_screenshots.zip`. `M13Version` forwards
+  to it.
+- **Material flags**: flag 25 is the soft radial light pool (one quad, radial
+  falloff, discarded in daylight); flag 28 is the clean 4x4 sign atlas with
+  clamped UVs, mipmaps and 8x anisotropic filtering; flag 13 carries face
+  atlas UVs on the head. `M25MaterialRules` names the cells and constants.
+- **Shared character builder**: `Vice/Core/M9Skinning.swift` is the one
+  skinned character builder for the iPhone app and the snapshot harness. The
+  vertex is 112 bytes with a face UV; the head samples the 4x2 face atlas;
+  neck, shoulders, elbows, hands, hair, clothing folds and seams are part of
+  the shared mesh. `Renderer.swift` draws pedestrians through
+  `addSkinnedCharacter(style:pose:tint:)`.
+- **Signs and atlases**: `Tools/generate_m25_assets.py` writes
+  `Vice/M25Assets/source/M25SignAtlasHigh/Low.png` and
+  `M25FaceAtlasHigh/Low.png` with manifest and provenance. The renderer loads
+  them as textures 26 and 27; the harness binds the same slots.
+- **Lighting and bloom**: `M25LightingRules` raises the bloom threshold to
+  1.20, uses 3/4 bloom mips, lowers the composite multiplier, keeps lamp
+  lenses small and lamp emissive at 3.0, and retires the flat contact-shadow
+  quads.
+- **Ground, facades, palms and cars**: warm varied sidewalks with subtle
+  joints, fbm dune sand, stone pilasters and cornices with storefronts and
+  awnings, feathered palm fronds with ringed trunks and base flare, and modern
+  rounded cars with wheel arches, dark glass greenhouses, pillars and subtle
+  chrome.
+- **Clouds**: `M25CloudRules` matches the rewritten soft billowing fbm cloud
+  layer in `evaluateSky`; the layer is kept only if the probe sky shot passes,
+  otherwise it is removed for a clean blue sky.
+- **Snapshots**: `M25SnapshotCatalog` defines 161 shots: the 154 M24 shots
+  with `m25_` ids plus 7 new close-ups (face at 1.5 m, car front 3/4 at 3 m,
+  night sign, trash bin, hydrant, sidewalk check, sky).
+- **Changelog**: `M25ChangelogRules` and `Tools/check_changelog.py` require
+  every version from 1.0.0 to 1.15.0 and a dated CI run entry under 1.15.0.
