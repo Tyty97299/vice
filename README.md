@@ -8,9 +8,10 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.18.0 (build 30) — M28 Quality Pass
+## Status: v1.19.0 (build 31) — M29 Gameplay + HUD Pass
 
-Vice 1.18.0 is the current release. It builds on v1.17.0 (M27 realism pass),
+Vice 1.19.0 is the current release. It builds on v1.18.0 (M28 quality pass),
+v1.17.0 (M27 realism pass),
 v1.16.0 (M26 realism pass),
 v1.15.0 (M25 visual polish
 pass), v1.14.0 (M24 visual
@@ -22,6 +23,34 @@ sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16 animation and
 street life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14
 look pass), v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13
 combat, firearms and consequences), and keeps every earlier feature.
+
+### M29 update
+
+- **Gameplay and HUD**: `M29Core.swift` adds `M29Version` (1.19.0, build 31),
+  `M29ReleaseRules`, `M29WantedRules`, `M29DamageZones`, `M29HUDLayout`,
+  `M29PauseRules`, `M29SnapshotCatalog` (204 shots) and `M29ChangelogRules`.
+- **Wanted and police**: crimes raise stars at once up to six, the HUD stars
+  refresh live with the real value and police units spawn and chase.
+- **HUD redesign**: new `@3x` PNG art in `Vice/M29Assets` (39 files, generated
+  by `Tools/generate_m29_assets.py`); wanted and weapon top-left, small pause
+  button top-center, cash and minimap top-right, compact health and armor
+  bottom-left, speed, damage and five-zone car diagram bottom-right. The old
+  bottom-center PHONE/GRAPHICS buttons, center health panel and top car
+  banners are removed.
+- **Pause and menus**: pause button opens Resume, Settings (graphics quality,
+  audio, controls) and Main Menu; Main Menu has Continue and Settings.
+- **Punch**: buffered punch input, punch animation, hits on people and cars,
+  hit marker, impact effect, sound and wanted increase.
+- **Car damage**: five zones (front, rear, left, right, roof) drive both the
+  HUD diagram and visible dents, glass, lamps, bumpers and roof crush.
+- **Cars**: rebuilt sedan, coupe and SUV meshes with ten-spoke wheels, brake
+  calipers, tread blocks, reflective glass, grille mesh, fog lamps, rear
+  diffuser and shark-fin antenna.
+- **Snapshots**: 204 offscreen pictures (1280x720): the first 174 M28 shots
+  under `m29_` ids, 18 HUD/menu states and 12 car, damage, punch and police
+  close-ups, plus manifest and contact sheet in the zip.
+- **Release**: `Vice_v1.19.0.ipa` and `Vice_v1.19.0_screenshots.zip` under tag
+  `v1.19.0`; 80 Swift files (13 App, 48 Core, 19 Renderer).
 
 ### M28 update
 

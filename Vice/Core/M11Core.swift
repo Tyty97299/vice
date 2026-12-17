@@ -24,6 +24,10 @@ enum VehicleImpactZone: Int, CaseIterable, Equatable {
     case side
     case engine
     case glass
+    // M29 five-zone HUD additions.
+    case left
+    case right
+    case roof
 }
 
 enum VehicleDamageStage: Int, CaseIterable, Equatable {
@@ -66,6 +70,10 @@ struct VehicleDamageState: Equatable {
     var side: Float = 0.0
     var glass: Float = 0.0
     var engine: Float = 0.0
+    // M29: left, right and roof zones for the five-zone HUD diagram.
+    var left: Float = 0.0
+    var right: Float = 0.0
+    var roof: Float = 0.0
 
     init(
         damage: Float = 0.0,
@@ -73,7 +81,10 @@ struct VehicleDamageState: Equatable {
         rear: Float = 0.0,
         side: Float = 0.0,
         glass: Float = 0.0,
-        engine: Float = 0.0
+        engine: Float = 0.0,
+        left: Float = 0.0,
+        right: Float = 0.0,
+        roof: Float = 0.0
     ) {
         self.damage = VehicleDamageState.clamp01(damage)
         self.front = VehicleDamageState.clamp01(front)
@@ -81,6 +92,9 @@ struct VehicleDamageState: Equatable {
         self.side = VehicleDamageState.clamp01(side)
         self.glass = VehicleDamageState.clamp01(glass)
         self.engine = VehicleDamageState.clamp01(engine)
+        self.left = VehicleDamageState.clamp01(left)
+        self.right = VehicleDamageState.clamp01(right)
+        self.roof = VehicleDamageState.clamp01(roof)
     }
 
     static func clamp01(_ value: Float) -> Float {
@@ -101,12 +115,15 @@ struct VehicleDamageState: Equatable {
             || front >= VehicleDamageState.dentsThreshold
             || rear >= VehicleDamageState.dentsThreshold
             || side >= VehicleDamageState.dentsThreshold
+            || left >= VehicleDamageState.dentsThreshold
+            || right >= VehicleDamageState.dentsThreshold
+            || roof >= VehicleDamageState.dentsThreshold
     }
 
     /// Number of visible dent clusters, 0...6.
     var dentCount: Int {
         guard hasDents else { return 0 }
-        let value = min(max(damage, max(front, max(rear, side))), 1.0)
+        let value = min(max(damage, max(front, max(rear, max(side, max(left, max(right, roof)))))), 1.0)
         return min(6, max(1, Int((value * 7.0).rounded(.up))))
     }
 
@@ -149,6 +166,7 @@ struct VehicleDamageState: Equatable {
     var isFresh: Bool {
         damage <= 0.0001 && front <= 0.0001 && rear <= 0.0001
             && side <= 0.0001 && glass <= 0.0001 && engine <= 0.0001
+            && left <= 0.0001 && right <= 0.0001 && roof <= 0.0001
     }
 
     @discardableResult
@@ -163,6 +181,16 @@ struct VehicleDamageState: Equatable {
             rear = VehicleDamageState.clamp01(rear + applied)
         case .side:
             side = VehicleDamageState.clamp01(side + applied * 0.90)
+            left = VehicleDamageState.clamp01(left + applied * 0.45)
+            right = VehicleDamageState.clamp01(right + applied * 0.45)
+        case .left:
+            left = VehicleDamageState.clamp01(left + applied * 0.95)
+            side = VehicleDamageState.clamp01(side + applied * 0.45)
+        case .right:
+            right = VehicleDamageState.clamp01(right + applied * 0.95)
+            side = VehicleDamageState.clamp01(side + applied * 0.45)
+        case .roof:
+            roof = VehicleDamageState.clamp01(roof + applied * 0.90)
         case .engine:
             engine = VehicleDamageState.clamp01(engine + applied * 0.95)
         case .glass:

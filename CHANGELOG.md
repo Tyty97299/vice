@@ -4,6 +4,57 @@ All notable changes to Vice are recorded here. Versions follow the M10–M23
 milestone sequence. Every CI run and every fix must add a dated line under the
 current version's **CI run** section.
 
+## [1.19.0] - 2026-12-17
+
+Build 31 · M29 · Gameplay and HUD pass: live wanted stars and police pursuit,
+HUD redesign with 39 new @3x PNGs, compact bottom-left health, pause menu with
+settings and main menu, working punch on people and cars, bottom-right speed
+and five-zone damage card with matching visible car damage, rebuilt
+sedan/coupe/SUV meshes and 204 snapshots.
+
+### Added
+
+- `Vice/Core/M29Core.swift` with `M29Version` (1.19.0, build 31, tag v1.19.0),
+  `M29ReleaseRules`, `M29WantedRules`, `M29DamageZones`, `M29HUDLayout`,
+  `M29PauseRules`, `M29SnapshotCatalog` (204 shots) and `M29ChangelogRules`.
+- `Vice/Core/M29HUDDraw.swift` shared CoreGraphics HUD, pause, settings and
+  main menu renderer.
+- `Vice/App/M29HUDViews.swift` with `M29UIAssets`, `M29ZoneDiagramView`,
+  `M29VehicleHUDView`, `M29PauseMenuView` and `M29MainMenuView`.
+- `Tools/generate_m29_assets.py` and `Vice/M29Assets` (39 @3x PNGs).
+- `CarKind.suv` Harbor SUV class.
+- M29 self-tests for wanted, police chase, punch, five-zone damage, pause
+  menu, HUD layout, assets and snapshots.
+
+### Changed
+
+- Wanted crimes raise stars at once up to six; police spawn and chase; HUD
+  stars refresh live.
+- HUD layout: wanted and weapon top-left, pause top-center, cash and minimap
+  top-right, health and armor bottom-left, speed/damage card bottom-right;
+  old bottom-center PHONE/GRAPHICS buttons, center health panel and top car
+  banners removed.
+- Pause menu: Resume, Settings (graphics quality, audio, controls), Main Menu.
+- Punch: buffered input, hits on people and cars, hit marker, impact and
+  wanted increase.
+- Car damage: left, right and roof zones added; visible dents, glass, lamps,
+  bumpers and roof crush match the HUD diagram.
+- Cars: ten-spoke wheels, brake calipers, tread blocks, reflective glass,
+  grille mesh, fog lamps, rear diffuser and shark-fin antenna.
+- Snapshot catalog: 204 shots (174 M28 shots under m29_ ids, 18 HUD/menu
+  states, 12 car/damage/punch/police close-ups).
+
+### Fixed
+
+- PUNCH now lands reliably with input buffering and also damages nearby cars.
+- Wanted stars no longer hide behind overlapping HUD panels.
+- Health no longer floats in the center of the screen.
+- Car damage is visible on the car at the zone shown on the HUD.
+
+### CI run
+
+- 2026-12-17: M29 implementation and first CI run pending.
+
 ## [1.18.0] - 2026-12-17
 
 Build 30 · M28 · Quality pass: continuous shoulders and arms, varied idle

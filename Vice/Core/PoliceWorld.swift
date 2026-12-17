@@ -134,6 +134,8 @@ struct PoliceWorld {
     private(set) var m15StarGains: Int = 0
     private(set) var m15StarLosses: Int = 0
     private var m15CrimeCooldowns: [M15WantedCrime: Float] = [:]
+    // M29 direct star gain cooldowns.
+    private var m29CrimeCooldowns: [M15WantedCrime: Float] = [:]
     private(set) var shotsFired: Int = 0
     private(set) var backupCalls: Int = 0
     private(set) var recentShots: [PoliceShot] = []
@@ -263,6 +265,7 @@ struct PoliceWorld {
         arrestFlash = 0.0
         crimeCooldowns.removeAll(keepingCapacity: true)
         m15CrimeCooldowns.removeAll(keepingCapacity: true)
+        m29CrimeCooldowns.removeAll(keepingCapacity: true)
         backupTimer = 0.0
         killHeatTimer = 0.0
         hiddenTimer = 0.0
@@ -280,6 +283,7 @@ struct PoliceWorld {
         m15HiddenTimer = 0.0
         m15RulesActive = false
         m15CrimeCooldowns.removeAll()
+        m29CrimeCooldowns.removeAll()
         clearAllForZeroStars()
     }
 
@@ -315,6 +319,53 @@ struct PoliceWorld {
             starGainCooldown = result.cooldown
         }
         return result.changed
+    }
+
+    // MARK: - M29 live wanted level
+
+    /// M29: a crime raises the wanted level at once, up to six stars. The
+    /// HUD reads `stars` every frame, so the stars refresh on the same frame.
+    @discardableResult
+    mutating func reportCrimeM29(_ crime: M15WantedCrime) -> Bool {
+        if let remaining = m29CrimeCooldowns[crime], remaining > 0.0 {
+            return false
+        }
+        m29CrimeCooldowns[crime] = M29WantedRules.cooldown(for: crime)
+        let before = stars
+        m15RulesActive = true
+        stars = M29WantedRules.raisedStars(current: stars, crime: crime)
+        heatScore = max(heatScore, M29WantedRules.heatFloor(forStars: stars))
+        starGainCooldown = 0.0
+        hiddenTimer = 0.0
+        m15HiddenTimer = 0.0
+        totalCrimesReported += 1
+        if stars > before { m15StarGains += 1 }
+        return stars > before
+    }
+
+    @discardableResult
+    mutating func reportAssaultM29(civilian: Bool) -> Bool {
+        reportCrimeM29(civilian ? .civilianPunch : .copPunch)
+    }
+
+    @discardableResult
+    mutating func reportKillingM29(civilian: Bool) -> Bool {
+        let before = stars
+        let raised = reportCrimeM29(civilian ? .civilianKill : .copKill)
+        killHeatTimer = 48.0
+        killCount += 1
+        if !civilian { _ = requestBackup() }
+        return raised || stars > before
+    }
+
+    @discardableResult
+    mutating func reportRobberyM29() -> Bool {
+        reportCrimeM29(.robbery)
+    }
+
+    @discardableResult
+    mutating func reportBountyCallM29() -> Bool {
+        reportCrimeM29(.bountyCall)
     }
 
     @discardableResult
@@ -356,6 +407,9 @@ struct PoliceWorld {
         for crime in M15WantedCrime.allCases {
             if let remaining = m15CrimeCooldowns[crime] {
                 m15CrimeCooldowns[crime] = max(0.0, remaining - dt)
+            }
+            if let remaining = m29CrimeCooldowns[crime] {
+                m29CrimeCooldowns[crime] = max(0.0, remaining - dt)
             }
         }
         let streetSees = isPlayerSeen(player)

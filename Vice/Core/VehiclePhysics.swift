@@ -15,6 +15,9 @@ enum CarKind: Int, CaseIterable, Hashable {
     case police = 7
     case buggy = 8
     case motorcycle = 9
+    // M29 SUV class. It reuses the van prototype mesh so old prototype
+    // indices stay stable.
+    case suv = 10
 
     static let legacyKinds: [CarKind] = [.coupe, .sedan, .pickup, .convertible]
     static let m11Cars: [CarKind] = [.muscle, .taxi, .van, .police, .buggy]
@@ -31,6 +34,7 @@ enum CarKind: Int, CaseIterable, Hashable {
         case .police: return "Vice Cruiser"
         case .buggy: return "Dune Buggy"
         case .motorcycle: return "Neon Bike"
+        case .suv: return "Harbor SUV"
         }
     }
 
@@ -46,6 +50,7 @@ enum CarKind: Int, CaseIterable, Hashable {
         case .police: return "POLICE"
         case .buggy: return "BUGGY"
         case .motorcycle: return "BIKE"
+        case .suv: return "SUV"
         }
     }
 
@@ -446,7 +451,39 @@ enum CarCatalog {
         driftTendency: 0.39
     )
 
-    static let all: [CarDefinition] = [coupe, sedan, pickup, convertible, muscle, taxi, van, police, buggy, motorcycle]
+    static let suv = CarDefinition(
+        kind: .suv,
+        name: "Harbor SUV",
+        mass: 1880.0,
+        maxSpeed: 34.0,
+        reverseSpeed: 9.0,
+        engineAccel: 8.4,
+        brakeDecel: 13.2,
+        wheelbase: 2.95,
+        maxSteerAngle: 0.52,
+        steerRate: 3.8,
+        steeringReturnRate: 4.8,
+        dryLateralGrip: 7.0,
+        wetGripMultiplier: 0.84,
+        aeroDrag: 0.00105,
+        rollingResistance: 0.32,
+        pitchGain: 0.0048,
+        rollGain: 0.0052,
+        halfLength: 2.42,
+        halfWidth: 1.00,
+        bodyHeight: 1.78,
+        wheelRadius: 0.38,
+        openTop: false,
+        headlightY: 0.86,
+        taillightY: 0.98,
+        collisionRadius: 1.04,
+        gears: 5,
+        suspensionTravel: 0.12,
+        driftTendency: 0.30,
+        engineClass: .v8
+    )
+
+    static let all: [CarDefinition] = [coupe, sedan, pickup, convertible, muscle, taxi, van, police, buggy, motorcycle, suv]
 
     static func definition(for kind: CarKind) -> CarDefinition {
         switch kind {
@@ -460,6 +497,7 @@ enum CarCatalog {
         case .police: return police
         case .buggy: return buggy
         case .motorcycle: return motorcycle
+        case .suv: return suv
         }
     }
 }

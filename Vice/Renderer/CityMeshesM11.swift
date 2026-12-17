@@ -12,7 +12,7 @@ extension MeshBuilder {
         let zNose = car.zHull
         let hw = car.hw
         let belt = car.belt
-        let glassParams = SIMD4<Float>(0.88, 0.05, 0.0, 8.0)
+        let glassParams = car.glassParams
         let dark = car.dark
         let darkParams = car.darkParams
         let chrome = car.chrome

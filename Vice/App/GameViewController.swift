@@ -59,6 +59,11 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private let weaponHUDView = M13WeaponHUDView(frame: .zero)
     private let vehiclePanel = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
     private let vehicleLabel = UILabel()
+    // M29: new HUD card, pause button, pause menu and main menu.
+    private let vehicleCard = M29VehicleHUDView(frame: .zero)
+    private let pauseButton = UIButton(type: .custom)
+    private let pauseMenu = M29PauseMenuView(frame: .zero)
+    private let mainMenuView = M29MainMenuView(frame: .zero)
     private let minimapView = MinimapView(frame: .zero)
     private let wantedHUD = WantedHUDView(frame: .zero)
     private let cashHUD = CashHUDView(frame: .zero)
@@ -106,10 +111,22 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private var cashTopConstraint: NSLayoutConstraint!
     private var m12TopConstraint: NSLayoutConstraint!
     private var m12WidthConstraint: NSLayoutConstraint!
+    private var m12LeadingConstraint: NSLayoutConstraint!
+    private var m12BottomConstraint: NSLayoutConstraint!
     private var weaponWidthConstraint: NSLayoutConstraint!
     private var weaponHeightConstraint: NSLayoutConstraint!
     private var weaponTrailingConstraint: NSLayoutConstraint!
     private var weaponBottomConstraint: NSLayoutConstraint!
+    private var weaponLeadingConstraint: NSLayoutConstraint!
+    private var weaponTopConstraint: NSLayoutConstraint!
+    private var pauseWidthConstraint: NSLayoutConstraint!
+    private var pauseHeightConstraint: NSLayoutConstraint!
+    private var pauseTopConstraint: NSLayoutConstraint!
+    private var vehicleCardWidthConstraint: NSLayoutConstraint!
+    private var vehicleCardHeightConstraint: NSLayoutConstraint!
+    private var vehicleCardTrailingConstraint: NSLayoutConstraint!
+    private var vehicleCardBottomConstraint: NSLayoutConstraint!
+    private var pauseState: M29PauseState = .closed
     private var lastPhoneRefresh: CFTimeInterval = 0.0
     private var lastAdaptiveTimestamp: CFTimeInterval = 0.0
     private var hasShownFirstJobHint = false
@@ -252,6 +269,10 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         view.addSubview(sprintButton)
         view.addSubview(carButton)
         view.addSubview(wantedHUD)
+        view.addSubview(pauseButton)
+        view.addSubview(vehicleCard)
+        view.addSubview(pauseMenu)
+        view.addSubview(mainMenuView)
         view.addSubview(vehiclePanel)
         view.addSubview(phoneButton)
         view.addSubview(settingsButton)
@@ -280,6 +301,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         view.addSubview(firstRunCard)
 
         configureSettingsButton()
+        configureM29Controls()
         configureM7Controls()
         configureM8Controls()
         configureM13Controls()
@@ -299,9 +321,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         }
 
         let safe = view.safeAreaLayoutGuide
-        wantedWidthConstraint = wantedHUD.widthAnchor.constraint(equalToConstant: 204)
-        wantedHeightConstraint = wantedHUD.heightAnchor.constraint(equalToConstant: 46)
-        wantedTopConstraint = wantedHUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: 6)
+        wantedWidthConstraint = wantedHUD.widthAnchor.constraint(equalToConstant: 214)
+        wantedHeightConstraint = wantedHUD.heightAnchor.constraint(equalToConstant: 58)
+        wantedTopConstraint = wantedHUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: 8)
         minimapWidthConstraint = minimapView.widthAnchor.constraint(equalToConstant: 132)
         minimapHeightConstraint = minimapView.heightAnchor.constraint(equalToConstant: 132)
         minimapTrailingConstraint = minimapView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -CGFloat(M19HUDTokens.safeEdge))
@@ -311,7 +333,16 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         cashTrailingConstraint = cashHUD.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -CGFloat(M19HUDTokens.spacingM))
         cashTopConstraint = cashHUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: CGFloat(M19HUDTokens.safeTop))
         m12TopConstraint = m12HUD.topAnchor.constraint(equalTo: safe.topAnchor, constant: 138)
-        m12WidthConstraint = m12HUD.widthAnchor.constraint(lessThanOrEqualToConstant: 370)
+        m12WidthConstraint = m12HUD.widthAnchor.constraint(lessThanOrEqualToConstant: 190)
+        m12LeadingConstraint = m12HUD.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 12)
+        m12BottomConstraint = m12HUD.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -150)
+        pauseWidthConstraint = pauseButton.widthAnchor.constraint(equalToConstant: 44)
+        pauseHeightConstraint = pauseButton.heightAnchor.constraint(equalToConstant: 44)
+        pauseTopConstraint = pauseButton.topAnchor.constraint(equalTo: safe.topAnchor, constant: 6)
+        vehicleCardWidthConstraint = vehicleCard.widthAnchor.constraint(equalToConstant: 196)
+        vehicleCardHeightConstraint = vehicleCard.heightAnchor.constraint(equalToConstant: 124)
+        vehicleCardTrailingConstraint = vehicleCard.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -12)
+        vehicleCardBottomConstraint = vehicleCard.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -150)
         viceActivateConstraints([
             metalView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             metalView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -328,10 +359,30 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             hud.topAnchor.constraint(equalTo: view.topAnchor),
             hud.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            wantedHUD.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            wantedHUD.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 12),
             wantedTopConstraint,
             wantedWidthConstraint,
             wantedHeightConstraint,
+
+            pauseButton.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            pauseTopConstraint,
+            pauseWidthConstraint,
+            pauseHeightConstraint,
+
+            vehicleCardTrailingConstraint,
+            vehicleCardBottomConstraint,
+            vehicleCardWidthConstraint,
+            vehicleCardHeightConstraint,
+
+            pauseMenu.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            pauseMenu.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            pauseMenu.topAnchor.constraint(equalTo: view.topAnchor),
+            pauseMenu.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            mainMenuView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            mainMenuView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            mainMenuView.topAnchor.constraint(equalTo: view.topAnchor),
+            mainMenuView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             overlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             overlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -400,8 +451,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             interiorFadeView.topAnchor.constraint(equalTo: view.topAnchor),
             interiorFadeView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            m12HUD.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            m12TopConstraint,
+            m12LeadingConstraint,
+            m12BottomConstraint,
             m12WidthConstraint,
 
             downOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -545,6 +596,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         m12HUD.transform = transform
         weaponHUDView.transform = transform
         vehiclePanel.transform = transform
+        vehicleCard.transform = transform
     }
 
     /// M15: sizes and insets every HUD block from the real screen and safe
@@ -570,19 +622,26 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         wantedWidthConstraint.constant = CGFloat(metrics.wantedWidth)
         wantedHeightConstraint.constant = CGFloat(metrics.wantedHeight)
         wantedTopConstraint.constant = CGFloat(max(metrics.wantedTopInset - top, 4))
-        minimapWidthConstraint.constant = CGFloat(metrics.minimapSize)
-        minimapHeightConstraint.constant = CGFloat(metrics.minimapSize)
+        minimapWidthConstraint.constant = CGFloat(M29HUDLayout.minimapSize)
+        minimapHeightConstraint.constant = CGFloat(M29HUDLayout.minimapSize)
         minimapTrailingConstraint.constant = -CGFloat(metrics.minimapTrailingInset)
-        minimapTopConstraint.constant = CGFloat(max(metrics.minimapTopInset - top, 4))
+        minimapTopConstraint.constant = CGFloat(max(M29HUDLayout.minimapTop - top, 4))
         cashWidthConstraint.constant = CGFloat(metrics.cashWidth)
         cashHeightConstraint.constant = CGFloat(metrics.cashHeight)
         cashTrailingConstraint.constant = -CGFloat(metrics.cashTrailingInset)
         cashTopConstraint.constant = CGFloat(max(metrics.cashTopInset - top, 2))
-        m12TopConstraint.constant = CGFloat(max(metrics.statusTopInset - top, 4))
-        m12WidthConstraint.constant = CGFloat(metrics.compact ? 290 : 370)
-        weaponWidthConstraint.constant = CGFloat(metrics.weaponWidth)
-        weaponHeightConstraint.constant = CGFloat(metrics.weaponHeight)
-        weaponTrailingConstraint.constant = -CGFloat(metrics.weaponTrailingInset)
+        m12BottomConstraint.constant = -CGFloat(M29HUDLayout.healthBottomLift)
+        m12WidthConstraint.constant = CGFloat(M29HUDLayout.healthWidth)
+        weaponWidthConstraint.constant = CGFloat(M29HUDLayout.weaponWidth)
+        weaponHeightConstraint.constant = CGFloat(M29HUDLayout.weaponHeight)
+        weaponTopConstraint.constant = CGFloat(M29HUDLayout.weaponGap)
+        vehicleCardWidthConstraint.constant = CGFloat(M29HUDLayout.vehicleWidth)
+        vehicleCardHeightConstraint.constant = CGFloat(M29HUDLayout.vehicleHeight)
+        vehicleCardTrailingConstraint.constant = -CGFloat(M29HUDLayout.vehicleTrailing)
+        vehicleCardBottomConstraint.constant = -CGFloat(M29HUDLayout.vehicleBottomLift)
+        pauseWidthConstraint.constant = CGFloat(M29HUDLayout.pauseSize)
+        pauseHeightConstraint.constant = CGFloat(M29HUDLayout.pauseSize)
+        pauseTopConstraint.constant = CGFloat(M29HUDLayout.pauseTop)
         missionHUD.applyLayout(
             topOffset: metrics.missionTopInset - Float(top),
             maxWidth: metrics.compact ? 310 : 400
@@ -598,7 +657,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         cashHUD.alpha = root
         m12HUD.alpha = root
         weaponHUDView.alpha = root
-        vehiclePanel.alpha = root
+        vehiclePanel.alpha = 0.0
+        vehicleCard.alpha = root
+        pauseButton.alpha = root
         m12HUD.isMinimal = controlSettings.minimalHUD
     }
 
@@ -700,6 +761,96 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         settingsButton.layer.borderColor = UIColor.white.withAlphaComponent(CGFloat(M19HUDTokens.controlBorderAlpha)).cgColor
         settingsButton.accessibilityLabel = "Graphics settings"
         settingsButton.addTarget(self, action: #selector(openGraphics), for: .touchUpInside)
+        settingsButton.isHidden = true
+    }
+
+    private func configureM29Controls() {
+        pauseButton.translatesAutoresizingMaskIntoConstraints = false
+        pauseButton.setImage(M29UIAssets.image("M29IconPause"), for: .normal)
+        pauseButton.imageView?.contentMode = .scaleAspectFit
+        pauseButton.backgroundColor = .clear
+        pauseButton.accessibilityLabel = "Pause"
+        pauseButton.addTarget(self, action: #selector(pauseTapped), for: .touchUpInside)
+
+        pauseMenu.onResume = { [weak self] in self?.resumeFromPause() }
+        pauseMenu.onOpenSettings = { [weak self] in
+            guard let self = self else { return }
+            self.pauseState = M29PauseRules.openSettings(from: self.pauseState)
+            self.pauseMenu.setState(self.pauseState)
+            self.audio.playCue(.uiClick)
+        }
+        pauseMenu.onBack = { [weak self] in
+            guard let self = self else { return }
+            self.pauseState = M29PauseRules.back(from: self.pauseState)
+            self.pauseMenu.setState(self.pauseState)
+            self.updatePauseState()
+            self.audio.playCue(.uiClick)
+        }
+        pauseMenu.onMainMenu = { [weak self] in
+            guard let self = self else { return }
+            self.pauseState = M29PauseRules.openMainMenu(from: self.pauseState)
+            self.pauseMenu.setState(.closed)
+            self.mainMenuView.isHidden = false
+            self.view.bringSubviewToFront(self.mainMenuView)
+            self.updatePauseState()
+            self.audio.playCue(.uiClick)
+        }
+        pauseMenu.onQualityChanged = { [weak self] quality in
+            guard let self = self else { return }
+            self.userQuality = quality
+            self.adaptiveController.reset(baseQuality: quality)
+            var next = self.settings
+            next.quality = self.adaptiveController.activeQuality
+            self.settings = next
+            var saved = next
+            saved.quality = quality
+            self.settingsStore.save(saved)
+            self.applySettings(reconfigureDisplay: true)
+            self.updateOverlayStatus()
+            self.phoneMenu.update(settings: self.settingsForUI())
+        }
+        pauseMenu.onAudioChanged = { [weak self] newAudio in
+            guard let self = self else { return }
+            let clean = newAudio.clamped()
+            self.audioSettings = clean
+            self.audioSettingsStore.save(clean)
+            self.audio.apply(settings: clean)
+            self.phoneMenu.update(audioSettings: clean)
+        }
+        pauseMenu.onControlsChanged = { [weak self] newControls in
+            self?.applyControlSettings(newControls, persist: true)
+        }
+        mainMenuView.onContinue = { [weak self] in self?.resumeFromPause() }
+        mainMenuView.onSettings = { [weak self] in
+            guard let self = self else { return }
+            self.mainMenuView.isHidden = true
+            self.pauseState = .settings
+            self.pauseMenu.show(state: .settings, settings: self.settingsForUI(), audio: self.audioSettings, controls: self.controlSettings)
+            self.view.bringSubviewToFront(self.pauseMenu)
+            self.updatePauseState()
+            self.audio.playCue(.uiClick)
+        }
+    }
+
+    @objc private func pauseTapped() {
+        guard pauseState == .closed, let renderer = renderer else { return }
+        pauseState = M29PauseRules.openPause()
+        moveStick.cancelTouch()
+        runButton.alpha = 1.0
+        sprintButton.alpha = 1.0
+        renderer.resetInputs()
+        pauseMenu.show(state: pauseState, settings: settingsForUI(), audio: audioSettings, controls: controlSettings)
+        view.bringSubviewToFront(pauseMenu)
+        updatePauseState()
+        audio.playCue(.uiClick)
+    }
+
+    private func resumeFromPause() {
+        pauseState = M29PauseRules.resume()
+        pauseMenu.setState(.closed)
+        mainMenuView.isHidden = true
+        updatePauseState()
+        audio.playCue(.uiClick)
     }
 
     private func configureM7Controls() {
@@ -714,6 +865,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         phoneButton.layer.borderColor = M7Style.cyan.withAlphaComponent(CGFloat(M19HUDTokens.buttonBorderAlpha)).cgColor
         phoneButton.accessibilityLabel = "Open phone menu"
         phoneButton.addTarget(self, action: #selector(phoneTapped), for: .touchUpInside)
+        phoneButton.isHidden = true
 
         configureActionButton(interactButton, title: "USE", accessibility: "Use nearby shop, door or event")
         interactButton.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .heavy)
@@ -791,10 +943,12 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         let gap = CGFloat(M19HUDTokens.buttonGap)
         let punchSize = action * 1.02
         let medium = action * 0.88
-        weaponWidthConstraint = weaponHUDView.widthAnchor.constraint(equalToConstant: 144)
+        weaponWidthConstraint = weaponHUDView.widthAnchor.constraint(equalToConstant: 150)
         weaponHeightConstraint = weaponHUDView.heightAnchor.constraint(equalToConstant: 34)
         weaponTrailingConstraint = weaponHUDView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -182)
         weaponBottomConstraint = weaponHUDView.bottomAnchor.constraint(equalTo: punchButton.bottomAnchor)
+        weaponLeadingConstraint = weaponHUDView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12)
+        weaponTopConstraint = weaponHUDView.topAnchor.constraint(equalTo: wantedHUD.bottomAnchor, constant: 6)
         viceActivateConstraints([
             punchButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -edge),
             punchButton.bottomAnchor.constraint(equalTo: carButton.topAnchor, constant: -CGFloat(M19HUDTokens.spacingM)),
@@ -836,8 +990,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             crosshairView.widthAnchor.constraint(equalToConstant: 96),
             crosshairView.heightAnchor.constraint(equalToConstant: 96),
 
-            weaponTrailingConstraint,
-            weaponBottomConstraint,
+            weaponLeadingConstraint,
+            weaponTopConstraint,
             weaponWidthConstraint,
             weaponHeightConstraint
         ])
@@ -1071,6 +1225,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             || !overlay.isHidden
             || !firstRunCard.isHidden
             || eventPicker.isShowing
+            || pauseState != .closed
+            || !mainMenuView.isHidden
         renderer?.setPaused(modalPaused)
         audio.setPaused(modalPaused)
         if modalPaused {
@@ -1192,6 +1348,10 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         sprintButton.isHidden = true
         carButton.isHidden = true
         vehiclePanel.isHidden = true
+        vehicleCard.isHidden = true
+        pauseButton.isHidden = true
+        pauseMenu.isHidden = true
+        mainMenuView.isHidden = true
         minimapView.isHidden = true
         wantedHUD.isHidden = true
         phoneButton.isHidden = true
@@ -1715,6 +1875,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         } else {
             interactButton.isHidden = true
         }
+        if !stats.inCar { vehicleCard.isHidden = true }
         let combatButtons = [punchButton, heavyButton, aimButton, dodgeButton, reloadButton, shoulderButton]
         if stats.inCar || stats.playerDownActive {
             for button in combatButtons { button.isHidden = true }
@@ -1731,13 +1892,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             handbrakeButton.isHidden = false
             hornButton.alpha = 1.0
             handbrakeButton.alpha = 1.0
-            var vehicleText = "\(stats.carName.uppercased()) · \(Int(stats.carSpeedKmh.rounded())) km/h"
-            if stats.carDamage > GarageCatalog.repairThreshold {
-                vehicleText += " · DMG \(Int((stats.carDamage * 100.0).rounded()))%"
-            }
-            vehicleLabel.text = vehicleText
-            vehicleLabel.textColor = .white
-            vehiclePanel.isHidden = false
+            vehicleCard.update(stats: stats)
+            vehicleCard.isHidden = false
+            vehiclePanel.isHidden = true
             return
         }
         if stats.playerDownActive { return }
@@ -1769,16 +1926,16 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             carButton.isEnabled = true
             carButton.setTitle("GET IN", for: .normal)
             carButton.layer.borderColor = UIColor(red: 0.35, green: 0.95, blue: 1.0, alpha: 0.92).cgColor
-            vehicleLabel.text = "GET IN · \(near.uppercased())"
-            vehicleLabel.textColor = UIColor(red: 0.78, green: 0.96, blue: 1.0, alpha: 1.0)
-            // Keep the centre bottom clear for the USE prompt near a shop.
-            vehiclePanel.isHidden = stats.nearShopPrompt != nil
+            carButton.accessibilityLabel = "Get in \(near)"
+            vehiclePanel.isHidden = true
+            vehicleCard.isHidden = true
         } else {
             carButton.alpha = 0.5
             carButton.isEnabled = false
             carButton.setTitle("CAR", for: .normal)
             carButton.layer.borderColor = UIColor.white.withAlphaComponent(0.20).cgColor
             vehiclePanel.isHidden = true
+            vehicleCard.isHidden = true
         }
     }
 
@@ -2283,7 +2440,7 @@ final class WantedHUDView: UIView {
         isUserInteractionEnabled = false
         isAccessibilityElement = true
         accessibilityLabel = "No wanted level"
-        isHidden = true
+        isHidden = false
     }
 
     required init?(coder: NSCoder) {
@@ -2316,14 +2473,14 @@ final class WantedHUDView: UIView {
         let clamped = min(max(stars, 0), 6)
         let safeArrest = arrestFlash.isFinite ? max(arrestFlash, 0.0) : 0.0
         let safeSpike = spikeFlash.isFinite ? max(spikeFlash, 0.0) : 0.0
-        let show = clamped > 0 || safeArrest > 0 || safeSpike > 0
-        isHidden = !show
+        isHidden = false
         if self.stars != clamped {
             let previous = self.stars
             self.stars = clamped
             pulseGained = clamped > previous
             pulseIndex = pulseGained ? max(clamped - 1, 0) : min(max(previous - 1, 0), 5)
             startPulse()
+            setNeedsDisplay()
         }
         if policeUnits == units
             && abs(self.arrestFlash - safeArrest) < 0.05
@@ -2351,15 +2508,15 @@ final class WantedHUDView: UIView {
         let w = bounds.width
         let h = bounds.height
         guard w > 20, h > 20 else { return }
-        let panel = UIBezierPath(roundedRect: CGRect(x: 6, y: 2, width: w - 12, height: 27), cornerRadius: 13.5)
+        let panel = UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: w, height: h), cornerRadius: 16)
         UIColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 0.68).setFill()
         panel.fill()
         UIColor(white: 1.0, alpha: 0.22).setStroke()
         panel.lineWidth = 1.0
         panel.stroke()
 
-        let starSize: CGFloat = 19
-        let spacing: CGFloat = 4
+        let starSize: CGFloat = 21
+        let spacing: CGFloat = 5
         let total = starSize * 6 + spacing * 5
         let startX = (w - total) * 0.5
         let elapsed = CACurrentMediaTime() - pulseStart
@@ -2367,7 +2524,7 @@ final class WantedHUDView: UIView {
         let pulsing = elapsed >= 0.0 && elapsed <= Double(M15HUDPolicy.wantedPulseSeconds)
         for index in 0..<6 {
             let cx = startX + CGFloat(index) * (starSize + spacing) + starSize * 0.5
-            let cy: CGFloat = 15.5
+            let cy: CGFloat = 21
             let isPeak = pulsing && index == pulseIndex
             let scale: CGFloat = isPeak ? pulse : 1.0
             let outer = starSize * 0.5 * scale
@@ -2409,8 +2566,10 @@ final class WantedHUDView: UIView {
             alert = "BUSTED"
         } else if spikeFlash > 0 {
             alert = "SPIKED TIRES"
+        } else if stars > 0 {
+            alert = "WANTED \(stars)/6  ·  UNITS \(policeUnits)"
         } else {
-            alert = "WANTED  \(stars)/6"
+            alert = "NO WANTED LEVEL"
         }
         let alertColor: UIColor
         if arrestFlash > 0 {
@@ -2421,13 +2580,13 @@ final class WantedHUDView: UIView {
             alertColor = UIColor(white: 1.0, alpha: 0.90)
         }
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 8.5, weight: .heavy),
+            .font: UIFont.systemFont(ofSize: 9.5, weight: .heavy),
             .foregroundColor: alertColor,
-            .kern: 1.1
+            .kern: 0.8
         ]
         let text = alert as NSString
         let size = text.size(withAttributes: attributes)
-        text.draw(at: CGPoint(x: (w - size.width) * 0.5, y: 31), withAttributes: attributes)
+        text.draw(at: CGPoint(x: (w - size.width) * 0.5, y: 38), withAttributes: attributes)
     }
 
     private static func starPath(center: CGPoint, outer: CGFloat, inner: CGFloat) -> UIBezierPath {

@@ -1230,9 +1230,9 @@ let m4Pickup = CarCatalog.pickup
 let m4Convertible = CarCatalog.convertible
 
 // Car catalog and distinct feel.
-checkEqual(CarKind.allCases.count, 10, "ten car kinds including the motorcycle")
-checkEqual(CarCatalog.all.count, 10, "car catalog has ten vehicles")
-checkEqual(Set(CarCatalog.all.map { $0.name }).count, 10, "car names are unique")
+checkEqual(CarKind.allCases.count, 11, "eleven car kinds including the motorcycle and M29 SUV")
+checkEqual(CarCatalog.all.count, 11, "car catalog has eleven vehicles")
+checkEqual(Set(CarCatalog.all.map { $0.name }).count, 11, "car names are unique")
 check(m4Coupe.maxSpeed > m4Sedan.maxSpeed && m4Coupe.maxSpeed > m4Pickup.maxSpeed && m4Coupe.maxSpeed > m4Convertible.maxSpeed, "coupe is the fastest car")
 check(m4Coupe.maxSteerAngle > m4Sedan.maxSteerAngle && m4Coupe.maxSteerAngle > m4Pickup.maxSteerAngle, "coupe has the sharpest steering lock")
 check(m4Coupe.lateralGripInRain < m4Sedan.lateralGripInRain && m4Coupe.wetGripMultiplier < m4Sedan.wetGripMultiplier, "coupe has less grip in rain")
@@ -4635,7 +4635,7 @@ checkEqual(m11Defs.count, 10, "M11 catalog has ten vehicles")
 checkEqual(Set(m11Defs.map { $0.name }).count, 10, "M11 every vehicle has a unique name")
 checkEqual(Set(m11Defs.map { $0.kind }).count, 10, "M11 catalog covers all ten kinds")
 let m11CarsOnly = m11Defs.filter { !$0.isMotorcycle }
-checkEqual(m11CarsOnly.count, 9, "M11 has nine cars plus the motorcycle")
+checkEqual(m11CarsOnly.count, 10, "M11 has nine cars plus the motorcycle and M29 SUV")
 check(m11CarsOnly.count >= 8, "M11 has at least eight distinct cars")
 check(CarKind.muscle.title == "Sunset Muscle" && CarKind.taxi.title == "Coral Cab" && CarKind.van.title == "Harbor Van" && CarKind.police.title == "Vice Cruiser" && CarKind.buggy.title == "Dune Buggy" && CarKind.motorcycle.title == "Neon Bike", "M11 new vehicle names are set")
 check(CarCatalog.police.engineClass == .v8 && CarCatalog.muscle.engineClass == .v8 && CarCatalog.motorcycle.engineClass == .motorcycle && CarCatalog.sedan.engineClass == .fourCylinder && CarCatalog.taxi.engineClass == .fourCylinder && CarCatalog.van.engineClass == .fourCylinder, "M11 engine classes match each vehicle")
@@ -11893,47 +11893,49 @@ if let m28Snap = try? String(contentsOfFile: m28Root + "/Tools/M23Snapshots/main
     check(false, "Tools/M23Snapshots/main.swift is readable for the M28 check")
 }
 if let m28Project = try? String(contentsOfFile: m28Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let m28MarketingCount = m28Project.components(separatedBy: "MARKETING_VERSION = 1.18.0;").count - 1
-    let m28BuildCount = m28Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 30;").count - 1
+    let m28MarketingCount = m28Project.components(separatedBy: "MARKETING_VERSION = 1.19.0;").count - 1
+    let m28BuildCount = m28Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 31;").count - 1
     check(m28MarketingCount == 2 && m28BuildCount == 2
           && m28Project.contains("M28Core.swift in Sources") && m28Project.contains("M28Assets in Resources")
-          && m28Project.contains("M27Core.swift in Sources") && m28Project.contains("M27Assets in Resources"),
-          "M28 Xcode project compiles M28Core, bundles M28Assets and sets 1.18.0 build 30 for Debug and Release")
+          && m28Project.contains("M27Core.swift in Sources") && m28Project.contains("M27Assets in Resources")
+          && m28Project.contains("M29Core.swift in Sources") && m28Project.contains("M29Assets in Resources"),
+          "M28/M29 Xcode project compiles M28Core and M29Core, bundles M28Assets and M29Assets and sets 1.19.0 build 31 for Debug and Release")
 } else {
     check(false, "project.pbxproj is readable for the M28 check")
 }
 if let m28Workflow = try? String(contentsOfFile: m28Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
-    check(m28Workflow.contains("generate_m28_assets.py") && m28Workflow.contains("MARKETING_VERSION=1.18.0")
-          && m28Workflow.contains("CURRENT_PROJECT_VERSION=30") && m28Workflow.contains("Render the 174 M28 test pictures")
-          && m28Workflow.contains("M28Assets") && m28Workflow.contains("Run M1 to M28 math self-test")
-          && m28Workflow.contains("generate_m27_assets.py") && m28Workflow.contains("M27Assets"),
-          "M28 workflow generates M28 assets, renders 174 shots, checks the bundle and keeps M27 assets")
-    check(m28Workflow.contains("Vice_v1.18.0.ipa") && m28Workflow.contains("Vice_v1.18.0-ipa")
-          && m28Workflow.contains("Vice_v1.18.0_screenshots.zip") && m28Workflow.contains("tag_name: v1.18.0")
-          && m28Workflow.contains("M28 update: 77 Swift files, 174 shots"),
-          "M28 workflow packages and releases Vice_v1.18.0.ipa and screenshots under tag v1.18.0")
+    check(m28Workflow.contains("generate_m28_assets.py") && m28Workflow.contains("MARKETING_VERSION=1.19.0")
+          && m28Workflow.contains("CURRENT_PROJECT_VERSION=31") && m28Workflow.contains("Render the 204 M29 test pictures")
+          && m28Workflow.contains("M28Assets") && m28Workflow.contains("Run M1 to M29 math self-test")
+          && m28Workflow.contains("generate_m27_assets.py") && m28Workflow.contains("M27Assets")
+          && m28Workflow.contains("generate_m29_assets.py") && m28Workflow.contains("M29Assets"),
+          "M28/M29 workflow generates M28 and M29 assets, renders 204 shots, checks the bundle and keeps M27 assets")
+    check(m28Workflow.contains("Vice_v1.19.0.ipa") && m28Workflow.contains("Vice_v1.19.0-ipa")
+          && m28Workflow.contains("Vice_v1.19.0_screenshots.zip") && m28Workflow.contains("tag_name: v1.19.0")
+          && m28Workflow.contains("M29 update: 80 Swift files, 204 shots"),
+          "M28/M29 workflow packages and releases Vice_v1.19.0.ipa and screenshots under tag v1.19.0")
 } else {
     check(false, "build-ipa.yml is readable for the M28 check")
 }
 if let m28Readme = try? String(contentsOfFile: m28Root + "/README.md", encoding: .utf8) {
-    check(m28Readme.contains("Status: v1.18.0 (build 30)") && m28Readme.contains("### M28 update")
-          && m28Readme.contains("174") && m28Readme.contains("Vice_v1.18.0.ipa")
-          && m28Readme.contains("Vice_v1.18.0_screenshots.zip") && m28Readme.contains("77 Swift files")
-          && m28Readme.contains("M28Core.swift") && m28Readme.contains("M28FaceAtlasHigh")
-          && m28Readme.contains("M28ClothAtlasHigh"),
-          "M28 README names v1.18.0 build 30, M28 update, 174 shots, 77 Swift files and both release assets")
+    check(m28Readme.contains("Status: v1.19.0 (build 31)") && m28Readme.contains("### M29 update")
+          && m28Readme.contains("204") && m28Readme.contains("Vice_v1.19.0.ipa")
+          && m28Readme.contains("Vice_v1.19.0_screenshots.zip") && m28Readme.contains("80 Swift files")
+          && m28Readme.contains("M29Core.swift") && m28Readme.contains("M29Assets")
+          && m28Readme.contains("### M28 update") && m28Readme.contains("M28FaceAtlasHigh"),
+          "M28/M29 README names v1.19.0 build 31, M29 update, 204 shots, 80 Swift files and both release assets")
 } else {
     check(false, "README.md is readable for the M28 check")
 }
 if let m28Map = try? String(contentsOfFile: m28Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m28Map.contains("v1.18.0 / M28") && m28Map.contains("77 Swift files: 12 App, 46 Core, 19 Renderer")
-          && m28Map.contains("M28Core.swift") && m28Map.contains("## 16. M28 quality pass")
-          && m28Map.contains("174-shot M28") && m28Map.contains("M28MaterialRules")
-          && m28Map.contains("M28LightingRules") && m28Map.contains("M28ShoreRules")
-          && m28Map.contains("M28LampRules") && m28Map.contains("M28IdleRules")
-          && m28Map.contains("M28SnapshotCatalog") && m28Map.contains("M28ChangelogRules")
-          && m28Map.contains("Vice/M28Assets/"),
-          "M28 engine map names v1.18.0, 77 Swift files, M28Core rules and the M28 section")
+    check(m28Map.contains("v1.19.0 / M29") && m28Map.contains("80 Swift files")
+          && m28Map.contains("M29Core.swift") && m28Map.contains("## 17. M29 gameplay and HUD pass")
+          && m28Map.contains("204-shot M29") && m28Map.contains("M29WantedRules")
+          && m28Map.contains("M29DamageZones") && m28Map.contains("M29PauseRules")
+          && m28Map.contains("M29HUDDraw") && m28Map.contains("M29SnapshotCatalog")
+          && m28Map.contains("M29ChangelogRules") && m28Map.contains("Vice/M29Assets/")
+          && m28Map.contains("## 16. M28 quality pass"),
+          "M28/M29 engine map names v1.19.0, 80 Swift files, M29Core rules and the M29 section")
 } else {
     check(false, "ARCHITECTURE_MAP.md is readable for the M28 check")
 }
@@ -11949,15 +11951,15 @@ if let m28Changelog = try? String(contentsOfFile: m28Root + "/CHANGELOG.md", enc
     check(false, "CHANGELOG.md is readable for the M28 check")
 }
 if let m28Check = try? String(contentsOfFile: m28Root + "/Tools/check_changelog.py", encoding: .utf8) {
-    check(m28Check.contains("\"1.18.0\"") && m28Check.contains("CURRENT = \"1.18.0\"")
-          && m28Check.contains("build 30"),
-          "M28 check_changelog gates 1.18.0 build 30")
+    check(m28Check.contains("\"1.19.0\"") && m28Check.contains("CURRENT = \"1.19.0\"")
+          && m28Check.contains("build 31"),
+          "M28/M29 check_changelog gates 1.19.0 build 31")
 } else {
     check(false, "Tools/check_changelog.py is readable for the M28 check")
 }
 if let m28Sheet = try? String(contentsOfFile: m28Root + "/Tools/make_m23_contact_sheet.py", encoding: .utf8) {
-    check(m28Sheet.contains("m28_") && m28Sheet.contains("m27_") && m28Sheet.contains("m26_"),
-          "M28 contact sheet script globs m28 pictures with m27 and m26 fallback")
+    check(m28Sheet.contains("m29_") && m28Sheet.contains("m28_") && m28Sheet.contains("m27_") && m28Sheet.contains("m26_"),
+          "M28/M29 contact sheet script globs m29 pictures with m28, m27 and m26 fallback")
 } else {
     check(false, "Tools/make_m23_contact_sheet.py is readable for the M28 check")
 }
@@ -11968,17 +11970,228 @@ if let m28ProvDoc = try? String(contentsOfFile: m28Root + "/docs/ASSET_PROVENANC
     check(false, "docs/ASSET_PROVENANCE.md is readable for the M28 check")
 }
 if let m28ReleaseBody = try? String(contentsOfFile: m28Root + "/.github/release_body.md", encoding: .utf8) {
-    check(m28ReleaseBody.contains("1.18.0") && m28ReleaseBody.contains("build 30")
-          && m28ReleaseBody.contains("M28") && m28ReleaseBody.contains("174"),
-          "M28 release body names 1.18.0 build 30, M28 and 174 shots")
+    check(m28ReleaseBody.contains("1.19.0") && m28ReleaseBody.contains("build 31")
+          && m28ReleaseBody.contains("M29") && m28ReleaseBody.contains("204"),
+          "M28/M29 release body names 1.19.0 build 31, M29 and 204 shots")
 } else {
     check(false, ".github/release_body.md is readable for the M28 check")
 }
 
-if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22+M23+M24+M25+M26+M27+M28 self-test passed: \(totalChecks) checks")
+// MARK: - M29 gameplay and HUD checks
+
+check(M29Version.marketing == "1.19.0" && M29Version.build == 31 && M29Version.tag == "v1.19.0"
+      && M29Version.ipaName == "Vice_v1.19.0.ipa" && M29Version.screenshotsName == "Vice_v1.19.0_screenshots.zip",
+      "M29 version is 1.19.0 build 31 with tag v1.19.0 and both release asset names")
+check(M13Version.marketing == "1.19.0" && M13Version.buildNumber == 31 && M13Version.releaseTag == "v1.19.0",
+      "M13Version forwards M29 version 1.19.0 build 31")
+check(M29ReleaseRules.expectedShotCount == 204 && M29ReleaseRules.expectedAssetCount == 39,
+      "M29 release rules expect 204 shots and 39 HUD assets")
+
+// Wanted level: crimes raise stars at once, cap at six, and police spawn and chase.
+check(M29WantedRules.starGain(for: .civilianPunch) == 1 && M29WantedRules.starGain(for: .copPunch) == 2
+      && M29WantedRules.starGain(for: .civilianKill) == 2 && M29WantedRules.starGain(for: .copKill) == 3
+      && M29WantedRules.starGain(for: .robbery) == 2 && M29WantedRules.starGain(for: .hitCar) == 1,
+      "M29 wanted rules give real star gains for each crime")
+check(M29WantedRules.raisedStars(current: 0, crime: .civilianPunch) == 1
+      && M29WantedRules.raisedStars(current: 5, crime: .copKill) == 6
+      && M29WantedRules.raisedStars(current: 6, crime: .copKill) == 6
+      && M29WantedRules.shouldSpawnUnits(stars: 1) && !M29WantedRules.shouldSpawnUnits(stars: 0),
+      "M29 wanted stars rise up to six and spawn police from one star")
+var m29Wanted = PoliceWorld()
+check(m29Wanted.reportCrimeM29(.civilianPunch) && m29Wanted.stars == 1, "M29 civilian punch raises one star at once")
+check(!m29Wanted.reportCrimeM29(.civilianPunch) && m29Wanted.stars == 1, "M29 crime cooldown blocks repeat spam")
+m29Wanted.update(deltaTime: 0.5, player: m6CtxRoad, carWorld: m6PoliceCars, world: m6World, raining: false)
+check(m29Wanted.reportCrimeM29(.civilianPunch) && m29Wanted.stars == 2, "M29 second punch after cooldown raises another star")
+check(m29Wanted.reportKillingM29(civilian: false) && m29Wanted.stars == 5, "M29 cop kill raises three stars")
+check(m29Wanted.reportRobberyM29() && m29Wanted.stars == 6, "M29 robbery caps the wanted level at six stars")
+var m29Chase = PoliceWorld()
+m29Chase.reportCrimeM29(.copKill)
+m29Chase.reportCrimeM29(.civilianKill)
+m29Chase.reportCrimeM29(.robbery)
+check(m29Chase.stars == 6, "M29 chase test reaches six stars")
+m29Chase.update(deltaTime: 1.0 / 60.0, player: m6CtxRoad, carWorld: m6PoliceCars, world: m6World, raining: false)
+let m29UnitsSpawned = m29Chase.activeUnitCount
+check(m29UnitsSpawned >= 1, "M29 six stars spawn police units")
+if let unit = m29Chase.units.first(where: { $0.active }) {
+    let before = simd_distance(SIMD2<Float>(unit.state.position.x, unit.state.position.z), m6CtxRoad.position)
+    for _ in 0..<60 {
+        m29Chase.update(deltaTime: 1.0 / 60.0, player: m6CtxRoad, carWorld: m6PoliceCars, world: m6World, raining: false)
+    }
+    if let moved = m29Chase.units.first(where: { $0.id == unit.id }) {
+        let after = simd_distance(SIMD2<Float>(moved.state.position.x, moved.state.position.z), m6CtxRoad.position)
+        check(after < before + 0.5, "M29 police unit drives toward the player")
+    } else {
+        check(false, "M29 police unit stays active during the chase")
+    }
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22+M23+M24+M25+M26+M27+M28 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    check(false, "M29 police unit is active for the chase test")
+}
+
+// Five-zone damage and HUD mapping.
+var m29Damage = VehicleDamageState()
+m29Damage.applyImpact(0.5, zone: .left)
+check(m29Damage.left >= 0.45 && m29Damage.side > 0.2 && m29Damage.right < 0.05, "M29 left impact raises the left zone")
+m29Damage.applyImpact(0.4, zone: .right)
+check(m29Damage.right >= 0.35 && m29Damage.left >= 0.45, "M29 right impact raises the right zone")
+m29Damage.applyImpact(0.6, zone: .roof)
+check(m29Damage.roof >= 0.5, "M29 roof impact raises the roof zone")
+let m29Zones = M29DamageZones(state: m29Damage)
+check(m29Zones.left >= 0.45 && m29Zones.right >= 0.35 && m29Zones.roof >= 0.5
+      && m29Zones.front >= m29Damage.damage * 0.3 && m29Zones.damagedZoneCount >= 3,
+      "M29 HUD zones read the same damage state as the car")
+check(M29DamageZones.zoneNames.count == 5 && M29DamageZones.zoneNames == ["FRONT", "REAR", "LEFT", "RIGHT", "ROOF"],
+      "M29 five-zone diagram names front, rear, left, right and roof")
+
+// HUD layout: no overlaps, health bottom-left, vehicle card bottom-right, old clutter removed.
+check(M29HUDLayout.mainBlocksDoNotOverlap(), "M29 main HUD blocks do not overlap on a phone screen")
+check(M29HUDLayout.healthIsBottomLeft(), "M29 health is bottom-left and the vehicle card is bottom-right")
+check(M29HUDLayout.phoneButtonRemoved && M29HUDLayout.graphicsButtonRemoved
+      && M29HUDLayout.centerHealthPanelRemoved && M29HUDLayout.topCarPillRemoved
+      && M29HUDLayout.topGetInBannerRemoved,
+      "M29 removes the bottom-center PHONE/GRAPHICS buttons, center health panel and top car banners")
+
+// Pause menu state machine.
+check(M29PauseRules.openPause() == .menu && M29PauseRules.isPaused(.menu), "M29 pause opens the pause menu")
+check(M29PauseRules.openSettings(from: .menu) == .settings && M29PauseRules.back(from: .settings) == .menu,
+      "M29 pause settings opens and goes back to the pause menu")
+check(M29PauseRules.openMainMenu(from: .menu) == .mainMenu && M29PauseRules.continueGame() == .closed,
+      "M29 pause can open the main menu and continue the game")
+check(M29PauseRules.resume() == .closed && !M29PauseRules.isPaused(.closed), "M29 resume closes the pause menu")
+check(M29PauseRules.menuItems == ["RESUME", "SETTINGS", "MAIN MENU"]
+      && M29PauseRules.settingsSections == ["GRAPHICS QUALITY", "AUDIO", "CONTROLS"]
+      && M29PauseRules.mainMenuItems == ["CONTINUE", "SETTINGS"],
+      "M29 pause, settings and main menu items match the plan")
+
+// Car classes and rebuilt meshes.
+check(CarKind.suv.title == "Harbor SUV" && CarKind.suv.shortTitle == "SUV"
+      && CarCatalog.definition(for: .suv).name == "Harbor SUV",
+      "M29 adds the Harbor SUV class")
+check(CityProto.car(kindIndex: CarKind.suv.rawValue) == CityProto.m11CarBase + 2,
+      "M29 SUV reuses the van prototype so old prototype indices stay stable")
+let m29SuvMesh = prototypes[CityProto.car(kindIndex: CarKind.suv.rawValue)]
+check(m29SuvMesh.vertices.count > 1000, "M29 SUV mesh has a full detailed body")
+
+// Snapshot catalog and shared HUD renderer.
+checkEqual(M29SnapshotCatalog.shots.count, 204, "M29 catalog builds 204 shots")
+checkEqual(M29SnapshotCatalog.expectedShotCount, 204, "M29 expected shot count is 204")
+check(M29SnapshotCatalog.shotIDsAreUnique(), "M29 shot ids are unique")
+check(M29SnapshotCatalog.shots.allSatisfy { $0.id.hasPrefix("m29_") }, "M29 shot ids use the m29 prefix")
+checkEqual(M29SnapshotCatalog.shots(inGroup: "m29HUD").count, 18, "M29 adds 18 HUD and menu shots")
+checkEqual(M29SnapshotCatalog.shots(inGroup: "m29CloseUp").count, 12, "M29 adds 12 car, damage and pursuit close-ups")
+check(M29SnapshotCatalog.shots[174].id.hasPrefix("m29_174_hudOnFoot")
+      && M29SnapshotCatalog.shots[203].id.hasPrefix("m29_203_m29Close_suvRear"),
+      "M29 new shots start at 174 and end at 203")
+check(M29HUDState.forFocus("hudWanted6").wantedStars == 6
+      && M29HUDState.forFocus("hudPause").pause == .menu
+      && M29HUDState.forFocus("hudPauseSettings").pause == .settings
+      && M29HUDState.forFocus("hudMainMenu").pause == .mainMenu
+      && M29HUDState.forFocus("hudDamageRoof").zones.roof >= 0.8,
+      "M29 HUD states cover wanted, pause, settings, main menu and roof damage")
+var m29HudBytes = [UInt8](repeating: 24, count: 64 * 36 * 4)
+for i in 0..<(64 * 36) { m29HudBytes[i * 4 + 3] = 255 }
+let m29HudOut = M29HUDDraw.composite(bytes: m29HudBytes, width: 64, height: 36, state: M29HUDState.forFocus("hudWanted3"))
+check(m29HudOut.count == m29HudBytes.count && m29HudOut != m29HudBytes
+      && stride(from: 3, to: m29HudOut.count, by: 4).allSatisfy { m29HudOut[$0] == 255 },
+      "M29 shared CoreGraphics HUD draws over a frame and keeps it opaque")
+
+// M29 source and asset checks.
+if let m29GVC = try? String(contentsOfFile: m28Root + "/Vice/App/GameViewController.swift", encoding: .utf8) {
+    check(m29GVC.contains("M29PauseMenuView") && m29GVC.contains("M29MainMenuView")
+          && m29GVC.contains("M29VehicleHUDView") && m29GVC.contains("M29PauseRules")
+          && m29GVC.contains("phoneButton.isHidden = true") && m29GVC.contains("settingsButton.isHidden = true")
+          && m29GVC.contains("pauseState != .closed") && m29GVC.contains("M29IconPause"),
+          "M29 GameViewController wires the pause menu, main menu, vehicle card and removes the old bottom buttons")
+} else {
+    check(false, "GameViewController.swift is readable for the M29 check")
+}
+if let m29M12 = try? String(contentsOfFile: m28Root + "/Vice/App/M12Views.swift", encoding: .utf8) {
+    check(m29M12.contains("M29IconHealth") && m29M12.contains("M29IconArmor")
+          && m29M12.contains("card.leadingAnchor.constraint(equalTo: leadingAnchor)")
+          && m29M12.contains("card.bottomAnchor.constraint(equalTo: bottomAnchor)"),
+          "M29 health and armor panel is compact and anchored bottom-left")
+} else {
+    check(false, "M12Views.swift is readable for the M29 check")
+}
+if let m29HUDViews = try? String(contentsOfFile: m28Root + "/Vice/App/M29HUDViews.swift", encoding: .utf8) {
+    check(m29HUDViews.contains("enum M29UIAssets") && m29HUDViews.contains("M29Assets/source")
+          && m29HUDViews.contains("final class M29ZoneDiagramView") && m29HUDViews.contains("final class M29VehicleHUDView")
+          && m29HUDViews.contains("final class M29PauseMenuView") && m29HUDViews.contains("final class M29MainMenuView")
+          && m29HUDViews.contains("qualityControl") && m29HUDViews.contains("masterSlider")
+          && m29HUDViews.contains("sensitivitySlider"),
+          "M29 HUD views load M29 assets and include the five-zone card, pause settings and main menu")
+} else {
+    check(false, "M29HUDViews.swift is readable for the M29 check")
+}
+if let m29Renderer = try? String(contentsOfFile: m28Root + "/Vice/Renderer/Renderer.swift", encoding: .utf8) {
+    check(m29Renderer.contains("reportCrimeM29") && m29Renderer.contains("reportAssaultM29")
+          && m29Renderer.contains("reportKillingM29") && m29Renderer.contains("attackBufferTimer")
+          && m29Renderer.contains("M29DamageZones(state:") && m29Renderer.contains("M29: visible damage at each of the five HUD zones")
+          && m29Renderer.contains("M29: a punch also hits a nearby car"),
+          "M29 renderer uses live wanted stars, buffered punch, car hits and five-zone visible damage")
+} else {
+    check(false, "Renderer.swift is readable for the M29 check")
+}
+if let m29Cars = try? String(contentsOfFile: m28Root + "/Vice/Renderer/CityMeshesM5.swift", encoding: .utf8) {
+    check(m29Cars.contains("M29: ten-spoke alloy") && m29Cars.contains("M29: red brake caliper")
+          && m29Cars.contains("M29: lighter blue-grey reflective glass") && m29Cars.contains("M29: vertical grille mesh bars")
+          && m29Cars.contains("M29: rear diffuser fins") && m29Cars.contains("case .suv:"),
+          "M29 car meshes add ten-spoke wheels, calipers, reflective glass, grille mesh, diffuser and SUV")
+} else {
+    check(false, "CityMeshesM5.swift is readable for the M29 check")
+}
+if let m29Snap = try? String(contentsOfFile: m28Root + "/Tools/M23Snapshots/main.swift", encoding: .utf8) {
+    check(m29Snap.contains("M29SnapshotCatalog") && m29Snap.contains("M29HUDDraw.composite")
+          && m29Snap.contains("M29HUDState.forFocus") && m29Snap.contains("M29: visible damage for damaged-car close-ups"),
+          "M29 snapshot harness renders 204 shots, composites HUD states and shows damaged cars")
+} else {
+    check(false, "Tools/M23Snapshots/main.swift is readable for the M29 check")
+}
+let m29ManifestPath = m28Root + "/Vice/M29Assets/manifest.json"
+if let m29ManifestData = FileManager.default.contents(atPath: m29ManifestPath),
+   let m29Manifest = try? JSONSerialization.jsonObject(with: m29ManifestData) as? [String: Any],
+   let m29Files = m29Manifest["files"] as? [[String: Any]] {
+    check(m29Files.count == 39 && (m29Manifest["scale"] as? Int) == 3,
+          "M29 asset manifest lists 39 @3x files")
+    var m29AllExist = true
+    var m29AllSized = true
+    for entry in m29Files {
+        guard let file = entry["file"] as? String else { m29AllExist = false; continue }
+        let path = m28Root + "/Vice/M29Assets/" + file
+        if !FileManager.default.fileExists(atPath: path) { m29AllExist = false }
+        if let w = entry["width"] as? Int, let h = entry["height"] as? Int, w < 96 || h < 96 { m29AllSized = false }
+    }
+    check(m29AllExist && m29AllSized, "M29 asset PNG files exist at @3x size")
+    check(FileManager.default.fileExists(atPath: m28Root + "/Vice/M29Assets/source/M29IconPause.png")
+          && FileManager.default.fileExists(atPath: m28Root + "/Vice/M29Assets/source/M29IconZoneRoof.png")
+          && FileManager.default.fileExists(atPath: m28Root + "/Vice/M29Assets/source/M29ButtonRound.png"),
+          "M29 pause, roof-zone and round-button PNGs are present")
+} else {
+    check(false, "M29 asset manifest is readable")
+}
+if let m29Project = try? String(contentsOfFile: m28Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
+    check(m29Project.contains("M29Core.swift in Sources") && m29Project.contains("M29HUDDraw.swift in Sources")
+          && m29Project.contains("M29HUDViews.swift in Sources") && m29Project.contains("M29Assets in Resources")
+          && m29Project.contains("MARKETING_VERSION = 1.19.0;") && m29Project.contains("CURRENT_PROJECT_VERSION = 31;"),
+          "M29 Xcode project compiles M29 files, bundles M29Assets and sets 1.19.0 build 31")
+} else {
+    check(false, "project.pbxproj is readable for the M29 check")
+}
+if let m29Changelog = try? String(contentsOfFile: m28Root + "/CHANGELOG.md", encoding: .utf8) {
+    check(M29ChangelogRules.missingVersions(in: m29Changelog).isEmpty,
+          "M29 changelog has headings for every version 1.0.0 to 1.19.0")
+    check(M29ChangelogRules.missingSections(in: m29Changelog).isEmpty,
+          "M29 changelog 1.19.0 has Added, Changed, Fixed and CI run sections")
+    check(M29ChangelogRules.hasBuildToken(in: m29Changelog) && M29ChangelogRules.hasDatedCIRun(in: m29Changelog),
+          "M29 changelog names build 31 and has a dated CI run entry")
+    check(M29ChangelogRules.isValid(m29Changelog), "M29 changelog rules accept CHANGELOG.md")
+} else {
+    check(false, "CHANGELOG.md is readable for the M29 check")
+}
+
+if failures.isEmpty {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22+M23+M24+M25+M26+M27+M28+M29 self-test passed: \(totalChecks) checks")
+} else {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22+M23+M24+M25+M26+M27+M28+M29 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }

@@ -92,3 +92,9 @@ Generator: Freebuff generate_image (original art) + Tools/generate_m21_assets.py
 - **World atlas**: `M23WorldAlbedoHigh` (2048), `M23WorldAlbedoMedium` (1024), `M23WorldAlbedoLow` (512), `M23WorldNormal`/`M23WorldORM` (2048, High/Ultra/Medium) and `M23WorldNormalLow`/`M23WorldORMLow` (512). 4x4 cells: stucco, painted concrete, rough concrete, stone, terrazzo, wood, painted metal, corrugated metal, roof tile, asphalt patch, sand, palm bark, palm frond, fabric, leather, painted trim.
 - **Dedicated maps**: `M23RoadORM`, `M23SidewalkORM`, `M23AtlasORM`, `M23PropsNormal`, `M23PropsORM` (1024 High/Ultra/Medium, 512 Low), `M23CarPaintORM` (512), `M23CharacterAlbedo`, `M23CharacterNormal`, `M23CharacterORM` (512, 2x2 skin/cloth/hair/leather cells).
 - **Originality**: all names are original Marisol names; no real brands, logos, copyrighted characters or external art are used.
+
+## M29 HUD art (v1.19.0, build 31)
+
+- **Generator**: `Tools/generate_m29_assets.py` draws 39 original PNG files at @3x with Pillow: pause, phone, health, armor, star, speed, damage, five zone icons, settings, audio, controls, resume, main menu, punch, heavy, aim, dodge, reload, swap, jump, run, sprint, horn, handbrake, use, car, cash, bank, weapon icons, round button, pill button and glass panel. No external images, fonts, brands, logos or characters are used.
+- **Manifest**: `Vice/M29Assets/manifest.json` lists every file with size and scale 3. The Xcode project bundles `Vice/M29Assets` as a folder resource.
+- **Originality**: all names and shapes are original Marisol/Vice HUD art; no real brands, logos, copyrighted characters or GTA/Rockstar names or assets are used.

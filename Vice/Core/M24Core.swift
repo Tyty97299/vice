@@ -400,6 +400,13 @@ struct M24HeroCar: Equatable {
     let y: Float
     let yaw: Float
     let kind: Int
+    // M29 optional damage for damaged-car close-ups.
+    var damage: Float = 0.0
+    var front: Float = 0.0
+    var rear: Float = 0.0
+    var left: Float = 0.0
+    var right: Float = 0.0
+    var roof: Float = 0.0
 }
 
 struct M24HeroPed: Equatable {

@@ -246,7 +246,7 @@ enum CityProto {
         case .convertible: return (0.98, -0.05, 0.44)
         case .muscle: return (1.27, -0.18, 0.50)
         case .taxi: return (1.505, -0.22, 0.54)
-        case .van: return (2.12, -0.30, 0.60)
+        case .van, .suv: return (2.12, -0.30, 0.60)
         case .police: return (1.56, -0.20, 0.56)
         case .buggy: return (1.20, -0.05, 0.42)
         case .motorcycle: return (0.0, 0.0, 0.0)
@@ -266,10 +266,12 @@ enum CityProto {
     static let smallDetailRange: Float = 135.0
 
     static func car(kindIndex: Int) -> Int {
-        let index = min(max(kindIndex, 0), 9)
+        let index = min(max(kindIndex, 0), 10)
         if index < carCount {
             return carBase + index
         }
+        // M29 SUV reuses the van prototype so every old prototype index stays stable.
+        if index == CarKind.suv.rawValue { return m11CarBase + 2 }
         return m11CarBase + (index - carCount)
     }
 

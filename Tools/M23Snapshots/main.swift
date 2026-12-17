@@ -7,9 +7,9 @@ import simd
 // History markers kept for the self-test: M26SnapshotCatalog.shots, M26Version.marketing,
 // M26Version.build, M26MaterialRules.faceAtlasName(for:) in "Vice/M26Assets/source".
 // M27 history marker: M27SnapshotCatalog, M27Version.marketing, M27Version.build, Render the 172.
-// M28 offscreen snapshot harness. Renders the 174-shot M28SnapshotCatalog
-// (M27 history marker: M28SnapshotCatalog, M28Version.marketing,
-// M28Version.build, Render the 172; M26: M26SnapshotCatalog).
+// M28 offscreen snapshot harness. Renders the 174-shot M29SnapshotCatalog
+// (M27 history marker: M29SnapshotCatalog, M29Version.marketing,
+// M29Version.build, Render the 172; M26: M26SnapshotCatalog).
 // through the same passes the iPhone app runs: cascaded shadows, M23 sky
 // environment capture, HDR scene with the real M21/M22/M23 textures, SSR or
 // cubemap reflections with denoise, SSAO + blur, bloom chain, auto exposure
@@ -642,6 +642,74 @@ final class M23SnapshotRenderer {
                 )
                 grouped[CityProto.taillight, default: []].append(body * tailLocal)
             }
+            // M29: visible damage for damaged-car close-ups.
+            if car.damage > 0.01 || car.front > 0.01 || car.rear > 0.01 || car.left > 0.01 || car.right > 0.01 || car.roof > 0.01 {
+                let dmg = VehicleDamageState(
+                    damage: car.damage, front: car.front, rear: car.rear,
+                    side: max(car.left, car.right), glass: car.damage * 0.8, engine: car.damage * 0.6,
+                    left: car.left, right: car.right, roof: car.roof
+                )
+                if car.front >= 0.08 {
+                    for sx in [Float(-1.0), Float(1.0)] {
+                        let m = VehiclePhysics.localMatrix(x: sx * bodyHalfW * 0.55, y: def.headlightY - 0.10, z: def.halfLength - 0.09, scaleX: 0.30, scaleY: 0.22, scaleZ: 0.16)
+                        grouped[CityProto.m11Dent, default: []].append(body * m)
+                    }
+                }
+                if car.rear >= 0.08 {
+                    for sx in [Float(-1.0), Float(1.0)] {
+                        let m = VehiclePhysics.localMatrix(x: sx * bodyHalfW * 0.55, y: def.taillightY - 0.10, z: -(def.halfLength - 0.09), scaleX: 0.32, scaleY: 0.22, scaleZ: 0.16)
+                        grouped[CityProto.m11Dent, default: []].append(body * m)
+                    }
+                }
+                if car.left >= 0.08 {
+                    for sz in [Float(-1.0), Float(1.0)] {
+                        let m = VehiclePhysics.localMatrix(x: -(bodyHalfW + 0.012), y: 0.42 + def.bodyHeight * 0.28, z: sz * def.halfLength * 0.30, scaleX: 0.22, scaleY: 0.28, scaleZ: 0.42)
+                        grouped[CityProto.m11Dent, default: []].append(body * m)
+                    }
+                }
+                if car.right >= 0.08 {
+                    for sz in [Float(-1.0), Float(1.0)] {
+                        let m = VehiclePhysics.localMatrix(x: bodyHalfW + 0.012, y: 0.42 + def.bodyHeight * 0.28, z: sz * def.halfLength * 0.30, scaleX: 0.22, scaleY: 0.28, scaleZ: 0.42)
+                        grouped[CityProto.m11Dent, default: []].append(body * m)
+                    }
+                }
+                if car.roof >= 0.08 {
+                    let m = VehiclePhysics.localMatrix(x: 0.0, y: def.bodyHeight - 0.015, z: -0.15, scaleX: 0.55, scaleY: 0.10, scaleZ: 0.75)
+                    grouped[CityProto.m11Dent, default: []].append(body * m)
+                }
+                if car.roof >= 0.45 {
+                    let m = VehiclePhysics.localMatrix(x: 0.0, y: def.bodyHeight + 0.015, z: -0.10, scaleX: 0.72, scaleY: 0.14, scaleZ: 0.92)
+                    grouped[CityProto.m11Dent, default: []].append(body * m)
+                }
+                if dmg.glassCracked {
+                    let m = VehiclePhysics.localMatrix(x: bodyHalfW * 0.90, y: def.headlightY + 0.34, z: -0.18, scaleX: 0.5, scaleY: 0.62, scaleZ: 1.0)
+                    grouped[CityProto.m11GlassCrack, default: []].append(body * m)
+                }
+                if dmg.glassShattered {
+                    let m = VehiclePhysics.localMatrix(x: -bodyHalfW * 0.90, y: def.headlightY + 0.34, z: -0.18, scaleX: 0.5, scaleY: 0.62, scaleZ: 1.0)
+                    grouped[CityProto.m11GlassShattered, default: []].append(body * m)
+                }
+                if car.front >= 0.50 {
+                    let m = VehiclePhysics.localMatrix(x: 0.0, y: def.wheelRadius * 0.62, z: def.halfLength + 0.04, scaleX: def.halfWidth * 1.26, scaleY: 0.82, scaleZ: 0.90)
+                    grouped[CityProto.m11HangingBumper, default: []].append(body * m)
+                }
+                if car.rear >= 0.50 {
+                    let m = VehiclePhysics.localMatrix(x: 0.0, y: def.wheelRadius * 0.62, z: -(def.halfLength + 0.04), scaleX: def.halfWidth * 1.26, scaleY: 0.82, scaleZ: 0.90)
+                    grouped[CityProto.m11HangingBumper, default: []].append(body * m)
+                }
+                if car.front >= 0.55 {
+                    for sx in [Float(-1.0), Float(1.0)] {
+                        let m = VehiclePhysics.localMatrix(x: sx * lampX, y: def.headlightY, z: def.halfLength - 0.17, scaleX: 0.42, scaleY: 0.18, scaleZ: 0.12)
+                        grouped[CityProto.m11BrokenLamp, default: []].append(body * m)
+                    }
+                }
+                if car.rear >= 0.55 {
+                    for sx in [Float(-1.0), Float(1.0)] {
+                        let m = VehiclePhysics.localMatrix(x: sx * lampX, y: def.taillightY, z: -(def.halfLength - 0.17), scaleX: 0.42, scaleY: 0.18, scaleZ: 0.12)
+                        grouped[CityProto.m11BrokenLamp, default: []].append(body * m)
+                    }
+                }
+            }
         }
 
         // Skinned pedestrians from the catalog.
@@ -1174,7 +1242,7 @@ func main() {
     var metallibPath = "/tmp/Shaders.metallib"
     var outDir = "/tmp/m23-shots"
     var probe = false
-    var limit = M28SnapshotCatalog.shotCount
+    var limit = M29SnapshotCatalog.shotCount
     var only: String? = nil
     var qualityOverride: GraphicsQuality? = nil
     var args = CommandLine.arguments.dropFirst()
@@ -1208,9 +1276,9 @@ func main() {
         try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
         let renderer = try M23SnapshotRenderer(
             device: device, library: library, root: root,
-            width: M28SnapshotCatalog.width, height: M28SnapshotCatalog.height
+            width: M29SnapshotCatalog.width, height: M29SnapshotCatalog.height
         )
-        var shots = M28SnapshotCatalog.shots
+        var shots = M29SnapshotCatalog.shots
         if let only = only {
             shots = shots.filter { $0.id.contains(only) }
         }
@@ -1218,14 +1286,33 @@ func main() {
         var manifest: [[String: Any]] = []
         for (index, shot) in shots.enumerated() {
             let elapsed = Float(index) * 0.37
-            let bytes: [UInt8]
+            var bytes: [UInt8]
             if shot.debugView == 8 {
                 let lowBytes = try renderer.render(shot: shot, quality: .low, debugView: 0, elapsed: elapsed)
                 let highBytes = try renderer.render(shot: shot, quality: .high, debugView: 0, elapsed: elapsed)
-                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M28SnapshotCatalog.width, height: M28SnapshotCatalog.height)
+                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M29SnapshotCatalog.width, height: M29SnapshotCatalog.height)
             } else {
                 let quality = qualityOverride ?? (shot.quality == "low" ? .low : .high)
                 bytes = try renderer.render(shot: shot, quality: quality, debugView: shot.debugView, elapsed: elapsed)
+            }
+            // M29: composite the shared CoreGraphics HUD on HUD, punch and chase shots.
+            let hudFocus: String?
+            if shot.group == "m29HUD" {
+                hudFocus = shot.focus
+            } else if shot.focus == "punchHit" {
+                hudFocus = "hudPunchHit"
+            } else if shot.focus == "policeChaseDay" {
+                hudFocus = "hudPoliceChaseDay"
+            } else if shot.focus == "policeChaseNight" {
+                hudFocus = "hudPoliceChaseNight"
+            } else {
+                hudFocus = nil
+            }
+            if let focus = hudFocus {
+                bytes = M29HUDDraw.composite(
+                    bytes: bytes, width: M29SnapshotCatalog.width, height: M29SnapshotCatalog.height,
+                    state: M29HUDState.forFocus(focus)
+                )
             }
             let stats = pictureStats(bytes)
             let blankThreshold = stats.pixels / 100
@@ -1237,7 +1324,7 @@ func main() {
                 print("M23Snapshots: probe stats alpha>0 \(stats.alphaNonZero)/\(stats.pixels), rgb>0 \(stats.rgbNonZero)/\(stats.pixels), meanRGB \(stats.meanRGB), meanAlpha \(stats.meanAlpha)")
             }
             let url = outURL.appendingPathComponent(shot.id + ".png")
-            try writePNG(bytes, width: M28SnapshotCatalog.width, height: M28SnapshotCatalog.height, to: url)
+            try writePNG(bytes, width: M29SnapshotCatalog.width, height: M29SnapshotCatalog.height, to: url)
             manifest.append([
                 "index": shot.index,
                 "id": shot.id,
@@ -1261,10 +1348,10 @@ func main() {
             }
         }
         let manifestData = try JSONSerialization.data(withJSONObject: [
-            "version": M28Version.marketing,
-            "build": M28Version.build,
-            "width": M28SnapshotCatalog.width,
-            "height": M28SnapshotCatalog.height,
+            "version": M29Version.marketing,
+            "build": M29Version.build,
+            "width": M29SnapshotCatalog.width,
+            "height": M29SnapshotCatalog.height,
             "count": manifest.count,
             "shots": manifest
         ], options: [.prettyPrinted, .sortedKeys])

@@ -127,6 +127,7 @@ struct WorldStats {
     let cashPopupAmount: Int
     let garageCarName: String?
     let carDamage: Float
+    let carDamageZones: M29DamageZones
     let yourCarPosition: SIMD2<Float>?
     let yourCarYaw: Float
     // M12 interiors, property, street events, health and down screens.
@@ -381,6 +382,7 @@ final class Renderer {
     private var gunCallCooldown: Float = 0.0
     private var hitMarkerTimer: Float = 0.0
     private var pendingAttack = false
+    private var attackBufferTimer: Float = 0.0
     private var pendingHeavy = false
     private var pendingReload = false
     private var pendingDodge = false
@@ -1788,7 +1790,7 @@ final class Renderer {
         }
         let take = economy.recordRobbery()
         registerCooldown = RobberyRules.cooldown
-        policeWorld.reportRobberyM15()
+        policeWorld.reportRobberyM29()
         _ = missionWorld.notifyCounterRobbed()
         persistEconomy()
         recordCashPopup(take)
@@ -1993,7 +1995,7 @@ final class Renderer {
             emitAudioCue(.cashPickup)
         }
         if outcome.wantedDelta > 0 {
-            for _ in 0..<outcome.wantedDelta { _ = policeWorld.reportBountyCallM15() }
+            for _ in 0..<outcome.wantedDelta { _ = policeWorld.reportBountyCallM29() }
             emitAudioCue(.wantedStar)
         }
         if outcome.startsRace {
@@ -2262,11 +2264,13 @@ final class Renderer {
         let repairIndex = drivenCarIndex ?? lastDrivenCarIndex
         var garageCarName: String? = nil
         var carDamage: Float = 0.0
+        var carDamageZones = M29DamageZones()
         var yourCarPosition: SIMD2<Float>? = nil
         var yourCarYaw: Float = 0.0
         if let index = repairIndex, index >= 0, index < carWorld.count {
             garageCarName = carWorld.cars[index].definition.name
             carDamage = carWorld.cars[index].damage
+            carDamageZones = M29DamageZones(state: carWorld.cars[index].damageState)
             let carPos = carWorld.cars[index].state.position
             if carPos.x.isFinite && carPos.z.isFinite {
                 yourCarPosition = SIMD2<Float>(carPos.x, carPos.z)
@@ -2339,6 +2343,7 @@ final class Renderer {
             cashPopupAmount: cashPopupAmount,
             garageCarName: garageCarName,
             carDamage: carDamage,
+            carDamageZones: carDamageZones,
             yourCarPosition: yourCarPosition,
             yourCarYaw: yourCarYaw,
             interactKind: interaction.kind,
@@ -2778,6 +2783,75 @@ final class Renderer {
                             scaleX: 0.22, scaleY: 0.30, scaleZ: 0.40
                         )
                         addDamage(CityProto.m11Dent, body * dentLocal)
+                    }
+                }
+                // M29: visible damage at each of the five HUD zones.
+                if tier >= 2 {
+                    if damage.front >= 0.08 {
+                        for sx in [Float(-1.0), Float(1.0)] {
+                            let dentLocal = VehiclePhysics.localMatrix(
+                                x: sx * bodyHalfW * 0.55, y: def.headlightY - 0.10, z: def.halfLength - 0.09,
+                                scaleX: 0.30, scaleY: 0.22, scaleZ: 0.16
+                            )
+                            addDamage(CityProto.m11Dent, body * dentLocal)
+                        }
+                    }
+                    if damage.rear >= 0.08 {
+                        for sx in [Float(-1.0), Float(1.0)] {
+                            let dentLocal = VehiclePhysics.localMatrix(
+                                x: sx * bodyHalfW * 0.55, y: def.taillightY - 0.10, z: -(def.halfLength - 0.09),
+                                scaleX: 0.32, scaleY: 0.22, scaleZ: 0.16
+                            )
+                            addDamage(CityProto.m11Dent, body * dentLocal)
+                        }
+                    }
+                    if damage.left >= 0.08 {
+                        for sz in [Float(-1.0), Float(1.0)] {
+                            let dentLocal = VehiclePhysics.localMatrix(
+                                x: -(bodyHalfW + 0.012), y: 0.42 + def.bodyHeight * 0.28, z: sz * def.halfLength * 0.30,
+                                scaleX: 0.22, scaleY: 0.28, scaleZ: 0.42
+                            )
+                            addDamage(CityProto.m11Dent, body * dentLocal)
+                        }
+                    }
+                    if damage.right >= 0.08 {
+                        for sz in [Float(-1.0), Float(1.0)] {
+                            let dentLocal = VehiclePhysics.localMatrix(
+                                x: bodyHalfW + 0.012, y: 0.42 + def.bodyHeight * 0.28, z: sz * def.halfLength * 0.30,
+                                scaleX: 0.22, scaleY: 0.28, scaleZ: 0.42
+                            )
+                            addDamage(CityProto.m11Dent, body * dentLocal)
+                        }
+                    }
+                    if damage.roof >= 0.08 {
+                        let roofLocal = VehiclePhysics.localMatrix(
+                            x: 0.0, y: def.bodyHeight - 0.015, z: -0.15,
+                            scaleX: 0.55, scaleY: 0.10, scaleZ: 0.75
+                        )
+                        addDamage(CityProto.m11Dent, body * roofLocal)
+                    }
+                    if damage.roof >= 0.45 {
+                        let crushLocal = VehiclePhysics.localMatrix(
+                            x: 0.0, y: def.bodyHeight + 0.015, z: -0.10,
+                            scaleX: 0.72, scaleY: 0.14, scaleZ: 0.92
+                        )
+                        addDamage(CityProto.m11Dent, body * crushLocal)
+                    }
+                    if damage.rear >= 0.50 {
+                        let bumperLocal = VehiclePhysics.localMatrix(
+                            x: 0.0, y: def.wheelRadius * 0.62, z: -(def.halfLength + 0.04),
+                            scaleX: def.halfWidth * 1.26, scaleY: 0.82, scaleZ: 0.90
+                        )
+                        addDamage(CityProto.m11HangingBumper, body * bumperLocal)
+                    }
+                    if damage.rear >= 0.55 {
+                        for sx in [Float(-1.0), Float(1.0)] {
+                            let brokenLocal = VehiclePhysics.localMatrix(
+                                x: sx * lampX, y: def.taillightY, z: -(def.halfLength - 0.17),
+                                scaleX: 0.42, scaleY: 0.18, scaleZ: 0.12
+                            )
+                            addDamage(CityProto.m11BrokenLamp, body * brokenLocal)
+                        }
                     }
                 }
                 if (flags & M11DamageFlags.glassCrack) != 0 {
@@ -3919,7 +3993,7 @@ final class Renderer {
             postMessage("Courier parcel delivered: +$\(courierPayout).")
         }
         if missionWorld.consumeBountyPoliceCall() {
-            _ = policeWorld.reportBountyCallM15()
+            _ = policeWorld.reportBountyCallM29()
             emitAudioCue(.wantedStar)
             postMessage("Bounty target called the police! Wanted +1.")
         }
@@ -4170,12 +4244,19 @@ final class Renderer {
                 } else {
                     playerState.yaw = orbitYaw
                     if !meleeState.start(heavy ? .heavy : .punch) {
-                        emitAudioCue(.uiClick)
+                        // M29: buffer a tap that lands during cooldown so PUNCH feels responsive.
+                        attackBufferTimer = 0.30
                     }
                 }
             }
         } else {
             pendingHeavy = false
+        }
+        if attackBufferTimer > 0.0 {
+            attackBufferTimer = max(0.0, attackBufferTimer - dt)
+            if onFoot && !equipped.isFirearm && meleeState.activeMove == nil && meleeState.start(.punch) {
+                attackBufferTimer = 0.0
+            }
         }
         if pendingDodge {
             pendingDodge = false
@@ -4195,7 +4276,7 @@ final class Renderer {
             if called > 0 && gunCallCooldown <= 0.0 {
                 gunCallCooldown = 20.0
                 let before = policeWorld.stars
-                _ = policeWorld.reportAssaultM15(civilian: true)
+                _ = policeWorld.reportAssaultM29(civilian: true)
                 if policeWorld.stars > before {
                     emitAudioCue(.policePhoneCall)
                     emitAudioCue(.wantedStar)
@@ -4244,9 +4325,9 @@ final class Renderer {
             hitMarkerTimer = 1.0
             let before = policeWorld.stars
             if outcome.killed {
-                _ = policeWorld.reportKillingM15(civilian: !isCop)
+                _ = policeWorld.reportKillingM29(civilian: !isCop)
             } else {
-                _ = policeWorld.reportAssaultM15(civilian: !isCop)
+                _ = policeWorld.reportAssaultM29(civilian: !isCop)
             }
             if policeWorld.stars > before {
                 emitAudioCue(.wantedStar)
@@ -4263,13 +4344,52 @@ final class Renderer {
             hitMarkerTimer = 1.0
             let before = policeWorld.stars
             if outcome.killed {
-                _ = policeWorld.reportKillingM15(civilian: false)
+                _ = policeWorld.reportKillingM29(civilian: false)
             } else {
-                _ = policeWorld.reportAssaultM15(civilian: false)
+                _ = policeWorld.reportAssaultM29(civilian: false)
             }
             if policeWorld.stars > before {
                 emitAudioCue(.wantedStar)
                 emitAudioCue(.policeRadio)
+            }
+        } else {
+            // M29: a punch also hits a nearby car and damages the zone in front of the player.
+            var bestCar: Int? = nil
+            var bestCarDist = Float.greatestFiniteMagnitude
+            var bestCarPos = SIMD2<Float>(0, 0)
+            for (index, car) in carWorld.cars.enumerated() where index != drivenCarIndex {
+                let pos = SIMD2<Float>(car.state.position.x, car.state.position.z)
+                let delta = pos - playerPoint
+                let d = simd_length(delta)
+                let carReach = reach + car.definition.collisionRadius + 0.55
+                guard d > 0.001, d <= carReach, simd_dot(delta / d, forward) >= minDot - 0.15 else { continue }
+                if d < bestCarDist { bestCarDist = d; bestCar = index; bestCarPos = pos }
+            }
+            if let index = bestCar {
+                let car = carWorld.cars[index]
+                let dx = playerPoint.x - car.state.position.x
+                let dz = playerPoint.y - car.state.position.z
+                let c = cosf(-car.state.yaw), sn = sinf(-car.state.yaw)
+                let localX = dx * c - dz * sn
+                let localZ = dx * sn + dz * c
+                let zone: VehicleImpactZone
+                if localZ > car.definition.halfLength * 0.42 { zone = .front }
+                else if localZ < -car.definition.halfLength * 0.42 { zone = .rear }
+                else if localX >= 0 { zone = .right }
+                else { zone = .left }
+                carWorld.addDamage(index, amount: contact.damage * 0.35, zone: zone)
+                emitAudioCue(heavy ? .bodyHit : .punchHit)
+                combatEffects.spawnImpact(
+                    position: SIMD3<Float>(bestCarPos.x, collisionWorld.groundHeight(x: bestCarPos.x, z: bestCarPos.y) + 0.85, bestCarPos.y),
+                    kind: .metal
+                )
+                hitMarkerTimer = 1.0
+                let before = policeWorld.stars
+                _ = policeWorld.reportCrimeM29(.damageProperty)
+                if policeWorld.stars > before {
+                    emitAudioCue(.wantedStar)
+                    emitAudioCue(.policeRadio)
+                }
             }
         }
     }
@@ -4420,9 +4540,9 @@ final class Renderer {
                     wantedReported = true
                     let before = policeWorld.stars
                     if outcome.killed {
-                        _ = policeWorld.reportKillingM15(civilian: !isCop)
+                        _ = policeWorld.reportKillingM29(civilian: !isCop)
                     } else {
-                        _ = policeWorld.reportAssaultM15(civilian: !isCop)
+                        _ = policeWorld.reportAssaultM29(civilian: !isCop)
                     }
                     if policeWorld.stars > before {
                         emitAudioCue(.wantedStar)
@@ -4444,9 +4564,9 @@ final class Renderer {
                 wantedReported = true
                 let before = policeWorld.stars
                 if outcome.killed {
-                    _ = policeWorld.reportKillingM15(civilian: false)
+                    _ = policeWorld.reportKillingM29(civilian: false)
                 } else {
-                    _ = policeWorld.reportAssaultM15(civilian: false)
+                    _ = policeWorld.reportAssaultM29(civilian: false)
                 }
                 if policeWorld.stars > before {
                     emitAudioCue(.wantedStar)
@@ -4706,7 +4826,7 @@ final class Renderer {
         wasDrivenCollided = false
         if !stolenCarIndices.contains(index) {
             stolenCarIndices.insert(index)
-            policeWorld.reportCrimeM15(.stealCar)
+            policeWorld.reportCrimeM29(.stealCar)
         }
         emitAudioCue(.carDoorClose)
     }
@@ -5042,7 +5162,7 @@ final class Renderer {
             emitAudioCue(.trafficHonk)
         }
         if trafficEvents.reports > 0 && policeWorld.stars >= M11TrafficAI.reportMinWanted {
-            policeWorld.reportCrimeM15(.hitCar)
+            policeWorld.reportCrimeM29(.hitCar)
         }
         updateM11Effects(deltaTime: deltaTime)
         if drivenCarIndex == nil && pendingEnterCarIndex == nil {
@@ -5083,7 +5203,7 @@ final class Renderer {
             let car = carWorld.cars[index]
             let carSpeed = abs(car.state.speed)
             if carSpeed > 0.7 && pedestrians.checkDrivenCarHit(state: car.state, definition: car.definition) {
-                policeWorld.reportCrimeM15(.hitPedestrian)
+                policeWorld.reportCrimeM29(.hitPedestrian)
                 emitAudioCue(.pedImpact(intensity: AudioMath.clamp01(carSpeed / 16.0)))
                 for hitPoint in pedestrians.lastHitPedestrianPositions.prefix(3) {
                     cashPickups.drop(from: hitPoint, seed: m7DropSeed)
@@ -5120,12 +5240,20 @@ final class Renderer {
                 speedBefore: max(drivenSpeedBefore, carSpeed),
                 hitOtherCar: hitOtherCar
             ) {
-                policeWorld.reportCrimeM15(crime)
+                policeWorld.reportCrimeM29(M15WantedRules.crime(for: crime))
             }
             if !wasCollidedBefore && car.state.collided && max(drivenSpeedBefore, carSpeed) > 3.0 {
                 let impactSpeed = max(drivenSpeedBefore, carSpeed)
                 let impactDamage = min(0.22, max(0.05, impactSpeed * 0.006))
-                carWorld.addDamage(index, amount: impactDamage)
+                let impactZone: VehicleImpactZone
+                if car.state.speed < -0.5 {
+                    impactZone = .rear
+                } else if abs(car.state.steering) > 0.25 {
+                    impactZone = car.state.steering > 0 ? .right : .left
+                } else {
+                    impactZone = .front
+                }
+                carWorld.addDamage(index, amount: impactDamage, zone: impactZone)
                 emitAudioCue(.crash(intensity: AudioMath.clamp01(impactSpeed / 28.0)))
             }
             wasDrivenCollided = car.state.collided

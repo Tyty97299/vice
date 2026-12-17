@@ -1,0 +1,243 @@
+{
+  "version": "1.19.0",
+  "build": 31,
+  "scale": 3,
+  "generator": "Tools/generate_m29_assets.py (original vector-style HUD art)",
+  "count": 39,
+  "files": [
+    {
+      "file": "source/M29IconPause.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconPhone.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconHealth.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconArmor.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconStar.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconStarOff.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconSpeed.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconDamage.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconZoneFront.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconZoneRear.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconZoneLeft.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconZoneRight.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconZoneRoof.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconSettings.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconAudio.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconControls.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconResume.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconMainMenu.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconPunch.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconHeavy.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconAim.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconDodge.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconReload.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconSwap.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconJump.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconRun.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconSprint.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconHorn.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconHandbrake.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconUse.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconCar.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconCash.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconBank.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconWeaponFists.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconWeaponPistol.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29IconWeaponShotgun.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29ButtonRound.png",
+      "width": 144,
+      "height": 144,
+      "scale": 3
+    },
+    {
+      "file": "source/M29ButtonPill.png",
+      "width": 288,
+      "height": 288,
+      "scale": 3
+    },
+    {
+      "file": "source/M29PanelGlass.png",
+      "width": 288,
+      "height": 288,
+      "scale": 3
+    }
+  ]
+}

@@ -52,8 +52,8 @@ final class M12StatusHUDView: UIView {
     private let card = M7GlassCardView(frame: .zero, style: .systemUltraThinMaterialDark)
     private let interiorLabel = M7Style.label("", size: 8.5, weight: .heavy, color: M7Style.cyan, alignment: .center)
     private let messageLabel = M7Style.label("", size: 10.5, weight: .bold, color: .white, lines: 2, alignment: .center)
-    private let healthIcon = UIImageView(image: M21UIAssets.image("M21IconHealth"))
-    private let armorIcon = UIImageView(image: M21UIAssets.image("M21IconArmor"))
+    private let healthIcon = UIImageView(image: M29UIAssets.image("M29IconHealth") ?? M21UIAssets.image("M21IconHealth"))
+    private let armorIcon = UIImageView(image: M29UIAssets.image("M29IconArmor") ?? M21UIAssets.image("M21IconArmor"))
     private let healthBar = UIProgressView(progressViewStyle: .bar)
     private let armorBar = UIProgressView(progressViewStyle: .bar)
     private var healthRow = UIStackView()
@@ -100,16 +100,17 @@ final class M12StatusHUDView: UIView {
 
         barsStack.translatesAutoresizingMaskIntoConstraints = false
         barsStack.axis = .vertical
-        barsStack.alignment = .center
-        barsStack.spacing = 4
+        barsStack.alignment = .leading
+        barsStack.spacing = 3
         barsStack.addArrangedSubview(healthRow)
         barsStack.addArrangedSubview(armorRow)
 
         let stack = UIStackView(arrangedSubviews: [barsStack, interiorLabel, messageLabel])
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.axis = .vertical
-        stack.alignment = .center
-        stack.spacing = 4
+        stack.alignment = .leading
+        stack.spacing = 3
+        messageLabel.textAlignment = .left
         card.addSubview(stack)
         interiorLabel.isHidden = true
         messageLabel.isHidden = true
@@ -118,19 +119,19 @@ final class M12StatusHUDView: UIView {
             healthIcon.heightAnchor.constraint(equalToConstant: 12),
             armorIcon.widthAnchor.constraint(equalToConstant: 12),
             armorIcon.heightAnchor.constraint(equalToConstant: 12),
-            healthBar.widthAnchor.constraint(equalToConstant: 104),
-            healthBar.heightAnchor.constraint(equalToConstant: 4),
-            armorBar.widthAnchor.constraint(equalToConstant: 104),
-            armorBar.heightAnchor.constraint(equalToConstant: 4),
-            card.centerXAnchor.constraint(equalTo: centerXAnchor),
-            card.topAnchor.constraint(equalTo: topAnchor),
-            card.widthAnchor.constraint(greaterThanOrEqualToConstant: 148),
-            card.widthAnchor.constraint(lessThanOrEqualToConstant: 340),
-            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 11),
-            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -11),
-            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 6),
-            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -7),
-            bottomAnchor.constraint(equalTo: card.bottomAnchor)
+            healthBar.widthAnchor.constraint(equalToConstant: 112),
+            healthBar.heightAnchor.constraint(equalToConstant: 5),
+            armorBar.widthAnchor.constraint(equalToConstant: 112),
+            armorBar.heightAnchor.constraint(equalToConstant: 5),
+            card.leadingAnchor.constraint(equalTo: leadingAnchor),
+            card.bottomAnchor.constraint(equalTo: bottomAnchor),
+            card.widthAnchor.constraint(greaterThanOrEqualToConstant: 150),
+            card.widthAnchor.constraint(lessThanOrEqualToConstant: 190),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 9),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -9),
+            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 5),
+            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -6),
+            topAnchor.constraint(equalTo: card.topAnchor)
         ])
     }
 
