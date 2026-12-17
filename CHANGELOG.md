@@ -109,13 +109,40 @@ CHANGELOG.md with prompt, changes, files, errors and build log; release
 
 ### Errors
 
-- No compiler, self-test or render errors are recorded yet; this section is
-  updated with real CI failures and fixes as they occur.
+- CI run 50091796042 (commit c1bc1ec5): the self-test failed 30 of 4228 checks.
+  Four M5 car clearance checks failed because the wheel-arch lip radius
+  (1.075R/1.070R) put the tyre bottom about 3 cm below ground; the lip is now
+  1.045R/1.040R. The M9 skinned mesh budget check failed because the new
+  finger, fringe and torso segments went over 6144 vertices; the segment
+  counts were reduced without raising the cap. Three M25 source markers
+  (palm fronds, wheel arch, dark glass greenhouses) were restored, four
+  workflow assertions still expected build 28, and the M26 historical block
+  still expected 1.16.0/M26/167 shots/75 files; those checks now track
+  1.17.0/M27/172 shots/76 files. Fixed in 45dbc422fa and 3673767c0a.
+- Visual review of the first 172-shot artifact (run 50089727804) found
+  protruding chest pocket lumps and dark billboard brows; fixed in 2edf6825f3
+  (removed pockets, narrowed the torso top, enlarged eyes and brows in the
+  M27 atlas, re-framed shots 168/169). Review of run 50097836001 found the
+  finger spread collapsed into one thin spike (z offsets multiplied by armR),
+  sharp shoulder corners, shot 169 clipping both pedestrians and shot 168
+  clipping the OPEN sign; fixed in 3673767c0a (palm/finger spread, sleeve
+  tops, shots 168/169 framing).
+- CI run 50097836001 passed the self-test, xcodebuild, 172 snapshots and
+  release; final run 50105078970 re-ran the full pipeline with the visual
+  fixes.
 
 ### CI run
 
-- 2026-12-17: M27 implementation pushed; CI run pending.
-- 2026-12-17: Self-test and 172-shot verification pending.
+- 2026-12-17: CI run 50091796042 — self-test failed 30 of 4228 checks (car
+  clearance, skinned budget, M25 markers, workflow and M26 version checks);
+  fixed in 45dbc422fa.
+- 2026-12-17: CI run 50097836001 — full success: M1–M27 self-test, xcodebuild,
+  172-shot snapshots and v1.17.0 release assets from commit 5361da553d
+  (https://github.com/Tyty97299/vice/actions/runs/50097836001).
+- 2026-12-17: CI run 50105078970 — full success with the final visual fixes:
+  self-test, xcodebuild, 172-shot snapshots and v1.17.0 release assets from
+  commit 197ecce3d2 (with 3673767c0a)
+  (https://github.com/Tyty97299/vice/actions/runs/50105078970).
 
 ## [1.16.0] - 2026-12-17
 
