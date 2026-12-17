@@ -1009,16 +1009,19 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         float3 pN = m23PropsNormal.sample(m22Sampler, in.uv).rgb * 2.0 - 1.0;
         float3 pORM = m23PropsORM.sample(m22Sampler, in.uv).rgb;
         M23Frame pf = m23CotangentFrame(normal, in.worldPosition, in.uv);
-        baseColor = sprite.rgb * in.color;
-        baseColor *= 0.86 + 0.24 * wear;
-        normal = normalize(normal + pf.t * pN.x * m23.pbrParams.z + pf.b * pN.y * m23.pbrParams.z);
-        ao = pORM.r;
-        metallic = pORM.b;
-        roughness = clamp(pORM.g + (wear - 0.5) * 0.10, 0.08, 1.0);
+        // Plain M22 primitives (lamps, sea wall, benches) carry uv = 0 and
+        // keep their flat PBR shading; only atlas panels sample the atlas.
+        float atlasMask = step(0.0005, in.uv.x + in.uv.y);
+        baseColor = mix(baseColor, sprite.rgb * in.color, atlasMask);
+        baseColor *= 0.86 + 0.24 * wear * atlasMask;
+        normal = normalize(normal + (pf.t * pN.x + pf.b * pN.y) * m23.pbrParams.z * atlasMask);
+        ao = mix(1.0, pORM.r, atlasMask);
+        metallic = mix(metallic, pORM.b, atlasMask);
+        roughness = clamp(mix(roughness, pORM.g, atlasMask) + (wear - 0.5) * 0.10 * atlasMask, 0.08, 1.0);
         float propGlow = max(in.params.z, 0.0);
         if (propGlow > 0.02) {
             float gate = smoothstep(0.08, 0.42, night);
-            baseColor += sprite.rgb * propGlow * (0.18 + 0.82 * gate);
+            baseColor += mix(float3(0.0), sprite.rgb * in.color, atlasMask) * propGlow * (0.18 + 0.82 * gate);
         }
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
@@ -1359,6 +1362,11 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float hemisphere = N.y * 0.5 + 0.5;
     float3 fill = mix(frame.groundAmbient.rgb, frame.skyAmbient.rgb, hemisphere) * diffuseColor * 0.30;
     indirect += fill * (1.0 - 0.65 * envEnabled);
+    // M24 moonlit ambient: lifts night streets and unlit facades so lamps and
+    // lit windows read against a readable city instead of pure black.
+    float m24NightFill = smoothstep(0.12, 0.55, frame.cycleParams.x);
+    float3 m24MoonFill = float3(0.17, 0.23, 0.42) * diffuseColor * (0.42 + 0.38 * hemisphere);
+    indirect += m24MoonFill * m24NightFill;
 
     if (glassAmount > 0.001) {
         float glassFresnel = 0.06 + 0.94 * pow(1.0 - NdotV, 5.0);
@@ -1388,12 +1396,12 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float m24Night = smoothstep(0.10, 0.45, night);
     float m24Storefront = (materialFlag > 2.5 && materialFlag < 3.5 && emissiveStrength < 1.5) ? 1.0 : 0.0;
     float m24LitWindow = (materialFlag > 7.5 && materialFlag < 8.5 && in.params.z > 0.02) ? 1.0 : 0.0;
-    float m24LampBoost = (materialFlag < 0.5 && emissiveStrength > 5.0) ? (1.0 + 0.60 * m24Night) : 1.0;
-    float m24NeonBoost = (materialFlag > 16.5 && materialFlag < 17.5) ? (1.0 + 0.55 * m24Night) : 1.0;
-    float m24WindowBoost = 1.0 + 0.60 * m24Night * max(m24LitWindow, m24Storefront);
+    float m24LampBoost = (materialFlag < 0.5 && emissiveStrength > 5.0) ? (1.0 + 0.25 * m24Night) : 1.0;
+    float m24NeonBoost = (materialFlag > 16.5 && materialFlag < 17.5) ? (1.0 + 0.22 * m24Night) : 1.0;
+    float m24WindowBoost = 1.0 + 0.22 * m24Night * max(m24LitWindow, m24Storefront);
     if (m24Storefront > 0.5) {
-        baseColor = mix(baseColor, float3(1.0, 0.74, 0.44), 0.72 * m24Night);
-        emissiveStrength *= 0.80 + 1.60 * m24Night;
+        baseColor = mix(baseColor, float3(1.0, 0.74, 0.44), 0.62 * m24Night);
+        emissiveStrength *= 0.80 + 0.70 * m24Night;
     }
     emissiveStrength *= m21Glow * m21LampBoost * m21HeadlightBoost * m24LampBoost * m24NeonBoost * m24WindowBoost;
     direct += baseColor * emissiveStrength * emissiveGate * m17EmissiveBoost;

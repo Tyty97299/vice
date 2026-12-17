@@ -614,6 +614,33 @@ enum M24SnapshotCatalog {
         return nil
     }
 
+    /// Returns the sunlit (+Z) front facade of a building in the chosen
+    /// style, so material and close shots land on the warm side above the
+    /// building sign.
+    static func sunlitFacade(style: BuildingStyle) -> (point: SIMD3<Float>, normal: SIMD3<Float>, tangent: SIMD3<Float>, building: CityBuildingSpec)? {
+        for (col, row) in [(3, 1), (4, 1), (3, 2), (4, 2), (2, 1), (2, 2)] {
+            guard let spec = CityPlan.chunk(col: col, row: row) else { continue }
+            for (index, building) in spec.buildings.enumerated()
+            where building.style == style && building.facadeSide == .positiveZ {
+                if let facade = buildingFacade(col: col, row: row, buildingIndex: index) {
+                    return facade
+                }
+            }
+        }
+        for col in 1..<7 {
+            for row in 1..<7 {
+                guard let spec = CityPlan.chunk(col: col, row: row) else { continue }
+                for (index, building) in spec.buildings.enumerated()
+                where building.style == style && building.facadeSide == .positiveZ {
+                    if let facade = buildingFacade(col: col, row: row, buildingIndex: index) {
+                        return facade
+                    }
+                }
+            }
+        }
+        return facadePoint(style: style)
+    }
+
     /// Returns a sign-free side face of the same building (perpendicular to
     /// the front), so material shots never land on a building sign.
     static func sideFacade(style: BuildingStyle) -> (point: SIMD3<Float>, normal: SIMD3<Float>, tangent: SIMD3<Float>, building: CityBuildingSpec)? {
@@ -819,9 +846,9 @@ enum M24SnapshotCatalog {
         let midday = timesOfDay[2]
         let golden = timesOfDay[4]
         let night = timesOfDay[7]
-        let stuccoFacade = sideFacade(style: .artDeco)
-        let concreteFacade = sideFacade(style: .modern)
-        let glassFacade = sideFacade(style: .artDeco)
+        let stuccoFacade = sunlitFacade(style: .artDeco)
+        let concreteFacade = sunlitFacade(style: .modern)
+        let glassFacade = sunlitFacade(style: .artDeco)
         let metalLamp = M24HeroProp(
             prototype: CityProto.lamp, x: -48.0, y: 0.05, z: -490.5, yaw: 0.0, scale: 1.0
         )
@@ -833,28 +860,30 @@ enum M24SnapshotCatalog {
         materialSpecs.append(("asphalt", SIMD3<Float>(0.0, 1.35, -310.0), SIMD3<Float>(0.0, 0.0, -303.0), 55.0, [], [], []))
         // 1 sidewalk: the block-corner sidewalk strip east of the (-75, -375) block.
         materialSpecs.append(("sidewalk", SIMD3<Float>(-9.2, 1.5, -348.0), SIMD3<Float>(-9.6, 0.16, -344.0), 55.0, [], [], []))
-        // 2 stucco: art deco window bay on a sign-free side face at 5.5 m.
+        // 2 stucco: sunlit art deco window bay on an upper floor above the
+        // building sign, seen from 5.5 m.
         if let f = stuccoFacade {
-            let cam = f.point + f.normal * 5.5 + SIMD3<Float>(0.0, 5.2, 0.0)
-            let tgt = f.point + f.normal * 0.05 + SIMD3<Float>(0.0, 5.2, 0.0)
+            let cam = f.point + f.normal * 5.5 + SIMD3<Float>(0.0, 12.25, 0.0)
+            let tgt = f.point + f.normal * 0.05 + SIMD3<Float>(0.0, 12.25, 0.0)
             materialSpecs.append(("stucco", cam, tgt, 46.0, [], [], []))
         } else {
             materialSpecs.append(("stucco", SIMD3<Float>(0.0, 5.2, -322.0), SIMD3<Float>(0.0, 5.2, -310.0), 46.0, [], [], []))
         }
-        // 3 concrete: modern window band on a sign-free side face at 8 m.
+        // 3 concrete: sunlit modern window band on an upper floor above the
+        // building sign, seen from 8 m.
         if let f = concreteFacade {
-            let cam = f.point + f.normal * 8.0 + f.tangent * 4.6 + SIMD3<Float>(0.0, 5.2, 0.0)
-            let tgt = f.point + f.normal * 0.05 + f.tangent * 4.6 + SIMD3<Float>(0.0, 5.2, 0.0)
+            let cam = f.point + f.normal * 8.0 + f.tangent * 4.6 + SIMD3<Float>(0.0, 12.25, 0.0)
+            let tgt = f.point + f.normal * 0.05 + f.tangent * 4.6 + SIMD3<Float>(0.0, 12.25, 0.0)
             materialSpecs.append(("concrete", cam, tgt, 50.0, [], [], []))
         } else {
             materialSpecs.append(("concrete", SIMD3<Float>(0.0, 5.2, -330.0), SIMD3<Float>(0.0, 5.2, -318.0), 50.0, [], [], []))
         }
-        // 4 stone: sunlit sea wall face seen from the sand at 3 m.
-        materialSpecs.append(("stone", SIMD3<Float>(-19.0, 1.10, -488.9), SIMD3<Float>(-19.0, 0.62, -486.2), 44.0, [], [], []))
-        // 5 glass: upper-floor window of an art deco side face at 3 m.
+        // 4 stone: sunlit sea wall face seen from the promenade at 2.5 m.
+        materialSpecs.append(("stone", SIMD3<Float>(-18.0, 1.05, -483.4), SIMD3<Float>(-18.0, 0.58, -485.9), 44.0, [], [], []))
+        // 5 glass: sunlit upper-floor art deco window on the front facade at 3 m.
         if let f = glassFacade {
-            let cam = f.point + f.normal * 3.0 + SIMD3<Float>(0.0, 5.2, 0.0)
-            let tgt = f.point + f.normal * 0.05 + SIMD3<Float>(0.0, 5.2, 0.0)
+            let cam = f.point + f.normal * 3.0 + SIMD3<Float>(0.0, 12.25, 0.0)
+            let tgt = f.point + f.normal * 0.05 + SIMD3<Float>(0.0, 12.25, 0.0)
             materialSpecs.append(("glass", cam, tgt, 46.0, [], [], []))
         } else {
             materialSpecs.append(("glass", SIMD3<Float>(0.0, 5.2, -330.0), SIMD3<Float>(0.0, 5.2, -318.0), 46.0, [], [], []))
@@ -891,7 +920,7 @@ enum M24SnapshotCatalog {
         let streetCrowd4 = crowd(center: SIMD3<Float>(0.8, 0.0, -313.5), count: 4, seed: 15, camera: streetCam, radius: 0.8)
         let debugSpecs: [(String, Float, Float, SIMD3<Float>, SIMD3<Float>, [M24HeroCar], [M24HeroPed])] = [
             ("shadows", midday, 0.0, streetCam, streetTarget, streetCars, streetCrowd4),
-            ("ssao", midday, 0.0, shopCam, shopTarget, [], shopCrowd4),
+            ("ssao", midday, 0.0, SIMD3<Float>(-44.0, 1.65, -493.2), SIMD3<Float>(-44.0, 1.05, -497.2), [], crowd(center: SIMD3<Float>(-44.0, 0.05, -497.0), count: 6, seed: 13, camera: SIMD3<Float>(-44.0, 1.65, -493.2), radius: 1.5)),
             ("bloom", night, 0.0, shopCam, shopTarget, [], shopCrowd3),
             ("reflections", night, 0.25, streetCam, streetTarget, streetCars, streetCrowd4),
             ("envReflections", midday, 0.0, streetCam, streetTarget, streetCars, streetCrowd4),
@@ -1023,11 +1052,11 @@ enum M24SnapshotCatalog {
         index += 1
 
         // 6. Close cameras.
-        // 6a. Building front with a small group at the entrance.
+        // 6a. Sunlit building front with a small group at the entrance.
         if let f = stuccoFacade {
-            let cam = f.point + f.normal * 8.5 + SIMD3<Float>(0.0, 5.0, 0.0)
-            let tgt = f.point + f.normal * 0.05 + f.tangent * 1.8 + SIMD3<Float>(0.0, 6.0, 0.0)
-            let shopFront = f.point + f.normal * 1.6
+            let cam = f.point + f.normal * 12.0 + SIMD3<Float>(0.0, 4.6, 0.0)
+            let tgt = f.point + f.normal * 0.05 + f.tangent * 1.5 + SIMD3<Float>(0.0, 6.2, 0.0)
+            let shopFront = f.point + f.normal * 2.0
             func frontPed(_ offset: Float, _ style: Int, _ tint: SIMD3<Float>) -> M24HeroPed {
                 let px = shopFront.x + f.tangent.x * offset
                 let pz = shopFront.z + f.tangent.z * offset
@@ -1042,7 +1071,7 @@ enum M24SnapshotCatalog {
             out.append(makeShot(
                 index: index, name: "close_building", group: "closeUp", district: "closeUp",
                 focus: "building", timeOfDay: midday, rain: 0.0, camera: cam, target: tgt,
-                fov: 62.0, peds: peds
+                fov: 58.0, peds: peds
             ))
         } else {
             out.append(makeShot(

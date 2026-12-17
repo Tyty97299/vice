@@ -503,7 +503,7 @@ final class M23SnapshotRenderer {
         frame.cascadeTexelSizes = cascadeSetup.texelSizes
         frame.shadowParams = SIMD4<Float>(0.00035, 1.6, 1.0, 0.0)
         frame.bloomParams = SIMD4<Float>(
-            sky.bloomIntensity * m15Tint.bloomBoost * bloomScale * m21Light.bloomScale * (0.45 + 0.55 * night),
+            sky.bloomIntensity * m15Tint.bloomBoost * bloomScale * m21Light.bloomScale * (0.42 + 0.24 * night),
             M24LightingRules.bloomThreshold,
             m14Grade.warmth,
             m14Grade.filmic
@@ -938,11 +938,11 @@ final class M23SnapshotRenderer {
             targetExposure = 1.0
         }
         // M24: a fixed time-of-day exposure curve keeps the look consistent
-        // across shots: bright daylight, a short dusk ramp and a low night
-        // exposure so emissives and bloom read without blowing out.
+        // across shots: bright daylight, a short dusk ramp and a balanced
+        // night exposure so streets, lamps and lit windows all read.
         let m24Night = min(max(night, 0.0), 1.0)
         let m24Knob = 1.0 - powf(1.0 - m24Night, 2.2)
-        targetExposure = 0.46 * (1.0 - m24Knob) + 0.17 * m24Knob
+        targetExposure = 0.46 * (1.0 - m24Knob) + 0.30 * m24Knob
 
         // MARK: Frame 2 - seed the target exposure, tone map and read back.
         guard let toneBuffer = queue.makeCommandBuffer() else {
