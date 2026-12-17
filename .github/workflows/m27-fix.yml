@@ -20,7 +20,7 @@ jobs:
         run: |
           exec > >(tee /tmp/m27diag.txt) 2>&1
           set -euxo pipefail
-          curl -fsSL -A "Mozilla/5.0" https://dpaste.com/7UZ7F727Q.txt -o /tmp/fix.b64
+          curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors -A "Mozilla/5.0" https://dpaste.com/7UZ7F727Q.txt -o /tmp/fix.b64
           base64 -d /tmp/fix.b64 | gzip -dc > /tmp/fix.patch
           test "$(sha256sum /tmp/fix.patch | cut -d' ' -f1)" = "45b84511d998024920c1cf1ec64cedf5d74a269af9a4abffdbd05e6f34569a53"
           git apply --whitespace=nowarn /tmp/fix.patch
