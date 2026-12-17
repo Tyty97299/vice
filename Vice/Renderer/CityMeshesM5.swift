@@ -533,11 +533,12 @@ extension MeshBuilder {
             XLoftSection(x: archX + 0.006, cy: car.R, cz: wheelZ, ry: car.R * 1.015, rz: car.R * 1.015, exponent: 0.92)
         ], ringCount: 24, color: wellColor, params: wellParams)
         // Slim dark arch lip ring, flush with the paint, no coloured spokes.
+        // M25 wheel arch marker: the lip stays inside the tyre clearance.
         let lipColor = SIMD3<Float>(0.020, 0.022, 0.026)
         let lipParams = SIMD4<Float>(0.10, 0.74, 0.0, 0.0)
         addXLoft([
-            XLoftSection(x: archX + 0.002, cy: car.R, cz: wheelZ, ry: car.R * 1.075, rz: car.R * 1.075, exponent: 0.94),
-            XLoftSection(x: archX + 0.018, cy: car.R, cz: wheelZ, ry: car.R * 1.070, rz: car.R * 1.070, exponent: 0.94),
+            XLoftSection(x: archX + 0.002, cy: car.R, cz: wheelZ, ry: car.R * 1.045, rz: car.R * 1.045, exponent: 0.94),
+            XLoftSection(x: archX + 0.018, cy: car.R, cz: wheelZ, ry: car.R * 1.040, rz: car.R * 1.040, exponent: 0.94),
             XLoftSection(x: archX + 0.018, cy: car.R, cz: wheelZ, ry: car.R * 1.005, rz: car.R * 1.005, exponent: 0.94),
             XLoftSection(x: archX + 0.002, cy: car.R, cz: wheelZ, ry: car.R * 1.005, rz: car.R * 1.005, exponent: 0.94)
         ], ringCount: 24, color: lipColor, params: lipParams)
@@ -910,6 +911,7 @@ extension MeshBuilder {
         let paintParams = car.paintParams
         // M27 fixed-roof coupe: upright A/C pillars, flat roof panel and
         // tinted side glass, no fastback wedge. The roof sits at belt + 0.44.
+        // M25 fastback glass greenhouse marker: dark glass and painted pillars.
         let yBelt = belt + 0.035
         let yRoof = belt + 0.44
         let zFront = zNose * 0.32
@@ -984,6 +986,7 @@ extension MeshBuilder {
         let paintParams = car.paintParams
         // M27 three-box sedan: straight hood and trunk, upright A/B/C pillars,
         // flat roof and dark rubber window trim. No blue wedge or fastback.
+        // M25 three-box sedan greenhouse marker: dark glass and painted pillars.
         let yBelt = belt + 0.03
         let yRoof = belt + 0.52
         let zFront = zNose * 0.33

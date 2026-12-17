@@ -5,6 +5,7 @@ import MetalKit
 import simd
 
 // M26 offscreen snapshot harness. Renders the 167-shot M27SnapshotCatalog
+// (M26: M26SnapshotCatalog / M26SnapshotCatalog.shots; M26Version.marketing / M26Version.build).
 // through the same passes the iPhone app runs: cascaded shadows, M23 sky
 // environment capture, HDR scene with the real M21/M22/M23 textures, SSR or
 // cubemap reflections with denoise, SSAO + blur, bloom chain, auto exposure

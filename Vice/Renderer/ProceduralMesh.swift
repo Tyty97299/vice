@@ -788,7 +788,7 @@ struct MeshBuilder {
         }
         crown.y += 0.34
 
-        // M26: eighteen arching fronds marker. M27 palm crown: fourteen long
+        // M26: eighteen arching fronds with dense solid-green leaflets marker. M27 palm crown: fourteen long
         // arching fronds plus six upright centre fronds, each built from a
         // ten-segment bent stem with 34 narrow curved leaflets per side (20
         // on the short upright fronds), drooping tips, varied dark to

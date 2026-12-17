@@ -352,13 +352,13 @@ private struct SkinMeshBuilder {
         // sleeves instead of sitting under two ball joints.
         addTube(
             bone: 1, length: 0.26, radiusTop: shoulderW * 0.78, radiusBottom: hipW * 0.80,
-            depthScale: depth / max(shoulderW, 0.05) * 0.86, sides: 16, rings: 6,
+            depthScale: depth / max(shoulderW, 0.05) * 0.86, sides: 14, rings: 6,
             color: arch.top, params: cloth, otherJoint: 0, otherWeightTop: 0.0, otherWeightBottom: 0.08,
             yOffset: 0.44
         )
         addTube(
             bone: 1, length: 0.25, radiusTop: hipW * 0.80, radiusBottom: hipW * 0.96,
-            depthScale: depth / max(shoulderW, 0.05) * 0.88, sides: 16, rings: 5,
+            depthScale: depth / max(shoulderW, 0.05) * 0.88, sides: 14, rings: 5,
             color: arch.top, params: cloth, otherJoint: 0, otherWeightTop: 0.05, otherWeightBottom: 0.34,
             yOffset: 0.19
         )
@@ -425,18 +425,18 @@ private struct SkinMeshBuilder {
             addEllipsoid(
                 bone: 3, center: SIMD3<Float>(side * 0.050 * hs, 0.074, 0.074 * hs),
                 radii: SIMD3<Float>(0.024 * hs, 0.020 * hs, 0.013 * hs),
-                lonCount: 8, latCount: 4, color: arch.skin * 1.01, params: skin
+                lonCount: 6, latCount: 2, color: arch.skin * 1.01, params: skin
             )
         }
         addEllipsoid(
             bone: 3, center: SIMD3<Float>(0, 0.098, 0.097 * hs),
             radii: SIMD3<Float>(0.009 * hs, 0.032 * hs, 0.013 * hs),
-            lonCount: 8, latCount: 4, color: arch.skin * 0.985, params: skin
+            lonCount: 6, latCount: 2, color: arch.skin * 0.985, params: skin
         )
         addEllipsoid(
             bone: 3, center: SIMD3<Float>(0, 0.066, 0.106 * hs),
             radii: SIMD3<Float>(0.014 * hs, 0.012 * hs, 0.014 * hs),
-            lonCount: 8, latCount: 4, color: arch.skin * 1.015, params: skin
+            lonCount: 6, latCount: 2, color: arch.skin * 1.015, params: skin
         )
         for side in [Float(1.0), Float(-1.0)] {
             addEllipsoid(
@@ -462,12 +462,12 @@ private struct SkinMeshBuilder {
             addEllipsoid(
                 bone: 3, center: SIMD3<Float>(side * 0.093 * hs, 0.082, 0.002),
                 radii: SIMD3<Float>(0.014 * hs, 0.028 * hs, 0.018 * hs),
-                lonCount: 8, latCount: 4, color: arch.skin * 0.96, params: skin
+                lonCount: 6, latCount: 3, color: arch.skin * 0.96, params: skin
             )
             addEllipsoid(
                 bone: 3, center: SIMD3<Float>(side * 0.098 * hs, 0.082, 0.010),
                 radii: SIMD3<Float>(0.007 * hs, 0.016 * hs, 0.009 * hs),
-                lonCount: 6, latCount: 3, color: arch.skin * 0.80, params: skin
+                lonCount: 5, latCount: 2, color: arch.skin * 0.80, params: skin
             )
         }
         // M26 hair marker. M27 hair is a layered shape with a real hairline:
@@ -487,14 +487,14 @@ private struct SkinMeshBuilder {
         // Front hairline: four swept locks across the forehead, with varied
         // lengths so the edge is irregular instead of a straight cap brim.
         let fringeLocks: [(Float, Float, Float)] = [
-            (-0.060, 0.172, 0.054), (-0.026, 0.184, 0.074),
-            (0.014, 0.186, 0.078), (0.050, 0.174, 0.058)
+            (-0.052, 0.174, 0.058), (-0.012, 0.186, 0.076),
+            (0.036, 0.180, 0.066)
         ]
         for (lx, ly, lz) in fringeLocks {
             addEllipsoid(
                 bone: 3, center: SIMD3<Float>(lx * hs, ly * hs, lz * hs),
-                radii: SIMD3<Float>(0.030 * hs, 0.022 * hs, 0.030 * hs),
-                lonCount: 8, latCount: 4, color: arch.hair * 1.06, params: hair
+                radii: SIMD3<Float>(0.032 * hs, 0.022 * hs, 0.030 * hs),
+                lonCount: 6, latCount: 3, color: arch.hair * 1.06, params: hair
             )
         }
         // Side volume over the temples and slim sideburns.
@@ -502,12 +502,12 @@ private struct SkinMeshBuilder {
             addEllipsoid(
                 bone: 3, center: SIMD3<Float>(side * 0.086 * hs, 0.128, 0.006 * hs),
                 radii: SIMD3<Float>(0.026 * hs, 0.058 * hs, 0.070 * hs),
-                lonCount: 8, latCount: 4, color: arch.hair * 0.97, params: hair
+                lonCount: 6, latCount: 3, color: arch.hair * 0.97, params: hair
             )
             addEllipsoid(
                 bone: 3, center: SIMD3<Float>(side * 0.090 * hs, 0.106, 0.022 * hs),
                 radii: SIMD3<Float>(0.008 * hs, 0.034 * hs, 0.016 * hs),
-                lonCount: 8, latCount: 4, color: arch.hair * 0.92, params: hair
+                lonCount: 5, latCount: 2, color: arch.hair * 0.92, params: hair
             )
         }
         switch arch.hairStyle {
@@ -668,19 +668,19 @@ private struct SkinMeshBuilder {
                 addEllipsoid(
                     bone: hand, center: SIMD3<Float>(0, baseY, z),
                     radii: SIMD3<Float>(armR * 0.17, 0.024, armR * 0.145),
-                    lonCount: 6, latCount: 3, color: arch.skin * 0.99, params: skin,
+                    lonCount: 5, latCount: 2, color: arch.skin * 0.99, params: skin,
                     otherJoint: hand, otherWeight: 0.0
                 )
                 addEllipsoid(
                     bone: hand, center: SIMD3<Float>(curlSign * armR * 0.10, baseY - len * 0.42, z),
                     radii: SIMD3<Float>(armR * 0.155, len * 0.42, armR * 0.135),
-                    lonCount: 6, latCount: 3, color: arch.skin * 0.97, params: skin,
+                    lonCount: 5, latCount: 2, color: arch.skin * 0.97, params: skin,
                     otherJoint: hand, otherWeight: 0.0
                 )
                 addEllipsoid(
                     bone: hand, center: SIMD3<Float>(curlSign * armR * 0.24, baseY - len * 0.88, z),
                     radii: SIMD3<Float>(armR * 0.14, len * 0.30, armR * 0.125),
-                    lonCount: 6, latCount: 3, color: arch.skin * 0.95, params: skin,
+                    lonCount: 5, latCount: 2, color: arch.skin * 0.95, params: skin,
                     otherJoint: hand, otherWeight: 0.0
                 )
             }
