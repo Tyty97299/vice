@@ -1,0 +1,34 @@
+name: M28 ssao depth filter fix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply M28 SSAO depth filter and foam fixes
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors https://dpaste.com/7YJGG7S7Z.txt > /tmp/m28fix10.b64
+          tr -d '\n\r ' < /tmp/m28fix10.b64 | base64 -d > /tmp/m28fix10.patch
+          echo "21c63bd07eaf318dda390e0b1baef974e755b6f0a92eafdbc92b50a07a9c7a60  /tmp/m28fix10.patch" | sha256sum -c -
+          git apply --whitespace=nowarn /tmp/m28fix10.patch
+
+      - name: Commit fix
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Vice/Renderer/Shaders.metal
+          git commit -m "Use linear depth sampling and row-balanced SSAO rotation, finer lacy foam [skip ci]"
+          git push origin HEAD:main
