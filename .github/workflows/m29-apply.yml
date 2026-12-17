@@ -1,0 +1,25 @@
+name: M29 apply
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: freebuff/ecba618220f35a8fbd15b630
+          fetch-depth: 0
+      - name: Download and apply M29 files
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/m29.tgz 'https://tmpfiles.org/dl/1797551528.6651b53baa06c66c/wtATGUS8iirm/m29.tgz'
+          echo 'f0eb7ef5c45c59a96db5bb760cecf02e50774cc6f47706c20254a57e6f6e6a96  /tmp/m29.tgz' | sha256sum -c -
+          tar -xzf /tmp/m29.tgz -C .
+          rm -f .github/workflows/m29-apply.yml
+          git config user.name 'Tyty97299'
+          git config user.email 'tyty.dubois.972@gmail.com'
+          git add -A
+          git commit -m 'M29: gameplay, HUD, cars, tests, docs and release config [skip ci]'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
