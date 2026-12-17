@@ -85,6 +85,16 @@ golden-hour polish.
     unused `m21FillStrength` and `m21BounceStrength` locals; the generator
     docstring and world albedo name now contain the checked literals.
 
+- 2026-12-17 — Run `49968387499` (commit `9271bc0`, run #107): the probe job
+  passed. `macos-15-intel` rendered the probe shot, all 108 M23 test pictures,
+  the 3840x1782 contact sheet and `Vice_v1.13.0_screenshots.zip`; the
+  `macos-26` arm64 fallback was skipped. The `build` job passed the 3696-check
+  M1 to M23 self-test, then `xcodebuild` failed with
+  `Vice/Renderer/Renderer.swift:5362:25: error: missing argument label 't:' in
+  call` on `mix(m23Light.fogColor, fogOvercast, overcast * 0.22)`. Fix:
+  replaced that call with the explicit lerp
+  `m23Light.fogColor + (fogOvercast - m23Light.fogColor) * (overcast * 0.22)`.
+
 ## [1.12.0] - 2026-12-16
 
 Build 24 · M22 · Phase 4: thermal and performance smarts plus city life props.

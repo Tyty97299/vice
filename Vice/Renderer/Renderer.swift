@@ -5359,7 +5359,7 @@ final class Renderer {
             groundAmbLit = sky.groundAmbient * (1.0 - 0.20 * overcast)
             // M23 golden-hour and night fog: warm low-sun haze, cool night
             // mist, thicker in rain, with a small overcast tint.
-            fogLit = mix(m23Light.fogColor, fogOvercast, overcast * 0.22)
+            fogLit = m23Light.fogColor + (fogOvercast - m23Light.fogColor) * (overcast * 0.22)
             fogDensity = m23Light.fogDensity * (1.0 + ws.fogBoost * 0.45) * m17Sky.hazeScale
         }
 
