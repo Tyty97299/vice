@@ -5,10 +5,12 @@ import simd
 // with four joint influences per vertex. The mesh is stored in bind pose and
 // deformed by the M5/M9 16-joint rig through a palette of skin matrices.
 //
-// M25: one shared builder for the iPhone app and the snapshot harness.
-// The neck now runs from the torso into the head, proportions follow the
-// rig joints, the head carries face-atlas UVs, hair sits on the skull and
-// shoulders, elbows, hands, knees and clothing seams are modelled.
+// M26: one shared builder for the iPhone app and the snapshot harness.
+// The neck runs from the torso into the head, proportions follow the rig
+// joints, the head carries M26 face-atlas UVs, hair has a real hairline,
+// sideburns and layered volume, hands have a thumb and finger block, shoes
+// have a toe cap, heel and laces, and clothing has collar, pocket and seam
+// detail.
 
 /// Matches `SkinnedVertex` in Shaders.metal (112 bytes, 16-byte aligned).
 struct M9SkinnedVertex {
@@ -253,7 +255,7 @@ private struct SkinMeshBuilder {
         let safeLat = max(latCount, 2)
         let base = UInt32(vertices.count)
         let other = otherJoint ?? bone
-        let faceRect = M25MaterialRules.faceCellRect(style: faceCell)
+        let faceRect = M26MaterialRules.faceCellRect(style: faceCell)
         for latIndex in 0...safeLat {
             let v = Float(latIndex) / Float(safeLat)
             let lat = latMin + (latMax - latMin) * v
@@ -398,33 +400,96 @@ private struct SkinMeshBuilder {
             lonCount: 12, latCount: 6, color: arch.skin, params: skin,
             otherJoint: 3, otherWeight: 0.0
         )
-        // Nose bridge and tip.
+        // M26 face structure: brow ridge, cheekbones, nose bridge, tip,
+        // nostrils, lips and inner ears give the face real depth.
         addEllipsoid(
-            bone: 3, center: SIMD3<Float>(0, 0.072, 0.104 * hs),
-            radii: SIMD3<Float>(0.015 * hs, 0.027 * hs, 0.022 * hs),
-            lonCount: 8, latCount: 4, color: arch.skin * 0.96, params: skin
+            bone: 3, center: SIMD3<Float>(0, 0.128, 0.090 * hs),
+            radii: SIMD3<Float>(0.070 * hs, 0.012 * hs, 0.020 * hs),
+            lonCount: 12, latCount: 3, color: arch.skin * 0.94, params: skin
         )
-        // Ears.
+        for side in [Float(1.0), Float(-1.0)] {
+            addEllipsoid(
+                bone: 3, center: SIMD3<Float>(side * 0.052 * hs, 0.070, 0.078 * hs),
+                radii: SIMD3<Float>(0.034 * hs, 0.028 * hs, 0.030 * hs),
+                lonCount: 8, latCount: 4, color: arch.skin * 1.03, params: skin
+            )
+        }
+        addEllipsoid(
+            bone: 3, center: SIMD3<Float>(0, 0.095, 0.100 * hs),
+            radii: SIMD3<Float>(0.012 * hs, 0.036 * hs, 0.018 * hs),
+            lonCount: 8, latCount: 4, color: arch.skin * 0.97, params: skin
+        )
+        addEllipsoid(
+            bone: 3, center: SIMD3<Float>(0, 0.066, 0.112 * hs),
+            radii: SIMD3<Float>(0.019 * hs, 0.016 * hs, 0.018 * hs),
+            lonCount: 8, latCount: 4, color: arch.skin * 1.02, params: skin
+        )
+        for side in [Float(1.0), Float(-1.0)] {
+            addEllipsoid(
+                bone: 3, center: SIMD3<Float>(side * 0.012 * hs, 0.058, 0.112 * hs),
+                radii: SIMD3<Float>(0.007 * hs, 0.006 * hs, 0.006 * hs),
+                lonCount: 6, latCount: 3, color: arch.skin * 0.45, params: skin
+            )
+        }
+        let lipColor = SIMD3<Float>(0.58, 0.28, 0.25)
+        addEllipsoid(
+            bone: 3, center: SIMD3<Float>(0, 0.048, 0.100 * hs),
+            radii: SIMD3<Float>(0.026 * hs, 0.006 * hs, 0.010 * hs),
+            lonCount: 10, latCount: 3, color: lipColor, params: skin
+        )
+        addEllipsoid(
+            bone: 3, center: SIMD3<Float>(0, 0.036, 0.100 * hs),
+            radii: SIMD3<Float>(0.022 * hs, 0.007 * hs, 0.010 * hs),
+            lonCount: 10, latCount: 3, color: lipColor * 1.12, params: skin
+        )
+        // Ears with a darker inner fold.
         for side in [Float(1.0), Float(-1.0)] {
             addEllipsoid(
                 bone: 3, center: SIMD3<Float>(side * 0.094 * hs, 0.082, 0.002),
                 radii: SIMD3<Float>(0.016 * hs, 0.030 * hs, 0.020 * hs),
                 lonCount: 8, latCount: 4, color: arch.skin * 0.94, params: skin
             )
+            addEllipsoid(
+                bone: 3, center: SIMD3<Float>(side * 0.100 * hs, 0.082, 0.010),
+                radii: SIMD3<Float>(0.008 * hs, 0.018 * hs, 0.010 * hs),
+                lonCount: 6, latCount: 3, color: arch.skin * 0.72, params: skin
+            )
         }
-        // Hair cap sits on the skull, with a slightly lower hairline at the back.
+        // M26 hair: a layered volume with a hairline, sideburns and a quiff
+        // instead of a smooth swim-cap shell.
         addEllipsoid(
             bone: 3, center: SIMD3<Float>(0, 0.112, -0.010),
             radii: SIMD3<Float>(0.101 * hs, 0.108 * hs, 0.108 * hs),
             latMin: 0.06, latMax: Float.pi * 0.5, lonCount: 16, latCount: 5,
             color: arch.hair, params: hair
         )
-        // Sideburns / back hair volume.
         addEllipsoid(
             bone: 3, center: SIMD3<Float>(0, 0.070, -0.070),
             radii: SIMD3<Float>(0.092 * hs, 0.090 * hs, 0.050 * hs),
             lonCount: 12, latCount: 5, color: arch.hair, params: hair
         )
+        addEllipsoid(
+            bone: 3, center: SIMD3<Float>(0, 0.176, 0.066 * hs),
+            radii: SIMD3<Float>(0.078 * hs, 0.026 * hs, 0.040 * hs),
+            lonCount: 12, latCount: 4, color: arch.hair, params: hair
+        )
+        addEllipsoid(
+            bone: 3, center: SIMD3<Float>(0, 0.206, 0.026 * hs),
+            radii: SIMD3<Float>(0.070 * hs, 0.040 * hs, 0.060 * hs),
+            lonCount: 12, latCount: 4, color: arch.hair * 1.08, params: hair
+        )
+        for side in [Float(1.0), Float(-1.0)] {
+            addEllipsoid(
+                bone: 3, center: SIMD3<Float>(side * 0.090 * hs, 0.108, 0.028 * hs),
+                radii: SIMD3<Float>(0.012 * hs, 0.040 * hs, 0.022 * hs),
+                lonCount: 8, latCount: 4, color: arch.hair, params: hair
+            )
+            addEllipsoid(
+                bone: 3, center: SIMD3<Float>(side * 0.088 * hs, 0.138, -0.016 * hs),
+                radii: SIMD3<Float>(0.022 * hs, 0.050 * hs, 0.060 * hs),
+                lonCount: 8, latCount: 4, color: arch.hair * 0.94, params: hair
+            )
+        }
         switch arch.hairStyle {
         case 1:
             // Worker cap crown, short brim and a darker band.
@@ -531,10 +596,18 @@ private struct SkinMeshBuilder {
                 lonCount: 10, latCount: 4, color: arch.top, params: cloth,
                 otherJoint: upper, otherWeight: 0.45
             )
+            // M26 forearm: a slight taper from elbow to wrist and a muscle
+            // swell near the elbow.
             addTube(
-                bone: lower, length: 0.255, radiusTop: armR * 0.98, radiusBottom: armR * 0.80,
+                bone: lower, length: 0.255, radiusTop: armR * 1.02, radiusBottom: armR * 0.72,
                 depthScale: 0.95, sides: 10, rings: 5, color: arch.skin, params: skin,
                 otherJoint: upper, otherWeightTop: 0.45, otherWeightBottom: 0.0
+            )
+            addEllipsoid(
+                bone: lower, center: SIMD3<Float>(0, -0.070, 0.0),
+                radii: SIMD3<Float>(armR * 0.98, 0.070, armR * 0.92),
+                lonCount: 10, latCount: 4, color: arch.skin, params: skin,
+                otherJoint: upper, otherWeight: 0.20
             )
             // Rolled sleeve cuff at the elbow.
             addEllipsoid(
@@ -550,18 +623,45 @@ private struct SkinMeshBuilder {
                 lonCount: 8, latCount: 3, color: arch.skin, params: skin,
                 otherJoint: lower, otherWeight: 0.35
             )
-            // Hand: palm plus a thumb on the inner side.
+            // M26 hand: palm, knuckle ridge, a finger block with four finger
+            // ridges and a thumb on the inner side. Never a sleeve stub.
             addEllipsoid(
                 bone: hand, center: SIMD3<Float>(0, -0.050, 0.0),
                 radii: SIMD3<Float>(armR * 0.84, 0.066, armR * 0.56),
                 lonCount: 10, latCount: 5, color: arch.skin, params: skin,
                 otherJoint: lower, otherWeight: 0.18
             )
+            addEllipsoid(
+                bone: hand, center: SIMD3<Float>(0, -0.092, 0.0),
+                radii: SIMD3<Float>(armR * 0.76, 0.030, armR * 0.52),
+                lonCount: 10, latCount: 4, color: arch.skin * 0.98, params: skin,
+                otherJoint: hand, otherWeight: 0.0
+            )
+            addEllipsoid(
+                bone: hand, center: SIMD3<Float>(0, -0.126, 0.0),
+                radii: SIMD3<Float>(armR * 0.70, 0.044, armR * 0.48),
+                lonCount: 10, latCount: 4, color: arch.skin, params: skin,
+                otherJoint: hand, otherWeight: 0.0
+            )
+            for fingerZ in [Float(-0.030), Float(-0.010), Float(0.010), Float(0.030)] {
+                addEllipsoid(
+                    bone: hand, center: SIMD3<Float>(0, -0.150, fingerZ * armR * 1.2),
+                    radii: SIMD3<Float>(armR * 0.15, 0.032, armR * 0.13),
+                    lonCount: 6, latCount: 3, color: arch.skin * 0.96, params: skin,
+                    otherJoint: hand, otherWeight: 0.0
+                )
+            }
             let thumbSide: Float = (hand == 6) ? -1.0 : 1.0
             addEllipsoid(
                 bone: hand, center: SIMD3<Float>(thumbSide * armR * 0.62, -0.036, 0.018),
                 radii: SIMD3<Float>(armR * 0.30, 0.034, armR * 0.30),
                 lonCount: 8, latCount: 3, color: arch.skin, params: skin,
+                otherJoint: hand, otherWeight: 0.0
+            )
+            addEllipsoid(
+                bone: hand, center: SIMD3<Float>(thumbSide * armR * 0.74, -0.074, 0.024),
+                radii: SIMD3<Float>(armR * 0.22, 0.030, armR * 0.22),
+                lonCount: 8, latCount: 3, color: arch.skin * 0.96, params: skin,
                 otherJoint: hand, otherWeight: 0.0
             )
         }
@@ -593,13 +693,39 @@ private struct SkinMeshBuilder {
                 lonCount: 8, latCount: 3, color: arch.shoes, params: shoe,
                 otherJoint: lower, otherWeight: 0.35
             )
-            // Shoe upper and sole.
+            // M26 shoe: upper, toe cap, heel counter, tongue, laces and sole.
             addEllipsoid(
                 bone: foot, center: SIMD3<Float>(0, -0.058, 0.080),
                 radii: SIMD3<Float>(0.057, 0.050, 0.148),
                 lonCount: 12, latCount: 6, color: arch.shoes, params: shoe,
                 otherJoint: lower, otherWeight: 0.16
             )
+            addEllipsoid(
+                bone: foot, center: SIMD3<Float>(0, -0.050, 0.188),
+                radii: SIMD3<Float>(0.052, 0.036, 0.060),
+                lonCount: 10, latCount: 4, color: arch.shoes * 1.14, params: shoe,
+                otherJoint: foot, otherWeight: 0.0
+            )
+            addEllipsoid(
+                bone: foot, center: SIMD3<Float>(0, -0.044, -0.046),
+                radii: SIMD3<Float>(0.050, 0.046, 0.044),
+                lonCount: 10, latCount: 4, color: arch.shoes * 0.84, params: shoe,
+                otherJoint: foot, otherWeight: 0.0
+            )
+            addEllipsoid(
+                bone: foot, center: SIMD3<Float>(0, -0.006, 0.058),
+                radii: SIMD3<Float>(0.030, 0.020, 0.060),
+                lonCount: 8, latCount: 3, color: arch.shoes * 1.08, params: shoe,
+                otherJoint: foot, otherWeight: 0.0
+            )
+            for laceZ in [Float(0.030), Float(0.070), Float(0.110)] {
+                addEllipsoid(
+                    bone: foot, center: SIMD3<Float>(0, -0.002, laceZ),
+                    radii: SIMD3<Float>(0.032, 0.008, 0.010),
+                    lonCount: 6, latCount: 2, color: arch.shoes * 0.48, params: shoe,
+                    otherJoint: foot, otherWeight: 0.0
+                )
+            }
             addEllipsoid(
                 bone: foot, center: SIMD3<Float>(0, -0.088, 0.085),
                 radii: SIMD3<Float>(0.060, 0.020, 0.152),
@@ -609,12 +735,37 @@ private struct SkinMeshBuilder {
         }
 
         // MARK: Clothing construction
-        // Collar, front placket, waist belt, chest folds, back yoke, cuffs.
+        // M26 clothing detail: collar, lapel points, front placket, chest
+        // pockets, waist belt, hip pockets, chest folds, back yoke and cuffs.
         addEllipsoid(
             bone: 1, center: SIMD3<Float>(0, 0.438, 0.0),
             radii: SIMD3<Float>(shoulderW * 0.44, 0.022, depth * 0.60),
             lonCount: 14, latCount: 2, color: arch.top * 0.88, params: cloth,
             otherJoint: 2, otherWeight: 0.15
+        )
+        for side in [Float(1.0), Float(-1.0)] {
+            addEllipsoid(
+                bone: 1, center: SIMD3<Float>(side * shoulderW * 0.22, 0.424, depth * 0.62),
+                radii: SIMD3<Float>(0.032, 0.018, 0.012),
+                lonCount: 8, latCount: 2, color: arch.top * 0.82, params: cloth
+            )
+            addEllipsoid(
+                bone: 1, center: SIMD3<Float>(side * shoulderW * 0.42, 0.300, depth * 0.82),
+                radii: SIMD3<Float>(0.030, 0.036, 0.010),
+                lonCount: 8, latCount: 3, color: arch.top * 0.86, params: cloth
+            )
+            addEllipsoid(
+                bone: 0, center: SIMD3<Float>(side * hipW * 0.72, -0.020, depth * 0.55),
+                radii: SIMD3<Float>(0.030, 0.040, 0.012),
+                lonCount: 8, latCount: 3, color: seamBottom, params: cloth
+            )
+        }
+        // Waist shaping between chest and hips.
+        addEllipsoid(
+            bone: 1, center: SIMD3<Float>(0, 0.020, 0.0),
+            radii: SIMD3<Float>(hipW * 0.86, 0.060, depth * 0.80),
+            lonCount: 14, latCount: 4, color: arch.top * 0.94, params: cloth,
+            otherJoint: 0, otherWeight: 0.25
         )
         addEllipsoid(
             bone: 1, center: SIMD3<Float>(0, 0.200, depth * 0.80),

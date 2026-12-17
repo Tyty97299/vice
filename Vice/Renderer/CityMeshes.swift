@@ -716,7 +716,7 @@ extension MeshBuilder {
         addM25SignQuad(
             center: SIMD3<Float>(0.0, 0.0, 0.10),
             width: panelWidth - 0.10, height: panelHeight - 0.10,
-            yaw: 0.0, cell: cell, emissive: M25MaterialRules.signEmissive,
+            yaw: 0.0, cell: cell, emissive: M26MaterialRules.signEmissive,
             tint: SIMD3<Float>(1.0, 1.0, 1.0), vInset: 0.0
         )
         _ = color
@@ -1450,9 +1450,10 @@ extension MeshBuilder {
         ]
         let palette = style == .artDeco ? artWalls : modernWalls
         let wall = palette[f % palette.count]
-        let wallParams = style == .artDeco
-            ? SIMD4<Float>(0.02, 0.78, 0.0, 5.0)
-            : SIMD4<Float>(0.08, 0.55, 0.0, 6.0)
+        // M26: vary wall material between stucco (5), concrete (6) and stone
+        // (7) so the district is not one flat stucco colour.
+        let wallFlag: Float = style == .artDeco ? (f % 3 == 0 ? 7.0 : 5.0) : (f % 2 == 0 ? 6.0 : 5.0)
+        let wallParams = SIMD4<Float>(style == .artDeco ? 0.02 : 0.08, style == .artDeco ? 0.78 : 0.55, 0.0, wallFlag)
         let trim = style == .artDeco
             ? SIMD3<Float>(0.90, 0.84, 0.72)
             : SIMD3<Float>(0.15, 0.17, 0.20)
@@ -1471,7 +1472,7 @@ extension MeshBuilder {
         let coolLit = SIMD3<Float>(0.62, 0.82, 1.00)
         let glassDark = SIMD3<Float>(0.035, 0.060, 0.085)
         let glassGlassParams = SIMD4<Float>(0.80, 0.08, 0.0, 8.0)
-        let shopGlassParams = SIMD4<Float>(0.35, 0.14, 0.40, 8.0)
+        let shopGlassParams = SIMD4<Float>(0.35, 0.14, 0.34, 8.0)
         let darkMetal = SIMD3<Float>(0.055, 0.060, 0.07)
         let darkMetalParams = SIMD4<Float>(0.70, 0.40, 0.0, 6.0)
         let shutterMetalParams = SIMD4<Float>(0.55, 0.38, 0.0, 19.0)
@@ -1573,9 +1574,11 @@ extension MeshBuilder {
                     let doorW: Float = 2.35
                     let doorH: Float = 2.55
                     let doorY: Float = 1.44
+                    // M26: cream doorway glass is dimmer and warmer so it
+                    // reads as a lit lobby, not a clipped white panel.
                     addFacadeQuadM5(
                         side: side, along: 0.0, y: doorY, width: doorW - 0.10, height: doorH - 0.10, offset: 0.05,
-                        color: warmLit * 0.82, params: SIMD4<Float>(0.30, 0.16, 0.36, 8.0)
+                        color: warmLit * 0.72, params: SIMD4<Float>(0.30, 0.16, 0.26, 8.0)
                     )
                     addWindowFrameM5(
                         side: side, along: 0.0, y: doorY, width: doorW, height: doorH,
@@ -1601,7 +1604,7 @@ extension MeshBuilder {
                     for lampAlong in [Float(-1.0), Float(0.0), Float(1.0)] {
                         addFacadeBoxM5(
                             side: side, along: lampAlong, y: 2.915, width: 0.52, height: 0.035, depth: 0.34, outset: 0.42,
-                            color: SIMD3<Float>(1.0, 0.72, 0.40), params: SIMD4<Float>(0.0, 0.3, 5.0, 0.0)
+                            color: SIMD3<Float>(1.0, 0.72, 0.40), params: SIMD4<Float>(0.0, 0.3, 2.4, 0.0)
                         )
                     }
                     // Soffit and sign band above the entrance.
@@ -1632,6 +1635,23 @@ extension MeshBuilder {
                                 side: side, along: along, y: yCenter, width: winW, height: winH,
                                 baseOffset: 0.045, thickness: 0.105, color: frameColor, params: frameParams
                             )
+                            // M26 recessed reveal: stone jambs, head and sill stand
+                            // proud of the glass, plus a center mullion and transom.
+                            for jamb in [Float(-1.0), Float(1.0)] {
+                                addFacadeBoxM5(
+                                    side: side, along: along + jamb * (winW * 0.5 + 0.075), y: yCenter,
+                                    width: 0.15, height: winH + 0.10, depth: 0.24, outset: 0.0,
+                                    color: trim, params: trimParams
+                                )
+                            }
+                            addFacadeQuadM5(
+                                side: side, along: along, y: yCenter, width: 0.055, height: winH - 0.10,
+                                offset: 0.115, color: frameColor, params: frameParams
+                            )
+                            addFacadeQuadM5(
+                                side: side, along: along, y: yCenter + 0.12, width: winW - 0.10, height: 0.050,
+                                offset: 0.115, color: frameColor, params: frameParams
+                            )
                             // Deep stone sill and lintel.
                             addFacadeBoxM5(
                                 side: side, along: along, y: yCenter - winH * 0.5 - 0.085, width: winW + 0.36,
@@ -1641,6 +1661,14 @@ extension MeshBuilder {
                                 side: side, along: along, y: yCenter + winH * 0.5 + 0.09, width: winW + 0.26,
                                 height: 0.12, depth: 0.16, outset: -0.02, color: trim, params: trimParams
                             )
+                            // M26 grime streak under some sills.
+                            if (floor + side + k) % 3 == 0 {
+                                addFacadeQuadM5(
+                                    side: side, along: along, y: yCenter - winH * 0.5 - 0.42,
+                                    width: winW * 0.72, height: 0.50, offset: 0.032,
+                                    color: wall * 0.62, params: wallParams
+                                )
+                            }
                             // Half-drawn blind on some lit windows.
                             if lit && (floor + k + side) % 3 == 0 {
                                 addFacadeQuadM5(
@@ -1675,9 +1703,16 @@ extension MeshBuilder {
                                     color: darkMetal, params: darkMetalParams
                                 )
                             }
-                            for postAlong in [Float(-1.55), Float(-0.52), Float(0.52), Float(1.55)] {
+                            for postAlong in [Float(-1.90), Float(-1.25), Float(-0.60), Float(0.0), Float(0.60), Float(1.25), Float(1.90)] {
                                 addFacadeBoxM5(
-                                    side: side, along: postAlong, y: balY + 0.52, width: 0.055, height: 0.98, depth: 0.055, outset: 0.97,
+                                    side: side, along: postAlong, y: balY + 0.52, width: 0.050, height: 0.98, depth: 0.050, outset: 0.97,
+                                    color: darkMetal, params: darkMetalParams
+                                )
+                            }
+                            // Side railings close the balcony ends.
+                            for endAlong in [Float(-2.13), Float(2.13)] {
+                                addFacadeBoxM5(
+                                    side: side, along: endAlong, y: balY + 1.03, width: 0.06, height: 0.06, depth: 1.02, outset: 0.0,
                                     color: darkMetal, params: darkMetalParams
                                 )
                             }
@@ -1703,10 +1738,31 @@ extension MeshBuilder {
                                 side: side, along: along, y: yCenter + 0.10, width: winW, height: winH,
                                 baseOffset: 0.045, thickness: 0.085, color: frameColor, params: frameParams
                             )
-                            for extraAlong in [Float(-2.1), Float(2.1)] {
+                            // M26: full mullion grid and a transom bar on the
+                            // wide modern glazing.
+                            for extraAlong in [Float(-4.2), Float(-2.1), Float(0.0), Float(2.1), Float(4.2)] {
                                 addFacadeQuadM5(
                                     side: side, along: along + extraAlong, y: yCenter + 0.10,
                                     width: 0.06, height: winH - 0.10, offset: 0.12, color: frameColor, params: frameParams
+                                )
+                            }
+                            addFacadeQuadM5(
+                                side: side, along: along, y: yCenter + 0.10 + 0.42, width: winW - 0.10, height: 0.050,
+                                offset: 0.12, color: frameColor, params: frameParams
+                            )
+                            // M26 recessed reveal jambs and head.
+                            for jamb in [Float(-1.0), Float(1.0)] {
+                                addFacadeBoxM5(
+                                    side: side, along: along + jamb * (winW * 0.5 + 0.075), y: yCenter + 0.10,
+                                    width: 0.15, height: winH + 0.10, depth: 0.22, outset: 0.0,
+                                    color: darkMetal, params: darkMetalParams
+                                )
+                            }
+                            if (floor + side + k) % 3 == 0 {
+                                addFacadeQuadM5(
+                                    side: side, along: along, y: yCenter + 0.10 - winH * 0.5 - 0.42,
+                                    width: winW * 0.72, height: 0.50, offset: 0.032,
+                                    color: wall * 0.60, params: wallParams
                                 )
                             }
                             // M17 metal sill and lintel trim on the modern glazing.
@@ -1750,6 +1806,19 @@ extension MeshBuilder {
                                 side: side, along: 0.0, y: balY + 1.16, width: 5.06, height: 0.055, depth: 0.065, outset: 1.03,
                                 color: frameColor, params: frameParams
                             )
+                            // M26: railing posts and side rails on the glass balcony.
+                            for postAlong in [Float(-2.45), Float(-1.22), Float(0.0), Float(1.22), Float(2.45)] {
+                                addFacadeBoxM5(
+                                    side: side, along: postAlong, y: balY + 0.62, width: 0.050, height: 1.04, depth: 0.050, outset: 1.04,
+                                    color: frameColor, params: frameParams
+                                )
+                            }
+                            for endAlong in [Float(-2.52), Float(2.52)] {
+                                addFacadeBoxM5(
+                                    side: side, along: endAlong, y: balY + 1.16, width: 0.055, height: 0.055, depth: 1.08, outset: 0.0,
+                                    color: frameColor, params: frameParams
+                                )
+                            }
                         }
                     }
                     // Floor slab band around all four sides.
@@ -1771,10 +1840,40 @@ extension MeshBuilder {
             }
         }
 
-        // Top cornice.
+        // Top cornice and M26 parapet cap.
         for side in 0..<4 {
             addFacadeBoxM5(
                 side: side, along: 0.0, y: height - 0.10, width: 20.15, height: 0.44, depth: 0.52, outset: 0.0,
+                color: trim, params: trimParams
+            )
+            addFacadeBoxM5(
+                side: side, along: 0.0, y: height + 0.20, width: 20.30, height: 0.16, depth: 0.34, outset: 0.0,
+                color: trim * 0.94, params: trimParams
+            )
+        }
+        // M26 roofline variation: parapet blocks and rooftop plant on modern
+        // buildings; art-deco keeps its stepped crown below.
+        if style == .modern {
+            for sx in [Float(-1.0), Float(1.0)] {
+                addBox(
+                    center: SIMD3<Float>(sx * 6.2, height + 0.62, 5.2),
+                    size: SIMD3<Float>(2.4, 0.72, 1.8),
+                    color: SIMD3<Float>(0.28, 0.30, 0.33), params: SIMD4<Float>(0.35, 0.48, 0.0, 6.0)
+                )
+                addBox(
+                    center: SIMD3<Float>(sx * 6.2, height + 1.02, 5.2),
+                    size: SIMD3<Float>(1.6, 0.08, 1.2),
+                    color: darkMetal, params: darkMetalParams
+                )
+            }
+            addBox(
+                center: SIMD3<Float>(0.0, height + 0.78, -5.4),
+                size: SIMD3<Float>(3.2, 1.10, 2.4),
+                color: wall * 0.82, params: wallParams
+            )
+            addBox(
+                center: SIMD3<Float>(0.0, height + 1.36, -5.4),
+                size: SIMD3<Float>(3.5, 0.12, 2.7),
                 color: trim, params: trimParams
             )
         }
@@ -2250,7 +2349,7 @@ extension MeshBuilder {
                     for lampAlong in [Float(-1.0), Float(0.0), Float(1.0)] {
                         addFacadeBoxM5(
                             side: side, along: lampAlong, y: 2.915, width: 0.52, height: 0.035, depth: 0.34, outset: 0.42,
-                            color: SIMD3<Float>(1.0, 0.72, 0.40), params: SIMD4<Float>(0.0, 0.3, 5.0, 0.0)
+                            color: SIMD3<Float>(1.0, 0.72, 0.40), params: SIMD4<Float>(0.0, 0.3, 2.4, 0.0)
                         )
                     }
                 } else {
@@ -2426,6 +2525,35 @@ extension MeshBuilder {
         addM17RoofACUnit(center: SIMD3<Float>(3.6, height + 0.78, 3.4), darkMetal: darkMetal, darkMetalParams: darkMetalParams)
         addM17RoofACUnit(center: SIMD3<Float>(-3.8, height + 0.78, -3.3), darkMetal: darkMetal, darkMetalParams: darkMetalParams)
         addM17RoofACUnit(center: SIMD3<Float>(3.9, height + 0.78, -3.4), darkMetal: darkMetal, darkMetalParams: darkMetalParams)
+
+        // M26 distant skyline backdrop: layered silhouette blocks far behind
+        // the downtown towers, with sparse lit window strips at night.
+        let skylineColor = SIMD3<Float>(0.115, 0.145, 0.195)
+        let skylineParams = SIMD4<Float>(0.05, 0.74, 0.0, 6.0)
+        let backdrop: [(Float, Float, Float, Float, Float)] = [
+            (-74, -118, 14, 38, 12), (-50, -142, 18, 54, 14), (-24, -126, 12, 30, 11),
+            (0, -156, 20, 62, 15), (26, -132, 13, 44, 12), (50, -148, 17, 50, 14),
+            (76, -122, 15, 34, 12), (-38, -176, 22, 58, 16), (36, -182, 24, 66, 16)
+        ]
+        for (bx, bz, bw, bh, bd) in backdrop {
+            addBox(
+                center: SIMD3<Float>(bx, bh * 0.5, bz), size: SIMD3<Float>(bw, bh, bd),
+                color: skylineColor, params: skylineParams
+            )
+            addBox(
+                center: SIMD3<Float>(bx, bh + 0.55, bz), size: SIMD3<Float>(bw * 0.62, 1.10, bd * 0.62),
+                color: skylineColor * 1.12, params: skylineParams
+            )
+            let rows = min(Int(bh / 6.0), 6)
+            for row in 0..<rows {
+                if (row + Int(abs(bx))) % 3 == 0 { continue }
+                addBox(
+                    center: SIMD3<Float>(bx, 4.0 + Float(row) * 5.6, bz + bd * 0.5 + 0.05),
+                    size: SIMD3<Float>(bw * 0.62, 0.34, 0.06),
+                    color: SIMD3<Float>(1.0, 0.72, 0.42), params: SIMD4<Float>(0.0, 0.30, 0.55, 8.0)
+                )
+            }
+        }
     }
 
     // MARK: - M5 street props
@@ -2452,10 +2580,12 @@ extension MeshBuilder {
     }
 
     mutating func addBin() {
-        let body = SIMD3<Float>(0.075, 0.18, 0.12)
-        let bodyParams = SIMD4<Float>(0.55, 0.42, 0.0, 0.0)
-        let trim = SIMD3<Float>(0.42, 0.44, 0.46)
-        let trimParams = SIMD4<Float>(0.82, 0.30, 0.0, 0.0)
+        // M26: weathered green metal with vertical ribs, horizontal bands and
+        // a darker worn base instead of a smooth painted cylinder.
+        let body = SIMD3<Float>(0.070, 0.165, 0.115)
+        let bodyParams = SIMD4<Float>(0.48, 0.56, 0.0, 0.0)
+        let trim = SIMD3<Float>(0.36, 0.38, 0.40)
+        let trimParams = SIMD4<Float>(0.78, 0.38, 0.0, 0.0)
         addYLoft([
             YLoftSection(y: 0.0, cx: 0, cz: 0, rx: 0.30, rz: 0.30, exponent: 1.0),
             YLoftSection(y: 0.06, cx: 0, cz: 0, rx: 0.27, rz: 0.27, exponent: 1.0),
@@ -2472,13 +2602,38 @@ extension MeshBuilder {
             YLoftSection(y: 0.99, cx: 0, cz: 0, rx: 0.10, rz: 0.10, exponent: 1.0)
         ], ringCount: 16, color: body * 1.15, params: bodyParams)
         addRoundedBox(center: SIMD3<Float>(0, 0.94, 0.20), size: SIMD3<Float>(0.44, 0.10, 0.10), roundness: 0.6, color: SIMD3<Float>(0.015, 0.015, 0.02), params: SIMD4<Float>(0.1, 0.8, 0.0, 0.0))
+        // M26 vertical ribs and horizontal bands.
+        for k in 0..<10 {
+            let a = Float(k) * (2.0 * Float.pi / 10.0)
+            let n = SIMD3<Float>(cosf(a), 0.0, sinf(a))
+            addRoundedBox(
+                center: SIMD3<Float>(n.x * 0.262, 0.40, n.z * 0.262),
+                size: SIMD3<Float>(0.045, 0.56, 0.045), roundness: 0.5,
+                color: body * 1.18, params: bodyParams
+            )
+        }
+        for bandY in [Float(0.20), Float(0.58)] {
+            addYLoft([
+                YLoftSection(y: bandY - 0.025, cx: 0, cz: 0, rx: 0.272, rz: 0.272, exponent: 1.0),
+                YLoftSection(y: bandY + 0.025, cx: 0, cz: 0, rx: 0.272, rz: 0.272, exponent: 1.0)
+            ], ringCount: 16, color: trim * 0.86, params: trimParams)
+        }
+        // Worn metal patch near the base.
+        addRoundedBox(
+            center: SIMD3<Float>(0.0, 0.10, 0.255), size: SIMD3<Float>(0.20, 0.10, 0.03), roundness: 0.5,
+            color: SIMD3<Float>(0.16, 0.13, 0.10), params: SIMD4<Float>(0.30, 0.72, 0.0, 0.0)
+        )
     }
 
     mutating func addHydrant() {
-        let red = SIMD3<Float>(0.60, 0.11, 0.09)
-        let redParams = SIMD4<Float>(0.35, 0.42, 0.0, 0.0)
-        let cap = SIMD3<Float>(0.60, 0.50, 0.22)
-        let capParams = SIMD4<Float>(0.75, 0.34, 0.0, 0.0)
+        // M26: matte cast iron with a rougher red paint, worn patches and
+        // flange bolts instead of glossy plastic.
+        let red = SIMD3<Float>(0.52, 0.105, 0.085)
+        let redParams = SIMD4<Float>(0.22, 0.64, 0.0, 0.0)
+        let cap = SIMD3<Float>(0.52, 0.43, 0.20)
+        let capParams = SIMD4<Float>(0.62, 0.46, 0.0, 0.0)
+        let iron = SIMD3<Float>(0.12, 0.12, 0.13)
+        let ironParams = SIMD4<Float>(0.55, 0.58, 0.0, 0.0)
         addYLoft([
             YLoftSection(y: 0.0, cx: 0, cz: 0, rx: 0.19, rz: 0.19, exponent: 0.8),
             YLoftSection(y: 0.07, cx: 0, cz: 0, rx: 0.19, rz: 0.19, exponent: 0.8),
@@ -2496,6 +2651,19 @@ extension MeshBuilder {
             addEllipsoid(center: SIMD3<Float>(sx * 0.22, 0.40, 0), radii: SIMD3<Float>(0.035, 0.075, 0.075), rings: 5, sectors: 10, color: cap, params: capParams)
         }
         addEllipsoid(center: SIMD3<Float>(0, 0.40, 0.155), radii: SIMD3<Float>(0.095, 0.085, 0.055), rings: 5, sectors: 10, color: cap, params: capParams)
+        // M26 flange bolts around the top collar.
+        for k in 0..<6 {
+            let a = Float(k) * (2.0 * Float.pi / 6.0) + 0.3
+            addEllipsoid(
+                center: SIMD3<Float>(cosf(a) * 0.135, 0.585, sinf(a) * 0.135),
+                radii: SIMD3<Float>(0.022, 0.022, 0.022), rings: 4, sectors: 6,
+                color: iron, params: ironParams
+            )
+        }
+        // Paint wear patches on the barrel and bonnet.
+        addEllipsoid(center: SIMD3<Float>(0.045, 0.30, 0.108), radii: SIMD3<Float>(0.040, 0.060, 0.020), rings: 4, sectors: 8, color: SIMD3<Float>(0.30, 0.16, 0.12), params: SIMD4<Float>(0.30, 0.78, 0.0, 0.0))
+        addEllipsoid(center: SIMD3<Float>(-0.055, 0.50, 0.098), radii: SIMD3<Float>(0.030, 0.040, 0.018), rings: 4, sectors: 8, color: SIMD3<Float>(0.34, 0.20, 0.14), params: SIMD4<Float>(0.30, 0.78, 0.0, 0.0))
+        addEllipsoid(center: SIMD3<Float>(0.0, 0.665, 0.085), radii: SIMD3<Float>(0.050, 0.030, 0.020), rings: 4, sectors: 8, color: SIMD3<Float>(0.36, 0.22, 0.15), params: SIMD4<Float>(0.30, 0.78, 0.0, 0.0))
     }
 
     mutating func addTrafficLight() {
@@ -2673,7 +2841,7 @@ extension MeshBuilder {
             center: SIMD3<Float>(0.0, 0.0, 0.0),
             radius: 1.0,
             color: color,
-            strength: M25MaterialRules.poolStrength
+            strength: M26MaterialRules.poolStrength
         )
     }
 
@@ -2709,7 +2877,7 @@ extension MeshBuilder {
             addM25SignQuad(
                 center: SIMD3<Float>(shop.center.x, shop.center.y + 2.9, shop.center.z - 1.55),
                 width: shop.width * 0.72, height: 0.55, yaw: Float.pi,
-                cell: shopCell, emissive: M25MaterialRules.signEmissive, vInset: 0.34
+                cell: shopCell, emissive: M26MaterialRules.signEmissive, vInset: 0.34
             )
         }
         for row in 0..<CityPlan.chunkCount {

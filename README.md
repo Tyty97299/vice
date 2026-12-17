@@ -8,9 +8,10 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.15.0 (build 27) — M25 Visual Polish Pass
+## Status: v1.16.0 (build 28) — M26 Realism Pass
 
-Vice 1.15.0 is the current release. It builds on v1.14.0 (M24 visual
+Vice 1.16.0 is the current release. It builds on v1.15.0 (M25 visual polish
+pass), v1.14.0 (M24 visual
 fidelity pass), v1.13.0 (M23 full PBR,
 ACES and golden-hour polish), v1.12.0 (M22 thermal and performance smarts and
 city life), v1.11.0 (M21 lighting, Marisol art and street materials), v1.10.0 (M20 realistic pedestrians and crowd behavior),
@@ -19,6 +20,56 @@ sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16 animation and
 street life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14
 look pass), v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13
 combat, firearms and consequences), and keeps every earlier feature.
+
+### M26 update
+
+- **Realism pass**: `M26Core.swift` adds `M26Version`, `M26ReleaseRules`,
+  `M26MaterialRules`, `M26LightingRules`, `M26SnapshotCatalog` (167 shots) and
+  `M26ChangelogRules`. Every fix lives in the shared shaders, renderer,
+  character builder, city meshes and M26 assets the iPhone app uses, and the
+  snapshot harness renders through the same passes.
+- **Faces and characters**: `Tools/generate_m26_assets.py` draws a new 4x2
+  face atlas (`Vice/M26Assets`, High 1024x512, Low 512x256) with white sclera,
+  dark iris and pupil, upper lid line, brows, shaded nose bridge with nostrils,
+  defined lips and warm cheek/jaw shading. `M9Skinning.swift` adds brow ridge,
+  cheekbones, nose and lip geometry, inner ears, layered hair with a hairline,
+  sideburns and quiff, hands with a finger block and thumb, tapered forearms,
+  detailed shoes, waist shaping and clothing collar, pocket and seam detail;
+  male shoulders are wider and skin tones are warmer.
+- **Sky and night lighting**: soft warm sun halo, horizon haze, stronger stars
+  and a warm night city glow; stronger cool blue night ambient; warmer, stronger
+  streetlight pools; emissive caps keep storefronts, shop signs, lit windows,
+  sign atlas and lamps/headlights below white clip.
+- **Ground and water**: warm grey sidewalks about 20-25% darker with stains,
+  repair patches and deeper expansion joints; darker, less blue night roads;
+  sand dune undulation, footprints, ripples and a dark wet shoreline band;
+  shallow turquoise water near shore, an animated white foam edge, wave normal
+  detail and golden-hour sun glitter.
+- **Cars, palms and city**: upright squared car fronts, body-colour grille
+  surrounds with slats, hood creases, flush clear headlight lenses over dark
+  housings with projectors, larger wheel wells, black rubber tyres with
+  sidewall rings and machined five-spoke alloys; palms with nine ringed trunk
+  segments, eighteen arching fronds, dense leaflets, five coconuts and a dead
+  brown skirt; facades with varied stucco/concrete/stone walls, recessed
+  window reveals, mullions, balconies with railings, grime streaks, parapet
+  caps, roofline variation and a distant skyline backdrop; trimmed and dimmed
+  storefront signs and doorways; ribbed weathered bins; matte cast-iron
+  hydrants with bolts and paint wear.
+- **Snapshot catalog**: 167 offscreen Metal pictures (1280x720): all 161 M25
+  shots with unchanged cameras, times and groups under `m26_` ids, plus 6 new
+  close-ups (character full body 2.5 m, car side 4 m, palm crown 3 m, night
+  shopfront with interior, shoreline water edge, downtown facade 5 m). CI
+  builds a contact sheet and publishes `Vice_v1.16.0_screenshots.zip`.
+- **Changelog and release**: `CHANGELOG.md` logs every v1.16.0 CI run and fix.
+  `Tools/check_changelog.py` gates the workflow. `M26Version` defines version
+  1.16.0 build 28; the workflow checks Info.plist, packages
+  `Vice_v1.16.0.ipa` and `Vice_v1.16.0_screenshots.zip`, and publishes both
+  under tag `v1.16.0`.
+- **Self-test and CI**: new M26 checks cover version and release rules, face
+  atlas assets and hashes, material and lighting rules, emissive caps, the
+  167-shot catalog, shared character, shader, mesh, renderer and harness
+  hooks, project, workflow, README, engine map and changelog, plus every
+  earlier check (75 Swift files).
 
 ### M25 update
 

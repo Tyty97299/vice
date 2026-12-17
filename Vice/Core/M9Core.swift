@@ -361,18 +361,18 @@ enum M9ArchetypeCatalog {
     /// and walking gaits.
     static let civilians: [M9Archetype] = [
         M9Archetype(
-            id: 0, name: "Runner", heightScale: 1.02, shoulderWidth: 0.205, hipWidth: 0.175,
+            id: 0, name: "Runner", heightScale: 1.02, shoulderWidth: 0.225, hipWidth: 0.175,
             torsoDepth: 0.115, armThickness: 0.047, legThickness: 0.060, headScale: 0.96,
-            skin: SIMD3<Float>(0.62, 0.42, 0.30), hair: SIMD3<Float>(0.035, 0.028, 0.025),
+            skin: SIMD3<Float>(0.68, 0.46, 0.33), hair: SIMD3<Float>(0.035, 0.028, 0.025),
             top: SIMD3<Float>(0.08, 0.62, 0.72), bottom: SIMD3<Float>(0.07, 0.085, 0.13),
             shoes: SIMD3<Float>(0.84, 0.84, 0.86), accent: SIMD3<Float>(0.95, 0.95, 0.82),
             hairStyle: 0, hasSkirt: false,
             cadenceScale: 1.12, strideScale: 1.10, armSwingScale: 1.08, bounceScale: 1.05
         ),
         M9Archetype(
-            id: 1, name: "Worker", heightScale: 0.96, shoulderWidth: 0.255, hipWidth: 0.205,
+            id: 1, name: "Worker", heightScale: 0.96, shoulderWidth: 0.275, hipWidth: 0.205,
             torsoDepth: 0.155, armThickness: 0.064, legThickness: 0.078, headScale: 1.03,
-            skin: SIMD3<Float>(0.48, 0.31, 0.20), hair: SIMD3<Float>(0.06, 0.045, 0.035),
+            skin: SIMD3<Float>(0.56, 0.36, 0.24), hair: SIMD3<Float>(0.06, 0.045, 0.035),
             top: SIMD3<Float>(0.86, 0.48, 0.08), bottom: SIMD3<Float>(0.16, 0.18, 0.22),
             shoes: SIMD3<Float>(0.20, 0.15, 0.10), accent: SIMD3<Float>(0.95, 0.86, 0.22),
             hairStyle: 1, hasSkirt: false,
@@ -381,7 +381,7 @@ enum M9ArchetypeCatalog {
         M9Archetype(
             id: 2, name: "Tourist", heightScale: 1.08, shoulderWidth: 0.195, hipWidth: 0.165,
             torsoDepth: 0.105, armThickness: 0.043, legThickness: 0.056, headScale: 0.94,
-            skin: SIMD3<Float>(0.76, 0.56, 0.43), hair: SIMD3<Float>(0.55, 0.36, 0.16),
+            skin: SIMD3<Float>(0.80, 0.59, 0.45), hair: SIMD3<Float>(0.55, 0.36, 0.16),
             top: SIMD3<Float>(0.93, 0.86, 0.70), bottom: SIMD3<Float>(0.22, 0.44, 0.50),
             shoes: SIMD3<Float>(0.86, 0.72, 0.54), accent: SIMD3<Float>(0.95, 0.34, 0.30),
             hairStyle: 2, hasSkirt: false,
@@ -390,25 +390,25 @@ enum M9ArchetypeCatalog {
         M9Archetype(
             id: 3, name: "Local", heightScale: 0.90, shoulderWidth: 0.190, hipWidth: 0.190,
             torsoDepth: 0.125, armThickness: 0.048, legThickness: 0.064, headScale: 1.02,
-            skin: SIMD3<Float>(0.54, 0.34, 0.22), hair: SIMD3<Float>(0.02, 0.018, 0.018),
+            skin: SIMD3<Float>(0.62, 0.39, 0.26), hair: SIMD3<Float>(0.02, 0.018, 0.018),
             top: SIMD3<Float>(0.72, 0.13, 0.36), bottom: SIMD3<Float>(0.84, 0.78, 0.66),
             shoes: SIMD3<Float>(0.32, 0.22, 0.16), accent: SIMD3<Float>(0.98, 0.78, 0.28),
             hairStyle: 3, hasSkirt: true,
             cadenceScale: 1.06, strideScale: 0.88, armSwingScale: 0.94, bounceScale: 1.10
         ),
         M9Archetype(
-            id: 4, name: "Athlete", heightScale: 1.04, shoulderWidth: 0.232, hipWidth: 0.185,
+            id: 4, name: "Athlete", heightScale: 1.04, shoulderWidth: 0.255, hipWidth: 0.185,
             torsoDepth: 0.132, armThickness: 0.056, legThickness: 0.070, headScale: 0.97,
-            skin: SIMD3<Float>(0.34, 0.21, 0.14), hair: SIMD3<Float>(0.03, 0.03, 0.04),
+            skin: SIMD3<Float>(0.42, 0.26, 0.17), hair: SIMD3<Float>(0.03, 0.03, 0.04),
             top: SIMD3<Float>(0.10, 0.20, 0.44), bottom: SIMD3<Float>(0.12, 0.13, 0.16),
             shoes: SIMD3<Float>(0.90, 0.24, 0.20), accent: SIMD3<Float>(0.30, 0.86, 0.96),
             hairStyle: 4, hasSkirt: false,
             cadenceScale: 1.08, strideScale: 1.08, armSwingScale: 1.12, bounceScale: 1.08
         ),
         M9Archetype(
-            id: 5, name: "Elder", heightScale: 0.93, shoulderWidth: 0.205, hipWidth: 0.180,
+            id: 5, name: "Elder", heightScale: 0.93, shoulderWidth: 0.215, hipWidth: 0.180,
             torsoDepth: 0.128, armThickness: 0.045, legThickness: 0.060, headScale: 1.0,
-            skin: SIMD3<Float>(0.68, 0.48, 0.36), hair: SIMD3<Float>(0.62, 0.62, 0.64),
+            skin: SIMD3<Float>(0.72, 0.51, 0.38), hair: SIMD3<Float>(0.62, 0.62, 0.64),
             top: SIMD3<Float>(0.42, 0.30, 0.48), bottom: SIMD3<Float>(0.32, 0.30, 0.27),
             shoes: SIMD3<Float>(0.18, 0.16, 0.15), accent: SIMD3<Float>(0.86, 0.82, 0.72),
             hairStyle: 5, hasSkirt: false,
@@ -417,9 +417,9 @@ enum M9ArchetypeCatalog {
     ]
 
     static let police = M9Archetype(
-        id: 6, name: "Police", heightScale: 1.02, shoulderWidth: 0.230, hipWidth: 0.185,
+        id: 6, name: "Police", heightScale: 1.02, shoulderWidth: 0.250, hipWidth: 0.185,
         torsoDepth: 0.135, armThickness: 0.058, legThickness: 0.072, headScale: 0.98,
-        skin: SIMD3<Float>(0.52, 0.34, 0.24), hair: SIMD3<Float>(0.04, 0.035, 0.03),
+        skin: SIMD3<Float>(0.58, 0.38, 0.27), hair: SIMD3<Float>(0.04, 0.035, 0.03),
         top: SIMD3<Float>(0.09, 0.14, 0.28), bottom: SIMD3<Float>(0.07, 0.10, 0.20),
         shoes: SIMD3<Float>(0.04, 0.04, 0.05), accent: SIMD3<Float>(0.86, 0.78, 0.34),
         hairStyle: 6, hasSkirt: false,
@@ -429,36 +429,36 @@ enum M9ArchetypeCatalog {
     /// Player outfit skins: default plus three buyable outfit colours.
     static let playerStyles: [M9Archetype] = [
         M9Archetype(
-            id: 7, name: "Lead", heightScale: 1.0, shoulderWidth: 0.215, hipWidth: 0.180,
+            id: 7, name: "Lead", heightScale: 1.0, shoulderWidth: 0.238, hipWidth: 0.180,
             torsoDepth: 0.125, armThickness: 0.052, legThickness: 0.066, headScale: 1.0,
-            skin: SIMD3<Float>(0.58, 0.38, 0.27), hair: SIMD3<Float>(0.03, 0.025, 0.022),
+            skin: SIMD3<Float>(0.64, 0.42, 0.30), hair: SIMD3<Float>(0.03, 0.025, 0.022),
             top: SIMD3<Float>(0.08, 0.17, 0.24), bottom: SIMD3<Float>(0.12, 0.14, 0.18),
             shoes: SIMD3<Float>(0.90, 0.90, 0.92), accent: SIMD3<Float>(0.18, 0.86, 0.95),
             hairStyle: 0, hasSkirt: false,
             cadenceScale: 1.0, strideScale: 1.0, armSwingScale: 1.0, bounceScale: 1.0
         ),
         M9Archetype(
-            id: 8, name: "Neon Jacket", heightScale: 1.0, shoulderWidth: 0.220, hipWidth: 0.182,
+            id: 8, name: "Neon Jacket", heightScale: 1.0, shoulderWidth: 0.240, hipWidth: 0.182,
             torsoDepth: 0.128, armThickness: 0.054, legThickness: 0.067, headScale: 1.0,
-            skin: SIMD3<Float>(0.58, 0.38, 0.27), hair: SIMD3<Float>(0.03, 0.025, 0.022),
+            skin: SIMD3<Float>(0.64, 0.42, 0.30), hair: SIMD3<Float>(0.03, 0.025, 0.022),
             top: SIMD3<Float>(0.92, 0.16, 0.52), bottom: SIMD3<Float>(0.08, 0.09, 0.14),
             shoes: SIMD3<Float>(0.93, 0.93, 0.95), accent: SIMD3<Float>(1.0, 0.82, 0.28),
             hairStyle: 0, hasSkirt: false,
             cadenceScale: 1.0, strideScale: 1.0, armSwingScale: 1.0, bounceScale: 1.0
         ),
         M9Archetype(
-            id: 9, name: "Harbor Coat", heightScale: 1.0, shoulderWidth: 0.225, hipWidth: 0.180,
+            id: 9, name: "Harbor Coat", heightScale: 1.0, shoulderWidth: 0.245, hipWidth: 0.180,
             torsoDepth: 0.132, armThickness: 0.055, legThickness: 0.066, headScale: 1.0,
-            skin: SIMD3<Float>(0.58, 0.38, 0.27), hair: SIMD3<Float>(0.03, 0.025, 0.022),
+            skin: SIMD3<Float>(0.64, 0.42, 0.30), hair: SIMD3<Float>(0.03, 0.025, 0.022),
             top: SIMD3<Float>(0.82, 0.74, 0.58), bottom: SIMD3<Float>(0.16, 0.20, 0.26),
             shoes: SIMD3<Float>(0.24, 0.17, 0.11), accent: SIMD3<Float>(0.20, 0.62, 0.72),
             hairStyle: 0, hasSkirt: false,
             cadenceScale: 1.0, strideScale: 1.0, armSwingScale: 1.0, bounceScale: 1.0
         ),
         M9Archetype(
-            id: 10, name: "Marisol Suit", heightScale: 1.02, shoulderWidth: 0.220, hipWidth: 0.178,
+            id: 10, name: "Marisol Suit", heightScale: 1.02, shoulderWidth: 0.240, hipWidth: 0.178,
             torsoDepth: 0.125, armThickness: 0.050, legThickness: 0.063, headScale: 1.0,
-            skin: SIMD3<Float>(0.58, 0.38, 0.27), hair: SIMD3<Float>(0.03, 0.025, 0.022),
+            skin: SIMD3<Float>(0.64, 0.42, 0.30), hair: SIMD3<Float>(0.03, 0.025, 0.022),
             top: SIMD3<Float>(0.93, 0.93, 0.94), bottom: SIMD3<Float>(0.10, 0.10, 0.12),
             shoes: SIMD3<Float>(0.05, 0.05, 0.06), accent: SIMD3<Float>(0.80, 0.12, 0.28),
             hairStyle: 0, hasSkirt: false,
@@ -735,10 +735,11 @@ enum M9PrototypeBudget {
 
     static let skinnedStyleCount = M9ArchetypeCatalog.styleCount
     static let skinnedJointsPerInstance = 16
-    static let maxSkinnedVerticesPerStyle = 4096
-    // M25: the shared continuous body (head, neck, hands, clothing seams and
-    // folds) needs about 14.8k indices at most per style; 16k keeps the cap small.
-    static let maxSkinnedIndicesPerStyle = 16384
+    static let maxSkinnedVerticesPerStyle = 6144
+    // M26: the shared continuous body (face structure, layered hair, hands
+    // with fingers, detailed shoes and clothing seams) needs about 23k indices
+    // at most per style; 24k keeps the cap small.
+    static let maxSkinnedIndicesPerStyle = 24576
     static let maxSkinnedInstances = 160
     static let maxSprayInstances = 96
     static let maxRainStreaksHigh = 720

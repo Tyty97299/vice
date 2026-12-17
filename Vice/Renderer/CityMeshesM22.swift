@@ -41,18 +41,39 @@ extension MeshBuilder {
 
     mutating func addM22PalmLodMid() {
         let trunkDark = SIMD3<Float>(0.18, 0.115, 0.075)
+        // M26: curved tapered trunk with a thicker base and raised ring scars.
         addYLoft([
-            YLoftSection(y: 0.0, cx: 0, cz: 0, rx: 0.42, rz: 0.42, exponent: 0.9),
-            YLoftSection(y: 0.45, cx: 0, cz: 0, rx: 0.31, rz: 0.31, exponent: 0.9),
-            YLoftSection(y: 3.6, cx: 0.18, cz: 0.10, rx: 0.22, rz: 0.22, exponent: 0.9),
-            YLoftSection(y: 7.2, cx: 0.42, cz: 0.24, rx: 0.16, rz: 0.16, exponent: 0.9)
-        ], ringCount: 8, color: trunkDark, params: SIMD4<Float>(0.0, 0.86, 0.0, 9.0))
+            YLoftSection(y: 0.0, cx: 0, cz: 0, rx: 0.50, rz: 0.50, exponent: 0.9),
+            YLoftSection(y: 0.45, cx: 0, cz: 0, rx: 0.36, rz: 0.36, exponent: 0.9),
+            YLoftSection(y: 2.4, cx: 0.08, cz: 0.05, rx: 0.28, rz: 0.28, exponent: 0.9),
+            YLoftSection(y: 4.8, cx: 0.24, cz: 0.14, rx: 0.21, rz: 0.21, exponent: 0.9),
+            YLoftSection(y: 7.2, cx: 0.42, cz: 0.24, rx: 0.15, rz: 0.15, exponent: 0.9)
+        ], ringCount: 10, color: trunkDark, params: SIMD4<Float>(0.0, 0.86, 0.0, 9.0))
+        for ring in 0..<7 {
+            let t = (Float(ring) + 0.5) / 7.0
+            let ry = 0.55 + t * 6.55
+            let rx = 0.34 * (1.0 - t * 0.52)
+            addYLoft([
+                YLoftSection(y: ry - 0.05, cx: 0.42 * t * t, cz: 0.24 * t * t, rx: rx * 1.02, rz: rx * 1.02, exponent: 0.92),
+                YLoftSection(y: ry + 0.02, cx: 0.42 * t * t, cz: 0.24 * t * t, rx: rx * 1.14, rz: rx * 1.14, exponent: 0.92),
+                YLoftSection(y: ry + 0.08, cx: 0.42 * t * t, cz: 0.24 * t * t, rx: rx * 1.00, rz: rx * 1.00, exponent: 0.92)
+            ], ringCount: 8, color: trunkDark * 1.12, params: SIMD4<Float>(0.0, 0.86, 0.0, 9.0))
+        }
         let crown = SIMD3<Float>(0.42, 7.5, 0.24)
         let greenA = SIMD3<Float>(0.055, 0.26, 0.085)
         let greenB = SIMD3<Float>(0.09, 0.34, 0.12)
-        // M25: nine arching fronds with narrow leaflets instead of flat cards.
-        for frond in 0..<9 {
-            let angle = Float(frond) * (2.0 * Float.pi / 9.0) + 0.4
+        // Coconut cluster under the crown.
+        for k in 0..<3 {
+            let a = Float(k) * 2.1 + 0.4
+            addEllipsoid(
+                center: SIMD3<Float>(crown.x + cosf(a) * 0.18, crown.y - 0.10, crown.z + sinf(a) * 0.18),
+                radii: SIMD3<Float>(0.12, 0.14, 0.12), rings: 5, sectors: 8,
+                color: SIMD3<Float>(0.22, 0.15, 0.075), params: SIMD4<Float>(0.0, 0.72, 0.0, 0.0)
+            )
+        }
+        // M26: eleven arching fronds with dense leaflets, plus a dead skirt.
+        for frond in 0..<11 {
+            let angle = Float(frond) * (2.0 * Float.pi / 11.0) + 0.4
             let dir = SIMD3<Float>(cosf(angle), 0.0, sinf(angle))
             let side = SIMD3<Float>(-sinf(angle), 0.0, cosf(angle))
             let length: Float = 3.15 + 0.25 * sinf(Float(frond) * 1.7)
@@ -71,11 +92,11 @@ extension MeshBuilder {
                         normal: SIMD3<Float>(0, 1, 0), color: color * 0.82,
                         params: SIMD4<Float>(0.0, 0.64, 0.25 + 0.75 * t1, 9.0))
             }
-            for row in 0..<6 {
-                let t = (Float(row) + 0.5) / 6.0 * 0.92 + 0.04
+            for row in 0..<7 {
+                let t = (Float(row) + 0.5) / 7.0 * 0.92 + 0.04
                 let p = spine(t)
                 let tangent = simd_normalize(spine(min(t + 0.04, 1.0)) - spine(max(t - 0.04, 0.0)))
-                let leafLength = (0.72 - 0.32 * t) * (0.88 + 0.18 * sinf(Float(row) * 2.1 + Float(frond)))
+                let leafLength = (0.80 - 0.34 * t) * (0.88 + 0.18 * sinf(Float(row) * 2.1 + Float(frond)))
                 let sway = min(max(0.20 + 0.80 * powf(t, 1.3), 0.0), 1.0)
                 for sideSign in [Float(-1.0), Float(1.0)] {
                     let outward = side * sideSign
@@ -92,6 +113,21 @@ extension MeshBuilder {
                 }
             }
         }
+        // Dead brown skirt fronds under the crown.
+        let dead = SIMD3<Float>(0.30, 0.19, 0.075)
+        for frond in 0..<4 {
+            let angle = Float(frond) * (2.0 * Float.pi / 4.0) + 0.9
+            let dir = SIMD3<Float>(cosf(angle), 0.0, sinf(angle))
+            let side = SIMD3<Float>(-sinf(angle), 0.0, cosf(angle))
+            let mid = crown + dir * 0.75 + SIMD3<Float>(0, -0.35, 0)
+            let tip = crown + dir * 1.45 + SIMD3<Float>(0, -1.15, 0)
+            addQuad(crown - side * 0.05, crown + side * 0.05, mid + side * 0.16, mid - side * 0.16,
+                    normal: SIMD3<Float>(0, 1, 0), color: dead * 0.86,
+                    params: SIMD4<Float>(0.0, 0.70, 0.3, 9.0))
+            addQuad(mid - side * 0.16, mid + side * 0.16, tip + side * 0.02, tip - side * 0.02,
+                    normal: SIMD3<Float>(0, 1, 0), color: dead,
+                    params: SIMD4<Float>(0.0, 0.70, 0.5, 9.0))
+        }
     }
 
     mutating func addM22PalmLodFar() {
@@ -103,9 +139,10 @@ extension MeshBuilder {
         )
         let green = SIMD3<Float>(0.07, 0.30, 0.10)
         let crown = SIMD3<Float>(0, 7.4, 0)
-        // M25: seven drooping fronds with a narrow tip, no broad cards.
-        for frond in 0..<7 {
-            let angle = Float(frond) * (2.0 * Float.pi / 7.0) + 0.2
+        // M26: eight drooping fronds with a narrow tip, no broad cards, plus
+        // two dead brown skirt fronds.
+        for frond in 0..<8 {
+            let angle = Float(frond) * (2.0 * Float.pi / 8.0) + 0.2
             let dir = SIMD3<Float>(cosf(angle), 0.0, sinf(angle))
             let side = SIMD3<Float>(-sinf(angle), 0.0, cosf(angle))
             let mid = crown + dir * 1.55 + SIMD3<Float>(0, 0.62, 0)
@@ -116,6 +153,16 @@ extension MeshBuilder {
             addQuad(mid - side * 0.20, mid + side * 0.20, tip + side * 0.02, tip - side * 0.02,
                     normal: SIMD3<Float>(0, 1, 0), color: green,
                     params: SIMD4<Float>(0.0, 0.64, 0.8, 9.0))
+        }
+        let dead = SIMD3<Float>(0.30, 0.19, 0.075)
+        for frond in 0..<2 {
+            let angle = Float(frond) * Float.pi + 0.9
+            let dir = SIMD3<Float>(cosf(angle), 0.0, sinf(angle))
+            let side = SIMD3<Float>(-sinf(angle), 0.0, cosf(angle))
+            let tip = crown + dir * 1.35 + SIMD3<Float>(0, -1.25, 0)
+            addQuad(crown - side * 0.06, crown + side * 0.06, tip + side * 0.02, tip - side * 0.02,
+                    normal: SIMD3<Float>(0, 1, 0), color: dead,
+                    params: SIMD4<Float>(0.0, 0.70, 0.5, 9.0))
         }
     }
 
@@ -214,12 +261,23 @@ extension MeshBuilder {
     }
 
     mutating func addM22BinLodMid() {
-        let body = SIMD3<Float>(0.075, 0.19, 0.13)
-        let trim = SIMD3<Float>(0.40, 0.43, 0.45)
+        // M26: weathered green metal with ribs and bands.
+        let body = SIMD3<Float>(0.070, 0.165, 0.115)
+        let trim = SIMD3<Float>(0.36, 0.38, 0.40)
         addPrism(sides: 8, radiusBottom: 0.28, radiusTop: 0.26, yBottom: 0.04, yTop: 0.74,
-                 color: body, params: SIMD4<Float>(0.5, 0.44, 0, 0))
+                 color: body, params: SIMD4<Float>(0.48, 0.56, 0, 0))
         addPrism(sides: 8, radiusBottom: 0.29, radiusTop: 0.29, yBottom: 0.74, yTop: 0.84,
-                 color: trim, params: SIMD4<Float>(0.8, 0.3, 0, 0))
+                 color: trim, params: SIMD4<Float>(0.78, 0.38, 0, 0))
+        for k in 0..<8 {
+            let a = Float(k) * (2.0 * Float.pi / 8.0)
+            let n = SIMD3<Float>(cosf(a), 0.0, sinf(a))
+            addBox(center: SIMD3<Float>(n.x * 0.265, 0.40, n.z * 0.265), size: SIMD3<Float>(0.045, 0.56, 0.045),
+                   color: body * 1.18, params: SIMD4<Float>(0.48, 0.56, 0, 0))
+        }
+        for bandY in [Float(0.20), Float(0.58)] {
+            addPrism(sides: 8, radiusBottom: 0.272, radiusTop: 0.272, yBottom: bandY - 0.025, yTop: bandY + 0.025,
+                     color: trim * 0.86, params: SIMD4<Float>(0.78, 0.38, 0, 0))
+        }
         addBox(center: SIMD3<Float>(0, 0.93, 0.19), size: SIMD3<Float>(0.42, 0.10, 0.10),
                color: SIMD3<Float>(0.015, 0.015, 0.02), params: SIMD4<Float>(0.1, 0.8, 0, 0))
     }
@@ -408,7 +466,7 @@ extension MeshBuilder {
     mutating func addM22FoamStrip() {
         // Wavy flat foam ribbons on the original M22 shore foam cell.
         let rect = M22AssetCatalog.cellRect(6)
-        let params = MeshBuilder.m22Params(metallic: 0.0, roughness: 0.42, emissive: 0.12)
+        let params = MeshBuilder.m22Params(metallic: 0.0, roughness: 0.42, emissive: 0.05)
         let sections = 4
         let totalWidth: Float = 12.0
         for section in 0..<sections {

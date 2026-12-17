@@ -497,7 +497,8 @@ final class Renderer {
             quality: initialSettings.quality,
             assetFolder: "M22Assets"
         )
-        // M25: clean sign atlas and face atlas, mipmapped and sRGB.
+        // M26: M25 clean sign atlas plus the redrawn M26 face atlas,
+        // mipmapped and sRGB. Both bind to the same shader slots (26, 27).
         self.m25SignAtlasTexture = m21Library.texture(
             named: M25MaterialRules.signAtlasName(for: initialSettings.quality),
             kind: .worldAtlas,
@@ -505,10 +506,10 @@ final class Renderer {
             assetFolder: "M25Assets"
         )
         self.m25FaceAtlasTexture = m21Library.texture(
-            named: M25MaterialRules.faceAtlasName(for: initialSettings.quality),
+            named: M26MaterialRules.faceAtlasName(for: initialSettings.quality),
             kind: .worldAtlas,
             quality: initialSettings.quality,
-            assetFolder: "M25Assets"
+            assetFolder: "M26Assets"
         )
         // M23: full PBR maps (albedo, normal, ORM) and runtime sky capture.
         let m23Library = M23TextureLibrary(device: device)
@@ -1175,10 +1176,10 @@ final class Renderer {
                 assetFolder: "M25Assets"
             )
             m25FaceAtlasTexture = m21Library.texture(
-                named: M25MaterialRules.faceAtlasName(for: clamped.quality),
+                named: M26MaterialRules.faceAtlasName(for: clamped.quality),
                 kind: .worldAtlas,
                 quality: clamped.quality,
-                assetFolder: "M25Assets"
+                assetFolder: "M26Assets"
             )
             // M23: swap the PBR maps and rebuild the sky cubemap for the tier.
             m23Textures = m23Library.loadSet(quality: clamped.quality)
@@ -5362,7 +5363,7 @@ final class Renderer {
         )
         // M25: thin far-only fog, SSAO grounding, higher bloom threshold and
         // a smaller halo. Shared with the snapshot harness.
-        let m25Light = M25LightingRules.lighting(
+        let m25Light = M26LightingRules.lighting(
             timeOfDay: timeOfDay,
             nightFactor: nightFactor,
             sunElevation: m17SunElevation,
@@ -5439,7 +5440,7 @@ final class Renderer {
             sky.fogHeightFalloff,
             settings.quality.tier == .high ? m14Grade.reflectionBoost : 0.0,
             Float(settings.debugView.rawValue),
-            M25LightingRules.ssaoIndirectStrength
+            M26LightingRules.ssaoIndirectStrength
         )
         let m15MiddleTint = SIMD3<Float>(repeating: 1.0) + (m15Tint.horizonTint - SIMD3<Float>(repeating: 1.0)) * 0.35
         frameUniforms.skyHorizonColor = SIMD4<Float>(sky.horizonColor * m15Tint.horizonTint, 1.0)
@@ -5460,10 +5461,10 @@ final class Renderer {
         // M25: the saved threshold slider keeps its range, shifted so the
         // default 1.05 lands on the M25 threshold of 1.20.
         let m25BloomThreshold = min(
-            max(M25LightingRules.bloomThreshold + (settings.bloomThreshold - 1.05), RenderSettings.bloomThresholdRange.lowerBound),
+            max(M26LightingRules.bloomThreshold + (settings.bloomThreshold - 1.05), RenderSettings.bloomThresholdRange.lowerBound),
             RenderSettings.bloomThresholdRange.upperBound
         )
-        let m25BloomIntensity = M25LightingRules.bloomIntensity(
+        let m25BloomIntensity = M26LightingRules.bloomIntensity(
             nightFactor: nightFactor,
             goldenHour: m25Light.goldenHour,
             rain: ws.rainIntensity,
@@ -5532,9 +5533,9 @@ final class Renderer {
         )
         m23Uniforms.contactParams = SIMD4<Float>(
             m25Light.contactShadowStrength,
-            M25LightingRules.contactShadowRadius,
-            M25LightingRules.contactShadowHeight,
-            M25LightingRules.ssaoIndirectStrength
+            M26LightingRules.contactShadowRadius,
+            M26LightingRules.contactShadowHeight,
+            M26LightingRules.ssaoIndirectStrength
         )
         // M23: capture the current sky before the scene pass so IBL and
         // reflections sample this frame's golden-hour or night environment.
@@ -5923,10 +5924,10 @@ final class Renderer {
         ssaoUniforms.invProjection = invProjection
         // M25: SSAO kernel shared with the snapshot harness.
         ssaoUniforms.params0 = SIMD4<Float>(
-            M25LightingRules.ssaoRadius,
-            M25LightingRules.ssaoBias,
-            max(settings.ssaoIntensity, M25LightingRules.ssaoIntensity),
-            Float(M25LightingRules.ssaoSamples(for: settings.quality))
+            M26LightingRules.ssaoRadius,
+            M26LightingRules.ssaoBias,
+            max(settings.ssaoIntensity, M26LightingRules.ssaoIntensity),
+            Float(M26LightingRules.ssaoSamples(for: settings.quality))
         )
         ssaoUniforms.params1 = SIMD4<Float>(
             Float(renderWidth), Float(renderHeight), Float(halfWidth), Float(halfHeight)
@@ -6361,7 +6362,7 @@ final class Renderer {
         newRawReflection.label = "Reflection Raw \(reflectionSize.width)x\(reflectionSize.height)"
         newBlurReflection.label = "Reflection Denoised \(reflectionSize.width)x\(reflectionSize.height)"
 
-        let mipCount = max(2, min(M25LightingRules.bloomMipCount(for: quality), 8))
+        let mipCount = max(2, min(M26LightingRules.bloomMipCount(for: quality), 8))
         var newDown: [MTLTexture] = []
         var newUp: [MTLTexture] = []
         newDown.reserveCapacity(mipCount)

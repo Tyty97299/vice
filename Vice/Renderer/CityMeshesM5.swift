@@ -419,15 +419,23 @@ extension MeshBuilder {
         let silverParams = SIMD4<Float>(0.72, 0.34, 0.0, 0.0)
         let gunmetal = SIMD3<Float>(0.10, 0.11, 0.13)
         let gunmetalParams = SIMD4<Float>(0.62, 0.40, 0.0, 0.0)
-        // M25: modern low-profile tyre with a clean sidewall shoulder.
+        // M26: black rubber tyre with a rounded shoulder and a raised
+        // sidewall ring so the wheel reads as rubber, not a dark disc.
         addXLoft([
-            XLoftSection(x: -0.50, cy: 0, cz: 0, ry: 0.76, rz: 0.76, exponent: 0.96),
-            XLoftSection(x: -0.47, cy: 0, cz: 0, ry: 0.94, rz: 0.94, exponent: 0.96),
-            XLoftSection(x: -0.38, cy: 0, cz: 0, ry: 0.985, rz: 0.985, exponent: 0.96),
-            XLoftSection(x: 0.38, cy: 0, cz: 0, ry: 0.985, rz: 0.985, exponent: 0.96),
-            XLoftSection(x: 0.47, cy: 0, cz: 0, ry: 0.94, rz: 0.94, exponent: 0.96),
-            XLoftSection(x: 0.50, cy: 0, cz: 0, ry: 0.76, rz: 0.76, exponent: 0.96)
+            XLoftSection(x: -0.50, cy: 0, cz: 0, ry: 0.74, rz: 0.74, exponent: 0.96),
+            XLoftSection(x: -0.48, cy: 0, cz: 0, ry: 0.92, rz: 0.92, exponent: 0.96),
+            XLoftSection(x: -0.40, cy: 0, cz: 0, ry: 0.985, rz: 0.985, exponent: 0.96),
+            XLoftSection(x: 0.40, cy: 0, cz: 0, ry: 0.985, rz: 0.985, exponent: 0.96),
+            XLoftSection(x: 0.48, cy: 0, cz: 0, ry: 0.92, rz: 0.92, exponent: 0.96),
+            XLoftSection(x: 0.50, cy: 0, cz: 0, ry: 0.74, rz: 0.74, exponent: 0.96)
         ], ringCount: 24, color: tyre, params: tyreParams)
+        for side in [Float(-1.0), Float(1.0)] {
+            addXLoft([
+                XLoftSection(x: side * 0.455, cy: 0, cz: 0, ry: 0.80, rz: 0.80, exponent: 0.98),
+                XLoftSection(x: side * 0.485, cy: 0, cz: 0, ry: 0.82, rz: 0.82, exponent: 0.98),
+                XLoftSection(x: side * 0.500, cy: 0, cz: 0, ry: 0.78, rz: 0.78, exponent: 0.98)
+            ], ringCount: 22, color: SIMD3<Float>(0.030, 0.032, 0.036), params: SIMD4<Float>(0.02, 0.92, 0.0, 0.0))
+        }
         // Alloy rim barrel: rim diameter is about 0.57 of the tyre.
         addXLoft([
             XLoftSection(x: -0.505, cy: 0, cz: 0, ry: 0.585, rz: 0.585, exponent: 0.96),
@@ -448,13 +456,19 @@ extension MeshBuilder {
                 let radial = SIMD3<Float>(0.0, cosf(angle), sinf(angle))
                 let tangent = SIMD3<Float>(0.0, -sinf(angle), cosf(angle))
                 let center = SIMD3<Float>(side * 0.512, 0.0, 0.0) + radial * 0.325
+                // M26: machined five-spoke alloy with a bright face and a
+                // darker pocket behind each spoke.
                 addOrientedBox(
                     center: center, axisX: SIMD3<Float>(1, 0, 0), axisY: radial, axisZ: tangent,
                     halfX: 0.032, halfY: 0.195, halfZ: 0.040, color: silver, params: silverParams
                 )
                 addOrientedBox(
                     center: center + SIMD3<Float>(side * 0.028, 0.0, 0.0), axisX: SIMD3<Float>(1, 0, 0), axisY: radial, axisZ: tangent,
-                    halfX: 0.012, halfY: 0.175, halfZ: 0.022, color: silver * 0.88, params: silverParams
+                    halfX: 0.012, halfY: 0.175, halfZ: 0.022, color: SIMD3<Float>(0.78, 0.80, 0.83), params: SIMD4<Float>(0.86, 0.22, 0.0, 0.0)
+                )
+                addOrientedBox(
+                    center: center - SIMD3<Float>(side * 0.020, 0.0, 0.0), axisX: SIMD3<Float>(1, 0, 0), axisY: radial, axisZ: tangent,
+                    halfX: 0.020, halfY: 0.170, halfZ: 0.026, color: SIMD3<Float>(0.045, 0.048, 0.055), params: gunmetalParams
                 )
             }
             // Centre cap and five lug nuts.
@@ -504,22 +518,28 @@ extension MeshBuilder {
         // M25: the wheel well sits just inside the shell lip and the paint
         // flares stand proud so no coplanar faces shimmer on the fender.
         let archX = side * (car.hw + 0.004)
-        // The well disc stays above ground clearance (min y = 0.04 R).
+        // M26: larger wheel well with a dark liner and a black arch lip under
+        // the paint flare, so the wheel sits inside a real opening.
         addXLoft([
-            XLoftSection(x: archX - 0.016, cy: car.R * 1.06, cz: wheelZ, ry: car.R * 1.02, rz: car.R * 1.02, exponent: 0.95),
-            XLoftSection(x: archX + 0.016, cy: car.R * 1.06, cz: wheelZ, ry: car.R * 1.02, rz: car.R * 1.02, exponent: 0.95)
+            XLoftSection(x: archX - 0.018, cy: car.R * 1.08, cz: wheelZ, ry: car.R * 1.08, rz: car.R * 1.08, exponent: 0.95),
+            XLoftSection(x: archX + 0.018, cy: car.R * 1.08, cz: wheelZ, ry: car.R * 1.08, rz: car.R * 1.08, exponent: 0.95)
         ], ringCount: 20, color: SIMD3<Float>(0.010, 0.011, 0.013), params: SIMD4<Float>(0.05, 0.78, 0.0, 0.0))
-        let segments = 7
+        let segments = 8
         for k in 0..<segments {
             let t = (Float(k) + 0.5) / Float(segments)
-            let angle = 0.20 + t * (Float.pi - 0.40)
+            let angle = 0.16 + t * (Float.pi - 0.32)
             let radial = SIMD3<Float>(0.0, sinf(angle), cosf(angle))
             let tangent = SIMD3<Float>(0.0, cosf(angle), -sinf(angle))
-            let center = SIMD3<Float>(side * (car.hw + 0.026), car.R, wheelZ) + radial * (car.R * 1.13)
+            let center = SIMD3<Float>(side * (car.hw + 0.026), car.R, wheelZ) + radial * (car.R * 1.18)
             addOrientedBox(
                 center: center, axisX: SIMD3<Float>(1, 0, 0), axisY: radial, axisZ: tangent,
-                halfX: 0.034, halfY: 0.050, halfZ: car.R * 0.30,
+                halfX: 0.036, halfY: 0.052, halfZ: car.R * 0.27,
                 color: car.paint, params: car.paintParams
+            )
+            addOrientedBox(
+                center: center - radial * 0.050, axisX: SIMD3<Float>(1, 0, 0), axisY: radial, axisZ: tangent,
+                halfX: 0.040, halfY: 0.020, halfZ: car.R * 0.27,
+                color: SIMD3<Float>(0.022, 0.024, 0.028), params: SIMD4<Float>(0.05, 0.82, 0.0, 0.0)
             )
         }
     }
@@ -631,15 +651,24 @@ extension MeshBuilder {
         let bodyRy = lowerH * 0.50
         // M25: one rounded body shell with modern proportions instead of
         // stacked boxes. The nose and tail taper in plan and section.
+        // M26: modern body with a more upright, squared front and a fuller
+        // shoulder line. The nose keeps its width higher up instead of
+        // tapering into a rounded wedge.
         addZLoft([
-            ZLoftSection(z: -L, cx: 0, cy: bodyMidY - 0.02, rx: hw * 0.74, ry: bodyRy * 0.72, exponent: exponent),
-            ZLoftSection(z: -L + 0.16, cx: 0, cy: bodyMidY, rx: hw * 0.94, ry: bodyRy * 0.94, exponent: exponent),
+            ZLoftSection(z: -L, cx: 0, cy: bodyMidY - 0.02, rx: hw * 0.78, ry: bodyRy * 0.76, exponent: exponent),
+            ZLoftSection(z: -L + 0.16, cx: 0, cy: bodyMidY, rx: hw * 0.95, ry: bodyRy * 0.95, exponent: exponent),
             ZLoftSection(z: -zHull * 0.55, cx: 0, cy: bodyMidY, rx: hw, ry: bodyRy, exponent: exponent),
             ZLoftSection(z: 0, cx: 0, cy: bodyMidY, rx: hw, ry: bodyRy, exponent: exponent),
             ZLoftSection(z: zHull * 0.55, cx: 0, cy: bodyMidY, rx: hw, ry: bodyRy, exponent: exponent),
-            ZLoftSection(z: zHull * 0.90, cx: 0, cy: bodyMidY - 0.01, rx: hw * 0.93, ry: bodyRy * 0.90, exponent: exponent),
-            ZLoftSection(z: L - 0.05, cx: 0, cy: bodyMidY - 0.04, rx: hw * 0.76, ry: bodyRy * 0.72, exponent: exponent)
+            ZLoftSection(z: zHull * 0.92, cx: 0, cy: bodyMidY, rx: hw * 0.96, ry: bodyRy * 0.94, exponent: exponent),
+            ZLoftSection(z: L - 0.04, cx: 0, cy: bodyMidY - 0.01, rx: hw * 0.86, ry: bodyRy * 0.84, exponent: exponent)
         ], ringCount: 24, color: paint, params: paintParams)
+        // Upright front fascia panel under the bumper.
+        addRoundedBox(
+            center: SIMD3<Float>(0, bottom + lowerH * 0.52, L - 0.035),
+            size: SIMD3<Float>(hw * 1.62, lowerH * 0.62, 0.07), roundness: 0.30,
+            color: paint, params: paintParams
+        )
         // M25: hood and trunk stand slightly proud of the shell so their
         // edges never z-fight with the body top.
         addRoundedBox(
@@ -696,18 +725,34 @@ extension MeshBuilder {
                 color: cream, params: SIMD4<Float>(0.05, 0.52, 0.0, 0.0)
             )
         }
-        // Front grille: dark inset with one slim chrome bar.
+        // M26 front grille: body-colour surround, dark inset mesh and slim
+        // horizontal slats instead of one chrome bar.
         let grilleY = bottom + lowerH * 0.56
         addRoundedBox(
-            center: SIMD3<Float>(0.0, grilleY, L - 0.040),
+            center: SIMD3<Float>(0.0, grilleY, L - 0.012),
+            size: SIMD3<Float>(hw * 1.06, 0.27, 0.045), roundness: 0.35,
+            color: paint, params: paintParams
+        )
+        addRoundedBox(
+            center: SIMD3<Float>(0.0, grilleY, L - 0.030),
             size: SIMD3<Float>(hw * 0.92, 0.20, 0.06), roundness: 0.40,
             color: dark, params: darkParams
         )
-        addRoundedBox(
-            center: SIMD3<Float>(0.0, grilleY + 0.105, L - 0.018),
-            size: SIMD3<Float>(hw * 0.96, 0.024, 0.032), roundness: 0.5,
-            color: chrome, params: chromeParams
-        )
+        for slat in [Float(-0.055), Float(0.0), Float(0.055)] {
+            addRoundedBox(
+                center: SIMD3<Float>(0.0, grilleY + slat, L - 0.004),
+                size: SIMD3<Float>(hw * 0.86, 0.016, 0.026), roundness: 0.5,
+                color: SIMD3<Float>(0.11, 0.12, 0.14), params: SIMD4<Float>(0.35, 0.42, 0.0, 0.0)
+            )
+        }
+        // Hood crease lines run from the grille to the windshield.
+        for side in [Float(-1.0), Float(1.0)] {
+            addBeam(
+                SIMD3<Float>(side * hw * 0.46, belt + 0.038, zHull * 0.46),
+                SIMD3<Float>(side * hw * 0.40, belt + 0.036, zHull * 0.90),
+                width: 0.022, thickness: 0.014, color: paint * 1.10, params: paintParams
+            )
+        }
 
         // Flush headlight and taillight lenses (flag 8, gated by night).
         for side in [Float(-1.0), Float(1.0)] {
@@ -717,17 +762,25 @@ extension MeshBuilder {
                 size: SIMD3<Float>(0.34, 0.13, 0.06), roundness: 0.5,
                 color: dark, params: darkParams
             )
-            // M25: compact smoked-glass headlight lens so daytime lamps read
-            // as flush glass instead of two white blobs.
+            // M26: flush clear lens over a dark housing with two round
+            // projectors and a thin daytime strip. Emissive is gated by night
+            // through flag 8, so daytime lamps read as glass, not white blobs.
             addRoundedBox(
                 center: SIMD3<Float>(lampX, def.headlightY, L - 0.052),
-                size: SIMD3<Float>(0.24, 0.075, 0.040), roundness: 0.60,
-                color: SIMD3<Float>(0.56, 0.62, 0.70), params: SIMD4<Float>(0.08, 0.14, 1.1, 8.0)
+                size: SIMD3<Float>(0.27, 0.085, 0.040), roundness: 0.55,
+                color: SIMD3<Float>(0.72, 0.78, 0.86), params: SIMD4<Float>(0.06, 0.08, 0.95, 8.0)
             )
+            for proj in [Float(-0.065), Float(0.065)] {
+                addEllipsoid(
+                    center: SIMD3<Float>(lampX + proj, def.headlightY, L - 0.036),
+                    radii: SIMD3<Float>(0.046, 0.046, 0.020), rings: 6, sectors: 10,
+                    color: SIMD3<Float>(0.86, 0.90, 0.96), params: SIMD4<Float>(0.10, 0.10, 1.35, 8.0)
+                )
+            }
             addRoundedBox(
-                center: SIMD3<Float>(lampX, def.headlightY - 0.072, L - 0.046),
-                size: SIMD3<Float>(0.20, 0.016, 0.028), roundness: 0.5,
-                color: SIMD3<Float>(0.78, 0.84, 0.92), params: SIMD4<Float>(0.05, 0.20, 0.55, 8.0)
+                center: SIMD3<Float>(lampX, def.headlightY - 0.064, L - 0.040),
+                size: SIMD3<Float>(0.22, 0.014, 0.026), roundness: 0.5,
+                color: SIMD3<Float>(0.82, 0.88, 0.96), params: SIMD4<Float>(0.05, 0.18, 0.45, 8.0)
             )
             addRoundedBox(
                 center: SIMD3<Float>(lampX, def.taillightY, -(L - 0.080)),

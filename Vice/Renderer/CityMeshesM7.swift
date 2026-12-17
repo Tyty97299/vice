@@ -84,7 +84,7 @@ extension MeshBuilder {
         z: Float,
         width: Float,
         height: Float,
-        emissive: Float = M25MaterialRules.signEmissive,
+        emissive: Float = M26MaterialRules.signEmissive,
         vInset: Float = 0.34
     ) {
         let cell = M25MaterialRules.signCellIndex(for: text) ?? 6
@@ -243,7 +243,7 @@ extension MeshBuilder {
         let gold = SIMD3<Float>(0.90, 0.72, 0.30)
         let goldParams = SIMD4<Float>(0.82, 0.24, 0.0, 0.0)
         let glass = SIMD3<Float>(0.055, 0.15, 0.19)
-        let glassParams = SIMD4<Float>(0.22, 0.07, 0.95, 3.0)
+        let glassParams = SIMD4<Float>(0.22, 0.07, 0.72, 3.0)
         let dark = SIMD3<Float>(0.035, 0.10, 0.13)
         let darkParams = SIMD4<Float>(0.10, 0.36, 0.0, 0.0)
         let hd = addM7StoreShell(
@@ -381,13 +381,13 @@ extension MeshBuilder {
         )
         addM7SignBoard(
             "LUNA BOUTIQUE", centerX: 0.0, centerY: 3.14, z: fz - 0.155,
-            width: 2.45, height: 0.56, emissive: 1.15, vInset: 0.34
+            width: 2.45, height: 0.56, emissive: 0.95, vInset: 0.34
         )
         for side in [Float(-1.0), Float(1.0)] {
             addEllipsoid(
                 center: SIMD3<Float>(side * 2.78, 3.14, fz - 0.14),
                 radii: SIMD3<Float>(0.10, 0.10, 0.06), rings: 5, sectors: 9,
-                color: gold, params: SIMD4<Float>(0.0, 0.25, 3.0, 3.0)
+                color: gold, params: SIMD4<Float>(0.0, 0.25, 1.2, 3.0)
             )
         }
     }
@@ -404,7 +404,7 @@ extension MeshBuilder {
         let base = SIMD3<Float>(0.065, 0.14, 0.22)
         let baseParams = SIMD4<Float>(0.08, 0.34, 0.0, 0.0)
         let glass = SIMD3<Float>(0.92, 0.80, 0.52)
-        let glassParams = SIMD4<Float>(0.0, 0.24, 1.18, 3.0)
+        let glassParams = SIMD4<Float>(0.0, 0.24, 0.78, 3.0)
         let steel = SIMD3<Float>(0.22, 0.25, 0.27)
         let steelParams = SIMD4<Float>(0.62, 0.36, 0.0, 0.0)
         let dark = SIMD3<Float>(0.03, 0.08, 0.10)
@@ -452,15 +452,16 @@ extension MeshBuilder {
                 )
             }
         }
-        // Hanging OPEN neon sign in the window.
+        // Hanging OPEN sign in the window: smaller box and restrained glow so
+        // it stays readable instead of clipping to a white rectangle.
         addRoundedBox(
             center: SIMD3<Float>(-0.42, 2.28, fz - 0.16),
-            size: SIMD3<Float>(1.16, 0.38, 0.08), roundness: 0.28,
+            size: SIMD3<Float>(0.96, 0.30, 0.07), roundness: 0.28,
             color: dark, params: darkParams
         )
         addM7SignBoard(
             "OPEN", centerX: -0.42, centerY: 2.28, z: fz - 0.205,
-            width: 0.72, height: 0.36, emissive: 1.25, vInset: 0.28
+            width: 0.62, height: 0.28, emissive: 0.85, vInset: 0.28
         )
         // Counter silhouette behind the left edge of the glass.
         addBox(
@@ -516,13 +517,13 @@ extension MeshBuilder {
         )
         addM7SignBoard(
             "TIDE MART", centerX: 0.0, centerY: 3.05, z: fz - 0.155,
-            width: 2.25, height: 0.56, emissive: 1.15, vInset: 0.34
+            width: 2.25, height: 0.56, emissive: 0.95, vInset: 0.34
         )
-        // Rooftop edge light strip.
+        // Rooftop edge light strip: slimmer and lower emissive.
         addBox(
             center: SIMD3<Float>(0.0, 3.345, fz - 0.13),
-            size: SIMD3<Float>(5.85, 0.045, 0.06),
-            color: SIMD3<Float>(1.0, 0.34, 0.62), params: SIMD4<Float>(0.0, 0.3, 2.6, 3.0)
+            size: SIMD3<Float>(5.40, 0.035, 0.055),
+            color: SIMD3<Float>(1.0, 0.34, 0.62), params: SIMD4<Float>(0.0, 0.3, 1.2, 3.0)
         )
 
         // Red ice box on the pavement beside the door.
@@ -675,7 +676,7 @@ extension MeshBuilder {
         )
         addM7SignBoard(
             "PALMS HARDWARE", centerX: 0.0, centerY: 3.20, z: fz - 0.155,
-            width: 2.65, height: 0.56, emissive: 1.15, vInset: 0.34
+            width: 2.65, height: 0.56, emissive: 0.95, vInset: 0.34
         )
 
         // Wooden crates stacked beside the door.
@@ -718,7 +719,7 @@ extension MeshBuilder {
         let dark = SIMD3<Float>(0.030, 0.034, 0.042)
         let darkParams = SIMD4<Float>(0.10, 0.46, 0.0, 0.0)
         let lamp = SIMD3<Float>(1.0, 0.86, 0.58)
-        let lampParams = SIMD4<Float>(0.0, 0.26, 3.4, 3.0)
+        let lampParams = SIMD4<Float>(0.0, 0.26, 2.2, 3.0)
         let hd = addM7StoreShell(
             halfWidth: halfW, height: height, depth: 2.8,
             wall: wall, wallParams: wallParams, trim: navy, trimParams: navyParams,
@@ -790,7 +791,7 @@ extension MeshBuilder {
         addBox(
             center: SIMD3<Float>(2.95, 2.66, fz - 0.125),
             size: SIMD3<Float>(1.06, 0.26, 0.05),
-            color: SIMD3<Float>(0.96, 0.82, 0.48), params: SIMD4<Float>(0.0, 0.25, 1.3, 3.0)
+            color: SIMD3<Float>(0.96, 0.82, 0.48), params: SIMD4<Float>(0.0, 0.25, 0.72, 3.0)
         )
 
         // Two warm work lamps over the shutter.
@@ -807,20 +808,21 @@ extension MeshBuilder {
             )
         }
 
-        // Sign band: MARISOL GARAGE in white with a red underline.
+        // Sign band: MARISOL GARAGE in white with a red underline. M26 trims
+        // the bar and lowers emissive so the letters stay readable.
         addRoundedBox(
             center: SIMD3<Float>(0.0, 3.48, fz - 0.08),
-            size: SIMD3<Float>(6.90, 0.56, 0.13), roundness: 0.25,
+            size: SIMD3<Float>(6.20, 0.46, 0.13), roundness: 0.25,
             color: navy, params: navyParams
         )
         addM7SignBoard(
             "MARISOL GARAGE", centerX: 0.0, centerY: 3.48, z: fz - 0.155,
-            width: 2.65, height: 0.54, emissive: 1.15, vInset: 0.34
+            width: 2.35, height: 0.44, emissive: 0.95, vInset: 0.34
         )
         addBox(
-            center: SIMD3<Float>(0.0, 3.255, fz - 0.15),
-            size: SIMD3<Float>(5.90, 0.045, 0.055),
-            color: red, params: SIMD4<Float>(0.0, 0.3, 2.2, 3.0)
+            center: SIMD3<Float>(0.0, 3.29, fz - 0.15),
+            size: SIMD3<Float>(5.20, 0.040, 0.055),
+            color: red, params: SIMD4<Float>(0.0, 0.3, 1.0, 3.0)
         )
 
         // Tire stack outside on the right.

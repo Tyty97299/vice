@@ -4,6 +4,89 @@ All notable changes to Vice are recorded here. Versions follow the M10–M23
 milestone sequence. Every CI run and every fix must add a dated line under the
 current version's **CI run** section.
 
+## [1.16.0] - 2026-12-17
+
+Build 28 · M26 · Realism pass: fixes faces, hair, hands, shoes, clothing, sky,
+night lighting, ground, water, cars, palms, facades, props and storefronts in
+the shared app code and M26 assets, keeps all 161 M25 shots unchanged and adds
+6 close-ups (167 total).
+
+### Added
+
+- `Vice/Core/M26Core.swift` with `M26Version`, `M26ReleaseRules`,
+  `M26MaterialRules`, `M26LightingRules`, `M26SnapshotCatalog` (167 shots) and
+  `M26ChangelogRules`.
+- `Tools/generate_m26_assets.py` and `Vice/M26Assets`: a redrawn 4x2 face
+  atlas at High (1024x512) and Low (512x256) sizes with manifest and
+  provenance. The faces add white sclera, dark iris and pupil, upper lid line,
+  brows, shaded nose bridge with nostrils, defined lips and warm cheek/jaw
+  shading.
+- 6 new close-up shots (indices 161 to 166): character full body at 2.5 m, car
+  side profile at 4 m, palm crown at 3 m, night shopfront with interior,
+  shoreline water edge and downtown facade at 5 m.
+- M26 self-test checks for version and release rules, face atlas assets and
+  SHA-256 hashes, material and lighting rules, emissive caps, the 167-shot
+  catalog, shared character, shader, mesh, renderer and harness hooks,
+  project, workflow, README, engine map and changelog.
+
+### Changed
+
+- `Vice/Core/M9Skinning.swift` adds brow ridge, cheekbones, nose bridge, tip
+  and nostrils, lips, inner ears, layered hair with a hairline, sideburns and
+  quiff, hands with a finger block and thumb, tapered forearms, shoes with toe
+  cap, heel counter, tongue and laces, waist shaping and clothing collar,
+  pocket and seam detail. `M9Core.swift` widens male shoulders, warms skin
+  tones and raises the skinned budget to 6144 vertices and 24576 indices per
+  style.
+- `Shaders.metal` adds a soft warm sun halo, horizon haze, stronger stars and
+  a warm night city glow; a stronger cool blue night ambient; warmer, stronger
+  streetlight pools; emissive caps for storefronts, shop signs, lit windows,
+  sign atlas and lamps/headlights; warm grey sidewalks about 20-25% darker
+  with stains, repair patches and deeper expansion joints; darker, less blue
+  night roads; sand dune undulation, footprints, ripples and a dark wet
+  shoreline band; shallow turquoise water near shore, an animated white foam
+  edge, wave normal detail and golden-hour sun glitter; the redrawn face atlas
+  blend.
+- `CityMeshesM5.swift` rebuilds cars with an upright squared front,
+  body-colour grille surround and slats, hood creases, flush clear headlight
+  lenses over dark housings with projectors, larger wheel wells with black
+  arch lips, black rubber tyres with sidewall rings and machined five-spoke
+  alloys.
+- `ProceduralMesh.swift` and `CityMeshesM22.swift` rebuild palms with nine
+  ringed trunk segments, eighteen arching fronds with dense solid-green
+  leaflets, a fuller crown, five coconuts and a dead brown skirt; LODs match.
+- `CityMeshes.swift` and `CityMeshesM7.swift` add varied stucco, concrete and
+  stone walls, recessed window reveals, mullions, balconies with railings,
+  grime streaks, parapet caps, roofline variation and a distant skyline
+  backdrop; trim and dim the Tide Mart strip, OPEN box, MARISOL GARAGE bar and
+  cream doorway; add bin ribs and bands, and matte cast-iron hydrant bolts and
+  paint wear.
+- `Renderer.swift` and `Tools/M23Snapshots/main.swift` load the M26 face atlas
+  into slot 27 (M25 sign atlas stays in slot 26), use `M26LightingRules` and
+  render the 167-shot `M26SnapshotCatalog`.
+- Version 1.16.0 build 28, 75 Swift files (12 App, 44 Core, 19 Renderer);
+  workflow packages `Vice_v1.16.0.ipa` and `Vice_v1.16.0_screenshots.zip` under
+  tag `v1.16.0`.
+
+### Fixed
+
+- Blank, flat faces and cap-like hair on pedestrians; sleeve-stub hands and
+  simple shoes; narrow male shoulders and grey skin tones.
+- Harsh clipped night signs, storefront glass, lit windows, doorways and lamp
+  halos; flat dark night ambient and weak streetlight pools.
+- Uniform pale sidewalks, blue night roads, flat sand and dark featureless
+  water with no foam edge or sun glitter.
+- Wedge-shaped car fronts, white headlight blobs, small wheel arches and
+  generic wheels; sparse palm crowns and smooth trunks.
+- Flat facades with no window reveals, mullions, railings, grime, parapet caps
+  or skyline depth; clipped storefront signs; smooth bin and glossy hydrant.
+
+### CI run
+
+- 2026-12-17 — M26 implementation committed to `main`; CI run pending. This
+  entry is updated with the real run id, compile results, fixes and final
+  release verification after the workflow finishes.
+
 ## [1.15.0] - 2026-12-17
 
 Build 27 · M25 · Visual polish pass: fixes the 10 prioritized flaws from the

@@ -136,7 +136,7 @@ struct MeshBuilder {
         let p1 = center + right * hw - up * hh
         let p2 = center + right * hw + up * hh
         let p3 = center - right * hw + up * hh
-        let params = SIMD4<Float>(0.02, 0.58, emissive, M25MaterialRules.signFlag)
+        let params = SIMD4<Float>(0.02, 0.58, emissive, M26MaterialRules.signFlag)
         addAtlasQuad(
             p0, p1, p2, p3,
             normal: normal, color: tint, params: params,
@@ -159,7 +159,7 @@ struct MeshBuilder {
         let p1 = SIMD3<Float>(center.x + r, y, center.z - r)
         let p2 = SIMD3<Float>(center.x + r, y, center.z + r)
         let p3 = SIMD3<Float>(center.x - r, y, center.z + r)
-        let params = SIMD4<Float>(0.0, 0.90, strength, M25MaterialRules.poolFlag)
+        let params = SIMD4<Float>(0.0, 0.90, strength, M26MaterialRules.poolFlag)
         addAtlasQuad(
             p0, p1, p2, p3,
             normal: SIMD3<Float>(0.0, 1.0, 0.0), color: color, params: params,
@@ -699,19 +699,21 @@ struct MeshBuilder {
         // M24: curved trunk made of seven tapered segments with raised ring
         // scars and M22 bark atlas panels over the full height. No striped
         // alternating trunk colours.
-        // M25: wider base flare, stronger ring bands and a fuller crown.
-        let segments = 7
+        // M26: curved tapered trunk with a thicker base, nine ringed
+        // segments, a fuller crown, more arching fronds, denser solid-green
+        // leaflets and a skirt of dead brown fronds under the crown.
+        let segments = 9
         var previous = base
-        var previousRadius: Float = 0.34
+        var previousRadius: Float = 0.36
         var crown = base + SIMD3<Float>(0.0, height, 0.0)
         let barkRect = M22AssetCatalog.cellRect(0)
         let barkParams = MeshBuilder.m22Params(metallic: 0.0, roughness: 0.86, emissive: 0.0)
         // Base flare: roots widen into the ground.
         addYLoft([
-            YLoftSection(y: base.y - 0.02, cx: base.x, cz: base.z, rx: 0.52, rz: 0.52, exponent: 0.92),
-            YLoftSection(y: base.y + 0.16, cx: base.x, cz: base.z, rx: 0.43, rz: 0.43, exponent: 0.94),
-            YLoftSection(y: base.y + 0.42, cx: base.x, cz: base.z, rx: 0.35, rz: 0.35, exponent: 0.96),
-            YLoftSection(y: base.y + 0.62, cx: base.x, cz: base.z, rx: 0.32, rz: 0.32, exponent: 0.98)
+            YLoftSection(y: base.y - 0.02, cx: base.x, cz: base.z, rx: 0.58, rz: 0.58, exponent: 0.92),
+            YLoftSection(y: base.y + 0.16, cx: base.x, cz: base.z, rx: 0.47, rz: 0.47, exponent: 0.94),
+            YLoftSection(y: base.y + 0.42, cx: base.x, cz: base.z, rx: 0.38, rz: 0.38, exponent: 0.96),
+            YLoftSection(y: base.y + 0.62, cx: base.x, cz: base.z, rx: 0.34, rz: 0.34, exponent: 0.98)
         ], ringCount: 14, color: trunkColor * 0.72, params: trunkParams)
         for segment in 1...segments {
             let t = Float(segment) / Float(segments)
@@ -722,7 +724,7 @@ struct MeshBuilder {
                 base.y + height * t,
                 base.z + bendZ
             )
-            let topRadius = 0.30 * (1.0 - t * 0.48)
+            let topRadius = 0.32 * (1.0 - t * 0.52)
             addTrunkSegment(
                 bottom: previous, top: top,
                 radiusBottom: previousRadius, radiusTop: topRadius,
@@ -746,11 +748,16 @@ struct MeshBuilder {
                     uv2: SIMD2<Float>(barkRect.u1, barkRect.v0), uv3: SIMD2<Float>(barkRect.u0, barkRect.v0)
                 )
             }
-            addYLoft([
-                YLoftSection(y: top.y - 0.07, cx: top.x, cz: top.z, rx: topRadius * 1.06, rz: topRadius * 1.06, exponent: 0.95),
-                YLoftSection(y: top.y + 0.03, cx: top.x, cz: top.z, rx: topRadius * 1.14, rz: topRadius * 1.14, exponent: 0.95),
-                YLoftSection(y: top.y + 0.09, cx: top.x, cz: top.z, rx: topRadius * 1.02, rz: topRadius * 1.02, exponent: 0.95)
-            ], ringCount: 10, color: trunkColor * 1.12, params: trunkParams)
+            // Two raised ring scars per segment give the trunk a ringed
+            // silhouette instead of a smooth pole.
+            for ring in 0..<2 {
+                let ringY = top.y - 0.10 + Float(ring) * 0.11
+                addYLoft([
+                    YLoftSection(y: ringY - 0.035, cx: top.x, cz: top.z, rx: topRadius * 1.05, rz: topRadius * 1.05, exponent: 0.95),
+                    YLoftSection(y: ringY + 0.015, cx: top.x, cz: top.z, rx: topRadius * 1.16, rz: topRadius * 1.16, exponent: 0.95),
+                    YLoftSection(y: ringY + 0.055, cx: top.x, cz: top.z, rx: topRadius * 1.02, rz: topRadius * 1.02, exponent: 0.95)
+                ], ringCount: 10, color: trunkColor * (ring == 0 ? 1.12 : 1.04), params: trunkParams)
+            }
             previous = top
             previousRadius = topRadius
             crown = top
@@ -763,22 +770,24 @@ struct MeshBuilder {
         // Coconut cluster under the crown.
         let coconut = SIMD3<Float>(0.22, 0.15, 0.075)
         let coconutParams = SIMD4<Float>(0.0, 0.72, 0.0, 0.0)
-        for k in 0..<3 {
-            let a = Float(k) * 2.1 + seed
+        for k in 0..<5 {
+            let a = Float(k) * 1.26 + seed
+            let r: Float = (k % 2 == 0) ? 0.21 : 0.16
             addEllipsoid(
-                center: SIMD3<Float>(crown.x + cosf(a) * 0.20, crown.y + 0.02, crown.z + sinf(a) * 0.20),
+                center: SIMD3<Float>(crown.x + cosf(a) * r, crown.y + 0.02 - Float(k % 2) * 0.05, crown.z + sinf(a) * r),
                 radii: SIMD3<Float>(0.13, 0.15, 0.13), rings: 5, sectors: 10,
                 color: coconut, params: coconutParams
             )
         }
         crown.y += 0.34
 
-        // M25: sixteen arching fronds with many narrow leaflets that droop
-        // in an arc, plus a ring of shorter upright fronds for a fuller crown.
-        // Vertex params.z stores sway weight, flag 9 marks foliage.
-        let fronds = 16
-        let leafRows = 11
-        let spineSegments = 8
+        // M26: eighteen arching fronds with dense solid-green leaflets that
+        // droop in an arc, a ring of shorter upright fronds and a skirt of
+        // dead brown fronds under the crown. Vertex params.z stores sway
+        // weight, flag 9 marks foliage.
+        let fronds = 18
+        let leafRows = 12
+        let spineSegments = 9
         let leafColorA = SIMD3<Float>(0.040, 0.235, 0.080)
         let leafColorB = SIMD3<Float>(0.085, 0.335, 0.115)
         let leafColorC = SIMD3<Float>(0.060, 0.275, 0.065)
@@ -818,13 +827,13 @@ struct MeshBuilder {
                 let pAfter = spinePoint(dir: dir, length: length, t: min(t + 0.035, 1.0), liftScale: liftScale, droopScale: droopScale)
                 var tangent = pAfter - pBefore
                 tangent = simd_length_squared(tangent) > 1.0e-8 ? simd_normalize(tangent) : dir
-                let leafLength = (0.78 - 0.36 * t) * (0.86 + 0.20 * sinf(seed + Float(row) * 2.3 + angle * 1.7))
+                let leafLength = (0.86 - 0.38 * t) * (0.88 + 0.20 * sinf(seed + Float(row) * 2.3 + angle * 1.7))
                 let swayWeight = min(max(0.20 + 0.80 * powf(t, 1.30), 0.0), 1.0)
                 for sideSign in [Float(-1.0), Float(1.0)] {
                     let outward = side * sideSign
                     let droopVec = up * (-0.56 * leafLength) + tangent * (0.18 * leafLength)
-                    let innerA = p - tangent * 0.052 + up * 0.012
-                    let innerB = p + tangent * 0.052 + up * 0.012
+                    let innerA = p - tangent * 0.060 + up * 0.012
+                    let innerB = p + tangent * 0.060 + up * 0.012
                     let outerCenter = p + outward * leafLength + droopVec
                     let outerA = outerCenter - tangent * 0.010
                     let outerB = outerCenter + tangent * 0.016
@@ -846,10 +855,17 @@ struct MeshBuilder {
             addFrond(angle: angle, length: length, liftScale: 1.0, droopScale: 1.0, color: frondColor, rows: leafRows)
         }
         // Shorter upright fronds fill the centre of the crown.
-        for frond in 0..<6 {
-            let angle = Float(frond) * (2.0 * Float.pi / 6.0) + seed * 1.7 + 0.4
+        for frond in 0..<7 {
+            let angle = Float(frond) * (2.0 * Float.pi / 7.0) + seed * 1.7 + 0.4
             let length: Float = 1.85 + 0.22 * sinf(seed + Float(frond) * 2.1)
             addFrond(angle: angle, length: length, liftScale: 1.45, droopScale: 0.55, color: leafColorB * 1.05, rows: 8)
+        }
+        // Dead brown skirt fronds hang below the crown.
+        let deadColor = SIMD3<Float>(0.30, 0.19, 0.075)
+        for frond in 0..<6 {
+            let angle = Float(frond) * (2.0 * Float.pi / 6.0) + seed * 0.7 + 0.9
+            let length: Float = 1.45 + 0.20 * sinf(seed * 1.3 + Float(frond) * 1.9)
+            addFrond(angle: angle, length: length, liftScale: 0.10, droopScale: 1.55, color: deadColor * (0.86 + 0.10 * Float(frond % 2)), rows: 5)
         }
     }
 

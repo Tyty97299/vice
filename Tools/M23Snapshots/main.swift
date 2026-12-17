@@ -4,7 +4,7 @@ import Metal
 import MetalKit
 import simd
 
-// M24 offscreen snapshot harness. Renders the 154-shot M25SnapshotCatalog
+// M26 offscreen snapshot harness. Renders the 167-shot M26SnapshotCatalog
 // through the same passes the iPhone app runs: cascaded shadows, M23 sky
 // environment capture, HDR scene with the real M21/M22/M23 textures, SSR or
 // cubemap reflections with denoise, SSAO + blur, bloom chain, auto exposure
@@ -354,8 +354,8 @@ final class M23SnapshotRenderer {
         self.m22Low = try loadPNG("Vice/M22Assets/source", M22AssetCatalog.propsAtlasName(for: .low), srgb: true, mips: true)
         self.m25SignHigh = try loadPNG("Vice/M25Assets/source", M25MaterialRules.signAtlasName(for: .high), srgb: true, mips: true)
         self.m25SignLow = try loadPNG("Vice/M25Assets/source", M25MaterialRules.signAtlasName(for: .low), srgb: true, mips: true)
-        self.m25FaceHigh = try loadPNG("Vice/M25Assets/source", M25MaterialRules.faceAtlasName(for: .high), srgb: true, mips: true)
-        self.m25FaceLow = try loadPNG("Vice/M25Assets/source", M25MaterialRules.faceAtlasName(for: .low), srgb: true, mips: true)
+        self.m25FaceHigh = try loadPNG("Vice/M26Assets/source", M26MaterialRules.faceAtlasName(for: .high), srgb: true, mips: true)
+        self.m25FaceLow = try loadPNG("Vice/M26Assets/source", M26MaterialRules.faceAtlasName(for: .low), srgb: true, mips: true)
 
         func makeMesh(_ data: MeshData) -> HarnessMesh? {
             guard !data.vertices.isEmpty, !data.indices.isEmpty else { return nil }
@@ -444,7 +444,7 @@ final class M23SnapshotRenderer {
         let m23Light = M23LightingRules.lighting(
             timeOfDay: timeOfDay, nightFactor: night, sunElevation: sunElev, rain: rain, quality: quality
         )
-        let m25Light = M25LightingRules.lighting(
+        let m25Light = M26LightingRules.lighting(
             timeOfDay: timeOfDay, nightFactor: night, sunElevation: sunElev, rain: rain, quality: quality
         )
         let fogLit = m25Light.fogColor + (fogOvercast - m25Light.fogColor) * (overcast * 0.22)
@@ -495,7 +495,7 @@ final class M23SnapshotRenderer {
             sky.fogHeightFalloff,
             quality.tier == .high ? m14Grade.reflectionBoost : 0.0,
             Float(debugView),
-            M25LightingRules.ssaoIndirectStrength
+            M26LightingRules.ssaoIndirectStrength
         )
         let m15MiddleTint = SIMD3<Float>(repeating: 1.0) + (m15Tint.horizonTint - SIMD3<Float>(repeating: 1.0)) * 0.35
         frame.skyHorizonColor = SIMD4<Float>(sky.horizonColor * m15Tint.horizonTint, 1.0)
@@ -510,12 +510,12 @@ final class M23SnapshotRenderer {
         frame.cascadeSplits = cascadeSetup.splits
         frame.cascadeTexelSizes = cascadeSetup.texelSizes
         frame.shadowParams = SIMD4<Float>(0.00035, 1.6, 1.0, 0.0)
-        let m25BloomIntensity = M25LightingRules.bloomIntensity(
+        let m25BloomIntensity = M26LightingRules.bloomIntensity(
             nightFactor: night, goldenHour: m25Light.goldenHour, rain: rain, quality: quality
         )
         frame.bloomParams = SIMD4<Float>(
             m25BloomIntensity * m15Tint.bloomBoost * m21Light.bloomScale,
-            M25LightingRules.bloomThreshold,
+            M26LightingRules.bloomThreshold,
             m14Grade.warmth,
             m14Grade.filmic
         )
@@ -533,7 +533,7 @@ final class M23SnapshotRenderer {
         m23.envParams = SIMD4<Float>(m23Light.environmentIntensity, Float(environment.mipCount), M23LightingRules.environmentRotation, 1.0)
         m23.materialParams = SIMD4<Float>(Float(M23MaterialRules.worldAtlasColumns), Float(M23MaterialRules.worldAtlasRows), M23MaterialRules.worldAtlasScale, Float(M23MaterialRules.characterAtlasColumns))
         m23.pbrParams = SIMD4<Float>(M23MaterialRules.roadNormalStrength, M23MaterialRules.sidewalkNormalStrength, M23MaterialRules.propsNormalStrength, M23MaterialRules.characterNormalStrength)
-        m23.contactParams = SIMD4<Float>(m25Light.contactShadowStrength, M25LightingRules.contactShadowRadius, M25LightingRules.contactShadowHeight, M25LightingRules.ssaoIndirectStrength)
+        m23.contactParams = SIMD4<Float>(m25Light.contactShadowStrength, M26LightingRules.contactShadowRadius, M26LightingRules.contactShadowHeight, M26LightingRules.ssaoIndirectStrength)
 
         let m21 = quality == .low ? m21Low : m21High
         let m23Tex = quality == .low ? m23Low : m23High
@@ -845,8 +845,8 @@ final class M23SnapshotRenderer {
             u.projection = projection
             u.invProjection = invProjection
             u.params0 = SIMD4<Float>(
-                M25LightingRules.ssaoRadius, M25LightingRules.ssaoBias,
-                M25LightingRules.ssaoIntensity, Float(M25LightingRules.ssaoSamples(for: quality))
+                M26LightingRules.ssaoRadius, M26LightingRules.ssaoBias,
+                M26LightingRules.ssaoIntensity, Float(M26LightingRules.ssaoSamples(for: quality))
             )
             u.params1 = SIMD4<Float>(Float(width), Float(height), Float(halfW), Float(halfH))
             enc.setBytes(&u, length: MemoryLayout<SSAOUniforms>.stride, index: 0)
@@ -868,7 +868,7 @@ final class M23SnapshotRenderer {
         }
 
         // 5. Bloom chain.
-        let mipCount = min(M25LightingRules.bloomMipCount(for: quality), bloomDown.count)
+        let mipCount = min(M26LightingRules.bloomMipCount(for: quality), bloomDown.count)
         if mipCount >= 2, bloomUp.count >= mipCount - 1 {
             if let enc = commandBuffer.makeComputeCommandEncoder() {
                 enc.label = "M24 Bloom Downsample"
@@ -880,7 +880,7 @@ final class M23SnapshotRenderer {
                     uniforms.params0 = SIMD4<Float>(
                         1.0 / Float(max(source.width, 1)),
                         1.0 / Float(max(source.height, 1)),
-                        M25LightingRules.bloomThreshold,
+                        M26LightingRules.bloomThreshold,
                         level == 0 ? 1.0 : 0.0
                     )
                     uniforms.params1 = SIMD4<Float>(0, 0, 0, 0)
@@ -1102,7 +1102,7 @@ func main() {
     var metallibPath = "/tmp/Shaders.metallib"
     var outDir = "/tmp/m23-shots"
     var probe = false
-    var limit = M25SnapshotCatalog.shotCount
+    var limit = M26SnapshotCatalog.shotCount
     var only: String? = nil
     var qualityOverride: GraphicsQuality? = nil
     var args = CommandLine.arguments.dropFirst()
@@ -1136,9 +1136,9 @@ func main() {
         try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
         let renderer = try M23SnapshotRenderer(
             device: device, library: library, root: root,
-            width: M25SnapshotCatalog.width, height: M25SnapshotCatalog.height
+            width: M26SnapshotCatalog.width, height: M26SnapshotCatalog.height
         )
-        var shots = M25SnapshotCatalog.shots
+        var shots = M26SnapshotCatalog.shots
         if let only = only {
             shots = shots.filter { $0.id.contains(only) }
         }
@@ -1150,7 +1150,7 @@ func main() {
             if shot.debugView == 8 {
                 let lowBytes = try renderer.render(shot: shot, quality: .low, debugView: 0, elapsed: elapsed)
                 let highBytes = try renderer.render(shot: shot, quality: .high, debugView: 0, elapsed: elapsed)
-                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M25SnapshotCatalog.width, height: M25SnapshotCatalog.height)
+                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M26SnapshotCatalog.width, height: M26SnapshotCatalog.height)
             } else {
                 let quality = qualityOverride ?? (shot.quality == "low" ? .low : .high)
                 bytes = try renderer.render(shot: shot, quality: quality, debugView: shot.debugView, elapsed: elapsed)
@@ -1165,7 +1165,7 @@ func main() {
                 print("M23Snapshots: probe stats alpha>0 \(stats.alphaNonZero)/\(stats.pixels), rgb>0 \(stats.rgbNonZero)/\(stats.pixels), meanRGB \(stats.meanRGB), meanAlpha \(stats.meanAlpha)")
             }
             let url = outURL.appendingPathComponent(shot.id + ".png")
-            try writePNG(bytes, width: M25SnapshotCatalog.width, height: M25SnapshotCatalog.height, to: url)
+            try writePNG(bytes, width: M26SnapshotCatalog.width, height: M26SnapshotCatalog.height, to: url)
             manifest.append([
                 "index": shot.index,
                 "id": shot.id,
@@ -1189,10 +1189,10 @@ func main() {
             }
         }
         let manifestData = try JSONSerialization.data(withJSONObject: [
-            "version": M25Version.marketing,
-            "build": M25Version.build,
-            "width": M25SnapshotCatalog.width,
-            "height": M25SnapshotCatalog.height,
+            "version": M26Version.marketing,
+            "build": M26Version.build,
+            "width": M26SnapshotCatalog.width,
+            "height": M26SnapshotCatalog.height,
             "count": manifest.count,
             "shots": manifest
         ], options: [.prettyPrinted, .sortedKeys])

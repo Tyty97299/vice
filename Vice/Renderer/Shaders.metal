@@ -283,6 +283,18 @@ static float3 evaluateSky(float3 dir, float time, constant FrameUniforms &frame)
     color += frame.hazeColor.rgb * pow(sunDot, 5.0) * 0.28 * sunIntensity * sunVisibility;
     color += frame.hazeColor.rgb * pow(sunDot, 42.0) * 0.60 * sunIntensity * sunVisibility;
     color += frame.hazeColor.rgb * pow(sunDot, 180.0) * 0.85 * sunIntensity * (0.35 + 0.65 * sunVisibility);
+    // M26: soft warm sun halo and horizon haze. Keep in lockstep with
+    // M26LightingRules.sunHaloStrength and horizonHazeStrength.
+    float m26Halo = pow(sunDot, 6.0) * 0.26 + pow(sunDot, 36.0) * 0.42 + pow(sunDot, 140.0) * 0.55;
+    float3 m26HaloColor = mix(frame.hazeColor.rgb, frame.sunLowColor.rgb, 0.35);
+    color += m26HaloColor * m26Halo * 0.55 * sunIntensity * sunVisibility * (0.55 + 0.45 * m17Glow);
+    float m26HorizonHaze = exp(-abs(y - 0.020) * 18.0);
+    color = mix(color, mix(frame.hazeColor.rgb, frame.sunLowColor.rgb, 0.25),
+                0.20 * m26HorizonHaze * (0.55 + 0.45 * m17Twilight));
+    // M26: warm city glow along the horizon at night.
+    float m26CityGlow = smoothstep(0.35, 0.85, frame.cycleParams.x) * exp(-abs(y) * 10.0)
+        * smoothstep(-0.02, 0.16, y);
+    color += float3(0.34, 0.21, 0.13) * m26CityGlow * 0.16;
     // M17 low sun glow along the horizon at dawn and dusk.
     float m17SunHorizon = pow(saturate(1.0 - y), 5.0) * m17Twilight * saturate(0.35 + 0.65 * sunVisibility);
     color += frame.sunLowColor.rgb * m17SunHorizon * 0.26 * m17Glow;
@@ -316,7 +328,7 @@ static float3 evaluateSky(float3 dir, float time, constant FrameUniforms &frame)
 
     // Stars, two scales, only on clear nights: clouds and rain hide them.
     float starClear = (1.0 - smoothstep(0.15, 0.62, cloudCover)) * (1.0 - smoothstep(0.05, 0.35, rainAmt));
-    float starAmount = frame.skyParams.y * smoothstep(0.35, 0.80, frame.cycleParams.x) * starClear;
+    float starAmount = frame.skyParams.y * smoothstep(0.35, 0.80, frame.cycleParams.x) * starClear * 1.35;
     if (starAmount > 0.001 && y > 0.02) {
         float3 star = float3(0.0);
         for (int layer = 0; layer < 2; ++layer) {
@@ -808,8 +820,10 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         float falloff = pow(saturate(1.0 - poolR), 2.2);
         float strength = max(in.params.z, 0.0);
         float3 asphalt = float3(0.030, 0.033, 0.040);
-        float3 poolColor = mix(asphalt, baseColor * 1.35, falloff);
-        float3 poolLit = poolColor * (0.30 + 0.70 * falloff) * strength * poolGate;
+        // M26: warmer, slightly stronger streetlight pool with a soft core.
+        float3 poolColor = mix(asphalt, baseColor * 1.45, falloff);
+        float3 poolLit = poolColor * (0.34 + 0.78 * falloff) * strength * poolGate;
+        poolLit *= float3(1.08, 0.98, 0.86);
         SceneOut poolOut;
         poolOut.color = float4(poolLit, 0.0);
         poolOut.mask = float4(0.0);
@@ -867,6 +881,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             // M24: dark worn asphalt, mostly the packed road albedo.
             baseColor = mix(baseColor, roadAlbedo * 0.80, 0.92);
             baseColor *= 0.86 + 0.24 * roadNR.a;
+            // M26: night roads are darker and less blue than the M25 moon fill.
+            float m26RoadNight = smoothstep(0.12, 0.55, night);
+            baseColor *= mix(float3(1.0), float3(0.72, 0.76, 0.84), m26RoadNight);
             normal = normalize(normal + float3(roadN.x, 0.0, roadN.y) * m23.pbrParams.x);
             roughness = clamp(mix(roughness, roadRough, 0.85), 0.05, 1.0);
         }
@@ -882,8 +899,24 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         metallic = isWater ? 0.0 : 0.0;
         roughness = isWater ? 0.035 : clamp(mix(roadRough, 0.035, puddle) + (detailRough - 0.5) * 0.22 * (1.0 - puddle), 0.03, 1.0);
         if (isWater) {
+            // M26 water: shallow turquoise near shore, deep blue offshore,
+            // animated white foam edge, wave normal detail and golden-hour
+            // sun glitter. Keep colours in lockstep with M26MaterialRules.
             float shore = saturate((in.worldPosition.z + 652.0) / 100.0);
-            baseColor = mix(float3(0.010, 0.040, 0.070), float3(0.020, 0.075, 0.105), shore);
+            float3 deepWater = float3(0.010, 0.045, 0.085);
+            float3 shallowWater = float3(0.055, 0.42, 0.40);
+            baseColor = mix(deepWater, shallowWater, smoothstep(0.55, 1.0, shore));
+            float foamPhase = 0.5 + 0.5 * sin(time * 0.55 + in.worldPosition.x * 0.35);
+            float foamEdge = smoothstep(0.90, 0.985, shore + 0.03 * foamPhase);
+            float foamBand = smoothstep(0.86, 0.94, shore) * (1.0 - smoothstep(0.94, 1.0, shore));
+            float foam = saturate(foamEdge * 0.85 + foamBand * 0.35 * foamPhase);
+            baseColor = mix(baseColor, float3(0.86, 0.94, 0.94), foam);
+            float waveA = fbmNoise(in.worldPosition.xz * 0.42 + float2(time * 0.18, 0.0));
+            float waveB = fbmNoise(in.worldPosition.xz * 0.95 - float2(0.0, time * 0.22));
+            normal = normalize(normal + float3((waveA - 0.5) * 0.22, 0.0, (waveB - 0.5) * 0.22));
+            float3 waterR = reflect(-viewDir, normal);
+            float waterGlint = pow(saturate(dot(waterR, sunDir)), 48.0);
+            baseColor += frame.sunHighColor.rgb * waterGlint * 0.22 * (1.0 - night);
         } else {
             // Dry asphalt is lighter and matte; rain darkens it further and
             // puddles turn into dark mirrors. Wetness carries a neon tint at
@@ -894,7 +927,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             baseColor *= mix(1.0, 0.42, puddle);
             baseColor += float3(0.004, 0.005, 0.007) * (1.0 - puddle);
             baseColor += float3(0.085, 0.040, 0.105) * night * puddle
-                       * (0.5 + 0.5 * weatherWet + 0.25 * rainAmt) * m17Glow;
+                       * (0.5 + 0.5 * weatherWet + 0.25 * rainAmt) * m17Glow * 0.65;
         }
         // Recompute view-dependent values with the rippled normal.
         NdotV = saturate(dot(normal, viewDir));
@@ -966,8 +999,10 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         if (faceMask > 0.5) {
             constexpr sampler faceSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(8));
             float3 faceColor = m25FaceAtlas.sample(faceSampler, in.uv).rgb;
-            // M25: face atlas blends softly with the warm skin tone.
-            baseColor = mix(baseColor, faceColor * float3(1.03, 0.99, 0.94), 0.92);
+            // M26: redrawn face atlas with white sclera, dark iris, upper lid,
+            // brows, nose shading and defined lips. Keep in lockstep with
+            // M26MaterialRules.faceAtlasMix.
+            baseColor = mix(baseColor, faceColor * float3(1.04, 0.99, 0.93), 0.98);
         }
         baseColor = mix(baseColor, cAlb * in.color * 1.25, 0.28 * (1.0 - faceMask));
         normal = normalize(normal + T * cN.x * m23.pbrParams.w * 0.45 * (1.0 - 0.80 * faceMask) + B * cN.y * m23.pbrParams.w * 0.45 * (1.0 - 0.80 * faceMask));
@@ -991,6 +1026,10 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         roughness = 0.58;
         ao = 1.0;
         emissiveStrength = max(in.params.z, 0.0) * 0.55;
+        // M26: readable sign glow at night without white clipping.
+        float m26SignGate = smoothstep(0.08, 0.42, night);
+        baseColor += sprite.rgb * in.color * (0.10 + 0.22 * m26SignGate);
+        emissiveStrength = min(emissiveStrength + 0.22 * m26SignGate, 1.05);
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
     }
@@ -1017,11 +1056,11 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         ao = atlasORM.r;
         metallic = mix(0.04, atlasORM.b, 0.50);
         roughness = clamp(mix(roughness, atlasORM.g, 0.60) + 0.10 * grime, 0.12, 0.95);
-        float signEmissive = max(in.params.z, 0.0);
+        float signEmissive = min(max(in.params.z, 0.0), 0.85);
         if (signEmissive > 0.02) {
             float gate = smoothstep(0.08, 0.42, night);
-            baseColor += sprite.rgb * signEmissive * (0.14 + 0.86 * gate);
-            baseColor += atlasGlow * signEmissive * (0.20 + 0.80 * gate) * 1.35;
+            baseColor += sprite.rgb * signEmissive * (0.14 + 0.72 * gate);
+            baseColor += atlasGlow * signEmissive * (0.20 + 0.80 * gate) * 0.90;
         }
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
@@ -1046,7 +1085,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         ao = mix(1.0, pORM.r, atlasMask);
         metallic = mix(metallic, pORM.b, atlasMask);
         roughness = clamp(mix(roughness, pORM.g, atlasMask * 0.60) + (wear - 0.5) * 0.04 * atlasMask, 0.08, 1.0);
-        float propGlow = max(in.params.z, 0.0);
+        float propGlow = min(max(in.params.z, 0.0), 0.80);
         if (propGlow > 0.02) {
             float gate = smoothstep(0.08, 0.42, night);
             baseColor += mix(float3(0.0), sprite.rgb * in.color, atlasMask) * propGlow * (0.18 + 0.82 * gate);
@@ -1085,9 +1124,12 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float2 cell = floor(tile);
             float2 f = fract(tile);
             float2 edge = min(f, 1.0 - f);
-            float joint = smoothstep(0.0, 0.035, min(edge.x, edge.y));
+            float joint = smoothstep(0.0, 0.050, min(edge.x, edge.y));
             float tone = hash21(cell + float2(3.1, 7.7));
             float m25Warm = fbmNoise(wp.xz * 0.55 + float2(1.7, 4.3));
+            // M26: stains, repair patches and deeper expansion joints.
+            float m26Stain = smoothstep(0.55, 0.85, fbmNoise(wp.xz * 0.90 + float2(7.0, 2.0)));
+            float m26Patch = smoothstep(0.62, 0.70, fbmNoise(wp.xz * 0.35 + float2(11.0, 5.0)));
             // M21 sidewalk PBR: worn slabs, cracks and stains.
             constexpr sampler m21WalkSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat, max_anisotropy(8));
             float2 walkUV = wp.xz * 0.50;
@@ -1095,24 +1137,32 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float4 walkNR = m21SidewalkNormalRough.sample(m21WalkSampler, walkUV);
             float3 walkN = walkNR.xyz * 2.0 - 1.0;
             float3 walkORM = m23SidewalkORM.sample(m21WalkSampler, walkUV).rgb;
-            // M24: concrete/tan terrazzo sidewalk with subtle slab tone.
-            // M25: warmer, less uniform sidewalk with subtle joints and per-tile variation.
-            baseColor = mix(baseColor, walkAlbedo * float3(1.08, 1.01, 0.92), 0.88);
-            baseColor *= (0.92 + 0.13 * tone) * (0.86 + 0.14 * joint) * (0.94 + 0.10 * m25Warm);
+            // M26: warm grey sidewalk about 20-25% darker than M25, with
+            // stains, repair patches and deeper expansion joints.
+            baseColor = mix(baseColor, walkAlbedo * float3(0.86, 0.82, 0.75), 0.90);
+            baseColor *= (0.88 + 0.12 * tone) * (0.62 + 0.38 * joint) * (0.90 + 0.12 * m25Warm);
+            baseColor *= 1.0 - 0.22 * m26Stain;
+            baseColor *= mix(1.0, 0.86, m26Patch);
             normal = normalize(normal + float3(walkN.x, 0.0, walkN.y) * m23.pbrParams.y * 0.75);
             ao = walkORM.r;
             metallic = walkORM.b;
             roughness = clamp(mix(walkORM.g, walkNR.b, 0.25) + (tone - 0.5) * 0.12, 0.20, 1.0);
         } else if (materialFlag > 10.5 && materialFlag < 11.5) {
-            // M25: fbm dune ripple and grain replace the horizontal sine banding.
+            // M26: dune undulation, footprints, ripples and a dark wet band
+            // along the shoreline.
             float dune = fbmNoise(wp.xz * 0.18 + float2(3.1, 7.7));
             float ripple = fbmNoise(wp.xz * 0.55 + float2(dune * 2.3, 1.9)) * 2.0 - 1.0;
             float grain = hash21(floor(wp.xz * 14.0 + wp.y * 2.0));
-            // M24: warm beige sand with soft dune ripple and grain.
+            float footprint = smoothstep(0.72, 0.80, fbmNoise(wp.xz * 1.70 + float2(13.0, 4.0)));
+            float wetBand = smoothstep(548.0, 551.4, -wp.z);
             baseColor = mix(baseColor, float3(0.58, 0.46, 0.30), 0.35);
             baseColor *= 0.91 + 0.07 * ripple + 0.07 * grain;
             baseColor *= 0.94 + 0.10 * dune;
-            normal = normalize(normal + float3((fbmNoise(wp.xz * 0.9 + 1.0) - 0.5) * 0.16, 0.0, (fbmNoise(wp.xz * 0.9 + 5.0) - 0.5) * 0.16));
+            baseColor *= 1.0 - 0.16 * footprint;
+            baseColor *= mix(1.0, 0.62, wetBand);
+            baseColor = mix(baseColor, float3(0.30, 0.27, 0.22), wetBand * 0.35);
+            roughness = clamp(roughness - 0.25 * wetBand, 0.15, 1.0);
+            normal = normalize(normal + float3((fbmNoise(wp.xz * 0.9 + 1.0) - 0.5) * 0.30, 0.0, (fbmNoise(wp.xz * 0.9 + 5.0) - 0.5) * 0.30));
         } else if (materialFlag > 11.5) {
             float2 tile = wp.xz / 2.2;
             float2 cell = floor(tile);
@@ -1396,11 +1446,12 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float hemisphere = N.y * 0.5 + 0.5;
     float3 fill = mix(frame.groundAmbient.rgb, frame.skyAmbient.rgb, hemisphere) * diffuseColor * 0.30;
     indirect += fill * (1.0 - 0.65 * envEnabled);
-    // M24 moonlit ambient: lifts night streets and unlit facades so lamps and
-    // lit windows read against a readable city instead of pure black.
+    // M26 cool blue night ambient: stronger than M24 so unlit facades, props
+    // and pedestrians stay readable against the night sky. Keep in lockstep
+    // with M26MaterialRules.nightAmbient and nightAmbientStrength.
     float m24NightFill = smoothstep(0.12, 0.55, frame.cycleParams.x);
-    float3 m24MoonFill = float3(0.17, 0.23, 0.42) * diffuseColor * (0.42 + 0.38 * hemisphere);
-    indirect += m24MoonFill * m24NightFill;
+    float3 m26NightFill = float3(0.16, 0.24, 0.46) * diffuseColor * (0.55 + 0.45 * hemisphere) * 0.78;
+    indirect += m26NightFill * m24NightFill;
     // M25: warm street-lamp fill keeps pedestrians readable at night.
     float m25CharFill = (materialFlag > 12.5 && materialFlag < 16.5) ? 1.0 : 0.0;
     indirect += diffuseColor * float3(0.42, 0.34, 0.28) * 0.55 * m24NightFill * m25CharFill;
@@ -1438,12 +1489,27 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float m24NeonBoost = (materialFlag > 16.5 && materialFlag < 17.5) ? (1.0 - 0.40 * m24Night) : 1.0;
     float m24WindowBoost = 1.0 + 0.22 * m24Night * m24LitWindow;
     if (m24Storefront > 0.5) {
-        baseColor = mix(baseColor, float3(1.0, 0.74, 0.44), 0.50 * m24Night);
-        emissiveStrength *= 0.85 - 0.30 * m24Night;
+        // M26: warm shop interior glow, restrained so the glass and interior
+        // silhouettes stay visible instead of clipping to white.
+        baseColor = mix(baseColor, float3(1.0, 0.74, 0.44), 0.36 * m24Night);
+        emissiveStrength *= 0.95 - 0.12 * m24Night;
     } else if (m24ShopSign > 0.5) {
-        emissiveStrength *= 1.0 - 0.45 * m24Night;
+        emissiveStrength *= 1.0 - 0.15 * m24Night;
     }
     emissiveStrength *= m21Glow * m21LampBoost * m21HeadlightBoost * m24LampBoost * m24NeonBoost * m24WindowBoost;
+    // M26 emissive caps: storefronts, shop signs, lit windows, sign atlas and
+    // lamps/headlights stay below white clip. Keep in lockstep with
+    // M26MaterialRules.cappedEmissive.
+    if (materialFlag > 2.5 && materialFlag < 3.5) {
+        float m26Cap = (emissiveStrength >= 1.5) ? 1.05 : 0.78;
+        emissiveStrength = min(emissiveStrength, m26Cap);
+    } else if (materialFlag > 7.5 && materialFlag < 8.5) {
+        emissiveStrength = min(emissiveStrength, 0.72);
+    } else if (materialFlag > 27.5 && materialFlag < 28.5) {
+        emissiveStrength = min(emissiveStrength, 1.05);
+    } else if (materialFlag < 0.5 && emissiveStrength > 5.0) {
+        emissiveStrength = min(emissiveStrength, 2.80);
+    }
     direct += baseColor * emissiveStrength * emissiveGate * m17EmissiveBoost;
 
     // M24: shaded facade sides sit darker than sunlit faces.
