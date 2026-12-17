@@ -977,7 +977,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float foamPhase = 0.5 + 0.5 * sin(time * 0.55 + in.worldPosition.x * 0.18);
             float foamLace = fbmNoise(in.worldPosition.xz * float2(2.2, 3.2) + float2(time * 0.06, -time * 0.12));
             float foamLace2 = fbmNoise(in.worldPosition.xz * float2(5.5, 7.0) + float2(-time * 0.05, time * 0.08));
+            float foamLace3 = fbmNoise(in.worldPosition.xz * float2(11.0, 14.0) + float2(time * 0.04, time * 0.07));
             float foamMask = smoothstep(0.44, 0.56, foamLace) * smoothstep(0.40, 0.54, foamLace2);
+            foamMask *= 1.0 - 0.55 * smoothstep(0.55, 0.68, foamLace3);
             // Seaward distance in metres from the shared curved waterline.
             float seaDist = (-552.0 + m28ShoreOffset) - in.worldPosition.z;
             float edgeN = seaDist + 0.08 * (foamPhase - 0.5) + 0.12 * (foamLace - 0.5);
@@ -988,7 +990,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float foamRaw = foamEdge * (0.18 + 0.72 * foamMask)
                 + foamTrail * (0.10 + 0.55 * foamMask) + foamSoft + swash * 0.85;
             float foam = smoothstep(0.08, 0.72, foamRaw);
-            baseColor = mix(baseColor, float3(0.90, 0.95, 0.95), foam * 0.88);
+            baseColor = mix(baseColor, float3(0.90, 0.95, 0.95), foam * 0.82);
             float waveA = fbmNoise(in.worldPosition.xz * 0.16 + float2(time * 0.09, 0.0));
             float waveB = fbmNoise(in.worldPosition.xz * 0.33 - float2(0.0, time * 0.10));
             float waveFade = 1.0 - smoothstep(0.82, 1.0, shore);
@@ -1254,7 +1256,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             // M28: the wet band is a narrow strip 0...2 m landward of the
             // curved waterline, so dry sand stays pale and the edge reads dark.
             float wetDist = wp.z - m28SandShoreZ;
-            float wetBand = smoothstep(0.0, 0.06, wetDist) * (1.0 - smoothstep(1.3, 2.4, wetDist));
+            float wetBand = 1.0 - smoothstep(1.3, 2.4, wetDist);
             float dryTint = smoothstep(1.8, 2.6, wetDist);
             baseColor = mix(baseColor, float3(0.72, 0.62, 0.45), 0.58);
             baseColor *= 0.95 + 0.07 * drift + 0.015 * ripple + 0.010 * grain;
@@ -1849,10 +1851,10 @@ kernel void ssaoKernel(texture2d<float, access::sample> depthTex [[texture(0)]],
     float intensity = max(u.params0.z, 0.01);
     int sampleCount = clamp(int(u.params0.w), 1, 32);
 
-    // M28: a hashed rotation breaks the coherent row beat that the old
-    // interleaved gradient noise left as fixed horizontal bands in the AO.
-    float noise = hash21(float2(float(gid.x), float(gid.y)) + 0.5);
-    float noiseAngle = noise * 6.2831853;
+    // M28: no per-pixel rotation. Any fixed screen-space noise field leaves
+    // row-coherent bands after the small bilateral blur; the fixed spiral
+    // below is smooth and the wider blur removes its residual pattern.
+    float noiseAngle = 0.0;
 
     float3 upAxis = abs(normal.z) < 0.99 ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
     float3 tangent = normalize(cross(upAxis, normal));
@@ -1936,11 +1938,13 @@ kernel void ssaoBlurKernel(texture2d<float, access::sample> aoTex [[texture(0)]]
 
     float sum = 0.0;
     float weightSum = 0.0;
-    for (int dy = -1; dy <= 1; ++dy) {
-        for (int dx = -1; dx <= 1; ++dx) {
+    // M28: 5x5 bilateral blur smooths the fixed spiral pattern without
+    // crossing depth edges.
+    for (int dy = -2; dy <= 2; ++dy) {
+        for (int dx = -2; dx <= 2; ++dx) {
             float2 neighborUV = uv + float2(float(dx), float(dy)) * aoPixel;
             float neighborLinear = linearizeSceneDepth(depthTex.sample(depthSampler, neighborUV).r, u.params1.x, u.params1.y);
-            float spatial = (dx == 0 && dy == 0) ? 1.0 : ((dx == 0 || dy == 0) ? 0.5 : 0.25);
+            float spatial = 1.0 / (1.0 + float(dx * dx + dy * dy));
             float range = exp(-abs(neighborLinear - centerLinear) * sigma);
             float weight = spatial * range;
             sum += aoTex.sample(linearSampler, neighborUV).r * weight;
