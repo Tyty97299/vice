@@ -23,13 +23,16 @@ jobs:
           set -euo pipefail
           python3 Tools/check_changelog.py
           python3 -m py_compile Tools/generate_m25_assets.py Tools/generate_m22_assets.py Tools/generate_m23_assets.py Tools/check_changelog.py Tools/make_m23_contact_sheet.py
+          rm -rf Tools/__pycache__
           git diff --check
       - name: Commit and push
         run: |
           set -euo pipefail
           rm -f .github/m25_patch_*.b64 .github/m25_apply.py
+          rm -rf Tools/__pycache__
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
+          git status --short | head -60
           git commit -m 'Apply M25 visual polish patch [skip ci]'
           git push origin main
