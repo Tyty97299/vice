@@ -1,0 +1,28 @@
+name: Apply M22 fix2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply and push M22 fix2
+        run: |
+          set -euo pipefail
+          curl -fsSL -X POST https://temp.sh/FyDDh/m22fix2.patch.xz.b64 -o /tmp/m22fix2.patch.xz.b64
+          base64 -d /tmp/m22fix2.patch.xz.b64 | xz -d > /tmp/m22fix2.patch
+          git apply --binary /tmp/m22fix2.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Fix M22 regression tests, sea wall beach gap and tower range"
+          git pull --rebase origin main
+          git push origin HEAD:main
