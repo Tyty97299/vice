@@ -95,73 +95,10 @@ extension MeshBuilder {
     }
 
     mutating func addM22PalmTall() {
-        let trunkDark = SIMD3<Float>(0.17, 0.105, 0.068)
-        let trunkLight = SIMD3<Float>(0.27, 0.175, 0.112)
-        let trunkParams = SIMD4<Float>(0.0, 0.88, 0.0, 0.0)
-        let height: Float = 9.6
-        var previous = SIMD3<Float>(0, 0, 0)
-        var previousRadius: Float = 0.30
-        for segment in 1...6 {
-            let t = Float(segment) / 6.0
-            let top = SIMD3<Float>(0.35 * sinf(t * 2.0) * t * t, height * t, 0.22 * cosf(t * 1.7) * t * t)
-            let topRadius = 0.28 * (1.0 - t * 0.42)
-            addTrunkSegment(
-                bottom: previous, top: top,
-                radiusBottom: previousRadius, radiusTop: topRadius,
-                sides: 7, color: segment % 2 == 0 ? trunkDark : trunkLight,
-                params: trunkParams
-            )
-            previous = top
-            previousRadius = topRadius
-        }
-        let crown = previous + SIMD3<Float>(0, 0.18, 0)
-        // Original M22 bark panel wrapped around the lower trunk.
-        let bark = M22AssetCatalog.cellRect(0)
-        let barkParams = MeshBuilder.m22Params(metallic: 0.0, roughness: 0.86, emissive: 0.0)
-        for sideIndex in 0..<4 {
-            let a = Float(sideIndex) * (Float.pi * 0.5)
-            let n = SIMD3<Float>(cosf(a), 0.0, sinf(a))
-            let side = SIMD3<Float>(-sinf(a), 0.0, cosf(a))
-            let base = n * 0.31
-            let top = n * 0.25 + SIMD3<Float>(0, 1.8, 0)
-            addAtlasQuad(
-                base - side * 0.24, base + side * 0.24,
-                top + side * 0.20, top - side * 0.20,
-                normal: n, color: SIMD3<Float>(1, 1, 1), params: barkParams,
-                uv0: SIMD2<Float>(bark.u0, bark.v1), uv1: SIMD2<Float>(bark.u1, bark.v1),
-                uv2: SIMD2<Float>(bark.u1, bark.v0), uv3: SIMD2<Float>(bark.u0, bark.v0)
-            )
-        }
-        // Original M22 frond cards plus simple geometry fronds.
-        let frondRect = M22AssetCatalog.cellRect(1)
-        let frondParams = MeshBuilder.m22Params(metallic: 0.0, roughness: 0.64, emissive: 0.0)
-        for card in 0..<4 {
-            let angle = Float(card) * (Float.pi * 0.5) + 0.35
-            let dir = SIMD3<Float>(cosf(angle), 0.0, sinf(angle))
-            let side = SIMD3<Float>(-sinf(angle), 0.0, cosf(angle))
-            let outer = crown + dir * 3.5 + SIMD3<Float>(0, -0.55, 0)
-            addAtlasQuad(
-                crown + side * 0.18, crown - side * 0.18,
-                outer - side * 1.05, outer + side * 1.05,
-                normal: SIMD3<Float>(0, 1, 0), color: SIMD3<Float>(1, 1, 1), params: frondParams,
-                uv0: SIMD2<Float>(frondRect.u0, frondRect.v1), uv1: SIMD2<Float>(frondRect.u1, frondRect.v1),
-                uv2: SIMD2<Float>(frondRect.u1, frondRect.v0), uv3: SIMD2<Float>(frondRect.u0, frondRect.v0)
-            )
-        }
-        let green = SIMD3<Float>(0.07, 0.30, 0.105)
-        for frond in 0..<6 {
-            let angle = Float(frond) * (2.0 * Float.pi / 6.0) + 0.9
-            let dir = SIMD3<Float>(cosf(angle), 0.0, sinf(angle))
-            let side = SIMD3<Float>(-sinf(angle), 0.0, cosf(angle))
-            let mid = crown + dir * 1.9 + SIMD3<Float>(0, 0.45, 0)
-            let end = crown + dir * 3.8 + SIMD3<Float>(0, -1.05, 0)
-            addQuad(mid - side * 0.42, mid + side * 0.42, end + side * 0.06, end - side * 0.06,
-                    normal: SIMD3<Float>(0, 1, 0), color: green,
-                    params: SIMD4<Float>(0.0, 0.64, 0.6, 9.0))
-            addQuad(crown - side * 0.12, crown + side * 0.12, mid + side * 0.42, mid - side * 0.42,
-                    normal: SIMD3<Float>(0, 1, 0), color: green * 0.88,
-                    params: SIMD4<Float>(0.0, 0.64, 0.3, 9.0))
-        }
+        // M24: the tall palm shares the leaflet-frond and bark-panel builder
+        // with addPalm so both palms have green alpha-shaped leaflets and
+        // real bark instead of white frond cards and striped trunks.
+        addPalm(base: SIMD3<Float>(0.0, 0.0, 0.0), height: 9.6, seed: 2.4)
     }
 
     // MARK: - Lamps
@@ -171,7 +108,7 @@ extension MeshBuilder {
         let params = SIMD4<Float>(0.82, 0.30, 0.0, 0.0)
         addPrism(sides: 5, radiusBottom: 0.14, radiusTop: 0.06, yBottom: 0, yTop: 4.4, color: pole, params: params)
         addBox(center: SIMD3<Float>(0, 4.62, 0), size: SIMD3<Float>(0.34, 0.42, 0.34),
-               color: SIMD3<Float>(1.0, 0.60, 0.24), params: SIMD4<Float>(0.0, 0.3, 9.0, 0.0))
+               color: SIMD3<Float>(1.0, 0.56, 0.22), params: SIMD4<Float>(0.0, 0.3, 6.2, 0.0))
         addBox(center: SIMD3<Float>(0, 4.88, 0), size: SIMD3<Float>(0.46, 0.10, 0.46), color: pole, params: params)
     }
 
@@ -180,7 +117,7 @@ extension MeshBuilder {
         let params = SIMD4<Float>(0.82, 0.30, 0.0, 0.0)
         addPrism(sides: 4, radiusBottom: 0.10, radiusTop: 0.05, yBottom: 0, yTop: 4.45, color: pole, params: params)
         addBox(center: SIMD3<Float>(0, 4.62, 0), size: SIMD3<Float>(0.32, 0.38, 0.32),
-               color: SIMD3<Float>(1.0, 0.56, 0.22), params: SIMD4<Float>(0.0, 0.32, 7.0, 0.0))
+               color: SIMD3<Float>(1.0, 0.54, 0.20), params: SIMD4<Float>(0.0, 0.32, 5.4, 0.0))
     }
 
     mutating func addM22PromenadeLamp() {
@@ -194,8 +131,8 @@ extension MeshBuilder {
         ], ringCount: 8, color: iron, params: ironParams)
         addPlateRing(radius: 0.20, y: 3.84, color: SIMD3<Float>(0.28, 0.30, 0.32))
         addEllipsoid(center: SIMD3<Float>(0, 4.12, 0), radii: SIMD3<Float>(0.33, 0.38, 0.33),
-                     rings: 6, sectors: 12, color: SIMD3<Float>(1.0, 0.72, 0.40),
-                     params: SIMD4<Float>(0.0, 0.30, 9.0, 0.0))
+                     rings: 6, sectors: 12, color: SIMD3<Float>(1.0, 0.58, 0.24),
+                     params: SIMD4<Float>(0.0, 0.30, 6.2, 0.0))
         addPrism(sides: 8, radiusBottom: 0.24, radiusTop: 0.05, yBottom: 4.46, yTop: 4.62, color: iron, params: ironParams)
     }
 
@@ -213,7 +150,7 @@ extension MeshBuilder {
         addRoundedBox(center: SIMD3<Float>(0, 5.42, 2.25), size: SIMD3<Float>(0.38, 0.16, 0.72), roundness: 0.5,
                       color: metal, params: metalParams)
         addBox(center: SIMD3<Float>(0, 5.31, 2.25), size: SIMD3<Float>(0.30, 0.05, 0.55),
-               color: SIMD3<Float>(1.0, 0.70, 0.36), params: SIMD4<Float>(0.0, 0.3, 9.5, 0.0))
+               color: SIMD3<Float>(1.0, 0.56, 0.22), params: SIMD4<Float>(0.0, 0.3, 6.4, 0.0))
     }
 
     private mutating func addPlateRing(radius: Float, y: Float, color: SIMD3<Float>) {

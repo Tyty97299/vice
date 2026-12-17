@@ -531,40 +531,42 @@ extension MeshBuilder {
         var leatherParams = SIMD4<Float>(0.0, 0.60, 0.0, 0.0)
         var exponent: Float = 0.60
         switch kind {
+        // M24: richer, darker paints with glossy clearcoat-friendly metallic
+        // and roughness so cars reflect the sky instead of reading as pastel.
         case .coupe:
             bottom = 0.29; lowerH = 0.50
-            paint = SIMD3<Float>(0.72, 0.075, 0.045); paintParams = SIMD4<Float>(0.58, 0.18, 0.0, 0.0)
-            paintDark = SIMD3<Float>(0.12, 0.025, 0.020); paintDarkParams = SIMD4<Float>(0.35, 0.30, 0.0, 0.0)
+            paint = SIMD3<Float>(0.58, 0.045, 0.030); paintParams = SIMD4<Float>(0.62, 0.16, 0.0, 0.0)
+            paintDark = SIMD3<Float>(0.10, 0.018, 0.014); paintDarkParams = SIMD4<Float>(0.35, 0.28, 0.0, 0.0)
             leather = SIMD3<Float>(0.16, 0.085, 0.060)
         case .sedan:
             bottom = 0.31; lowerH = 0.55
-            paint = SIMD3<Float>(0.055, 0.17, 0.34); paintParams = SIMD4<Float>(0.52, 0.22, 0.0, 0.0)
-            paintDark = SIMD3<Float>(0.03, 0.08, 0.15)
+            paint = SIMD3<Float>(0.025, 0.085, 0.22); paintParams = SIMD4<Float>(0.58, 0.18, 0.0, 0.0)
+            paintDark = SIMD3<Float>(0.015, 0.045, 0.11)
             leather = SIMD3<Float>(0.50, 0.36, 0.22); leatherParams = SIMD4<Float>(0.0, 0.56, 0.0, 0.0)
         case .pickup:
             bottom = 0.37; lowerH = 0.67; exponent = 0.52
-            paint = SIMD3<Float>(0.60, 0.47, 0.26); paintParams = SIMD4<Float>(0.22, 0.46, 0.0, 0.0)
-            paintDark = SIMD3<Float>(0.20, 0.15, 0.09); paintDarkParams = SIMD4<Float>(0.15, 0.58, 0.0, 0.0)
+            paint = SIMD3<Float>(0.36, 0.25, 0.12); paintParams = SIMD4<Float>(0.50, 0.22, 0.0, 0.0)
+            paintDark = SIMD3<Float>(0.14, 0.10, 0.055); paintDarkParams = SIMD4<Float>(0.25, 0.42, 0.0, 0.0)
             leather = SIMD3<Float>(0.20, 0.15, 0.11)
         case .convertible:
             bottom = 0.30; lowerH = 0.47
-            paint = SIMD3<Float>(0.045, 0.54, 0.53); paintParams = SIMD4<Float>(0.40, 0.22, 0.0, 0.0)
-            paintDark = SIMD3<Float>(0.025, 0.28, 0.28)
+            paint = SIMD3<Float>(0.020, 0.36, 0.38); paintParams = SIMD4<Float>(0.48, 0.18, 0.0, 0.0)
+            paintDark = SIMD3<Float>(0.012, 0.19, 0.20)
             leather = SIMD3<Float>(0.68, 0.50, 0.32); leatherParams = SIMD4<Float>(0.0, 0.52, 0.0, 0.0)
         case .muscle:
             bottom = 0.29; lowerH = 0.53
-            paint = SIMD3<Float>(0.86, 0.30, 0.035); paintParams = SIMD4<Float>(0.62, 0.16, 0.0, 0.0)
-            paintDark = SIMD3<Float>(0.14, 0.045, 0.015); paintDarkParams = SIMD4<Float>(0.35, 0.28, 0.0, 0.0)
+            paint = SIMD3<Float>(0.78, 0.22, 0.025); paintParams = SIMD4<Float>(0.64, 0.15, 0.0, 0.0)
+            paintDark = SIMD3<Float>(0.12, 0.035, 0.012); paintDarkParams = SIMD4<Float>(0.35, 0.28, 0.0, 0.0)
             leather = SIMD3<Float>(0.10, 0.085, 0.075)
         case .taxi:
             bottom = 0.31; lowerH = 0.55
-            paint = SIMD3<Float>(0.93, 0.67, 0.055); paintParams = SIMD4<Float>(0.50, 0.20, 0.0, 0.0)
-            paintDark = SIMD3<Float>(0.20, 0.13, 0.015); paintDarkParams = SIMD4<Float>(0.30, 0.32, 0.0, 0.0)
+            paint = SIMD3<Float>(0.82, 0.52, 0.04); paintParams = SIMD4<Float>(0.52, 0.18, 0.0, 0.0)
+            paintDark = SIMD3<Float>(0.18, 0.11, 0.012); paintDarkParams = SIMD4<Float>(0.30, 0.30, 0.0, 0.0)
             leather = SIMD3<Float>(0.18, 0.16, 0.14); leatherParams = SIMD4<Float>(0.0, 0.60, 0.0, 0.0)
         case .van:
             bottom = 0.34; lowerH = 0.72; exponent = 0.50
-            paint = SIMD3<Float>(0.57, 0.62, 0.67); paintParams = SIMD4<Float>(0.28, 0.42, 0.0, 0.0)
-            paintDark = SIMD3<Float>(0.27, 0.31, 0.36); paintDarkParams = SIMD4<Float>(0.24, 0.48, 0.0, 0.0)
+            paint = SIMD3<Float>(0.16, 0.19, 0.24); paintParams = SIMD4<Float>(0.46, 0.22, 0.0, 0.0)
+            paintDark = SIMD3<Float>(0.08, 0.095, 0.12); paintDarkParams = SIMD4<Float>(0.24, 0.42, 0.0, 0.0)
             leather = SIMD3<Float>(0.16, 0.16, 0.17); leatherParams = SIMD4<Float>(0.0, 0.58, 0.0, 0.0)
         case .police:
             bottom = 0.31; lowerH = 0.55
@@ -573,11 +575,13 @@ extension MeshBuilder {
             leather = SIMD3<Float>(0.045, 0.045, 0.050); leatherParams = SIMD4<Float>(0.0, 0.66, 0.0, 0.0)
         case .buggy:
             bottom = 0.36; lowerH = 0.48; exponent = 0.55
-            paint = SIMD3<Float>(0.93, 0.50, 0.045); paintParams = SIMD4<Float>(0.34, 0.34, 0.0, 0.0)
+            paint = SIMD3<Float>(0.80, 0.40, 0.03); paintParams = SIMD4<Float>(0.42, 0.26, 0.0, 0.0)
             paintDark = SIMD3<Float>(0.10, 0.09, 0.08); paintDarkParams = SIMD4<Float>(0.16, 0.55, 0.0, 0.0)
             leather = SIMD3<Float>(0.12, 0.11, 0.10); leatherParams = SIMD4<Float>(0.0, 0.56, 0.0, 0.0)
         case .motorcycle:
             bottom = 0.30; lowerH = 0.40
+            paint = SIMD3<Float>(0.58, 0.045, 0.030); paintParams = SIMD4<Float>(0.62, 0.16, 0.0, 0.0)
+            paintDark = SIMD3<Float>(0.10, 0.018, 0.014); paintDarkParams = SIMD4<Float>(0.35, 0.28, 0.0, 0.0)
         }
         if livery == .police {
             // Black-and-white police livery: gloss black hull with white roof
@@ -594,7 +598,8 @@ extension MeshBuilder {
         let chromeParams = SIMD4<Float>(0.95, 0.10, 0.0, 0.0)
         let dark = SIMD3<Float>(0.028, 0.031, 0.036)
         let darkParams = SIMD4<Float>(0.15, 0.62, 0.0, 0.0)
-        let glass = SIMD3<Float>(0.022, 0.036, 0.052)
+        // M24: darker, richer tinted glass.
+        let glass = SIMD3<Float>(0.012, 0.020, 0.030)
         let glassParams = SIMD4<Float>(0.88, 0.05, 0.0, 8.0)
         let trim = kind == .sedan ? chrome : paintDark
         let trimParams = kind == .sedan ? chromeParams : paintDarkParams
@@ -679,10 +684,12 @@ extension MeshBuilder {
                 size: SIMD3<Float>(0.38, 0.18, 0.06), roundness: 0.55,
                 color: chrome * 0.82, params: chromeParams
             )
+            // M24: warm emissive headlight lens and red taillight lens. Both
+            // are flag 8 and gated by night so they glow and bloom after dark.
             addRoundedBox(
                 center: SIMD3<Float>(lampX, def.headlightY, L - 0.188),
                 size: SIMD3<Float>(0.32, 0.135, 0.070), roundness: 0.60,
-                color: SIMD3<Float>(0.50, 0.56, 0.60), params: SIMD4<Float>(0.60, 0.08, 0.0, 8.0)
+                color: SIMD3<Float>(1.0, 0.92, 0.78), params: SIMD4<Float>(0.10, 0.12, 2.4, 8.0)
             )
             addRoundedBox(
                 center: SIMD3<Float>(lampX, def.taillightY, -(L - 0.210)),
@@ -692,7 +699,7 @@ extension MeshBuilder {
             addRoundedBox(
                 center: SIMD3<Float>(lampX, def.taillightY, -(L - 0.186)),
                 size: SIMD3<Float>(0.39, 0.120, 0.070), roundness: 0.60,
-                color: SIMD3<Float>(0.34, 0.025, 0.025), params: SIMD4<Float>(0.30, 0.16, 0.0, 8.0)
+                color: SIMD3<Float>(0.85, 0.06, 0.04), params: SIMD4<Float>(0.10, 0.14, 1.8, 8.0)
             )
         }
 

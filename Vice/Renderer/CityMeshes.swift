@@ -375,10 +375,12 @@ extension MeshBuilder {
     }
 
     mutating func addCityCourtyard() {
+        // M24: flag 23 marks the courtyard lawn so the shader never maps the
+        // world atlas checkerboard onto it.
         addFlatQuad(
             x0: -11.0, x1: 11.0, zNear: 11.0, zFar: -11.0, y: 0.012,
             color: SIMD3<Float>(0.07, 0.20, 0.11),
-            params: SIMD4<Float>(0.0, 0.85, 0.0, 0.0)
+            params: SIMD4<Float>(0.0, 0.85, 0.0, 23.0)
         )
     }
 

@@ -5344,6 +5344,15 @@ final class Renderer {
             rain: ws.rainIntensity,
             quality: settings.quality
         )
+        // M24: thin far-only fog, stronger SSAO and contact shadows, lower
+        // bloom threshold. Shared with the snapshot harness.
+        let m24Light = M24LightingRules.lighting(
+            timeOfDay: timeOfDay,
+            nightFactor: nightFactor,
+            sunElevation: m17SunElevation,
+            rain: ws.rainIntensity,
+            quality: settings.quality
+        )
         if let def = interiorWorld.activeDefinition {
             // M12: each room lights itself from its own ceiling lamp colour.
             keyLit = def.lightColor * def.lightStrength
@@ -5357,10 +5366,11 @@ final class Renderer {
             rimLit = sky.rimColor * dim
             skyAmbLit = sky.skyAmbient * (1.0 - 0.26 * overcast) + SIMD3<Float>(0.08, 0.10, 0.16) * flash
             groundAmbLit = sky.groundAmbient * (1.0 - 0.20 * overcast)
-            // M23 golden-hour and night fog: warm low-sun haze, cool night
-            // mist, thicker in rain, with a small overcast tint.
-            fogLit = m23Light.fogColor + (fogOvercast - m23Light.fogColor) * (overcast * 0.22)
-            fogDensity = m23Light.fogDensity * (1.0 + ws.fogBoost * 0.45) * m17Sky.hazeScale
+            // M24 golden-hour and night fog: thin far-only aerial haze,
+            // warm at golden hour, dark blue at night, a little thicker in
+            // rain, with a small overcast tint.
+            fogLit = m24Light.fogColor + (fogOvercast - m24Light.fogColor) * (overcast * 0.22)
+            fogDensity = m24Light.fogDensity * (1.0 + ws.fogBoost * 0.45) * m17Sky.hazeScale
         }
 
         let m14SunElevation = m17SunElevation
@@ -5413,7 +5423,7 @@ final class Renderer {
             sky.fogHeightFalloff,
             settings.quality.tier == .high ? m14Grade.reflectionBoost : 0.0,
             Float(settings.debugView.rawValue),
-            M23LightingRules.ssaoIndirectStrength
+            M24LightingRules.ssaoIndirectStrength
         )
         let m15MiddleTint = SIMD3<Float>(repeating: 1.0) + (m15Tint.horizonTint - SIMD3<Float>(repeating: 1.0)) * 0.35
         frameUniforms.skyHorizonColor = SIMD4<Float>(sky.horizonColor * m15Tint.horizonTint, 1.0)
@@ -5431,9 +5441,15 @@ final class Renderer {
         let bloomScale = M16PerformanceGuard.bloomIntensityScale(
             quality: settings.quality, enabled: settings.bloomEnabled
         )
+        // M24: the saved threshold slider keeps its range, shifted so the
+        // default 1.05 lands on the M24 threshold of 0.85.
+        let m24BloomThreshold = min(
+            max(M24LightingRules.bloomThreshold + (settings.bloomThreshold - 1.05), RenderSettings.bloomThresholdRange.lowerBound),
+            RenderSettings.bloomThresholdRange.upperBound
+        )
         frameUniforms.bloomParams = SIMD4<Float>(
             sky.bloomIntensity * m15Tint.bloomBoost * bloomScale * m21Light.bloomScale,
-            m23Light.bloomThreshold,
+            m24BloomThreshold,
             m14Grade.warmth,
             m14Grade.filmic
         )
@@ -5493,10 +5509,10 @@ final class Renderer {
             M23MaterialRules.characterNormalStrength
         )
         m23Uniforms.contactParams = SIMD4<Float>(
-            m23Light.contactShadowStrength,
-            M23LightingRules.contactShadowRadius,
-            M23LightingRules.contactShadowHeight,
-            M23LightingRules.ssaoIndirectStrength
+            m24Light.contactShadowStrength,
+            M24LightingRules.contactShadowRadius,
+            M24LightingRules.contactShadowHeight,
+            M24LightingRules.ssaoIndirectStrength
         )
         // M23: capture the current sky before the scene pass so IBL and
         // reflections sample this frame's golden-hour or night environment.
@@ -5880,11 +5896,12 @@ final class Renderer {
         ssaoUniforms.view = viewMatrix
         ssaoUniforms.projection = projectionMatrix
         ssaoUniforms.invProjection = invProjection
+        // M24: wider, stronger SSAO kernel. Supersedes M23LightingRules.ssaoSamples.
         ssaoUniforms.params0 = SIMD4<Float>(
-            M23LightingRules.ssaoRadius,
-            M23LightingRules.ssaoBias,
-            max(settings.ssaoIntensity, M23LightingRules.ssaoIntensity),
-            Float(M23LightingRules.ssaoSamples(for: settings.quality))
+            M24LightingRules.ssaoRadius,
+            M24LightingRules.ssaoBias,
+            max(settings.ssaoIntensity, M24LightingRules.ssaoIntensity),
+            Float(M24LightingRules.ssaoSamples(for: settings.quality))
         )
         ssaoUniforms.params1 = SIMD4<Float>(
             Float(renderWidth), Float(renderHeight), Float(halfWidth), Float(halfHeight)
@@ -5944,7 +5961,7 @@ final class Renderer {
                 uniforms.params0 = SIMD4<Float>(
                     1.0 / Float(max(source.width, 1)),
                     1.0 / Float(max(source.height, 1)),
-                    settings.bloomThreshold,
+                    m24BloomThreshold,
                     level == 0 ? 1.0 : 0.0
                 )
                 uniforms.params1 = SIMD4<Float>(0.0, 0.0, 0.0, 0.0)

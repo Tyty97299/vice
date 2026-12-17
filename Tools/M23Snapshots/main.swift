@@ -4,11 +4,17 @@ import Metal
 import MetalKit
 import simd
 
-// M23 offscreen snapshot harness. Renders the 108-shot M23SnapshotCatalog with
-// the real game shaders (sky, meshFragment, SSAO, env capture, ACES tone map)
-// into 1280x720 PNGs. Run from the repo root:
+// M24 offscreen snapshot harness. Renders the 154-shot M24SnapshotCatalog
+// through the same passes the iPhone app runs: cascaded shadows, M23 sky
+// environment capture, HDR scene with the real M21/M22/M23 textures, SSR or
+// cubemap reflections with denoise, SSAO + blur, bloom chain, auto exposure
+// and the ACES tone map. Keeps the M23SnapshotCatalog, M23TextureLibrary,
+// M23EnvironmentCapture, meshFragment, toneMapFragment and M23Snapshots
+// tokens for the M23 self-test.
+// Run from the repo root:
 //   /tmp/m23-snapshots --metallib /tmp/Shaders.metallib --out /tmp/m23-shots
-// Add --probe to render only the first shot and exit.
+// Add --probe to render only the first shot and exit. Add --only <text> to
+// render matching shots, --quality low|high to override, --limit N to cap.
 
 enum RendererError: LocalizedError {
     case functionMissing(String)
@@ -36,7 +42,7 @@ final class M23SnapshotRenderer {
     let queue: MTLCommandQueue
     let width: Int
     let height: Int
-    let assetsDir: URL
+    let root: URL
     let loader: MTKTextureLoader
 
     let sceneDirect: MTLTexture
@@ -47,29 +53,53 @@ final class M23SnapshotRenderer {
     let ssaoBlur: MTLTexture
     let outputTexture: MTLTexture
     let readbackBuffer: MTLBuffer
-    let dummyShadow: MTLTexture
-    let dummyDetail: MTLTexture
-    let dummyBloom: MTLTexture
-    let dummyExposure: MTLTexture
-    let dummyReflection: MTLTexture
+    let detailTexture: MTLTexture
+
+    let shadowTextures: [MTLTexture]
+    let reflectionHighRaw: MTLTexture
+    let reflectionHighBlur: MTLTexture
+    let reflectionLowRaw: MTLTexture
+    let reflectionLowBlur: MTLTexture
+    let bloomDown: [MTLTexture]
+    let bloomUp: [MTLTexture]
+    let exposureA: MTLTexture
+    let exposureB: MTLTexture
+    let exposureSeedBuffer: MTLBuffer
+    let telemetryBuffer: MTLBuffer
 
     let skyPipeline: MTLRenderPipelineState
     let meshPipeline: MTLRenderPipelineState
     let skinnedPipeline: MTLRenderPipelineState
     let toneMapPipeline: MTLRenderPipelineState
+    let cityShadowPipeline: MTLRenderPipelineState
+    let skinnedShadowPipeline: MTLRenderPipelineState
+    let rainPipeline: MTLRenderPipelineState
     let ssaoPipeline: MTLComputePipelineState
     let ssaoBlurPipeline: MTLComputePipelineState
+    let bloomDownsamplePipeline: MTLComputePipelineState
+    let bloomUpsamplePipeline: MTLComputePipelineState
+    let autoExposurePipeline: MTLComputePipelineState
+    let reflectionSSRPipeline: MTLComputePipelineState
+    let reflectionCubemapPipeline: MTLComputePipelineState
+    let reflectionDenoisePipeline: MTLComputePipelineState
     let skyDepthState: MTLDepthStencilState
     let meshDepthState: MTLDepthStencilState
+    let shadowDepthState: MTLDepthStencilState
+    let rainDepthState: MTLDepthStencilState
     let environment: M23EnvironmentCapture
-    let textures: M23TextureSet
+    let m21High: M21TextureSet
+    let m21Low: M21TextureSet
+    let m23High: M23TextureSet
+    let m23Low: M23TextureSet
+    let m22High: MTLTexture
+    let m22Low: MTLTexture
     let prototypeMeshes: [HarnessMesh?]
     let skinnedMeshes: [HarnessMesh?]
 
-    init(device: MTLDevice, library: MTLLibrary, assetsDir: URL, width: Int, height: Int) throws {
+    init(device: MTLDevice, library: MTLLibrary, root: URL, width: Int, height: Int) throws {
         self.device = device
         self.library = library
-        self.assetsDir = assetsDir
+        self.root = root
         self.width = width
         self.height = height
         let textureLoader = MTKTextureLoader(device: device)
@@ -94,69 +124,80 @@ final class M23SnapshotRenderer {
         self.sceneMask = try makeTarget(.r8Unorm, width, height, usage: [.renderTarget, .shaderRead], storage: .private, label: "Scene Mask")
         self.sceneIndirect = try makeTarget(.rgba16Float, width, height, usage: [.renderTarget, .shaderRead], storage: .private, label: "Scene Indirect")
         self.depthTexture = try makeTarget(.depth32Float, width, height, usage: [.renderTarget, .shaderRead], storage: .private, label: "Scene Depth")
-        self.ssaoRaw = try makeTarget(.r8Unorm, max(1, width / 2), max(1, height / 2), usage: [.shaderRead, .shaderWrite], storage: .private, label: "SSAO Raw")
-        self.ssaoBlur = try makeTarget(.r8Unorm, max(1, width / 2), max(1, height / 2), usage: [.shaderRead, .shaderWrite], storage: .private, label: "SSAO Blur")
+        let halfW = max(1, width / 2)
+        let halfH = max(1, height / 2)
+        self.ssaoRaw = try makeTarget(.r8Unorm, halfW, halfH, usage: [.shaderRead, .shaderWrite], storage: .private, label: "SSAO Raw")
+        self.ssaoBlur = try makeTarget(.r8Unorm, halfW, halfH, usage: [.shaderRead, .shaderWrite], storage: .private, label: "SSAO Blur")
         self.outputTexture = try makeTarget(.rgba8Unorm_srgb, width, height, usage: [.renderTarget, .shaderRead], storage: .private, label: "Snapshot Output")
         guard let readback = device.makeBuffer(length: width * height * 4, options: .storageModeShared) else {
             throw RendererError.targetAllocationFailed("readback buffer")
         }
         self.readbackBuffer = readback
 
-        func makeDummy(_ format: MTLPixelFormat, bytes: [UInt8], label: String) throws -> MTLTexture {
-            let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: 1, height: 1, mipmapped: false)
-            desc.usage = [.shaderRead]
-            desc.storageMode = .shared
-            guard let tex = device.makeTexture(descriptor: desc) else {
-                throw RendererError.targetAllocationFailed(label)
-            }
-            var copy = bytes
-            let rowBytes: Int
-            switch format {
-            case .depth32Float: rowBytes = 4
-            case .rgba16Float: rowBytes = 8
-            case .r8Unorm: rowBytes = 1
-            default: rowBytes = 4
-            }
-            tex.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &copy, bytesPerRow: rowBytes)
-            tex.label = label
-            return tex
+        // Detail texture: same generator the app uses.
+        let detailSize = M9DetailTexture.defaultSize
+        let detailPixels = M9DetailTexture.generateRGBA(size: detailSize)
+        let detailDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: detailSize, height: detailSize, mipmapped: false)
+        detailDesc.usage = [.shaderRead]
+        detailDesc.storageMode = .shared
+        guard let detail = device.makeTexture(descriptor: detailDesc) else {
+            throw RendererError.targetAllocationFailed("detail texture")
         }
-        func makeDummyDepth(_ format: MTLPixelFormat, label: String) throws -> MTLTexture {
-            // Depth textures cannot use shared or managed storage on Apple and
-            // paravirtual Metal devices, so clear the dummy map in a tiny private pass.
-            let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: 1, height: 1, mipmapped: false)
-            desc.usage = [.shaderRead, .renderTarget]
-            desc.storageMode = .private
-            guard let tex = device.makeTexture(descriptor: desc) else {
-                throw RendererError.targetAllocationFailed(label)
+        detailPixels.withUnsafeBytes { raw in
+            if let base = raw.baseAddress {
+                detail.replace(region: MTLRegionMake2D(0, 0, detailSize, detailSize), mipmapLevel: 0, withBytes: base, bytesPerRow: detailSize * 4)
             }
-            tex.label = label
-            guard let cb = queue.makeCommandBuffer() else {
-                throw RendererError.targetAllocationFailed("Dummy Shadow command buffer")
-            }
-            let pass = MTLRenderPassDescriptor()
-            pass.depthAttachment.texture = tex
-            pass.depthAttachment.loadAction = .clear
-            pass.depthAttachment.storeAction = .store
-            pass.depthAttachment.clearDepth = 1.0
-            guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else {
-                throw RendererError.targetAllocationFailed("Dummy Shadow encoder")
-            }
-            enc.endEncoding()
-            cb.commit()
-            cb.waitUntilCompleted()
-            if let error = cb.error {
-                throw RendererError.pipelineFailed("Dummy Shadow clear: \(error.localizedDescription)")
-            }
-            return tex
         }
-        self.dummyShadow = try makeDummyDepth(.depth32Float, label: "Dummy Shadow")
-        self.dummyDetail = try makeDummy(.rgba8Unorm, bytes: [128, 128, 255, 255], label: "Dummy Detail")
-        self.dummyBloom = try makeDummy(.rgba16Float, bytes: [0, 0, 0, 0, 0, 0, 0, 0], label: "Dummy Bloom")
-        self.dummyExposure = try makeDummy(.rgba16Float, bytes: [0x00, 0x3C, 0x00, 0x00, 0, 0, 0, 0], label: "Dummy Exposure")
-        self.dummyReflection = try makeDummy(.rgba16Float, bytes: [0, 0, 0, 0, 0, 0, 0, 0], label: "Dummy Reflection")
+        detail.label = "M9 Detail"
+        self.detailTexture = detail
 
-        func makeRenderPipeline(_ label: String, _ vertex: String, _ fragment: String, color: MTLPixelFormat, depth: MTLPixelFormat?, mask: MTLPixelFormat?, indirect: MTLPixelFormat?) throws -> MTLRenderPipelineState {
+        // Shadow cascades: High [2048, 1536, 1024], Low [1024, 1024].
+        var shadows: [MTLTexture] = []
+        for (i, size) in [2048, 1536, 1024].enumerated() {
+            shadows.append(try makeTarget(.depth32Float, size, size, usage: [.renderTarget, .shaderRead], storage: .private, label: "Shadow Cascade \(i)"))
+        }
+        self.shadowTextures = shadows
+
+        // Reflection targets: High SSR half res, Low cubemap quarter res.
+        let reflHighW = max(1, width / 2)
+        let reflHighH = max(1, height / 2)
+        let reflLowW = max(1, width / 4)
+        let reflLowH = max(1, height / 4)
+        self.reflectionHighRaw = try makeTarget(.rgba16Float, reflHighW, reflHighH, usage: [.shaderRead, .shaderWrite], storage: .private, label: "Reflection High Raw")
+        self.reflectionHighBlur = try makeTarget(.rgba16Float, reflHighW, reflHighH, usage: [.shaderRead, .shaderWrite], storage: .private, label: "Reflection High Blur")
+        self.reflectionLowRaw = try makeTarget(.rgba16Float, reflLowW, reflLowH, usage: [.shaderRead, .shaderWrite], storage: .private, label: "Reflection Low Raw")
+        self.reflectionLowBlur = try makeTarget(.rgba16Float, reflLowW, reflLowH, usage: [.shaderRead, .shaderWrite], storage: .private, label: "Reflection Low Blur")
+
+        // Bloom chain: 6 down levels and 5 up levels from half resolution.
+        var downs: [MTLTexture] = []
+        var ups: [MTLTexture] = []
+        var bw = max(1, width / 2)
+        var bh = max(1, height / 2)
+        for level in 0..<6 {
+            downs.append(try makeTarget(.rgba16Float, bw, bh, usage: [.shaderRead, .shaderWrite], storage: .private, label: "Bloom Down \(level)"))
+            if level > 0 {
+                let prevW = max(1, downs[level - 1].width)
+                let prevH = max(1, downs[level - 1].height)
+                ups.append(try makeTarget(.rgba16Float, prevW, prevH, usage: [.shaderRead, .shaderWrite], storage: .private, label: "Bloom Up \(level - 1)"))
+            }
+            bw = max(1, bw / 2)
+            bh = max(1, bh / 2)
+        }
+        self.bloomDown = downs
+        self.bloomUp = ups
+
+        // Auto exposure ping-pong textures (1x1 float, private) plus a shared
+        // seed buffer and telemetry buffer.
+        self.exposureA = try makeTarget(.rgba32Float, 1, 1, usage: [.shaderRead, .shaderWrite], storage: .private, label: "Exposure A")
+        self.exposureB = try makeTarget(.rgba32Float, 1, 1, usage: [.shaderRead, .shaderWrite], storage: .private, label: "Exposure B")
+        guard let seed = device.makeBuffer(length: 4, options: .storageModeShared),
+              let telemetry = device.makeBuffer(length: 16, options: .storageModeShared) else {
+            throw RendererError.targetAllocationFailed("exposure buffers")
+        }
+        self.exposureSeedBuffer = seed
+        self.telemetryBuffer = telemetry
+
+        func makeRenderPipeline(_ label: String, _ vertex: String, _ fragment: String, color: MTLPixelFormat, depth: MTLPixelFormat?, mask: MTLPixelFormat?, indirect: MTLPixelFormat?, additive: Bool = false) throws -> MTLRenderPipelineState {
             guard let vf = library.makeFunction(name: vertex) else { throw RendererError.functionMissing(vertex) }
             guard let ff = library.makeFunction(name: fragment) else { throw RendererError.functionMissing(fragment) }
             let desc = MTLRenderPipelineDescriptor()
@@ -167,6 +208,33 @@ final class M23SnapshotRenderer {
             if let mask = mask { desc.colorAttachments[1].pixelFormat = mask }
             if let indirect = indirect { desc.colorAttachments[2].pixelFormat = indirect }
             if let depth = depth { desc.depthAttachmentPixelFormat = depth }
+            if additive {
+                desc.colorAttachments[0].isBlendingEnabled = true
+                desc.colorAttachments[0].rgbBlendOperation = .add
+                desc.colorAttachments[0].alphaBlendOperation = .add
+                desc.colorAttachments[0].sourceRGBBlendFactor = .one
+                desc.colorAttachments[0].destinationRGBBlendFactor = .one
+                desc.colorAttachments[0].sourceAlphaBlendFactor = .zero
+                desc.colorAttachments[0].destinationAlphaBlendFactor = .one
+                if mask != nil {
+                    desc.colorAttachments[1].isBlendingEnabled = true
+                    desc.colorAttachments[1].rgbBlendOperation = .add
+                    desc.colorAttachments[1].alphaBlendOperation = .add
+                    desc.colorAttachments[1].sourceRGBBlendFactor = .zero
+                    desc.colorAttachments[1].destinationRGBBlendFactor = .one
+                    desc.colorAttachments[1].sourceAlphaBlendFactor = .zero
+                    desc.colorAttachments[1].destinationAlphaBlendFactor = .one
+                }
+                if indirect != nil {
+                    desc.colorAttachments[2].isBlendingEnabled = true
+                    desc.colorAttachments[2].rgbBlendOperation = .add
+                    desc.colorAttachments[2].alphaBlendOperation = .add
+                    desc.colorAttachments[2].sourceRGBBlendFactor = .zero
+                    desc.colorAttachments[2].destinationRGBBlendFactor = .one
+                    desc.colorAttachments[2].sourceAlphaBlendFactor = .zero
+                    desc.colorAttachments[2].destinationAlphaBlendFactor = .one
+                }
+            }
             do {
                 return try device.makeRenderPipelineState(descriptor: desc)
             } catch {
@@ -174,10 +242,27 @@ final class M23SnapshotRenderer {
             }
         }
 
-        self.skyPipeline = try makeRenderPipeline("M23 Sky", "skyVertex", "skyFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float)
-        self.meshPipeline = try makeRenderPipeline("M23 Mesh", "cityVertex", "meshFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float)
-        self.skinnedPipeline = try makeRenderPipeline("M23 Skinned", "skinnedVertex", "meshFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float)
-        self.toneMapPipeline = try makeRenderPipeline("M23 Tone Map", "toneMapVertex", "toneMapFragment", color: .rgba8Unorm_srgb, depth: nil, mask: nil, indirect: nil)
+        func makeDepthOnlyPipeline(_ label: String, _ vertex: String) throws -> MTLRenderPipelineState {
+            guard let vf = library.makeFunction(name: vertex) else { throw RendererError.functionMissing(vertex) }
+            let desc = MTLRenderPipelineDescriptor()
+            desc.label = label
+            desc.vertexFunction = vf
+            desc.fragmentFunction = nil
+            desc.depthAttachmentPixelFormat = .depth32Float
+            do {
+                return try device.makeRenderPipelineState(descriptor: desc)
+            } catch {
+                throw RendererError.pipelineFailed("\(label): \(error.localizedDescription)")
+            }
+        }
+
+        self.skyPipeline = try makeRenderPipeline("M24 Sky", "skyVertex", "skyFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float)
+        self.meshPipeline = try makeRenderPipeline("M24 Mesh", "cityVertex", "meshFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float)
+        self.skinnedPipeline = try makeRenderPipeline("M24 Skinned", "skinnedVertex", "meshFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float)
+        self.toneMapPipeline = try makeRenderPipeline("M24 Tone Map", "toneMapVertex", "toneMapFragment", color: .rgba8Unorm_srgb, depth: nil, mask: nil, indirect: nil)
+        self.cityShadowPipeline = try makeDepthOnlyPipeline("M24 City Shadow", "cityShadowVertex")
+        self.skinnedShadowPipeline = try makeDepthOnlyPipeline("M24 Skinned Shadow", "skinnedShadowVertex")
+        self.rainPipeline = try makeRenderPipeline("M24 Rain", "rainVertex", "rainFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float, additive: true)
 
         func makeCompute(_ name: String) throws -> MTLComputePipelineState {
             guard let fn = library.makeFunction(name: name) else { throw RendererError.functionMissing(name) }
@@ -189,6 +274,12 @@ final class M23SnapshotRenderer {
         }
         self.ssaoPipeline = try makeCompute("ssaoKernel")
         self.ssaoBlurPipeline = try makeCompute("ssaoBlurKernel")
+        self.bloomDownsamplePipeline = try makeCompute("bloomDownsample")
+        self.bloomUpsamplePipeline = try makeCompute("bloomUpsample")
+        self.autoExposurePipeline = try makeCompute("autoExposureKernel")
+        self.reflectionSSRPipeline = try makeCompute("reflectionSSRKernel")
+        self.reflectionCubemapPipeline = try makeCompute("reflectionCubemapKernel")
+        self.reflectionDenoisePipeline = try makeCompute("reflectionDenoiseKernel")
 
         func makeDepthState(_ label: String, compare: MTLCompareFunction, write: Bool) throws -> MTLDepthStencilState {
             let desc = MTLDepthStencilDescriptor()
@@ -200,36 +291,63 @@ final class M23SnapshotRenderer {
             }
             return state
         }
-        self.skyDepthState = try makeDepthState("M23 Sky Depth", compare: .always, write: false)
-        self.meshDepthState = try makeDepthState("M23 Mesh Depth", compare: .less, write: true)
+        self.skyDepthState = try makeDepthState("M24 Sky Depth", compare: .always, write: false)
+        self.meshDepthState = try makeDepthState("M24 Mesh Depth", compare: .less, write: true)
+        self.shadowDepthState = try makeDepthState("M24 Shadow Depth", compare: .less, write: true)
+        self.rainDepthState = try makeDepthState("M24 Rain Depth", compare: .lessEqual, write: false)
         self.environment = try M23EnvironmentCapture(device: device, library: library, quality: .high)
 
-        func loadTexture(_ name: String, _ kind: M23AssetKind) throws -> MTLTexture {
-            let url = assetsDir.appendingPathComponent(name + ".png")
+        func loadPNG(_ folder: String, _ name: String, srgb: Bool, mips: Bool) throws -> MTLTexture {
+            let url = root.appendingPathComponent(folder).appendingPathComponent(name + ".png")
             guard FileManager.default.fileExists(atPath: url.path) else {
-                throw RendererError.targetAllocationFailed("missing source PNG \(name)")
+                throw RendererError.targetAllocationFailed("missing source PNG \(folder)/\(name).png")
             }
-            let options = M23TextureLibrary.options(srgb: M23TextureRules.isSRGB(kind), generateMipmaps: true)
+            let options = M23TextureLibrary.options(srgb: srgb, generateMipmaps: mips)
             do {
                 return try textureLoader.newTexture(URL: url, options: options)
             } catch {
                 throw RendererError.targetAllocationFailed("texture \(name): \(error.localizedDescription)")
             }
         }
-        self.textures = M23TextureSet(
-            worldAlbedo: try loadTexture(M23AssetCatalog.worldAtlasName(for: .high), .worldAlbedo),
-            worldNormal: try loadTexture(M23AssetCatalog.worldNormalAssetName(for: .high), .worldNormal),
-            worldORM: try loadTexture(M23AssetCatalog.worldORMAssetName(for: .high), .worldORM),
-            roadORM: try loadTexture(M23AssetCatalog.roadORMAssetName(for: .high), .roadORM),
-            sidewalkORM: try loadTexture(M23AssetCatalog.sidewalkORMAssetName(for: .high), .sidewalkORM),
-            carPaintORM: try loadTexture(M23AssetCatalog.carPaintORMName, .carPaintORM),
-            propsNormal: try loadTexture(M23AssetCatalog.propsNormalAssetName(for: .high), .propsNormal),
-            propsORM: try loadTexture(M23AssetCatalog.propsORMAssetName(for: .high), .propsORM),
-            characterAlbedo: try loadTexture(M23AssetCatalog.characterAlbedoName, .characterAlbedo),
-            characterNormal: try loadTexture(M23AssetCatalog.characterNormalName, .characterNormal),
-            characterORM: try loadTexture(M23AssetCatalog.characterORMName, .characterORM),
-            atlasORM: try loadTexture(M23AssetCatalog.atlasORMAssetName(for: .high), .atlasORM)
-        )
+        func loadM21(_ quality: GraphicsQuality) throws -> M21TextureSet {
+            let folder = "Vice/M21Assets/source"
+            return M21TextureSet(
+                worldAtlas: try loadPNG(folder, M21AssetCatalog.atlasAssetName(for: quality), srgb: true, mips: true),
+                atlasNormalRough: try loadPNG(folder, M21AssetCatalog.normalRoughAssetName(for: quality), srgb: false, mips: true),
+                atlasEmissive: try loadPNG(folder, M21AssetCatalog.emissiveAssetName(for: quality), srgb: true, mips: true),
+                roadAlbedo: try loadPNG(folder, M21AssetCatalog.roadAlbedoAssetName(for: quality), srgb: true, mips: true),
+                roadNormalRough: try loadPNG(folder, M21AssetCatalog.roadNormalRoughAssetName(for: quality), srgb: false, mips: true),
+                sidewalkAlbedo: try loadPNG(folder, M21AssetCatalog.sidewalkAlbedoAssetName(for: quality), srgb: true, mips: true),
+                sidewalkNormalRough: try loadPNG(folder, M21AssetCatalog.sidewalkNormalRoughAssetName(for: quality), srgb: false, mips: true),
+                carPaintNormalRough: try loadPNG(folder, M21AssetCatalog.carPaintNormalRoughName, srgb: false, mips: true)
+            )
+        }
+        func loadM23(_ quality: GraphicsQuality) throws -> M23TextureSet {
+            let folder = "Vice/M23Assets/source"
+            func tex(_ name: String, _ kind: M23AssetKind) throws -> MTLTexture {
+                try loadPNG(folder, name, srgb: M23TextureRules.isSRGB(kind), mips: M23TextureRules.usesMipmaps(kind))
+            }
+            return M23TextureSet(
+                worldAlbedo: try tex(M23AssetCatalog.worldAtlasName(for: quality), .worldAlbedo),
+                worldNormal: try tex(M23AssetCatalog.worldNormalAssetName(for: quality), .worldNormal),
+                worldORM: try tex(M23AssetCatalog.worldORMAssetName(for: quality), .worldORM),
+                roadORM: try tex(M23AssetCatalog.roadORMAssetName(for: quality), .roadORM),
+                sidewalkORM: try tex(M23AssetCatalog.sidewalkORMAssetName(for: quality), .sidewalkORM),
+                carPaintORM: try tex(M23AssetCatalog.carPaintORMName, .carPaintORM),
+                propsNormal: try tex(M23AssetCatalog.propsNormalAssetName(for: quality), .propsNormal),
+                propsORM: try tex(M23AssetCatalog.propsORMAssetName(for: quality), .propsORM),
+                characterAlbedo: try tex(M23AssetCatalog.characterAlbedoName, .characterAlbedo),
+                characterNormal: try tex(M23AssetCatalog.characterNormalName, .characterNormal),
+                characterORM: try tex(M23AssetCatalog.characterORMName, .characterORM),
+                atlasORM: try tex(M23AssetCatalog.atlasORMAssetName(for: quality), .atlasORM)
+            )
+        }
+        self.m21High = try loadM21(.high)
+        self.m21Low = try loadM21(.low)
+        self.m23High = try loadM23(.high)
+        self.m23Low = try loadM23(.low)
+        self.m22High = try loadPNG("Vice/M22Assets/source", M22AssetCatalog.propsAtlasName(for: .high), srgb: true, mips: true)
+        self.m22Low = try loadPNG("Vice/M22Assets/source", M22AssetCatalog.propsAtlasName(for: .low), srgb: true, mips: true)
 
         func makeMesh(_ data: MeshData) -> HarnessMesh? {
             guard !data.vertices.isEmpty, !data.indices.isEmpty else { return nil }
@@ -265,7 +383,22 @@ final class M23SnapshotRenderer {
         self.skinnedMeshes = builtSkin
     }
 
-    func render(shot: M23SnapshotShot, elapsed: Float) throws -> [UInt8] {
+    private func seedExposure(_ value: Float, texture: MTLTexture, commandBuffer: MTLCommandBuffer) {
+        let pointer = exposureSeedBuffer.contents().bindMemory(to: Float.self, capacity: 1)
+        pointer[0] = value
+        guard let blit = commandBuffer.makeBlitCommandEncoder() else { return }
+        blit.label = "Seed Exposure"
+        blit.copy(
+            from: exposureSeedBuffer, sourceOffset: 0,
+            sourceBytesPerRow: 4, sourceBytesPerImage: 4,
+            sourceSize: MTLSize(width: 1, height: 1, depth: 1),
+            to: texture, destinationSlice: 0, destinationLevel: 0,
+            destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0)
+        )
+        blit.endEncoding()
+    }
+
+    func render(shot: M24SnapshotShot, quality: GraphicsQuality, debugView: Int, elapsed: Float) throws -> [UInt8] {
         let aspect = Float(width) / Float(max(height, 1))
         let eye = shot.camera
         let target = shot.target
@@ -273,18 +406,60 @@ final class M23SnapshotRenderer {
         let right = simd_normalize(simd_cross(forward, SIMD3<Float>(0, 1, 0)))
         let up = simd_cross(right, forward)
         let view = makeLookAt(eye: eye, target: target, up: SIMD3<Float>(0, 1, 0))
-        let projection = makePerspective(fovYRadians: shot.fovDegrees * Float.pi / 180.0, aspect: aspect, nearZ: 0.1, farZ: 900.0)
+        let fovY = shot.fovDegrees * Float.pi / 180.0
+        let projection = makePerspective(fovYRadians: fovY, aspect: aspect, nearZ: 0.1, farZ: 900.0)
         let viewProjection = projection * view
         let invViewProjection = simd_inverse(viewProjection)
         let invProjection = simd_inverse(projection)
 
-        let sky = DayNightCycle.state(atTime: shot.timeOfDay)
+        // Same sky, weather, lighting and grade inputs as Renderer.swift.
+        let timeOfDay = shot.timeOfDay
+        let night = DayNightCycle.nightFactor(atTime: timeOfDay)
+        let sunElev = DayNightCycle.sunElevation(atTime: timeOfDay)
+        let rain = shot.rain
+        let wetness = rain * 0.85
+        let cloudCover = rain * 0.5
+        let sky = DayNightCycle.state(atTime: timeOfDay)
         let keyDirection = simd_normalize(sky.keyDirection)
         let sunDirection = simd_normalize(sky.sunDirection)
-        let m23Light = M23LightingRules.lighting(
-            timeOfDay: shot.timeOfDay, nightFactor: shot.nightFactor,
-            sunElevation: shot.sunElevation, rain: shot.rain, quality: .high
+        let m17Sky = M17SkyWeatherRules.look(
+            timeOfDay: timeOfDay, nightFactor: night, sunElevation: sunElev,
+            cloudCover: cloudCover, rain: rain, wetness: wetness, wind: 1.0
         )
+        let overcast = min(max(cloudCover * 0.42, 0.0), 1.0)
+        let dim = 1.0 - 0.42 * overcast
+        let fogOvercast = SIMD3<Float>(0.30, 0.34, 0.43)
+        let keyLit = sky.keyColor * dim
+        let rimLit = sky.rimColor * dim
+        let skyAmbLit = sky.skyAmbient * (1.0 - 0.26 * overcast)
+        let groundAmbLit = sky.groundAmbient * (1.0 - 0.20 * overcast)
+        let m23Light = M23LightingRules.lighting(
+            timeOfDay: timeOfDay, nightFactor: night, sunElevation: sunElev, rain: rain, quality: quality
+        )
+        let m24Light = M24LightingRules.lighting(
+            timeOfDay: timeOfDay, nightFactor: night, sunElevation: sunElev, rain: rain, quality: quality
+        )
+        let fogLit = m24Light.fogColor + (fogOvercast - m24Light.fogColor) * (overcast * 0.22)
+        let fogDensity = m24Light.fogDensity * m17Sky.hazeScale
+        let m15Sunset = max(0.0, 1.0 - abs(sunElev) * 2.2)
+        let m14Grade = M14LookGrade.grade(timeOfDay: timeOfDay, nightFactor: night, sunset: m15Sunset)
+        let m15Tint = M15LookRules.tint(timeOfDay: timeOfDay, nightFactor: night, sunset: m15Sunset, housing: quality)
+        let m21Light = M21LightingRules.lighting(timeOfDay: timeOfDay, nightFactor: night, sunElevation: sunElev, quality: quality)
+        let m21KeyLit = keyLit * SIMD3<Float>(
+            1.0 + 0.16 * m21Light.keyWarmth,
+            1.0 + 0.03 * m21Light.keyWarmth,
+            1.0 - 0.12 * m21Light.keyWarmth
+        )
+        let cascadeResolutions = Array(quality.shadowResolutions.prefix(quality.shadowCascadeCount))
+        let cascadeSetup = CascadeMath.fitCascades(
+            cameraPosition: eye, cameraRight: right, cameraUp: up, cameraForward: forward,
+            fovYRadians: fovY, aspect: aspect, nearPlane: 0.1,
+            shadowDistance: quality.shadowDistance, lambda: 0.65,
+            lightDirection: keyDirection, resolutions: cascadeResolutions
+        )
+        let cascadeCount = min(shadowTextures.count, quality.shadowCascadeCount)
+        let postStrength = quality.postStrength
+        let bloomScale = M16PerformanceGuard.bloomIntensityScale(quality: quality, enabled: true)
 
         var frame = FrameUniforms()
         frame.viewProjection = viewProjection
@@ -293,84 +468,70 @@ final class M23SnapshotRenderer {
         frame.invViewProjection = invViewProjection
         frame.invProjection = invProjection
         frame.model = matrix_identity_float4x4
-        frame.lightViewProjection0 = matrix_identity_float4x4
-        frame.lightViewProjection1 = matrix_identity_float4x4
-        frame.lightViewProjection2 = matrix_identity_float4x4
+        frame.lightViewProjection0 = cascadeSetup.matrices[0]
+        frame.lightViewProjection1 = cascadeSetup.matrices[1]
+        frame.lightViewProjection2 = cascadeSetup.matrices[2]
         frame.cameraPosition = SIMD4<Float>(eye.x, eye.y, eye.z, 1.0)
         frame.cameraRight = SIMD4<Float>(right.x, right.y, right.z, 0.0)
         frame.cameraUp = SIMD4<Float>(up.x, up.y, up.z, 0.0)
         frame.cameraForward = SIMD4<Float>(forward.x, forward.y, forward.z, 0.0)
         frame.sunDirection = SIMD4<Float>(sunDirection.x, sunDirection.y, sunDirection.z, 0.0)
         frame.keyLightDirection = SIMD4<Float>(keyDirection.x, keyDirection.y, keyDirection.z, 0.0)
-        frame.keyLightColor = SIMD4<Float>(sky.keyColor, 1.0)
-        frame.rimLightColor = SIMD4<Float>(sky.rimColor, 1.0)
-        frame.skyAmbient = SIMD4<Float>(sky.skyAmbient, 1.0)
-        frame.groundAmbient = SIMD4<Float>(sky.groundAmbient, 1.0)
-        frame.misc = SIMD4<Float>(elapsed, tanf(shot.fovDegrees * Float.pi / 360.0), aspect, 1.0 / 60.0)
-        frame.fogColor = SIMD4<Float>(m23Light.fogColor, m23Light.fogDensity)
-        frame.fogParams = SIMD4<Float>(sky.fogHeightFalloff, 0.0, 0.0, M23LightingRules.ssaoIndirectStrength)
-        frame.skyHorizonColor = SIMD4<Float>(sky.horizonColor, 1.0)
-        frame.skyMiddleColor = SIMD4<Float>(sky.middleColor, 1.0)
+        frame.keyLightColor = SIMD4<Float>(m21KeyLit, 1.0)
+        frame.rimLightColor = SIMD4<Float>(rimLit, 1.0)
+        frame.skyAmbient = SIMD4<Float>(skyAmbLit, 1.0)
+        frame.groundAmbient = SIMD4<Float>(groundAmbLit, 1.0)
+        frame.misc = SIMD4<Float>(elapsed, tanf(fovY * 0.5), aspect, 1.0 / 60.0)
+        frame.fogColor = SIMD4<Float>(fogLit, fogDensity * (1.0 + 0.10 * m14Grade.haze))
+        frame.fogParams = SIMD4<Float>(
+            sky.fogHeightFalloff,
+            quality.tier == .high ? m14Grade.reflectionBoost : 0.0,
+            Float(debugView),
+            M24LightingRules.ssaoIndirectStrength
+        )
+        let m15MiddleTint = SIMD3<Float>(repeating: 1.0) + (m15Tint.horizonTint - SIMD3<Float>(repeating: 1.0)) * 0.35
+        frame.skyHorizonColor = SIMD4<Float>(sky.horizonColor * m15Tint.horizonTint, 1.0)
+        frame.skyMiddleColor = SIMD4<Float>(sky.middleColor * m15MiddleTint, 1.0)
         frame.skyZenithColor = SIMD4<Float>(sky.zenithColor, 1.0)
-        frame.sunLowColor = SIMD4<Float>(sky.sunLowColor, 1.0)
-        frame.sunHighColor = SIMD4<Float>(sky.sunHighColor, 1.0)
+        frame.sunLowColor = SIMD4<Float>(sky.sunLowColor * m15Tint.horizonTint, 1.0)
+        frame.sunHighColor = SIMD4<Float>(sky.sunHighColor * m15Tint.sunTint, 1.0)
         frame.oceanNearColor = SIMD4<Float>(sky.oceanNearColor, 1.0)
         frame.oceanFarColor = SIMD4<Float>(sky.oceanFarColor, 1.0)
-        frame.hazeColor = SIMD4<Float>(sky.hazeColor, 1.0)
-        frame.skyParams = SIMD4<Float>(sky.sunRadius, sky.starIntensity, sky.sunIntensity, 1.0)
-        frame.cascadeSplits = SIMD4<Float>(5, 15, 60, 3)
-        frame.cascadeTexelSizes = SIMD4<Float>(1.0 / 2048.0, 1.0 / 1536.0, 1.0 / 1024.0, 0)
-        frame.shadowParams = SIMD4<Float>(0.00035, 1.6, 1.0, 0)
-        frame.bloomParams = SIMD4<Float>(m23Light.bloomIntensity, m23Light.bloomThreshold, 0, 0)
+        frame.hazeColor = SIMD4<Float>(sky.hazeColor * m15MiddleTint, 1.0)
+        frame.skyParams = SIMD4<Float>(sky.sunRadius, sky.starIntensity, sky.sunIntensity * m15Tint.sunIntensityScale, m17Sky.glowBoost * m21Light.glowBoost)
+        frame.cascadeSplits = cascadeSetup.splits
+        frame.cascadeTexelSizes = cascadeSetup.texelSizes
+        frame.shadowParams = SIMD4<Float>(0.00035, 1.6, 1.0, 0.0)
+        frame.bloomParams = SIMD4<Float>(
+            sky.bloomIntensity * m15Tint.bloomBoost * bloomScale * m21Light.bloomScale,
+            M24LightingRules.bloomThreshold,
+            m14Grade.warmth,
+            m14Grade.filmic
+        )
         frame.exposureParams = SIMD4<Float>(sky.exposureBias, 1.0, 0.0, sky.exposureKey)
-        frame.cycleParams = SIMD4<Float>(shot.nightFactor, shot.timeOfDay, shot.sunElevation, 1.0 - shot.nightFactor)
-        frame.weatherParams = SIMD4<Float>(shot.rain, shot.rain * 0.85, shot.rain * 0.5, 0.0)
-        frame.postParams = SIMD4<Float>(0.0, 0.0, 0.22, 1.0)
+        frame.cycleParams = SIMD4<Float>(night, timeOfDay, sunElev, 1.0 - night)
+        frame.weatherParams = SIMD4<Float>(rain, wetness, cloudCover, 0.0)
+        frame.postParams = SIMD4<Float>(
+            0.0,
+            0.0,
+            postStrength.z,
+            M19ReflectionRules.reflectionStrength(quality: quality, postStrength: postStrength.w)
+        )
 
         var m23 = M23Uniforms()
         m23.envParams = SIMD4<Float>(m23Light.environmentIntensity, Float(environment.mipCount), M23LightingRules.environmentRotation, 1.0)
         m23.materialParams = SIMD4<Float>(Float(M23MaterialRules.worldAtlasColumns), Float(M23MaterialRules.worldAtlasRows), M23MaterialRules.worldAtlasScale, Float(M23MaterialRules.characterAtlasColumns))
         m23.pbrParams = SIMD4<Float>(M23MaterialRules.roadNormalStrength, M23MaterialRules.sidewalkNormalStrength, M23MaterialRules.propsNormalStrength, M23MaterialRules.characterNormalStrength)
-        m23.contactParams = SIMD4<Float>(m23Light.contactShadowStrength, M23LightingRules.contactShadowRadius, M23LightingRules.contactShadowHeight, M23LightingRules.ssaoIndirectStrength)
+        m23.contactParams = SIMD4<Float>(m24Light.contactShadowStrength, M24LightingRules.contactShadowRadius, M24LightingRules.contactShadowHeight, M24LightingRules.ssaoIndirectStrength)
 
-        guard let commandBuffer = queue.makeCommandBuffer() else {
-            throw RendererError.targetAllocationFailed("command buffer")
-        }
-        environment.capture(commandBuffer: commandBuffer, frameUniforms: &frame)
+        let m21 = quality == .low ? m21Low : m21High
+        let m23Tex = quality == .low ? m23Low : m23High
+        let m22Atlas = quality == .low ? m22Low : m22High
+        environment.updateQuality(quality)
+        m23.envParams.y = Float(environment.mipCount)
 
-        // SSAO + blur.
-        let halfW = ssaoRaw.width
-        let halfH = ssaoRaw.height
-        if let enc = commandBuffer.makeComputeCommandEncoder() {
-            enc.label = "M23 SSAO"
-            enc.setComputePipelineState(ssaoPipeline)
-            enc.setTexture(depthTexture, index: 0)
-            enc.setTexture(ssaoRaw, index: 1)
-            var u = SSAOUniforms()
-            u.view = view
-            u.projection = projection
-            u.invProjection = invProjection
-            u.params0 = SIMD4<Float>(M23LightingRules.ssaoRadius, M23LightingRules.ssaoBias, M23LightingRules.ssaoIntensity, Float(M23LightingRules.ssaoSamples(for: .high)))
-            u.params1 = SIMD4<Float>(Float(width), Float(height), Float(halfW), Float(halfH))
-            enc.setBytes(&u, length: MemoryLayout<SSAOUniforms>.stride, index: 0)
-            enc.dispatchThreadgroups(MTLSize(width: (halfW + 7) / 8, height: (halfH + 7) / 8, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
-            enc.endEncoding()
-        }
-        if let enc = commandBuffer.makeComputeCommandEncoder() {
-            enc.label = "M23 SSAO Blur"
-            enc.setComputePipelineState(ssaoBlurPipeline)
-            enc.setTexture(ssaoRaw, index: 0)
-            enc.setTexture(depthTexture, index: 1)
-            enc.setTexture(ssaoBlur, index: 2)
-            var u = SSAOBlurUniforms()
-            u.params0 = SIMD4<Float>(Float(halfW), Float(halfH), Float(width), Float(height))
-            u.params1 = SIMD4<Float>(0.1, 900.0, 2.5, 0.0)
-            enc.setBytes(&u, length: MemoryLayout<SSAOBlurUniforms>.stride, index: 0)
-            enc.dispatchThreadgroups(MTLSize(width: (halfW + 7) / 8, height: (halfH + 7) / 8, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
-            enc.endEncoding()
-        }
-
-        // Group city instances around the shot target.
+        // Group city instances around the shot target, plus storefronts,
+        // hero props, hero cars and pedestrians from the catalog.
         let center = CityPlan.chunkCoord(for: SIMD2<Float>(target.x, target.z))
         var grouped: [Int: [simd_float4x4]] = [:]
         let rowMin = max(0, center.row - 1)
@@ -388,15 +549,137 @@ final class M23SnapshotRenderer {
                 }
             }
         }
-        // Guarantee cars in every shot.
-        for i in 0..<4 {
-            let angle = Float(i) * 1.5708 + Float(shot.index) * 0.37
-            let pos = SIMD3<Float>(target.x + cosf(angle) * 7.5, CityPlan.blockGroundY, target.z + sinf(angle) * 7.5)
-            let proto = CityProto.car(kindIndex: i % CityProto.carCount)
-            grouped[proto, default: []].append(CityPlan.yawTransform(position: pos, yaw: angle + 1.5708))
+        for shop in ShopCatalog.all {
+            let dx = shop.center.x - target.x
+            let dz = shop.center.z - target.z
+            if dx * dx + dz * dz > 190.0 * 190.0 { continue }
+            grouped[CityProto.store(kind: shop.kind), default: []].append(
+                CityPlan.yawTransform(position: shop.center, yaw: shop.facingYaw)
+            )
+        }
+        for prop in shot.props {
+            let matrix = CityPlan.yawTransform(
+                position: SIMD3<Float>(prop.x, prop.y, prop.z), yaw: prop.yaw,
+                scale: SIMD3<Float>(prop.scale, prop.scale, prop.scale)
+            )
+            grouped[prop.prototype, default: []].append(matrix)
+        }
+        for car in shot.cars {
+            let kind = CarKind(rawValue: car.kind) ?? .coupe
+            let def = CarCatalog.definition(for: kind)
+            let body = CityPlan.yawTransform(position: SIMD3<Float>(car.x, car.y, car.z), yaw: car.yaw)
+            grouped[CityProto.car(kindIndex: car.kind), default: []].append(body)
+            let shadowMatrix = CityPlan.yawTransform(
+                position: SIMD3<Float>(car.x, car.y + 0.014, car.z), yaw: car.yaw,
+                scale: SIMD3<Float>(def.halfWidth * 2.15, 1.0, def.halfLength * 2.05)
+            )
+            grouped[M14PropKind.contactShadow.prototypeIndex, default: []].append(shadowMatrix)
+            let bodyHalfW = def.halfWidth * 0.86
+            let wheelWidth: Float = def.isMotorcycle ? 0.15 : ((kind == .pickup || kind == .van || kind == .buggy) ? 0.30 : 0.24)
+            let wheelX = def.isMotorcycle ? 0.0 : bodyHalfW + 0.10 - wheelWidth * 0.5
+            let axleZ = def.wheelbase * 0.5
+            if def.isMotorcycle {
+                for sz in [Float(-1.0), Float(1.0)] {
+                    let wheel = VehiclePhysics.wheelMatrix(
+                        x: 0.0, y: def.wheelRadius, z: sz * axleZ,
+                        width: wheelWidth, radius: def.wheelRadius, spin: 0.0
+                    )
+                    grouped[CityProto.carWheel, default: []].append(body * wheel)
+                }
+            } else {
+                for sx in [Float(-1.0), Float(1.0)] {
+                    for sz in [Float(-1.0), Float(1.0)] {
+                        let wheel = VehiclePhysics.wheelMatrix(
+                            x: sx * wheelX, y: def.wheelRadius, z: sz * axleZ,
+                            width: wheelWidth, radius: def.wheelRadius, spin: 0.0
+                        )
+                        grouped[CityProto.carWheel, default: []].append(body * wheel)
+                    }
+                }
+            }
+            let lampX = bodyHalfW * 0.66
+            let lampZ = def.halfLength - 0.20
+            for sx in [Float(-1.0), Float(1.0)] {
+                let headLocal = VehiclePhysics.localMatrix(
+                    x: sx * lampX, y: def.headlightY, z: lampZ,
+                    scaleX: def.isMotorcycle ? 0.18 : 0.36,
+                    scaleY: def.isMotorcycle ? 0.12 : 0.16,
+                    scaleZ: 0.10
+                )
+                grouped[CityProto.headlight, default: []].append(body * headLocal)
+                let tailLocal = VehiclePhysics.localMatrix(
+                    x: sx * lampX, y: def.taillightY, z: -lampZ,
+                    scaleX: 0.42, scaleY: 0.14, scaleZ: 0.09
+                )
+                grouped[CityProto.taillight, default: []].append(body * tailLocal)
+            }
         }
 
-        // Scene pass.
+        // Skinned pedestrians from the catalog.
+        var palettes: [simd_float4x4] = []
+        var tints: [SIMD4<Float>] = []
+        var pedStyles: [Int] = []
+        let styleCount = max(skinnedMeshes.count, 1)
+        for ped in shot.peds {
+            let base = CityPlan.yawTransform(position: SIMD3<Float>(ped.x, ped.y, ped.z), yaw: ped.yaw)
+            for _ in 0..<16 { palettes.append(base) }
+            tints.append(SIMD4<Float>(ped.tint.x, ped.tint.y, ped.tint.z, 1.0))
+            pedStyles.append(((ped.style % styleCount) + styleCount) % styleCount)
+        }
+        let paletteBuffer: MTLBuffer? = palettes.isEmpty ? nil : device.makeBuffer(bytes: palettes, length: MemoryLayout<simd_float4x4>.stride * palettes.count, options: .storageModeShared)
+        let tintBuffer: MTLBuffer? = tints.isEmpty ? nil : device.makeBuffer(bytes: tints, length: MemoryLayout<SIMD4<Float>>.stride * tints.count, options: .storageModeShared)
+
+        let rainStreaks: Int = (quality.supportsRain && rain > 0.02)
+            ? min(M9PrototypeBudget.maxRainStreaksHigh, Int(Float(quality.maxRainStreaks) * max(rain, 0.25)))
+            : 0
+
+        // MARK: Frame 1 - full scene and post chain, auto exposure target.
+        guard let commandBuffer = queue.makeCommandBuffer() else {
+            throw RendererError.targetAllocationFailed("command buffer")
+        }
+        environment.capture(commandBuffer: commandBuffer, frameUniforms: &frame)
+
+        // 1. Shadow cascades.
+        for cascadeIndex in 0..<cascadeCount {
+            let shadowTexture = shadowTextures[cascadeIndex]
+            let pass = MTLRenderPassDescriptor()
+            pass.depthAttachment.texture = shadowTexture
+            pass.depthAttachment.loadAction = .clear
+            pass.depthAttachment.storeAction = .store
+            pass.depthAttachment.clearDepth = 1.0
+            guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else {
+                throw RendererError.targetAllocationFailed("shadow encoder")
+            }
+            encoder.label = "M24 Shadow Cascade \(cascadeIndex)"
+            encoder.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(shadowTexture.width), height: Double(shadowTexture.height), znear: 0, zfar: 1))
+            encoder.setScissorRect(MTLScissorRect(x: 0, y: 0, width: shadowTexture.width, height: shadowTexture.height))
+            encoder.setDepthStencilState(shadowDepthState)
+            encoder.setRenderPipelineState(cityShadowPipeline)
+            encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
+            var cascadeIndexValue = UInt32(cascadeIndex)
+            encoder.setVertexBytes(&cascadeIndexValue, length: MemoryLayout<UInt32>.stride, index: 3)
+            for (proto, matrices) in grouped {
+                guard proto >= 0, proto < prototypeMeshes.count, let mesh = prototypeMeshes[proto] else { continue }
+                guard let buffer = device.makeBuffer(bytes: matrices, length: MemoryLayout<simd_float4x4>.stride * matrices.count, options: .storageModeShared) else { continue }
+                encoder.setVertexBuffer(mesh.vertexBuffer, offset: 0, index: 0)
+                encoder.setVertexBuffer(buffer, offset: 0, index: 1)
+                encoder.drawIndexedPrimitives(type: .triangle, indexCount: mesh.indexCount, indexType: .uint32, indexBuffer: mesh.indexBuffer, indexBufferOffset: 0, instanceCount: matrices.count)
+            }
+            if let paletteBuffer = paletteBuffer, !pedStyles.isEmpty {
+                encoder.setRenderPipelineState(skinnedShadowPipeline)
+                encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
+                encoder.setVertexBytes(&cascadeIndexValue, length: MemoryLayout<UInt32>.stride, index: 3)
+                encoder.setVertexBuffer(paletteBuffer, offset: 0, index: 1)
+                for (i, style) in pedStyles.enumerated() {
+                    guard style >= 0, style < skinnedMeshes.count, let mesh = skinnedMeshes[style] else { continue }
+                    encoder.setVertexBuffer(mesh.vertexBuffer, offset: 0, index: 0)
+                    encoder.drawIndexedPrimitives(type: .triangle, indexCount: mesh.indexCount, indexType: .uint32, indexBuffer: mesh.indexBuffer, indexBufferOffset: 0, instanceCount: 1, baseVertex: 0, baseInstance: i)
+                }
+            }
+            encoder.endEncoding()
+        }
+
+        // 2. HDR scene pass.
         let scenePass = MTLRenderPassDescriptor()
         scenePass.colorAttachments[0].texture = sceneDirect
         scenePass.colorAttachments[0].loadAction = .clear
@@ -414,11 +697,10 @@ final class M23SnapshotRenderer {
         scenePass.depthAttachment.loadAction = .clear
         scenePass.depthAttachment.storeAction = .store
         scenePass.depthAttachment.clearDepth = 1.0
-
         guard let scene = commandBuffer.makeRenderCommandEncoder(descriptor: scenePass) else {
             throw RendererError.targetAllocationFailed("scene encoder")
         }
-        scene.label = "M23 Scene"
+        scene.label = "M24 Scene"
         scene.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(width), height: Double(height), znear: 0, zfar: 1))
         scene.setScissorRect(MTLScissorRect(x: 0, y: 0, width: width, height: height))
 
@@ -432,30 +714,33 @@ final class M23SnapshotRenderer {
         scene.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
         scene.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
         scene.setFragmentBytes(&m23, length: MemoryLayout<M23Uniforms>.stride, index: 1)
-        for i in 0..<3 { scene.setFragmentTexture(dummyShadow, index: i) }
-        scene.setFragmentTexture(dummyDetail, index: 3)
-        scene.setFragmentTexture(textures.worldAlbedo, index: 4)
-        scene.setFragmentTexture(textures.worldAlbedo, index: 5)
-        scene.setFragmentTexture(textures.worldNormal, index: 6)
-        scene.setFragmentTexture(textures.worldAlbedo, index: 7)
-        scene.setFragmentTexture(textures.worldNormal, index: 8)
-        scene.setFragmentTexture(textures.worldNormal, index: 9)
-        scene.setFragmentTexture(textures.worldAlbedo, index: 10)
-        scene.setFragmentTexture(textures.worldNormal, index: 11)
-        scene.setFragmentTexture(textures.worldAlbedo, index: 12)
+        let fallbackShadow = shadowTextures[cascadeCount - 1]
+        for index in 0..<3 {
+            scene.setFragmentTexture(index < cascadeCount ? shadowTextures[index] : fallbackShadow, index: index)
+        }
+        scene.setFragmentTexture(detailTexture, index: 3)
+        scene.setFragmentTexture(m21.worldAtlas, index: 4)
+        scene.setFragmentTexture(m21.roadAlbedo, index: 5)
+        scene.setFragmentTexture(m21.roadNormalRough, index: 6)
+        scene.setFragmentTexture(m21.sidewalkAlbedo, index: 7)
+        scene.setFragmentTexture(m21.sidewalkNormalRough, index: 8)
+        scene.setFragmentTexture(m21.atlasNormalRough, index: 9)
+        scene.setFragmentTexture(m21.atlasEmissive, index: 10)
+        scene.setFragmentTexture(m21.carPaintNormalRough, index: 11)
+        scene.setFragmentTexture(m22Atlas, index: 12)
         scene.setFragmentTexture(environment.cubemap, index: 13)
-        scene.setFragmentTexture(textures.worldAlbedo, index: 14)
-        scene.setFragmentTexture(textures.worldNormal, index: 15)
-        scene.setFragmentTexture(textures.worldORM, index: 16)
-        scene.setFragmentTexture(textures.roadORM, index: 17)
-        scene.setFragmentTexture(textures.sidewalkORM, index: 18)
-        scene.setFragmentTexture(textures.carPaintORM, index: 19)
-        scene.setFragmentTexture(textures.propsNormal, index: 20)
-        scene.setFragmentTexture(textures.propsORM, index: 21)
-        scene.setFragmentTexture(textures.characterAlbedo, index: 22)
-        scene.setFragmentTexture(textures.characterNormal, index: 23)
-        scene.setFragmentTexture(textures.characterORM, index: 24)
-        scene.setFragmentTexture(textures.atlasORM, index: 25)
+        scene.setFragmentTexture(m23Tex.worldAlbedo, index: 14)
+        scene.setFragmentTexture(m23Tex.worldNormal, index: 15)
+        scene.setFragmentTexture(m23Tex.worldORM, index: 16)
+        scene.setFragmentTexture(m23Tex.roadORM, index: 17)
+        scene.setFragmentTexture(m23Tex.sidewalkORM, index: 18)
+        scene.setFragmentTexture(m23Tex.carPaintORM, index: 19)
+        scene.setFragmentTexture(m23Tex.propsNormal, index: 20)
+        scene.setFragmentTexture(m23Tex.propsORM, index: 21)
+        scene.setFragmentTexture(m23Tex.characterAlbedo, index: 22)
+        scene.setFragmentTexture(m23Tex.characterNormal, index: 23)
+        scene.setFragmentTexture(m23Tex.characterORM, index: 24)
+        scene.setFragmentTexture(m23Tex.atlasORM, index: 25)
 
         for (proto, matrices) in grouped {
             guard proto >= 0, proto < prototypeMeshes.count, let mesh = prototypeMeshes[proto] else { continue }
@@ -465,66 +750,224 @@ final class M23SnapshotRenderer {
             scene.drawIndexedPrimitives(type: .triangle, indexCount: mesh.indexCount, indexType: .uint32, indexBuffer: mesh.indexBuffer, indexBufferOffset: 0, instanceCount: matrices.count)
         }
 
-        // Skinned crowd: six pedestrians around the target.
-        let pedCount = min(6, skinnedMeshes.count)
-        if pedCount > 0 {
-            var palettes: [simd_float4x4] = []
-            var tints: [SIMD4<Float>] = []
-            for i in 0..<pedCount {
-                let angle = Float(i) * 1.047 + Float(shot.index) * 0.21
-                let pos = SIMD3<Float>(target.x + cosf(angle) * 3.4, CityPlan.blockGroundY, target.z + sinf(angle) * 3.4)
-                let base = simd_float4x4(columns: (
-                    SIMD4<Float>(1, 0, 0, 0),
-                    SIMD4<Float>(0, 1, 0, 0),
-                    SIMD4<Float>(0, 0, 1, 0),
-                    SIMD4<Float>(pos.x, pos.y, pos.z, 1)
-                ))
-                for _ in 0..<16 { palettes.append(base) }
-                tints.append(SIMD4<Float>(1.0, 0.92 + 0.02 * Float(i), 0.86 + 0.02 * Float(i), 1.0))
+        if let paletteBuffer = paletteBuffer, let tintBuffer = tintBuffer, !pedStyles.isEmpty {
+            scene.setRenderPipelineState(skinnedPipeline)
+            scene.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
+            scene.setVertexBuffer(paletteBuffer, offset: 0, index: 1)
+            scene.setVertexBuffer(tintBuffer, offset: 0, index: 3)
+            for (i, style) in pedStyles.enumerated() {
+                guard style >= 0, style < skinnedMeshes.count, let mesh = skinnedMeshes[style] else { continue }
+                scene.setVertexBuffer(mesh.vertexBuffer, offset: 0, index: 0)
+                scene.drawIndexedPrimitives(type: .triangle, indexCount: mesh.indexCount, indexType: .uint32, indexBuffer: mesh.indexBuffer, indexBufferOffset: 0, instanceCount: 1, baseVertex: 0, baseInstance: i)
             }
-            if let paletteBuffer = device.makeBuffer(bytes: palettes, length: MemoryLayout<simd_float4x4>.stride * palettes.count, options: .storageModeShared),
-               let tintBuffer = device.makeBuffer(bytes: tints, length: MemoryLayout<SIMD4<Float>>.stride * tints.count, options: .storageModeShared) {
-                scene.setRenderPipelineState(skinnedPipeline)
-                scene.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
-                scene.setVertexBuffer(paletteBuffer, offset: 0, index: 1)
-                scene.setVertexBuffer(tintBuffer, offset: 0, index: 3)
-                for i in 0..<pedCount {
-                    guard let mesh = skinnedMeshes[i] else { continue }
-                    scene.setVertexBuffer(mesh.vertexBuffer, offset: 0, index: 0)
-                    scene.drawIndexedPrimitives(type: .triangle, indexCount: mesh.indexCount, indexType: .uint32, indexBuffer: mesh.indexBuffer, indexBufferOffset: 0, instanceCount: 1, baseVertex: 0, baseInstance: i)
-                }
-            }
+            scene.setRenderPipelineState(meshPipeline)
+        }
+
+        if rainStreaks > 0 {
+            scene.setDepthStencilState(rainDepthState)
+            scene.setRenderPipelineState(rainPipeline)
+            scene.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
+            scene.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
+            scene.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: rainStreaks * 6)
         }
         scene.endEncoding()
 
-        // Tone map to the shared output texture.
+        // 3. Reflections: High SSR half res, Low cubemap quarter res.
+        let useCubemap = quality == .low
+        let reflectionRaw = useCubemap ? reflectionLowRaw : reflectionHighRaw
+        let reflectionBlur = useCubemap ? reflectionLowBlur : reflectionHighBlur
+        var reflectionUniforms = ReflectionUniforms()
+        reflectionUniforms.viewProjection = viewProjection
+        reflectionUniforms.invViewProjection = invViewProjection
+        reflectionUniforms.view = view
+        reflectionUniforms.projection = projection
+        reflectionUniforms.invProjection = invProjection
+        reflectionUniforms.cameraPosition = SIMD4<Float>(eye.x, eye.y, eye.z, 1.0)
+        reflectionUniforms.params0 = SIMD4<Float>(Float(width), Float(height), Float(reflectionRaw.width), Float(reflectionRaw.height))
+        reflectionUniforms.params1 = SIMD4<Float>(elapsed, 0.0, 120.0, 0.03)
+        reflectionUniforms.params2 = SIMD4<Float>(2.5, Float(debugView), 1.35, M19ReflectionRules.usesBoxDenoise(quality: quality) ? 1.0 : 0.0)
+        if let enc = commandBuffer.makeComputeCommandEncoder() {
+            enc.label = useCubemap ? "M24 Reflections Cubemap" : "M24 Reflections SSR"
+            enc.setComputePipelineState(useCubemap ? reflectionCubemapPipeline : reflectionSSRPipeline)
+            enc.setTexture(sceneDirect, index: 0)
+            enc.setTexture(depthTexture, index: 1)
+            enc.setTexture(reflectionRaw, index: 2)
+            enc.setTexture(sceneMask, index: 3)
+            enc.setTexture(environment.cubemap, index: 4)
+            enc.setBytes(&reflectionUniforms, length: MemoryLayout<ReflectionUniforms>.stride, index: 0)
+            enc.setBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
+            enc.setBytes(&m23, length: MemoryLayout<M23Uniforms>.stride, index: 2)
+            enc.dispatchThreadgroups(
+                MTLSize(width: (reflectionRaw.width + 7) / 8, height: (reflectionRaw.height + 7) / 8, depth: 1),
+                threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1)
+            )
+            enc.endEncoding()
+        }
+        if let enc = commandBuffer.makeComputeCommandEncoder() {
+            enc.label = "M24 Reflection Denoise"
+            enc.setComputePipelineState(reflectionDenoisePipeline)
+            enc.setTexture(reflectionRaw, index: 0)
+            enc.setTexture(depthTexture, index: 1)
+            enc.setTexture(reflectionBlur, index: 2)
+            enc.setBytes(&reflectionUniforms, length: MemoryLayout<ReflectionUniforms>.stride, index: 0)
+            enc.dispatchThreadgroups(
+                MTLSize(width: (reflectionRaw.width + 7) / 8, height: (reflectionRaw.height + 7) / 8, depth: 1),
+                threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1)
+            )
+            enc.endEncoding()
+        }
+
+        // 4. SSAO + blur.
+        let halfW = ssaoRaw.width
+        let halfH = ssaoRaw.height
+        if let enc = commandBuffer.makeComputeCommandEncoder() {
+            enc.label = "M24 SSAO"
+            enc.setComputePipelineState(ssaoPipeline)
+            enc.setTexture(depthTexture, index: 0)
+            enc.setTexture(ssaoRaw, index: 1)
+            var u = SSAOUniforms()
+            u.view = view
+            u.projection = projection
+            u.invProjection = invProjection
+            u.params0 = SIMD4<Float>(
+                M24LightingRules.ssaoRadius, M24LightingRules.ssaoBias,
+                M24LightingRules.ssaoIntensity, Float(M24LightingRules.ssaoSamples(for: quality))
+            )
+            u.params1 = SIMD4<Float>(Float(width), Float(height), Float(halfW), Float(halfH))
+            enc.setBytes(&u, length: MemoryLayout<SSAOUniforms>.stride, index: 0)
+            enc.dispatchThreadgroups(MTLSize(width: (halfW + 7) / 8, height: (halfH + 7) / 8, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+            enc.endEncoding()
+        }
+        if let enc = commandBuffer.makeComputeCommandEncoder() {
+            enc.label = "M24 SSAO Blur"
+            enc.setComputePipelineState(ssaoBlurPipeline)
+            enc.setTexture(ssaoRaw, index: 0)
+            enc.setTexture(depthTexture, index: 1)
+            enc.setTexture(ssaoBlur, index: 2)
+            var u = SSAOBlurUniforms()
+            u.params0 = SIMD4<Float>(Float(halfW), Float(halfH), Float(width), Float(height))
+            u.params1 = SIMD4<Float>(0.1, 900.0, 2.5, 0.0)
+            enc.setBytes(&u, length: MemoryLayout<SSAOBlurUniforms>.stride, index: 0)
+            enc.dispatchThreadgroups(MTLSize(width: (halfW + 7) / 8, height: (halfH + 7) / 8, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+            enc.endEncoding()
+        }
+
+        // 5. Bloom chain.
+        let mipCount = min(quality.bloomMipCount, bloomDown.count)
+        if mipCount >= 2, bloomUp.count >= mipCount - 1 {
+            if let enc = commandBuffer.makeComputeCommandEncoder() {
+                enc.label = "M24 Bloom Downsample"
+                enc.setComputePipelineState(bloomDownsamplePipeline)
+                for level in 0..<mipCount {
+                    let source = level == 0 ? sceneDirect : bloomDown[level - 1]
+                    let destination = bloomDown[level]
+                    var uniforms = BloomUniforms()
+                    uniforms.params0 = SIMD4<Float>(
+                        1.0 / Float(max(source.width, 1)),
+                        1.0 / Float(max(source.height, 1)),
+                        M24LightingRules.bloomThreshold,
+                        level == 0 ? 1.0 : 0.0
+                    )
+                    uniforms.params1 = SIMD4<Float>(0, 0, 0, 0)
+                    enc.setTexture(source, index: 0)
+                    enc.setTexture(destination, index: 1)
+                    enc.setBytes(&uniforms, length: MemoryLayout<BloomUniforms>.stride, index: 0)
+                    enc.dispatchThreadgroups(
+                        MTLSize(width: (destination.width + 7) / 8, height: (destination.height + 7) / 8, depth: 1),
+                        threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1)
+                    )
+                    if level < mipCount - 1 {
+                        enc.memoryBarrier(scope: .textures)
+                    }
+                }
+                enc.endEncoding()
+            }
+            if let enc = commandBuffer.makeComputeCommandEncoder() {
+                enc.label = "M24 Bloom Upsample"
+                enc.setComputePipelineState(bloomUpsamplePipeline)
+                for level in stride(from: mipCount - 2, through: 0, by: -1) {
+                    let source = level == mipCount - 2 ? bloomDown[mipCount - 1] : bloomUp[level + 1]
+                    let base = bloomDown[level]
+                    let destination = bloomUp[level]
+                    var uniforms = BloomUniforms()
+                    uniforms.params0 = SIMD4<Float>(1.0 / Float(max(source.width, 1)), 1.0 / Float(max(source.height, 1)), 0, 0)
+                    uniforms.params1 = SIMD4<Float>(1.0, 1.0, 0, 0)
+                    enc.setTexture(source, index: 0)
+                    enc.setTexture(base, index: 1)
+                    enc.setTexture(destination, index: 2)
+                    enc.setBytes(&uniforms, length: MemoryLayout<BloomUniforms>.stride, index: 0)
+                    enc.dispatchThreadgroups(
+                        MTLSize(width: (destination.width + 7) / 8, height: (destination.height + 7) / 8, depth: 1),
+                        threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1)
+                    )
+                    if level > 0 {
+                        enc.memoryBarrier(scope: .textures)
+                    }
+                }
+                enc.endEncoding()
+            }
+        }
+        let bloomResult = bloomUp[0]
+
+        // 6. Auto exposure: seed 1.0 into exposureA, read exposureA, write
+        // exposureB and telemetry. The target is seeded into exposureA for
+        // the tone map pass.
+        seedExposure(1.0, texture: exposureA, commandBuffer: commandBuffer)
+        if let enc = commandBuffer.makeComputeCommandEncoder() {
+            enc.label = "M24 Auto Exposure"
+            enc.setComputePipelineState(autoExposurePipeline)
+            enc.setTexture(sceneDirect, index: 0)
+            enc.setTexture(exposureA, index: 1)
+            enc.setTexture(exposureB, index: 2)
+            var u = ExposureUniforms()
+            u.params0 = SIMD4<Float>(0.1, sky.exposureKey, 0.25, 4.0)
+            u.params1 = SIMD4<Float>(2.2, 1.1, 1.0, 0.0)
+            enc.setBytes(&u, length: MemoryLayout<ExposureUniforms>.stride, index: 0)
+            enc.setBuffer(telemetryBuffer, offset: 0, index: 1)
+            enc.dispatchThreadgroups(MTLSize(width: 1, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 256, height: 1, depth: 1))
+            enc.endEncoding()
+        }
+        commandBuffer.commit()
+        commandBuffer.waitUntilCompleted()
+        if let error = commandBuffer.error {
+            throw RendererError.pipelineFailed("frame 1: \(error.localizedDescription)")
+        }
+        let telemetry = telemetryBuffer.contents().bindMemory(to: Float.self, capacity: 4)
+        var targetExposure = telemetry[2]
+        if !(targetExposure > 0.01) || !(targetExposure < 64.0) {
+            targetExposure = 1.0
+        }
+
+        // MARK: Frame 2 - seed the target exposure, tone map and read back.
+        guard let toneBuffer = queue.makeCommandBuffer() else {
+            throw RendererError.targetAllocationFailed("tone command buffer")
+        }
+        seedExposure(targetExposure, texture: exposureA, commandBuffer: toneBuffer)
         let present = MTLRenderPassDescriptor()
         present.colorAttachments[0].texture = outputTexture
         present.colorAttachments[0].loadAction = .clear
         present.colorAttachments[0].storeAction = .store
         present.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
-        guard let tone = commandBuffer.makeRenderCommandEncoder(descriptor: present) else {
+        guard let tone = toneBuffer.makeRenderCommandEncoder(descriptor: present) else {
             throw RendererError.targetAllocationFailed("tone encoder")
         }
-        tone.label = "M23 Tone Map"
+        tone.label = "M24 Tone Map"
         tone.setRenderPipelineState(toneMapPipeline)
         tone.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
         tone.setFragmentTexture(sceneDirect, index: 0)
         tone.setFragmentTexture(ssaoBlur, index: 1)
-        tone.setFragmentTexture(dummyBloom, index: 2)
-        tone.setFragmentTexture(dummyExposure, index: 3)
-        tone.setFragmentTexture(dummyReflection, index: 4)
+        tone.setFragmentTexture(bloomResult, index: 2)
+        tone.setFragmentTexture(exposureA, index: 3)
+        tone.setFragmentTexture(reflectionBlur, index: 4)
         tone.setFragmentTexture(depthTexture, index: 5)
         tone.setFragmentTexture(sceneMask, index: 6)
         tone.setFragmentTexture(sceneIndirect, index: 7)
         tone.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         tone.endEncoding()
-
-        // Copy the private tone-map target into a shared buffer for CPU readback.
-        guard let blit = commandBuffer.makeBlitCommandEncoder() else {
+        guard let blit = toneBuffer.makeBlitCommandEncoder() else {
             throw RendererError.targetAllocationFailed("readback blit encoder")
         }
-        blit.label = "M23 Readback"
+        blit.label = "M24 Readback"
         blit.copy(
             from: outputTexture, sourceSlice: 0, sourceLevel: 0,
             sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
@@ -534,11 +977,10 @@ final class M23SnapshotRenderer {
             destinationBytesPerImage: width * height * 4
         )
         blit.endEncoding()
-
-        commandBuffer.commit()
-        commandBuffer.waitUntilCompleted()
-        if let error = commandBuffer.error {
-            throw RendererError.pipelineFailed("command buffer: \(error.localizedDescription)")
+        toneBuffer.commit()
+        toneBuffer.waitUntilCompleted()
+        if let error = toneBuffer.error {
+            throw RendererError.pipelineFailed("frame 2: \(error.localizedDescription)")
         }
 
         let length = width * height * 4
@@ -603,11 +1045,45 @@ func pictureStats(_ bytes: [UInt8]) -> PictureStats {
     )
 }
 
+/// M24 debug view 8: left half Low, right half High, with a thin divider.
+func combineLowHigh(low: [UInt8], high: [UInt8], width: Int, height: Int) -> [UInt8] {
+    var out = low
+    let half = width / 2
+    let divider = max(1, width / 320)
+    low.withUnsafeBufferPointer { lowBuf in
+        high.withUnsafeBufferPointer { highBuf in
+            out.withUnsafeMutableBufferPointer { outBuf in
+                guard let l = lowBuf.baseAddress, let h = highBuf.baseAddress, let o = outBuf.baseAddress else { return }
+                for y in 0..<height {
+                    let row = y * width * 4
+                    for x in half..<width {
+                        let i = row + x * 4
+                        o[i] = h[i]
+                        o[i + 1] = h[i + 1]
+                        o[i + 2] = h[i + 2]
+                        o[i + 3] = h[i + 3]
+                    }
+                    for x in max(0, half - divider / 2)..<min(width, half + divider - divider / 2) {
+                        let i = row + x * 4
+                        o[i] = 255
+                        o[i + 1] = 255
+                        o[i + 2] = 255
+                        o[i + 3] = 255
+                    }
+                }
+            }
+        }
+    }
+    return out
+}
+
 func main() {
     var metallibPath = "/tmp/Shaders.metallib"
     var outDir = "/tmp/m23-shots"
     var probe = false
-    var limit = M23SnapshotCatalog.shotCount
+    var limit = M24SnapshotCatalog.shotCount
+    var only: String? = nil
+    var qualityOverride: GraphicsQuality? = nil
     var args = CommandLine.arguments.dropFirst()
     while let arg = args.popFirst() {
         switch arg {
@@ -615,6 +1091,9 @@ func main() {
         case "--out": if let v = args.popFirst() { outDir = v }
         case "--probe": probe = true
         case "--limit": if let v = args.popFirst(), let n = Int(v) { limit = n }
+        case "--only": if let v = args.popFirst() { only = v }
+        case "--quality":
+            if let v = args.popFirst(), let q = GraphicsQuality(rawValue: v) { qualityOverride = q }
         default: break
         }
     }
@@ -631,18 +1110,30 @@ func main() {
         exit(1)
     }
     let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-    let assetsDir = root.appendingPathComponent("Vice/M23Assets/source")
     let outURL = URL(fileURLWithPath: outDir)
     do {
         try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
         let renderer = try M23SnapshotRenderer(
-            device: device, library: library, assetsDir: assetsDir,
-            width: M23SnapshotCatalog.width, height: M23SnapshotCatalog.height
+            device: device, library: library, root: root,
+            width: M24SnapshotCatalog.width, height: M24SnapshotCatalog.height
         )
-        let shots = Array(M23SnapshotCatalog.allShots.prefix(max(1, min(limit, M23SnapshotCatalog.shotCount))))
+        var shots = M24SnapshotCatalog.shots
+        if let only = only {
+            shots = shots.filter { $0.id.contains(only) }
+        }
+        shots = Array(shots.prefix(max(1, min(limit, shots.count))))
         var manifest: [[String: Any]] = []
         for (index, shot) in shots.enumerated() {
-            let bytes = try renderer.render(shot: shot, elapsed: Float(index) * 0.37)
+            let elapsed = Float(index) * 0.37
+            let bytes: [UInt8]
+            if shot.debugView == 8 {
+                let lowBytes = try renderer.render(shot: shot, quality: .low, debugView: 0, elapsed: elapsed)
+                let highBytes = try renderer.render(shot: shot, quality: .high, debugView: 0, elapsed: elapsed)
+                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M24SnapshotCatalog.width, height: M24SnapshotCatalog.height)
+            } else {
+                let quality = qualityOverride ?? (shot.quality == "low" ? .low : .high)
+                bytes = try renderer.render(shot: shot, quality: quality, debugView: shot.debugView, elapsed: elapsed)
+            }
             let stats = pictureStats(bytes)
             let blankThreshold = stats.pixels / 100
             if stats.alphaNonZero < stats.pixels / 2 || stats.rgbNonZero < blankThreshold || stats.meanRGB < 0.5 {
@@ -653,16 +1144,19 @@ func main() {
                 print("M23Snapshots: probe stats alpha>0 \(stats.alphaNonZero)/\(stats.pixels), rgb>0 \(stats.rgbNonZero)/\(stats.pixels), meanRGB \(stats.meanRGB), meanAlpha \(stats.meanAlpha)")
             }
             let url = outURL.appendingPathComponent(shot.id + ".png")
-            try writePNG(bytes, width: M23SnapshotCatalog.width, height: M23SnapshotCatalog.height, to: url)
+            try writePNG(bytes, width: M24SnapshotCatalog.width, height: M24SnapshotCatalog.height, to: url)
             manifest.append([
                 "index": shot.index,
                 "id": shot.id,
+                "group": shot.group,
                 "district": shot.district,
                 "focus": shot.focus,
                 "timeOfDay": shot.timeOfDay,
                 "nightFactor": shot.nightFactor,
                 "sunElevation": shot.sunElevation,
                 "rain": shot.rain,
+                "quality": shot.quality,
+                "debugView": shot.debugView,
                 "file": shot.id + ".png"
             ])
             if probe {
@@ -674,10 +1168,10 @@ func main() {
             }
         }
         let manifestData = try JSONSerialization.data(withJSONObject: [
-            "version": M23Version.marketing,
-            "build": M23Version.build,
-            "width": M23SnapshotCatalog.width,
-            "height": M23SnapshotCatalog.height,
+            "version": M24Version.marketing,
+            "build": M24Version.build,
+            "width": M24SnapshotCatalog.width,
+            "height": M24SnapshotCatalog.height,
             "count": manifest.count,
             "shots": manifest
         ], options: [.prettyPrinted, .sortedKeys])

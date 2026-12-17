@@ -5760,12 +5760,12 @@ check(m12Soak.frames == 3600 && m12Soak.interiorArrests >= 0 && m12Soak.eventsEx
 
 // MARK: - M13 combat, firearms, consequences and pooling self-test
 
-checkEqual(M13Version.marketing, "1.13.0", "M23 marketing version is 1.13.0")
-checkEqual(M13Version.build, "25", "M23 build number is 25")
-checkEqual(M13Version.buildNumber, 25, "M23 numeric build number is 25")
-checkEqual(M13Version.releaseTag, "v1.13.0", "M23 release tag is v1.13.0")
-checkEqual(M13Version.ipaName, "Vice_v1.13.0.ipa", "M23 IPA name matches the release")
-check(M13Version.label.contains("1.13.0") && M13Version.settingsLabel.contains("BUILD 25"), "M23 UI labels show 1.13.0 and build 25")
+checkEqual(M13Version.marketing, "1.14.0", "M24 marketing version is 1.14.0")
+checkEqual(M13Version.build, "26", "M24 build number is 26")
+checkEqual(M13Version.buildNumber, 26, "M24 numeric build number is 26")
+checkEqual(M13Version.releaseTag, "v1.14.0", "M24 release tag is v1.14.0")
+checkEqual(M13Version.ipaName, "Vice_v1.14.0.ipa", "M24 IPA name matches the release")
+check(M13Version.label.contains("1.14.0") && M13Version.settingsLabel.contains("BUILD 26"), "M24 UI labels show 1.14.0 and build 26")
 checkEqual(M14Version.marketing, "1.4.0", "M14 version constants remain intact for old checks")
 checkEqual(M14Version.build, 16, "M14 build constant remains intact for old checks")
 checkEqual(M12Version.marketing, "1.2.0", "M12 version constants remain intact for old checks")
@@ -7845,39 +7845,39 @@ if let m18Plist = try? String(contentsOfFile: m18Root + "/Config/Vice-Info.plist
     check(false, "Vice-Info.plist is readable for the M18 release check")
 }
 if let m18Project = try? String(contentsOfFile: m18Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m18Project.components(separatedBy: "MARKETING_VERSION = 1.13.0;").count - 1
-    let buildCount = m18Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 25;").count - 1
+    let marketingCount = m18Project.components(separatedBy: "MARKETING_VERSION = 1.14.0;").count - 1
+    let buildCount = m18Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 26;").count - 1
     check(marketingCount == 2 && buildCount == 2
           && m18Project.contains("M21Core.swift in Sources")
-          && m18Project.contains("M23Core.swift in Sources")
-          && m18Project.contains("M23Core.swift */"),
-          "Xcode project compiles M21Core, M22Core and M23Core and sets 1.13.0 build 25 for Debug and Release")
+          && m18Project.contains("M24Core.swift in Sources")
+          && m18Project.contains("M24Core.swift */"),
+          "Xcode project compiles M21Core, M22Core, M23Core and M24Core and sets 1.14.0 build 26 for Debug and Release")
 } else {
     check(false, "project.pbxproj is readable for the M18 release check")
 }
 if let m18Workflow = try? String(contentsOfFile: m18Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
     check(m18Workflow.contains("Vice/Core/M21Core.swift")
           && m18Workflow.contains("Vice/Core/M23Core.swift")
-          && m18Workflow.contains("Run M1 to M23 math self-test")
-          && m18Workflow.contains("MARKETING_VERSION=1.13.0")
-          && m18Workflow.contains("CURRENT_PROJECT_VERSION=25")
-          && m18Workflow.contains("test \"$SHORT_VERSION\" = \"1.13.0\"")
-          && m18Workflow.contains("test \"$BUILD_NUMBER\" = \"25\""),
-          "workflow compiles M21Core, M22Core and M23Core, runs the self-test and checks Info.plist 1.13.0 build 25")
-    check(m18Workflow.contains("Vice_v1.13.0.ipa") && m18Workflow.contains("Vice_v1.13.0-ipa")
-          && m18Workflow.contains("Vice_v1.13.0_screenshots.zip")
-          && m18Workflow.contains("tag_name: v1.13.0") && !m18Workflow.contains("Vice_v1.8.0.ipa"),
-          "M23 workflow packages and releases Vice_v1.13.0.ipa and screenshots under tag v1.13.0")
+          && m18Workflow.contains("Run M1 to M24 math self-test")
+          && m18Workflow.contains("MARKETING_VERSION=1.14.0")
+          && m18Workflow.contains("CURRENT_PROJECT_VERSION=26")
+          && m18Workflow.contains("test \"$SHORT_VERSION\" = \"1.14.0\"")
+          && m18Workflow.contains("test \"$BUILD_NUMBER\" = \"26\""),
+          "workflow compiles M21Core, M22Core, M23Core and M24Core, runs the self-test and checks Info.plist 1.14.0 build 26")
+    check(m18Workflow.contains("Vice_v1.14.0.ipa") && m18Workflow.contains("Vice_v1.14.0-ipa")
+          && m18Workflow.contains("Vice_v1.14.0_screenshots.zip")
+          && m18Workflow.contains("tag_name: v1.14.0") && !m18Workflow.contains("Vice_v1.8.0.ipa"),
+          "M24 workflow packages and releases Vice_v1.14.0.ipa and screenshots under tag v1.14.0")
 } else {
     check(false, "build-ipa.yml is readable for the M18 release check")
 }
 if let m18Readme = try? String(contentsOfFile: m18Root + "/README.md", encoding: .utf8) {
-    check(m18Readme.contains("Status: v1.13.0 (build 25)")
-          && m18Readme.contains("### M23 update")
-          && m18Readme.contains("Vice_v1.13.0.ipa")
-          && m18Readme.contains("72 Swift files")
+    check(m18Readme.contains("Status: v1.14.0 (build 26)")
+          && m18Readme.contains("### M24 update")
+          && m18Readme.contains("Vice_v1.14.0.ipa")
+          && m18Readme.contains("73 Swift files")
           && !m18Readme.contains("0.1.1"),
-          "README names v1.13.0 build 25, the M23 update and the release IPA")
+          "README names v1.14.0 build 26, the M24 update and the release IPA")
 } else {
     check(false, "README.md is readable for the M18 release check")
 }
@@ -7999,42 +7999,42 @@ check(M19ReleaseRules.ipaNameMatches("Vice_v1.9.0.ipa", marketing: "1.9.0")
 check(M19ReleaseRules.ipaSizeIsHealthy(10_000_000) && !M19ReleaseRules.ipaSizeIsHealthy(1_000),
       "M19 healthy IPA size accepts release-sized builds and rejects tiny ones")
 checkEqual(M19ReleaseRules.maximumAppBytes, 1_000_000_000, "M19 keeps the M16 1 GB app memory cap")
-checkEqual(M13Version.marketing, "1.13.0", "M23 M13Version forwards to marketing 1.13.0")
-checkEqual(M13Version.build, "25", "M23 M13Version forwards to build 25")
+checkEqual(M13Version.marketing, "1.14.0", "M24 M13Version forwards to marketing 1.14.0")
+checkEqual(M13Version.build, "26", "M24 M13Version forwards to build 26")
 if let m19Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m19Project.components(separatedBy: "MARKETING_VERSION = 1.13.0;").count - 1
-    let buildCount = m19Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 25;").count - 1
+    let marketingCount = m19Project.components(separatedBy: "MARKETING_VERSION = 1.14.0;").count - 1
+    let buildCount = m19Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 26;").count - 1
     check(marketingCount == 2 && buildCount == 2
           && m19Project.contains("M21Core.swift in Sources")
-          && m19Project.contains("M23Core.swift in Sources")
-          && m19Project.contains("M23Core.swift */"),
-          "Xcode project compiles M21Core, M22Core and M23Core and sets 1.13.0 build 25 for Debug and Release")
+          && m19Project.contains("M24Core.swift in Sources")
+          && m19Project.contains("M24Core.swift */"),
+          "Xcode project compiles M21Core, M22Core, M23Core and M24Core and sets 1.14.0 build 26 for Debug and Release")
 } else {
     check(false, "project.pbxproj is readable for the M19 release check")
 }
 if let m19Workflow = try? String(contentsOfFile: m19Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
     check(m19Workflow.contains("Vice/Core/M21Core.swift")
           && m19Workflow.contains("Vice/Core/M23Core.swift")
-          && m19Workflow.contains("Run M1 to M23 math self-test")
-          && m19Workflow.contains("MARKETING_VERSION=1.13.0")
-          && m19Workflow.contains("CURRENT_PROJECT_VERSION=25")
-          && m19Workflow.contains("test \"$SHORT_VERSION\" = \"1.13.0\"")
-          && m19Workflow.contains("test \"$BUILD_NUMBER\" = \"25\""),
-          "workflow compiles M21Core, M22Core and M23Core, runs the self-test and checks Info.plist 1.13.0 build 25")
-    check(m19Workflow.contains("Vice_v1.13.0.ipa") && m19Workflow.contains("Vice_v1.13.0-ipa")
-          && m19Workflow.contains("Vice_v1.13.0_screenshots.zip")
-          && m19Workflow.contains("tag_name: v1.13.0") && !m19Workflow.contains("Vice_v1.8.0.ipa"),
-          "M23 workflow packages and releases Vice_v1.13.0.ipa and screenshots under tag v1.13.0")
+          && m19Workflow.contains("Run M1 to M24 math self-test")
+          && m19Workflow.contains("MARKETING_VERSION=1.14.0")
+          && m19Workflow.contains("CURRENT_PROJECT_VERSION=26")
+          && m19Workflow.contains("test \"$SHORT_VERSION\" = \"1.14.0\"")
+          && m19Workflow.contains("test \"$BUILD_NUMBER\" = \"26\""),
+          "workflow compiles M21Core, M22Core, M23Core and M24Core, runs the self-test and checks Info.plist 1.14.0 build 26")
+    check(m19Workflow.contains("Vice_v1.14.0.ipa") && m19Workflow.contains("Vice_v1.14.0-ipa")
+          && m19Workflow.contains("Vice_v1.14.0_screenshots.zip")
+          && m19Workflow.contains("tag_name: v1.14.0") && !m19Workflow.contains("Vice_v1.8.0.ipa"),
+          "M24 workflow packages and releases Vice_v1.14.0.ipa and screenshots under tag v1.14.0")
 } else {
     check(false, "build-ipa.yml is readable for the M19 release check")
 }
 if let m19Readme = try? String(contentsOfFile: m19Root + "/README.md", encoding: .utf8) {
-    check(m19Readme.contains("Status: v1.13.0 (build 25)")
-          && m19Readme.contains("### M23 update")
-          && m19Readme.contains("Vice_v1.13.0.ipa")
-          && m19Readme.contains("72 Swift files")
+    check(m19Readme.contains("Status: v1.14.0 (build 26)")
+          && m19Readme.contains("### M24 update")
+          && m19Readme.contains("Vice_v1.14.0.ipa")
+          && m19Readme.contains("73 Swift files")
           && !m19Readme.contains("0.1.1"),
-          "README names v1.13.0 build 25, the M23 update and the release IPA")
+          "README names v1.14.0 build 26, the M24 update and the release IPA")
 } else {
     check(false, "README.md is readable for the M19 release check")
 }
@@ -8060,8 +8060,8 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
         }
     }
     let missingFiles = swiftFiles.filter { !m19Map.contains($0) }.sorted()
-    check(swiftFiles.count == 72 && missingFiles.isEmpty,
-          "M23 engine map lists all 72 Swift files (missing: \(missingFiles.prefix(4).joined(separator: ", ")))")
+    check(swiftFiles.count == 73 && missingFiles.isEmpty,
+          "M24 engine map lists all 73 Swift files (missing: \(missingFiles.prefix(4).joined(separator: ", ")))")
     if let m19Shader = try? String(contentsOfFile: m19Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
         var shaderFunctions: [String] = []
         for line in m19Shader.components(separatedBy: "\n") {
@@ -8076,19 +8076,20 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
         }
         let missingFunctions = shaderFunctions.filter { !m19Map.contains($0) }
         check(shaderFunctions.count == 25 && missingFunctions.isEmpty,
-              "M23 engine map lists all 25 shader functions (missing: \(missingFunctions.prefix(4).joined(separator: ", ")))")
+              "M24 engine map lists all 25 shader functions (missing: \(missingFunctions.prefix(4).joined(separator: ", ")))")
     } else {
         check(false, "Shaders.metal is readable for the M19 engine map check")
     }
-    let missingFlags = (0...20).filter { !m19Map.contains("| \($0) |") }
-    check(missingFlags.isEmpty, "M19 engine map lists material flags 0 to 20")
+    let missingFlags = (0...23).filter { !m19Map.contains("| \($0) |") }
+    check(missingFlags.isEmpty, "M19 engine map lists material flags 0 to 23")
     check(m19Map.contains("M19Core.swift") && m19Map.contains("M19GameplayHooks")
           && m19Map.contains("M20Core.swift") && m19Map.contains("M21Core.swift")
-          && m19Map.contains("M23Core.swift") && m19Map.contains("M23LightingRules")
-          && m19Map.contains("72 Swift files") && m19Map.contains("41 Core")
+          && m19Map.contains("M23Core.swift") && m19Map.contains("M24Core.swift")
+          && m19Map.contains("M23LightingRules") && m19Map.contains("M24LightingRules")
+          && m19Map.contains("73 Swift files") && m19Map.contains("42 Core")
           && m19Map.contains("19 Renderer")
           && m19Map.contains("FrameUniforms") && m19Map.contains("ReflectionUniforms"),
-          "M23 engine map names M19Core, the gameplay hooks, M20Core, M21Core, M23Core, 72 Swift files and the uniform layouts")
+          "M24 engine map names M19Core, the gameplay hooks, M20Core, M21Core, M23Core, 73 Swift files and the uniform layouts")
 } else {
     check(false, "docs/ARCHITECTURE_MAP.md is readable for the M19 engine map check")
 }
@@ -8857,19 +8858,19 @@ check(M20ReleaseRules.ipaSizeIsHealthy(10_000_000) && !M20ReleaseRules.ipaSizeIs
       "M20 healthy IPA size accepts release-sized builds and rejects tiny ones")
 checkEqual(M20ReleaseRules.maximumAppBytes, 1_000_000_000, "M20 keeps the M16 1 GB app memory cap")
 if let m20Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m20Project.components(separatedBy: "MARKETING_VERSION = 1.13.0;").count - 1
-    let buildCount = m20Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 25;").count - 1
+    let marketingCount = m20Project.components(separatedBy: "MARKETING_VERSION = 1.14.0;").count - 1
+    let buildCount = m20Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 26;").count - 1
     check(marketingCount == 2 && buildCount == 2
           && m20Project.contains("M21Core.swift in Sources")
           && m20Project.contains("B1C0DE00000000000000004B /* M21Core.swift */")
           && m20Project.contains("C1C0DE00000000000000004B /* M21Core.swift in Sources */")
           && m20Project.contains("M21TextureLibrary.swift in Sources")
-          && m20Project.contains("M23Core.swift in Sources")
+          && m20Project.contains("M24Core.swift in Sources")
           && m20Project.contains("M23TextureLibrary.swift in Sources")
           && m20Project.contains("M23Environment.swift in Sources")
           && m20Project.contains("M21Assets in Resources")
           && m20Project.contains("M23Assets in Resources"),
-          "Xcode project compiles M21Core, M22Core, M23Core and M23 renderer files, bundles M21/M22/M23 assets and sets 1.13.0 build 25 for Debug and Release")
+          "Xcode project compiles M21Core, M22Core, M23Core, M24Core and M23 renderer files, bundles M21/M22/M23 assets and sets 1.14.0 build 26 for Debug and Release")
     check(!m20Project.contains("MARKETING_VERSION = 1.9.0;")
           && !m20Project.contains("CURRENT_PROJECT_VERSION = 21;"),
           "M20 project no longer carries the old 1.9.0 build 21 settings")
@@ -8879,44 +8880,45 @@ if let m20Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/proje
 if let m20Workflow = try? String(contentsOfFile: m19Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
     check(m20Workflow.contains("Vice/Core/M21Core.swift")
           && m20Workflow.contains("Vice/Core/M23Core.swift")
-          && m20Workflow.contains("Run M1 to M23 math self-test")
-          && m20Workflow.contains("MARKETING_VERSION=1.13.0")
-          && m20Workflow.contains("CURRENT_PROJECT_VERSION=25")
-          && m20Workflow.contains("test \"$SHORT_VERSION\" = \"1.13.0\"")
-          && m20Workflow.contains("test \"$BUILD_NUMBER\" = \"25\"")
+          && m20Workflow.contains("Run M1 to M24 math self-test")
+          && m20Workflow.contains("MARKETING_VERSION=1.14.0")
+          && m20Workflow.contains("CURRENT_PROJECT_VERSION=26")
+          && m20Workflow.contains("test \"$SHORT_VERSION\" = \"1.14.0\"")
+          && m20Workflow.contains("test \"$BUILD_NUMBER\" = \"26\"")
           && m20Workflow.contains("Tools/cook_m21_assets.py")
           && m20Workflow.contains("Tools/cook_m23_assets.py"),
-          "workflow compiles M21Core, M22Core and M23Core, cooks M21/M23 assets, runs the self-test and checks Info.plist 1.13.0 build 25")
-    check(m20Workflow.contains("Vice_v1.13.0.ipa") && m20Workflow.contains("Vice_v1.13.0-ipa")
-          && m20Workflow.contains("Vice_v1.13.0_screenshots.zip")
-          && m20Workflow.contains("tag_name: v1.13.0")
-          && m20Workflow.contains("M23 update:")
-          && m20Workflow.contains("72 Swift files")
+          "workflow compiles M21Core, M22Core, M23Core and M24Core, cooks M21/M23 assets, runs the self-test and checks Info.plist 1.14.0 build 26")
+    check(m20Workflow.contains("Vice_v1.14.0.ipa") && m20Workflow.contains("Vice_v1.14.0-ipa")
+          && m20Workflow.contains("Vice_v1.14.0_screenshots.zip")
+          && m20Workflow.contains("tag_name: v1.14.0")
+          && m20Workflow.contains("M24 update:")
+          && m20Workflow.contains("73 Swift files")
           && !m20Workflow.contains("Vice_v1.9.0.ipa"),
-          "M23 workflow packages and releases Vice_v1.13.0.ipa and screenshots under tag v1.13.0 with M23 notes")
+          "M24 workflow packages and releases Vice_v1.14.0.ipa and screenshots under tag v1.14.0 with M24 notes")
 } else {
     check(false, "build-ipa.yml is readable for the M20 release check")
 }
 if let m20Readme = try? String(contentsOfFile: m19Root + "/README.md", encoding: .utf8) {
-    check(m20Readme.contains("Status: v1.13.0 (build 25)")
-          && m20Readme.contains("### M23 update")
-          && m20Readme.contains("Vice_v1.13.0.ipa")
-          && m20Readme.contains("72 Swift files")
+    check(m20Readme.contains("Status: v1.14.0 (build 26)")
+          && m20Readme.contains("### M24 update")
+          && m20Readme.contains("Vice_v1.14.0.ipa")
+          && m20Readme.contains("73 Swift files")
           && !m20Readme.contains("0.1.1"),
-          "README names v1.13.0 build 25, the M23 update and the release IPA")
+          "README names v1.14.0 build 26, the M24 update and the release IPA")
 } else {
     check(false, "README.md is readable for the M20 release check")
 }
 if let m20Map = try? String(contentsOfFile: m19Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m20Map.contains("v1.13.0 / M23")
-          && m20Map.contains("72 Swift files: 12 App, 41 Core, 19 Renderer")
+    check(m20Map.contains("v1.14.0 / M24")
+          && m20Map.contains("73 Swift files: 12 App, 42 Core, 19 Renderer")
           && m20Map.contains("Vice/Core/M21Core.swift")
           && m20Map.contains("Vice/Renderer/M21TextureLibrary.swift")
           && m20Map.contains("Vice/Core/M23Core.swift")
           && m20Map.contains("Vice/Renderer/M23TextureLibrary.swift")
           && m20Map.contains("Vice/Renderer/M23Environment.swift")
-          && m20Map.contains("M21LightingRules") && m20Map.contains("M23LightingRules"),
-          "M23 engine map names v1.13.0, 72 Swift files and the M21Core/M23Core rules")
+          && m20Map.contains("M21LightingRules") && m20Map.contains("M23LightingRules")
+          && m20Map.contains("M24Core.swift") && m20Map.contains("M24LightingRules"),
+          "M24 engine map names v1.14.0, 73 Swift files and the M21Core/M23Core/M24Core rules")
 } else {
     check(false, "docs/ARCHITECTURE_MAP.md is readable for the M20 release check")
 }
@@ -9791,13 +9793,13 @@ if let m22Project = try? String(contentsOfFile: m22Root + "/Vice.xcodeproj/proje
           && m22Project.contains("C1C0DE00000000000000004F /* CityMeshesM22.swift in Sources */")
           && m22Project.contains("B1C0DE000000000000000050 /* M22Assets */")
           && m22Project.contains("C1C0DE000000000000000050 /* M22Assets in Resources */")
-          && m22Project.contains("M23Core.swift in Sources")
+          && m22Project.contains("M24Core.swift in Sources")
           && m22Project.contains("M23TextureLibrary.swift in Sources")
           && m22Project.contains("M23Environment.swift in Sources")
           && m22Project.contains("M23Assets in Resources")
-          && m22Project.contains("MARKETING_VERSION = 1.13.0;")
-          && m22Project.contains("CURRENT_PROJECT_VERSION = 25;"),
-          "M23 Xcode project compiles M22Core, CityMeshesM22 and M23 files, bundles M22Assets and M23Assets and sets 1.13.0 build 25")
+          && m22Project.contains("MARKETING_VERSION = 1.14.0;")
+          && m22Project.contains("CURRENT_PROJECT_VERSION = 26;"),
+          "M24 Xcode project compiles M22Core, CityMeshesM22, M23 files and M24Core, bundles M22Assets and M23Assets and sets 1.14.0 build 26")
 } else {
     check(false, "project.pbxproj is readable for the M22 check")
 }
@@ -9815,34 +9817,34 @@ if let m22Workflow = try? String(contentsOfFile: m22Root + "/.github/workflows/b
           && m22Workflow.contains("test -f \"$APP_PATH/M23Assets/manifest.json\"")
           && m22Workflow.contains("test -f \"$APP_PATH/M23Assets/source/M23WorldAlbedoHigh.png\"")
           && m22Workflow.contains("test -f \"$APP_PATH/M23Assets/cooked/cook_report.json\"")
-          && m22Workflow.contains("MARKETING_VERSION=1.13.0")
-          && m22Workflow.contains("CURRENT_PROJECT_VERSION=25")
-          && m22Workflow.contains("test \"$SHORT_VERSION\" = \"1.13.0\"")
-          && m22Workflow.contains("test \"$BUILD_NUMBER\" = \"25\"")
-          && m22Workflow.contains("Vice_v1.13.0.ipa")
-          && m22Workflow.contains("Vice_v1.13.0-ipa")
-          && m22Workflow.contains("Vice_v1.13.0_screenshots.zip")
-          && m22Workflow.contains("tag_name: v1.13.0")
-          && m22Workflow.contains("M23 update:")
-          && m22Workflow.contains("72 Swift files"),
-          "M23 workflow compiles M22Core, CityMeshesM22 and M23 files, cooks assets, checks the bundle and releases Vice_v1.13.0.ipa and screenshots")
+          && m22Workflow.contains("MARKETING_VERSION=1.14.0")
+          && m22Workflow.contains("CURRENT_PROJECT_VERSION=26")
+          && m22Workflow.contains("test \"$SHORT_VERSION\" = \"1.14.0\"")
+          && m22Workflow.contains("test \"$BUILD_NUMBER\" = \"26\"")
+          && m22Workflow.contains("Vice_v1.14.0.ipa")
+          && m22Workflow.contains("Vice_v1.14.0-ipa")
+          && m22Workflow.contains("Vice_v1.14.0_screenshots.zip")
+          && m22Workflow.contains("tag_name: v1.14.0")
+          && m22Workflow.contains("M24 update:")
+          && m22Workflow.contains("73 Swift files"),
+          "M24 workflow compiles M22Core, CityMeshesM22 and M23 files, cooks assets, checks the bundle and releases Vice_v1.14.0.ipa and screenshots")
 } else {
     check(false, "build-ipa.yml is readable for the M22 check")
 }
 if let m22Readme = try? String(contentsOfFile: m22Root + "/README.md", encoding: .utf8) {
-    check(m22Readme.contains("Status: v1.13.0 (build 25)")
-          && m22Readme.contains("### M23 update")
-          && m22Readme.contains("Vice_v1.13.0.ipa")
-          && m22Readme.contains("Vice_v1.13.0_screenshots.zip")
-          && m22Readme.contains("72 Swift files")
-          && m22Readme.contains("v1.13.0"),
-          "M23 README names v1.13.0 build 25, the M23 update, 72 Swift files and both release assets")
+    check(m22Readme.contains("Status: v1.14.0 (build 26)")
+          && m22Readme.contains("### M24 update")
+          && m22Readme.contains("Vice_v1.14.0.ipa")
+          && m22Readme.contains("Vice_v1.14.0_screenshots.zip")
+          && m22Readme.contains("73 Swift files")
+          && m22Readme.contains("v1.14.0"),
+          "M24 README names v1.14.0 build 26, the M24 update, 73 Swift files and both release assets")
 } else {
     check(false, "README.md is readable for the M22 check")
 }
 if let m22Map = try? String(contentsOfFile: m22Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m22Map.contains("v1.13.0 / M23")
-          && m22Map.contains("72 Swift files: 12 App, 41 Core, 19 Renderer")
+    check(m22Map.contains("v1.14.0 / M24")
+          && m22Map.contains("73 Swift files: 12 App, 42 Core, 19 Renderer")
           && m22Map.contains("Vice/Core/M22Core.swift")
           && m22Map.contains("Vice/Renderer/CityMeshesM22.swift")
           && m22Map.contains("Vice/Core/M23Core.swift")
@@ -9852,8 +9854,10 @@ if let m22Map = try? String(contentsOfFile: m22Root + "/docs/ARCHITECTURE_MAP.md
           && m22Map.contains("M22LodRules") && m22Map.contains("M22Pool")
           && m22Map.contains("M23LightingRules") && m22Map.contains("M23SnapshotCatalog")
           && m22Map.contains("M23ChangelogRules")
-          && m22Map.contains("| 22 |"),
-          "M23 engine map names v1.13.0, 72 Swift files, M22Core and M23Core rules and material flag 22")
+          && m22Map.contains("M24Core.swift") && m22Map.contains("M24LightingRules")
+          && m22Map.contains("M24SnapshotCatalog") && m22Map.contains("M24ChangelogRules")
+          && m22Map.contains("| 22 |") && m22Map.contains("| 23 |"),
+          "M24 engine map names v1.14.0, 73 Swift files, M22Core, M23Core and M24Core rules and material flags 22 and 23")
 } else {
     check(false, "docs/ARCHITECTURE_MAP.md is readable for the M22 check")
 }
@@ -10127,10 +10131,462 @@ if let m23Snap = try? String(contentsOfFile: m23Root + "/Tools/M23Snapshots/main
     check(false, "Tools/M23Snapshots/main.swift is readable")
 }
 
-if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22+M23 self-test passed: \(totalChecks) checks")
+// MARK: - M24 visual fidelity, snapshot catalog and changelog self-test
+
+let m24Root = FileManager.default.currentDirectoryPath
+checkEqual(M24Version.marketing, "1.14.0", "M24 marketing version is 1.14.0")
+checkEqual(M24Version.build, 26, "M24 build number is 26")
+checkEqual(M24Version.tag, "v1.14.0", "M24 release tag is v1.14.0")
+checkEqual(M24Version.ipaName, "Vice_v1.14.0.ipa", "M24 IPA name is exact")
+checkEqual(M24Version.screenshotsName, "Vice_v1.14.0_screenshots.zip", "M24 screenshots zip name is exact")
+check(M24Version.label.contains("1.14.0") && M24Version.label.contains("M24")
+      && M24Version.settingsLabel == "VICE 1.14.0 · BUILD 26",
+      "M24 labels show 1.14.0, M24 and build 26")
+checkEqual(M13Version.marketing, M24Version.marketing, "M24 M13Version forwards the marketing version")
+checkEqual(M13Version.build, String(M24Version.build), "M24 M13Version forwards the build string")
+checkEqual(M13Version.buildNumber, M24Version.build, "M24 M13Version forwards the numeric build")
+checkEqual(M13Version.releaseTag, M24Version.tag, "M24 M13Version forwards the release tag")
+checkEqual(M13Version.ipaName, M24Version.ipaName, "M24 M13Version forwards the IPA name")
+checkEqual(M13Version.label, M24Version.label, "M24 M13Version forwards the UI label")
+checkEqual(M13Version.settingsLabel, M24Version.settingsLabel, "M24 M13Version forwards the settings label")
+check(M24ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.14.0", build: "26")
+      && !M24ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.13.0", build: "25")
+      && !M24ReleaseRules.bundleIsCurrent(identifier: "com.other", marketing: "1.14.0", build: "26"),
+      "M24 bundle check accepts 1.14.0 build 26 and rejects old versions and wrong bundle ids")
+check(M24ReleaseRules.ipaNameMatches("Vice_v1.14.0.ipa", marketing: "1.14.0")
+      && !M24ReleaseRules.ipaNameMatches("Vice_v1.13.0.ipa", marketing: "1.14.0"),
+      "M24 IPA name rule requires Vice_v1.14.0.ipa")
+check(M24ReleaseRules.screenshotsNameMatches("Vice_v1.14.0_screenshots.zip", marketing: "1.14.0")
+      && !M24ReleaseRules.screenshotsNameMatches("Vice_v1.13.0_screenshots.zip", marketing: "1.14.0"),
+      "M24 screenshots name rule requires Vice_v1.14.0_screenshots.zip")
+check(M24ReleaseRules.releaseAssetNames().contains("Vice_v1.14.0.ipa")
+      && M24ReleaseRules.releaseAssetNames().contains("Vice_v1.14.0_screenshots.zip"),
+      "M24 release asset names match the tag")
+check(M24ReleaseRules.ipaSizeIsHealthy(10_000_000) && !M24ReleaseRules.ipaSizeIsHealthy(1_000),
+      "M24 healthy IPA size accepts release-sized builds and rejects tiny ones")
+check(M24ReleaseRules.screenshotZipIsHealthy(2_000_000) && !M24ReleaseRules.screenshotZipIsHealthy(1_000),
+      "M24 screenshot zip size accepts a real archive and rejects tiny ones")
+checkEqual(M24ReleaseRules.maximumAppBytes, 1_000_000_000, "M24 keeps the M16 1 GB app memory cap")
+
+// Fog: thin, far-only, scaled by time of day, rain and tier.
+let m24FogDay = M24FogRules.fogDensity(nightFactor: 0, goldenHour: 0, rain: 0, quality: .high)
+let m24FogNight = M24FogRules.fogDensity(nightFactor: 1, goldenHour: 0, rain: 0, quality: .high)
+let m24FogGolden = M24FogRules.fogDensity(nightFactor: 0, goldenHour: 1, rain: 0, quality: .high)
+let m24FogRain = M24FogRules.fogDensity(nightFactor: 0, goldenHour: 0, rain: 1, quality: .high)
+let m24FogLow = M24FogRules.fogDensity(nightFactor: 0, goldenHour: 0, rain: 0, quality: .low)
+checkNear(m24FogDay, 0.00055, tolerance: 0.00001, "M24 day fog density is 0.00055")
+check(m24FogNight > m24FogDay && m24FogGolden > m24FogDay && m24FogRain > m24FogDay,
+      "M24 fog thickens at night, at golden hour and in rain")
+check(m24FogLow < m24FogDay, "M24 Low tier uses thinner fog than High")
+check(M24FogRules.fogDensity(nightFactor: 2, goldenHour: 2, rain: 2) <= M24FogRules.fogDensityMax
+      && M24FogRules.fogDensity(nightFactor: -1, goldenHour: -1, rain: -1) >= M24FogRules.fogDensityMin,
+      "M24 fog density stays inside its clamp")
+check(M24FogRules.fogFactor(distance: 20, height: 0, density: m24FogDay) == 0,
+      "M24 fog leaves the near foreground crisp")
+let m24FogFar = M24FogRules.fogFactor(distance: 900, height: 0, density: m24FogDay)
+check(m24FogFar > 0.25 && m24FogFar < 0.55, "M24 fog softens only the far skyline")
+check(M24FogRules.fogFactor(distance: 400, height: 0, density: m24FogDay)
+      > M24FogRules.fogFactor(distance: 400, height: 60, density: m24FogDay),
+      "M24 height falloff thins fog with altitude")
+check(M24FogRules.fogFactor(distance: 500, height: 0, density: m24FogDay) < 0.25,
+      "M24 day fog stays thin at 500 m")
+let m24FogColorDay = M24FogRules.fogColor(nightFactor: 0, goldenHour: 0)
+let m24FogColorGolden = M24FogRules.fogColor(nightFactor: 0, goldenHour: 1)
+let m24FogColorNight = M24FogRules.fogColor(nightFactor: 1, goldenHour: 0)
+check(m24FogColorGolden.x > m24FogColorDay.x && m24FogColorNight.x < m24FogColorDay.x
+      && m24FogColorNight.z > m24FogColorNight.x,
+      "M24 fog is warm at golden hour and dark blue at night")
+check(M24FogRules.isThin(m24FogDay) && M24FogRules.isThin(m24FogRain) && M24FogRules.isThin(m24FogLow),
+      "M24 fog densities stay thin")
+
+// Clouds: soft domain-warped fbm, no hard patches.
+check(M24CloudRules.coverage(cloudCover: 1) < M24CloudRules.coverage(cloudCover: 0),
+      "M24 overcast lowers the cloud threshold")
+check(M24CloudRules.softness(cloudCover: 1) > M24CloudRules.softness(cloudCover: 0),
+      "M24 overcast softens the cloud edge")
+checkNear(M24CloudRules.density(shape: 0.0, cloudCover: 0), 0.0, tolerance: 0.0001, "M24 cloud density is zero below the threshold")
+checkNear(M24CloudRules.density(shape: 1.0, cloudCover: 0), 1.0, tolerance: 0.0001, "M24 cloud density is one above the threshold")
+let m24CloudMid = M24CloudRules.density(shape: 0.64, cloudCover: 0)
+check(m24CloudMid > 0.0 && m24CloudMid < 1.0, "M24 cloud edge is a smooth ramp")
+check(M24CloudRules.horizonFade(y: 0.0) == 0 && M24CloudRules.horizonFade(y: 0.5) > 0.9,
+      "M24 clouds fade into the horizon")
+check(M24CloudRules.maxOpacity > 0.5 && M24CloudRules.maxOpacity < 0.9, "M24 cloud opacity stays soft")
+
+// Ground mapping: one material cell per surface, never the world atlas.
+check(M24MaterialRules.groundFamiliesAreDistinct(), "M24 ground families use distinct flags")
+checkEqual(M24MaterialRules.groundFamily(for: 1), M24GroundFamily.asphalt, "M24 flag 1 is asphalt")
+checkEqual(M24MaterialRules.groundFamily(for: 10), M24GroundFamily.sidewalk, "M24 flag 10 is sidewalk")
+checkEqual(M24MaterialRules.groundFamily(for: 12), M24GroundFamily.promenade, "M24 flag 12 is promenade")
+checkEqual(M24MaterialRules.groundFamily(for: 11), M24GroundFamily.sand, "M24 flag 11 is sand")
+checkEqual(M24MaterialRules.groundFamily(for: 23), M24GroundFamily.courtyard, "M24 flag 23 is courtyard lawn")
+checkEqual(M24MaterialRules.groundFamily(for: 2), M24GroundFamily.water, "M24 flag 2 is water")
+check(M24MaterialRules.groundFamily(for: 5) == nil && M24MaterialRules.groundFamily(for: 0) == nil,
+      "M24 non-ground flags have no ground family")
+check(M24MaterialRules.usesDedicatedGroundMap(1) && M24MaterialRules.usesDedicatedGroundMap(10)
+      && M24MaterialRules.usesDedicatedGroundMap(12) && M24MaterialRules.usesDedicatedGroundMap(11)
+      && M24MaterialRules.usesDedicatedGroundMap(23) && M24MaterialRules.usesDedicatedGroundMap(2),
+      "M24 ground surfaces use dedicated maps")
+check(M24MaterialRules.worldCell(for: 1) == nil && M24MaterialRules.worldCell(for: 10) == nil
+      && M24MaterialRules.worldCell(for: 12) == nil && M24MaterialRules.worldCell(for: 11) == nil
+      && M24MaterialRules.worldCell(for: 23) == nil && M24MaterialRules.worldCell(for: 2) == nil,
+      "M24 ground surfaces never sample the world atlas")
+check(M24MaterialRules.worldCell(for: 0, emissive: 3.6) == nil && M24MaterialRules.worldCell(for: 0, emissive: 10.0) == nil
+      && M24MaterialRules.worldCell(for: 0, emissive: 0.85) == nil,
+      "M24 emissive lamps, neon pools and lit windows never sample the world atlas")
+check(M24MaterialRules.worldCell(for: 0, emissive: 0.0) == 15
+      && M24MaterialRules.worldCell(for: 5) == 0 && M24MaterialRules.worldCell(for: 6) == 2
+      && M24MaterialRules.worldCell(for: 7) == 3 && M24MaterialRules.worldCell(for: 9) == 12
+      && M24MaterialRules.worldCell(for: 19) == 6,
+      "M24 non-emissive surfaces keep their world atlas cells")
+check(M24MaterialRules.isEmissiveSurface(emissive: 0.85) && !M24MaterialRules.isEmissiveSurface(emissive: 0.0),
+      "M24 emissive threshold separates lit surfaces from paint")
+checkEqual(M24MaterialRules.groundCellName(for: 1), "M21RoadAlbedo", "M24 asphalt maps to the M21 road albedo")
+checkEqual(M24MaterialRules.groundCellName(for: 10), "M21SidewalkAlbedo", "M24 sidewalk maps to the M21 sidewalk albedo")
+check(M24MaterialRules.groundCellName(for: 12)?.contains("pale stone") == true
+      && M24MaterialRules.groundCellName(for: 11)?.contains("sand") == true
+      && M24MaterialRules.groundCellName(for: 23) == "lawn",
+      "M24 promenade, sand and courtyard use their own materials")
+check(M24MaterialRules.roadAlbedoScale < 1.0 && M24MaterialRules.sidewalkToneMin > 0.9
+      && M24MaterialRules.facadeAtlasMix > 0.7 && M24MaterialRules.contactAOStrength > 0.5,
+      "M24 material constants keep asphalt dark, sidewalk subtle and facades PBR")
+check(M24MaterialRules.palmBarkCell == 11 && M24MaterialRules.palmFrondCell == 12,
+      "M24 palm bark and frond cells are named")
+
+// Lighting: stronger SSAO and contact shadows, lower bloom threshold.
+checkNear(M24LightingRules.ssaoRadius, 0.85, tolerance: 0.0001, "M24 SSAO radius is 0.85")
+checkNear(M24LightingRules.ssaoBias, 0.02, tolerance: 0.0001, "M24 SSAO bias is 0.02")
+checkNear(M24LightingRules.ssaoIntensity, 1.55, tolerance: 0.0001, "M24 SSAO intensity is 1.55")
+checkNear(M24LightingRules.bloomThreshold, 0.85, tolerance: 0.0001, "M24 bloom threshold is 0.85")
+check(M24LightingRules.ssaoSamples(for: .low) == 10 && M24LightingRules.ssaoSamples(for: .medium) == 14
+      && M24LightingRules.ssaoSamples(for: .high) == 20 && M24LightingRules.ssaoSamples(for: .ultra) == 20,
+      "M24 SSAO uses 10, 14 and 20 samples by tier")
+check(M24LightingRules.bloomMipCount(for: .low) == 4 && M24LightingRules.bloomMipCount(for: .high) == 6,
+      "M24 bloom mip counts follow the quality tier")
+check(M24LightingRules.contactShadowStrength > 0.8 && M24LightingRules.ssaoDirectStrength > 0.5,
+      "M24 contact shadows and direct AO are strong")
+let m24LightDay = M24LightingRules.lighting(timeOfDay: 0.50, nightFactor: 0, sunElevation: 1.0, rain: 0, quality: .high)
+let m24LightGolden = M24LightingRules.lighting(timeOfDay: 0.71, nightFactor: 0, sunElevation: 0.25, rain: 0, quality: .high)
+let m24LightNight = M24LightingRules.lighting(timeOfDay: 0.90, nightFactor: 1, sunElevation: -0.81, rain: 0, quality: .high)
+let m24LightRain = M24LightingRules.lighting(timeOfDay: 0.95, nightFactor: 1, sunElevation: -0.95, rain: 0.85, quality: .high)
+check(m24LightGolden.goldenHour > 0.8 && m24LightGolden.keyWarmth > m24LightDay.keyWarmth,
+      "M24 golden-hour lighting warms the key light")
+check(m24LightNight.bloomIntensity > m24LightDay.bloomIntensity
+      && m24LightNight.fogDensity > m24LightDay.fogDensity,
+      "M24 night lighting raises bloom and fog")
+check(m24LightRain.fogDensity > m24LightNight.fogDensity && m24LightRain.bloomIntensity > m24LightNight.bloomIntensity,
+      "M24 rain raises fog and bloom")
+check(m24LightDay.bloomThreshold == M24LightingRules.bloomThreshold, "M24 lighting carries the bloom threshold")
+check(M24LightingRules.lampBoost(nightFactor: 1) > 1.4 && M24LightingRules.neonBoost(nightFactor: 1) > 1.5
+      && M24LightingRules.headlightBoost(nightFactor: 1) > 1.5 && M24LightingRules.litWindowBoost(nightFactor: 1) > 1.5,
+      "M24 night boosts lamps, neon, headlights and lit windows")
+check(M24LightingRules.lampBoost(nightFactor: 0) == 1.0 && M24LightingRules.litWindowBoost(nightFactor: 0) == 1.0,
+      "M24 night boosts are off in daylight")
+
+// Snapshot catalog: 154 shots across all planned groups.
+checkEqual(M24SnapshotCatalog.shotCount, 154, "M24 snapshot catalog has 154 shots")
+checkEqual(M24SnapshotCatalog.shots.count, 154, "M24 snapshot catalog builds 154 shots")
+checkEqual(M24SnapshotCatalog.expectedShotCount, 154, "M24 expected shot count is 154")
+checkEqual(M24SnapshotCatalog.gridCount, 108, "M24 grid has 108 shots")
+checkEqual(M24SnapshotCatalog.materialCloseUpCount, 9, "M24 has 9 material close-ups")
+checkEqual(M24SnapshotCatalog.debugViewCount, 8, "M24 has 8 debug views")
+checkEqual(M24SnapshotCatalog.qualityPairShotCount, 16, "M24 has 16 Low/High pair shots")
+checkEqual(M24SnapshotCatalog.collisionCount, 5, "M24 has 5 collision shots")
+checkEqual(M24SnapshotCatalog.closeUpCount, 8, "M24 has 8 close cameras")
+checkEqual(M24SnapshotCatalog.shotCount(inGroup: "grid"), 108, "M24 grid group has 108 shots")
+checkEqual(M24SnapshotCatalog.shotCount(inGroup: "material"), 9, "M24 material group has 9 shots")
+checkEqual(M24SnapshotCatalog.shotCount(inGroup: "debug"), 8, "M24 debug group has 8 shots")
+checkEqual(M24SnapshotCatalog.shotCount(inGroup: "qualityPair"), 16, "M24 quality pair group has 16 shots")
+checkEqual(M24SnapshotCatalog.shotCount(inGroup: "collision"), 5, "M24 collision group has 5 shots")
+checkEqual(M24SnapshotCatalog.shotCount(inGroup: "closeUp"), 8, "M24 close-up group has 8 shots")
+check(M24SnapshotCatalog.shotIDsAreUnique(), "M24 snapshot ids are unique")
+check(M24SnapshotCatalog.shots.enumerated().allSatisfy { $0.element.index == $0.offset },
+      "M24 snapshot indices are sequential")
+check(M24SnapshotCatalog.shots.allSatisfy { $0.id.hasPrefix(String(format: "m24_%03d_", $0.index)) },
+      "M24 snapshot ids carry the shot number")
+check(M24SnapshotCatalog.shots.allSatisfy { $0.camera.x.isFinite && $0.camera.y.isFinite && $0.camera.z.isFinite
+      && $0.target.x.isFinite && $0.target.y.isFinite && $0.target.z.isFinite },
+      "M24 snapshot cameras are finite")
+check(M24SnapshotCatalog.shots.allSatisfy { simd_length($0.target - $0.camera) > 1.0 },
+      "M24 snapshot cameras are not degenerate")
+check(M24SnapshotCatalog.shots.allSatisfy { $0.fovDegrees >= 30 && $0.fovDegrees <= 80 },
+      "M24 snapshot fields of view are sane")
+check(M24SnapshotCatalog.shots.allSatisfy { $0.nightFactor.isFinite && $0.sunElevation.isFinite && $0.rain >= 0 && $0.rain <= 1 },
+      "M24 snapshot time, night and rain values are valid")
+check(Set(M24SnapshotCatalog.shots(inGroup: "grid").map { $0.district }).count == 12,
+      "M24 grid covers 12 districts")
+check(Set(M24SnapshotCatalog.shots(inGroup: "grid").map { $0.focus }).count == 9,
+      "M24 grid covers 9 focus categories")
+check(M24SnapshotCatalog.shots(inGroup: "grid").contains { $0.timeOfDay >= 0.70 && $0.timeOfDay <= 0.76 },
+      "M24 grid includes golden hour and sunset")
+check(M24SnapshotCatalog.shots(inGroup: "grid").contains { $0.nightFactor >= 0.9 },
+      "M24 grid includes night")
+check(M24SnapshotCatalog.shots(inGroup: "grid").contains { $0.rain >= 0.8 },
+      "M24 grid includes night rain")
+check(Set(M24SnapshotCatalog.shots(inGroup: "material").map { $0.district }).count == 9,
+      "M24 material close-ups cover all 9 materials")
+check(M24SnapshotCatalog.materialNames.allSatisfy { name in
+      M24SnapshotCatalog.shots(inGroup: "material").contains { $0.district == name }
+      }, "M24 material names match the material shots")
+check(M24SnapshotCatalog.shots(inGroup: "material").allSatisfy { $0.debugView == 0 && $0.quality == "high" },
+      "M24 material close-ups are normal High renders")
+check(M24SnapshotCatalog.shots(inGroup: "material").contains { !$0.cars.isEmpty },
+      "M24 car paint close-up includes a hero car")
+check(M24SnapshotCatalog.shots(inGroup: "material").contains { $0.district == "glass" && $0.camera.y > 4.0 },
+      "M24 glass close-up aims at a first-floor window")
+check(M24SnapshotCatalog.debugNames.allSatisfy { name in
+      M24SnapshotCatalog.shots(inGroup: "debug").contains { $0.focus == name }
+      }, "M24 debug names match the debug shots")
+check((1...8).allSatisfy { M24SnapshotCatalog.debugShot(view: $0) != nil },
+      "M24 debug views 1 to 8 all exist")
+check(M24SnapshotCatalog.shots(inGroup: "debug").allSatisfy { $0.debugView >= 1 && $0.debugView <= 8 },
+      "M24 debug shots carry their view number")
+check(M24SnapshotCatalog.debugShot(view: 8)?.focus == "lowVsHigh", "M24 debug view 8 is Low vs High")
+check(M24SnapshotCatalog.debugShot(view: 2)?.focus == "ssao" && M24SnapshotCatalog.debugShot(view: 3)?.focus == "bloom"
+      && M24SnapshotCatalog.debugShot(view: 4)?.focus == "reflections"
+      && M24SnapshotCatalog.debugShot(view: 5)?.focus == "envReflections"
+      && M24SnapshotCatalog.debugShot(view: 6)?.focus == "fog" && M24SnapshotCatalog.debugShot(view: 7)?.focus == "aces",
+      "M24 debug views cover SSAO, bloom, reflections, env reflections, fog and ACES")
+let m24Pairs = M24SnapshotCatalog.qualityPairShots()
+checkEqual(m24Pairs.count, 8, "M24 has 8 Low/High pairs")
+check(m24Pairs.allSatisfy { $0.low.quality == "low" && $0.high.quality == "high"
+      && $0.low.camera == $0.high.camera && $0.low.target == $0.high.target
+      && $0.low.timeOfDay == $0.high.timeOfDay && $0.low.peds.count == $0.high.peds.count },
+      "M24 Low/High pairs share camera, time and crowd")
+check(m24Pairs.allSatisfy { $0.low.id.hasSuffix("_low") && $0.high.id.hasSuffix("_high") },
+      "M24 Low/High pair ids name their quality")
+check(Set(M24SnapshotCatalog.shots(inGroup: "collision").map { $0.focus }).count == 5,
+      "M24 collision shots cover all 5 cases")
+check(M24SnapshotCatalog.collisionNames.allSatisfy { name in
+      M24SnapshotCatalog.shots(inGroup: "collision").contains { $0.focus == name }
+      }, "M24 collision names match the collision shots")
+check(M24SnapshotCatalog.shots(inGroup: "collision").filter { $0.focus.hasPrefix("car") }.allSatisfy { $0.cars.count == 1 },
+      "M24 car collision shots include the hero car")
+check(M24SnapshotCatalog.shots(inGroup: "collision").first { $0.focus == "pedProp" }?.peds.count == 1,
+      "M24 pedestrian collision shot includes the pedestrian")
+check(M24SnapshotCatalog.shots(inGroup: "collision").first { $0.focus == "seaWallGap" }?.peds.count == 2,
+      "M24 sea wall gap shot includes two pedestrians")
+check(Set(M24SnapshotCatalog.shots(inGroup: "closeUp").map { $0.focus }).count == 8,
+      "M24 close cameras cover all 8 cases")
+check(M24SnapshotCatalog.closeUpNames.allSatisfy { name in
+      M24SnapshotCatalog.shots(inGroup: "closeUp").contains { $0.focus == name }
+      }, "M24 close-up names match the close-up shots")
+check(M24SnapshotCatalog.shots(inGroup: "closeUp").first { $0.focus == "car5m" }?.cars.count == 1,
+      "M24 car at 5 m close-up includes the hero car")
+check(M24SnapshotCatalog.shots(inGroup: "closeUp").first { $0.focus == "crowd3m" }?.peds.count == 6,
+      "M24 crowd at 3 m close-up includes six pedestrians")
+check(M24SnapshotCatalog.shots(inGroup: "closeUp").first { $0.focus == "lampBench2m" }?.props.count == 1,
+      "M24 lamppost and bench close-up includes the hero bench")
+check((M24SnapshotCatalog.shots(inGroup: "closeUp").first { $0.focus == "nightStreet" }?.nightFactor ?? 0) >= 0.9,
+      "M24 night street close-up is at night")
+check((M24SnapshotCatalog.shots(inGroup: "closeUp").first { $0.focus == "storefront" }?.nightFactor ?? 0) >= 0.9,
+      "M24 storefront close-up is at night")
+check(M24SnapshotCatalog.shots(inGroup: "grid").allSatisfy { $0.peds.count == 5 },
+      "M24 grid shots include a five-person crowd")
+check(M24SnapshotCatalog.shots(inGroup: "grid").filter { $0.district == "Coastal Road" }.allSatisfy { $0.cars.count == 3 },
+      "M24 Coastal Road grid shots include three hero cars")
+check(M24SnapshotCatalog.shots.allSatisfy { shot in
+      shot.peds.allSatisfy { $0.tint.x.isFinite && $0.tint.y.isFinite && $0.tint.z.isFinite
+          && $0.x.isFinite && $0.z.isFinite && $0.y.isFinite }
+      }, "M24 hero pedestrians are finite")
+check(M24SnapshotCatalog.shots.allSatisfy { shot in
+      shot.cars.allSatisfy { $0.x.isFinite && $0.z.isFinite && $0.yaw.isFinite && $0.kind >= 0 && $0.kind < CarKind.allCases.count }
+      }, "M24 hero cars are finite and use real car kinds")
+check(M24SnapshotCatalog.groundY(x: -30, z: -470) == 0.16, "M24 ground helper returns the promenade height")
+check(M24SnapshotCatalog.groundY(x: -30, z: -500) == 0.05, "M24 ground helper returns the sand height")
+check(M24SnapshotCatalog.groundY(x: -30, z: -560) == -0.06, "M24 ground helper returns the ocean height")
+check(M24SnapshotCatalog.groundY(x: -30, z: -453) == 0.0, "M24 ground helper returns the road height")
+check(M24SnapshotCatalog.groundY(x: -30, z: -375) == 0.16, "M24 ground helper returns the block height")
+check(M24SnapshotCatalog.facadePoint(style: .artDeco) != nil && M24SnapshotCatalog.facadePoint(style: .modern) != nil,
+      "M24 facade helper finds art deco and modern buildings")
+check(M24SnapshotCatalog.fileName(for: M24SnapshotCatalog.shots[0]) == M24SnapshotCatalog.shots[0].id + ".png",
+      "M24 snapshot file names match the shot id")
+
+// Source checks: the shared shaders, renderer, meshes and harness carry the fixes.
+if let m24Shader = try? String(contentsOfFile: m24Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
+    check(m24Shader.contains("M24 clouds: domain-warped soft fbm"), "M24 shader has the soft domain-warped clouds")
+    check(m24Shader.contains("float2 cloudQ = cloudP + warp * 0.85"), "M24 shader warps the cloud domain")
+    check(m24Shader.contains("float fogSpan = max(fogDistance - 28.0, 0.0)"), "M24 shader starts fog beyond the foreground")
+    check(m24Shader.contains("M24: dark worn asphalt"), "M24 shader maps dark worn asphalt")
+    check(m24Shader.contains("M24: concrete/tan terrazzo sidewalk"), "M24 shader maps the terrazzo sidewalk")
+    check(m24Shader.contains("M24: pale stone pavers"), "M24 shader maps pale stone promenade pavers")
+    check(m24Shader.contains("M24: warm beige sand"), "M24 shader maps warm beige sand")
+    check(m24Shader.contains("M24 courtyard lawn (flag 23)"), "M24 shader renders the courtyard lawn")
+    check(m24Shader.contains("in.params.z < 0.05"), "M24 shader excludes emissive surfaces from the world atlas")
+    check(m24Shader.contains("M24 lit window, headlight or taillight lens"), "M24 shader keeps lit window colour")
+    check(m24Shader.contains("M24 night bloom"), "M24 shader boosts night emissives")
+    check(m24Shader.contains("M24 contact AO"), "M24 shader adds base contact AO")
+    check(m24Shader.contains("M24: shaded facade sides sit darker"), "M24 shader darkens shaded facade sides")
+    check(m24Shader.contains("M24 facades: grime and darker tone"), "M24 shader adds facade grime")
+    check(m24Shader.contains("float aoDirect = mix(1.0, saturate(ao), aoStrength * 0.55)"), "M24 shader applies SSAO to direct light")
+    check(m24Shader.contains("debugView > 3.5 && debugView < 4.5"), "M24 shader fixes the reflection debug view range")
+    check(m24Shader.contains("M24 debug views 5 and 6"), "M24 shader adds environment reflection and fog debug views")
+    check(m24Shader.contains("M24 debug views 5-7"), "M24 shader adds the ACES debug view")
+    check(m24Shader.contains("M24: emissive lamps, neon pools and lit windows never sample the"), "M24 shader comment names the emissive exclusion")
+    check(m24Shader.contains("M24: SSAO darkens indirect light fully and direct light softly"), "M24 shader comment names direct SSAO")
+    check(m24Shader.contains("M24 height fog: thin aerial perspective"), "M24 shader comment names thin fog")
+    check(m24Shader.contains("M24: SSAO"), "M24 shader keeps SSAO markers")
+    check(m24Shader.contains("M24LightingRules in M24Core.swift"), "M24 shader names the M24 lighting rules")
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22+M23 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    check(false, "Shaders.metal is readable for the M24 check")
+}
+if let m24Renderer = try? String(contentsOfFile: m24Root + "/Vice/Renderer/Renderer.swift", encoding: .utf8) {
+    check(m24Renderer.contains("M24LightingRules.lighting("), "M24 renderer uses the M24 lighting rules")
+    check(m24Renderer.contains("M24LightingRules.ssaoRadius") && m24Renderer.contains("M24LightingRules.ssaoBias")
+          && m24Renderer.contains("M24LightingRules.ssaoIntensity") && m24Renderer.contains("M24LightingRules.ssaoSamples"),
+          "M24 renderer uses the stronger M24 SSAO kernel")
+    check(m24Renderer.contains("M24LightingRules.bloomThreshold"), "M24 renderer uses the M24 bloom threshold")
+    check(m24Renderer.contains("M24LightingRules.contactShadowRadius") && m24Renderer.contains("M24LightingRules.contactShadowHeight"),
+          "M24 renderer uses the M24 contact shadow settings")
+    check(m24Renderer.contains("M23LightingRules.ssaoSamples"), "M24 renderer keeps the historical M23 SSAO token")
+    check(m24Renderer.contains("m24Light.fogColor") && m24Renderer.contains("m24Light.fogDensity"),
+          "M24 renderer uses the thin M24 fog")
+} else {
+    check(false, "Renderer.swift is readable for the M24 check")
+}
+if let m24Meshes = try? String(contentsOfFile: m24Root + "/Vice/Renderer/CityMeshes.swift", encoding: .utf8) {
+    check(m24Meshes.contains("params: SIMD4<Float>(0.0, 0.85, 0.0, 23.0)"), "M24 courtyard mesh uses flag 23")
+} else {
+    check(false, "CityMeshes.swift is readable for the M24 check")
+}
+if let m24M22 = try? String(contentsOfFile: m24Root + "/Vice/Renderer/CityMeshesM22.swift", encoding: .utf8) {
+    check(m24M22.contains("addPalm(base: SIMD3<Float>(0.0, 0.0, 0.0), height: 9.6, seed: 2.4)"),
+          "M24 tall palm reuses the leaflet frond and bark panel builder")
+    check(!m24M22.contains("frondRect"), "M24 tall palm no longer uses the white frond atlas cards")
+    check(m24M22.contains("SIMD4<Float>(0.0, 0.3, 6.2, 0.0)") && m24M22.contains("SIMD4<Float>(0.0, 0.3, 6.4, 0.0)"),
+          "M24 M22 lamps use the softer warm lantern emissive")
+} else {
+    check(false, "CityMeshesM22.swift is readable for the M24 check")
+}
+if let m24Proc = try? String(contentsOfFile: m24Root + "/Vice/Renderer/ProceduralMesh.swift", encoding: .utf8) {
+    check(m24Proc.contains("M24: curved trunk made of seven tapered segments"), "M24 palm trunk uses bark panels")
+    check(m24Proc.contains("color: trunkColor * 0.72"), "M24 palm trunk no longer alternates stripe colours")
+    check(m24Proc.contains("params: SIMD4<Float>(0.0, 0.30, 6.5, 0.0)"), "M24 lamp lantern uses the softer warm emissive")
+    check(m24Proc.contains("color: SIMD3<Float>(1.00, 0.56, 0.22)"), "M24 lamp lantern uses the warm colour")
+} else {
+    check(false, "ProceduralMesh.swift is readable for the M24 check")
+}
+if let m24M5 = try? String(contentsOfFile: m24Root + "/Vice/Renderer/CityMeshesM5.swift", encoding: .utf8) {
+    check(m24M5.contains("paint = SIMD3<Float>(0.58, 0.045, 0.030)"), "M24 coupe uses deep red paint")
+    check(m24M5.contains("paint = SIMD3<Float>(0.025, 0.085, 0.22)"), "M24 sedan uses deep navy paint")
+    check(m24M5.contains("paint = SIMD3<Float>(0.36, 0.25, 0.12)"), "M24 pickup uses dark bronze paint")
+    check(m24M5.contains("paint = SIMD3<Float>(0.020, 0.36, 0.38)"), "M24 convertible uses deep teal paint")
+    check(m24M5.contains("paint = SIMD3<Float>(0.78, 0.22, 0.025)"), "M24 muscle car uses deep orange paint")
+    check(m24M5.contains("paint = SIMD3<Float>(0.82, 0.52, 0.04)"), "M24 taxi uses amber paint")
+    check(m24M5.contains("paint = SIMD3<Float>(0.16, 0.19, 0.24)"), "M24 van uses dark slate paint")
+    check(m24M5.contains("let glass = SIMD3<Float>(0.012, 0.020, 0.030)"), "M24 cars use darker glass")
+    check(m24M5.contains("color: SIMD3<Float>(1.0, 0.92, 0.78), params: SIMD4<Float>(0.10, 0.12, 2.4, 8.0)"),
+          "M24 headlight lens is warm and emissive")
+    check(m24M5.contains("color: SIMD3<Float>(0.85, 0.06, 0.04), params: SIMD4<Float>(0.10, 0.14, 1.8, 8.0)"),
+          "M24 taillight lens is red and emissive")
+} else {
+    check(false, "CityMeshesM5.swift is readable for the M24 check")
+}
+if let m24Snap = try? String(contentsOfFile: m24Root + "/Tools/M23Snapshots/main.swift", encoding: .utf8) {
+    check(m24Snap.contains("M24SnapshotCatalog") && m24Snap.contains("M24SnapshotCatalog.shots"),
+          "M24 harness renders the M24 catalog")
+    check(m24Snap.contains("cityShadowVertex") && m24Snap.contains("skinnedShadowVertex"),
+          "M24 harness runs the real shadow cascades")
+    check(m24Snap.contains("reflectionSSRKernel") && m24Snap.contains("reflectionCubemapKernel")
+          && m24Snap.contains("reflectionDenoiseKernel"), "M24 harness runs the real reflection kernels")
+    check(m24Snap.contains("bloomDownsample") && m24Snap.contains("bloomUpsample"),
+          "M24 harness runs the real bloom chain")
+    check(m24Snap.contains("autoExposureKernel"), "M24 harness runs the real auto exposure kernel")
+    check(m24Snap.contains("rainVertex") && m24Snap.contains("rainFragment"), "M24 harness runs the real rain pass")
+    check(m24Snap.contains("M21AssetCatalog") && m24Snap.contains("M22AssetCatalog") && m24Snap.contains("M23AssetCatalog"),
+          "M24 harness loads the real M21, M22 and M23 textures")
+    check(m24Snap.contains("M24LightingRules.ssaoRadius") && m24Snap.contains("M24LightingRules.bloomThreshold"),
+          "M24 harness uses the same M24 lighting rules as the app")
+    check(m24Snap.contains("combineLowHigh"), "M24 harness combines the Low vs High debug view")
+    check(m24Snap.contains("M23SnapshotCatalog") && m24Snap.contains("M23TextureLibrary")
+          && m24Snap.contains("M23EnvironmentCapture") && m24Snap.contains("meshFragment")
+          && m24Snap.contains("toneMapFragment") && m24Snap.contains("M23Snapshots"),
+          "M24 harness keeps the M23 self-test tokens")
+} else {
+    check(false, "Tools/M23Snapshots/main.swift is readable for the M24 check")
+}
+if let m24Project = try? String(contentsOfFile: m24Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
+    let marketingCount = m24Project.components(separatedBy: "MARKETING_VERSION = 1.14.0;").count - 1
+    let buildCount = m24Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 26;").count - 1
+    check(marketingCount == 2 && buildCount == 2
+          && m24Project.contains("M24Core.swift in Sources")
+          && m24Project.contains("M24Core.swift */")
+          && m24Project.contains("M23Core.swift in Sources"),
+          "M24 Xcode project compiles M24Core and sets 1.14.0 build 26 for Debug and Release")
+} else {
+    check(false, "project.pbxproj is readable for the M24 check")
+}
+if let m24Workflow = try? String(contentsOfFile: m24Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
+    check(m24Workflow.contains("Vice/Core/M24Core.swift")
+          && m24Workflow.contains("Run M1 to M24 math self-test")
+          && m24Workflow.contains("MARKETING_VERSION=1.14.0")
+          && m24Workflow.contains("CURRENT_PROJECT_VERSION=26")
+          && m24Workflow.contains("test \"$SHORT_VERSION\" = \"1.14.0\"")
+          && m24Workflow.contains("test \"$BUILD_NUMBER\" = \"26\""),
+          "M24 workflow compiles M24Core, runs the self-test and checks Info.plist 1.14.0 build 26")
+    check(m24Workflow.contains("Vice_v1.14.0.ipa") && m24Workflow.contains("Vice_v1.14.0-ipa")
+          && m24Workflow.contains("Vice_v1.14.0_screenshots.zip")
+          && m24Workflow.contains("tag_name: v1.14.0")
+          && m24Workflow.contains("M24 update:")
+          && m24Workflow.contains("73 Swift files")
+          && !m24Workflow.contains("Vice_v1.13.0.ipa"),
+          "M24 workflow packages and releases Vice_v1.14.0.ipa and screenshots under tag v1.14.0")
+    check(m24Workflow.contains("Render the 154 M24 test pictures")
+          && m24Workflow.contains("M24 offscreen snapshots"),
+          "M24 workflow renders the 154-shot M24 catalog")
+} else {
+    check(false, "build-ipa.yml is readable for the M24 check")
+}
+if let m24Readme = try? String(contentsOfFile: m24Root + "/README.md", encoding: .utf8) {
+    check(m24Readme.contains("Status: v1.14.0 (build 26)")
+          && m24Readme.contains("### M24 update")
+          && m24Readme.contains("Vice_v1.14.0.ipa")
+          && m24Readme.contains("Vice_v1.14.0_screenshots.zip")
+          && m24Readme.contains("73 Swift files")
+          && m24Readme.contains("v1.14.0"),
+          "M24 README names v1.14.0 build 26, the M24 update, 73 Swift files and both release assets")
+} else {
+    check(false, "README.md is readable for the M24 check")
+}
+if let m24Map = try? String(contentsOfFile: m24Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
+    check(m24Map.contains("v1.14.0 / M24")
+          && m24Map.contains("73 Swift files: 12 App, 42 Core, 19 Renderer")
+          && m24Map.contains("Vice/Core/M24Core.swift")
+          && m24Map.contains("M24FogRules") && m24Map.contains("M24CloudRules")
+          && m24Map.contains("M24MaterialRules") && m24Map.contains("M24LightingRules")
+          && m24Map.contains("M24SnapshotCatalog") && m24Map.contains("M24ChangelogRules")
+          && m24Map.contains("| 23 |"),
+          "M24 engine map names v1.14.0, 73 Swift files, M24Core rules and material flag 23")
+} else {
+    check(false, "docs/ARCHITECTURE_MAP.md is readable for the M24 check")
+}
+if let m24Changelog = try? String(contentsOfFile: m24Root + "/CHANGELOG.md", encoding: .utf8) {
+    let m24Missing = M24ChangelogRules.missingVersions(in: m24Changelog)
+    check(m24Missing.isEmpty, "CHANGELOG.md has every required version (missing: \(m24Missing.joined(separator: ", ")))")
+    check(M24ChangelogRules.missingSections(in: m24Changelog).isEmpty,
+          "CHANGELOG.md 1.14.0 has Added, Changed, Fixed and CI run sections")
+    check(M24ChangelogRules.hasBuildToken(in: m24Changelog), "CHANGELOG.md 1.14.0 names build 26")
+    check(M24ChangelogRules.hasDatedCIRun(in: m24Changelog), "CHANGELOG.md 1.14.0 records a dated CI run")
+    check(M24ChangelogRules.isValid(m24Changelog), "M24 changelog rules accept CHANGELOG.md")
+} else {
+    check(false, "CHANGELOG.md is readable for the M24 check")
+}
+if let m24Check = try? String(contentsOfFile: m24Root + "/Tools/check_changelog.py", encoding: .utf8) {
+    check(m24Check.contains("\"1.14.0\"") && m24Check.contains("CURRENT = \"1.14.0\"")
+          && m24Check.contains("build 26"),
+          "check_changelog.py gates 1.14.0 and build 26")
+} else {
+    check(false, "Tools/check_changelog.py is readable for the M24 check")
+}
+if let m24Sheet = try? String(contentsOfFile: m24Root + "/Tools/make_m23_contact_sheet.py", encoding: .utf8) {
+    check(m24Sheet.contains("m24_"), "M24 contact sheet script globs m24 pictures")
+} else {
+    check(false, "Tools/make_m23_contact_sheet.py is readable for the M24 check")
+}
+
+if failures.isEmpty {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22+M23+M24 self-test passed: \(totalChecks) checks")
+} else {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22+M23+M24 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }

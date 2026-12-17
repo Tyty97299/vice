@@ -1,4 +1,4 @@
-# Vice Engine Map (v1.13.0 / M23)
+# Vice Engine Map (v1.14.0 / M24)
 
 This map is the reference for the Phase 1 engine work. It lists every source
 file, the render pass order, the shader functions, the uniform layouts, the
@@ -7,7 +7,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 
 ## 1. Source layout
 
-72 Swift files: 12 App, 41 Core, 19 Renderer. One Metal shader file
+73 Swift files: 12 App, 42 Core, 19 Renderer. One Metal shader file
 (`Vice/Renderer/Shaders.metal`, 25 functions). One self-test
 (`Tools/M1SelfTest/main.swift`).
 
@@ -28,7 +28,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/App/PhoneMenuView.swift` | Phone shell, map, missions, money, outfits, weapons, graphics and settings tabs. |
 | `Vice/App/ShopOverlayView.swift` | Shop overlay. |
 
-### Core (41)
+### Core (42)
 
 | File | Role |
 | --- | --- |
@@ -57,6 +57,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Core/M21Core.swift` | M21Version, lighting and tone-map rules, Marisol asset catalog and budgets, vehicle and street material rules. |
 | `Vice/Core/M22Core.swift` | M22Version, M22UpdateRules, M22Frustum, M22CullRules, M22LodRules, M22Pool, M22AssetCatalog, M22CityLifeRules, M22PropCatalog and M22ShoreRules. |
 | `Vice/Core/M23Core.swift` | M23Version, M23ReleaseRules, M23MaterialRules, M23AssetCatalog, M23LightingRules, M23SnapshotCatalog, M23ChangelogRules. |
+| `Vice/Core/M24Core.swift` | M24Version, M24ReleaseRules, M24FogRules, M24CloudRules, M24MaterialRules, M24LightingRules, M24SnapshotCatalog (154 shots), M24ChangelogRules. |
 | `Vice/Core/M9Core.swift` | Weather, archetypes, detail texture, quality tiers, prototype budget. |
 | `Vice/Core/M9Skinning.swift` | Skinned character meshes and palettes. |
 | `Vice/Core/MinimapMath.swift` | Minimap projection and heading arrow. |
@@ -112,7 +113,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 - `Tools/cook_m21_assets.py` — cooks ASTC KTX/PVR textures in CI with PNG fallback.
 - `Tools/generate_m23_assets.py` — builds the 21 M23 PBR maps with ORM packing AO=R, roughness=G, metallic=B.
 - `Tools/cook_m23_assets.py` — cooks M23 ASTC KTX/PVR textures in CI with PNG fallback.
-- `Tools/M23Snapshots/main.swift` — offscreen Metal harness for the 108-shot snapshot catalog.
+- `Tools/M23Snapshots/main.swift` — offscreen Metal harness for the 154-shot M24 snapshot catalog (real shadows, reflections, SSAO, bloom, auto exposure, rain, hero cars, skinned pedestrians and props).
 - `Tools/check_changelog.py` — CI gate for `CHANGELOG.md`.
 - `CHANGELOG.md` — version history and per-CI-run build log.
 - `docs/ASSET_PROVENANCE.md` — asset ledger, prompts, hashes and originality rules.
@@ -232,6 +233,7 @@ box-denoise flag (1 on Low, 0 elsewhere).
 | 20 | Atlas PNG surface | M21 Marisol atlas sample, normal/roughness/emissive maps plus M23 atlas ORM, wear, grime, night glow. |
 | 21 | M21 PBR reserved | M21 road, sidewalk, car paint and character material variants share flags 0 to 20. |
 | 22 | M22 city life props | M22 prop atlas albedo on fragment texture slot 12 plus M23 prop normal/ORM, wear and night glow. |
+| 23 | Courtyard lawn | M24 dedicated lawn material, never the world atlas. |
 
 ## 6. M19 reflection mask, Low fallback and pipeline warming
 
@@ -380,3 +382,35 @@ flag.
 - **Changelog**: `M23ChangelogRules` and `Tools/check_changelog.py` require
   every version from 1.0.0 to 1.13.0 and a dated CI run entry under the
   current version.
+
+## 12. M24 visual fidelity pass
+
+- **Version and release**: `M24Version` defines 1.14.0 build 26, tag `v1.14.0`,
+  `Vice_v1.14.0.ipa` and `Vice_v1.14.0_screenshots.zip`. `M13Version` forwards
+  to it.
+- **Ground mapping**: `M24MaterialRules` maps flag 1 to dark worn asphalt,
+  flag 10 to concrete/tan terrazzo sidewalk, flag 12 to pale stone promenade
+  pavers, flag 11 to warm beige sand, flag 23 to courtyard lawn and flag 2 to
+  water. None of them sample the 16-cell world atlas, and emissive lamps, neon
+  pools and lit windows are excluded from the world atlas in `meshFragment`.
+- **Fog and clouds**: `M24FogRules` sets day density 0.00055, night +0.00045,
+  golden hour +0.00035, rain +0.0012, tier scale 0.85/0.95/1.0 and clamp
+  0.0004..0.004; fog starts at 28 m in `meshFragment`. `M24CloudRules` matches
+  the domain-warped soft fbm clouds in `evaluateSky`.
+- **Facades, palms and cars**: facades get grime, darker shaded sides and PBR
+  stucco/concrete/stone; `addPalm` builds bark-panel trunks and green leaflet
+  fronds and `addM22PalmTall` reuses it; car paints, glass and lenses are
+  darker and richer in `CityMeshesM5.swift`.
+- **Lighting**: `M24LightingRules` sets SSAO radius 0.85, bias 0.02, intensity
+  1.55, 10/14/20 samples by tier, direct AO strength 0.55, contact shadow
+  strength 0.85, radius 1.10, height 0.16 and bloom threshold 0.85. Night
+  lamps, neon, headlights, taillights and lit shop windows get emissive boosts
+  and bloom in `meshFragment` and `toneMapFragment`.
+- **Snapshots**: `M24SnapshotCatalog` defines 154 shots: 108 grid, 9 material
+  close-ups, 8 debug views (shadows, SSAO, bloom, reflections, environment
+  reflections, fog, ACES, Low vs High split), 16 Low/High pair shots, 5
+  collision shots and 8 close cameras. `Tools/M23Snapshots/main.swift` renders
+  them through the real shadow, reflection, SSAO, bloom, exposure and rain
+  passes.
+- **Changelog**: `M24ChangelogRules` and `Tools/check_changelog.py` require
+  every version from 1.0.0 to 1.14.0 and a dated CI run entry under 1.14.0.

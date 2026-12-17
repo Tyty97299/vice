@@ -640,11 +640,15 @@ struct MeshBuilder {
         let trunkParams = SIMD4<Float>(0.0, 0.88, 0.0, 0.0)
         let up = SIMD3<Float>(0.0, 1.0, 0.0)
 
-        // Curved trunk made of seven tapered segments and raised ring scars.
+        // M24: curved trunk made of seven tapered segments with raised ring
+        // scars and M22 bark atlas panels over the full height. No striped
+        // alternating trunk colours.
         let segments = 7
         var previous = base
         var previousRadius: Float = 0.27
         var crown = base + SIMD3<Float>(0.0, height, 0.0)
+        let barkRect = M22AssetCatalog.cellRect(0)
+        let barkParams = MeshBuilder.m22Params(metallic: 0.0, roughness: 0.86, emissive: 0.0)
         for segment in 1...segments {
             let t = Float(segment) / Float(segments)
             let bendX = 0.55 * sinf(seed + t * 2.25) * t * t
@@ -659,9 +663,25 @@ struct MeshBuilder {
                 bottom: previous, top: top,
                 radiusBottom: previousRadius, radiusTop: topRadius,
                 sides: 8,
-                color: segment % 2 == 0 ? trunkDark : trunkColor,
+                color: trunkColor * 0.72,
                 params: trunkParams
             )
+            // Bark panels wrap the segment so the trunk reads as palm bark.
+            for sideIndex in 0..<4 {
+                let a = Float(sideIndex) * (Float.pi * 0.5) + 0.39
+                let n = SIMD3<Float>(cosf(a), 0.0, sinf(a))
+                let side = SIMD3<Float>(-sinf(a), 0.0, cosf(a))
+                let b0 = previous + n * (previousRadius * 0.98) - side * (previousRadius * 0.70)
+                let b1 = previous + n * (previousRadius * 0.98) + side * (previousRadius * 0.70)
+                let t1 = top + n * (topRadius * 0.98) + side * (topRadius * 0.70)
+                let t0 = top + n * (topRadius * 0.98) - side * (topRadius * 0.70)
+                addAtlasQuad(
+                    b0, b1, t1, t0,
+                    normal: n, color: SIMD3<Float>(1.0, 1.0, 1.0), params: barkParams,
+                    uv0: SIMD2<Float>(barkRect.u0, barkRect.v1), uv1: SIMD2<Float>(barkRect.u1, barkRect.v1),
+                    uv2: SIMD2<Float>(barkRect.u1, barkRect.v0), uv3: SIMD2<Float>(barkRect.u0, barkRect.v0)
+                )
+            }
             addYLoft([
                 YLoftSection(y: top.y - 0.07, cx: top.x, cz: top.z, rx: topRadius * 1.06, rz: topRadius * 1.06, exponent: 0.95),
                 YLoftSection(y: top.y + 0.03, cx: top.x, cz: top.z, rx: topRadius * 1.14, rz: topRadius * 1.14, exponent: 0.95),
@@ -778,11 +798,13 @@ struct MeshBuilder {
         )
         // Warm HDR lantern and cap.
         let lanternY = base.y + height + 0.26
+        // M24: warm lantern at a softer HDR level so bloom makes a halo
+        // instead of a hard white ellipse.
         addBox(
             center: SIMD3<Float>(base.x, lanternY, base.z),
             size: SIMD3<Float>(0.36, 0.44, 0.36),
-            color: SIMD3<Float>(1.00, 0.58, 0.22),
-            params: SIMD4<Float>(0.0, 0.30, 10.0, 0.0)
+            color: SIMD3<Float>(1.00, 0.56, 0.22),
+            params: SIMD4<Float>(0.0, 0.30, 6.5, 0.0)
         )
         addBox(
             center: SIMD3<Float>(base.x, lanternY + 0.29, base.z),

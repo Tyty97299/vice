@@ -8,16 +8,61 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.13.0 (build 25) — M23 Full PBR, ACES and Golden-Hour Polish
+## Status: v1.14.0 (build 26) — M24 Visual Fidelity Pass
 
-Vice 1.13.0 is the current release. It builds on v1.12.0 (M22 thermal and
-performance smarts and city life), v1.11.0 (M21 lighting, Marisol art and
-street materials), v1.10.0 (M20 realistic pedestrians and crowd behavior),
+Vice 1.14.0 is the current release. It builds on v1.13.0 (M23 full PBR,
+ACES and golden-hour polish), v1.12.0 (M22 thermal and performance smarts and
+city life), v1.11.0 (M21 lighting, Marisol art and street materials), v1.10.0 (M20 realistic pedestrians and crowd behavior),
 v1.9.0 (M19 Phase 1 engine, reflections and HUD), v1.8.0 (M18 final review
 sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16 animation and
 street life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14
 look pass), v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13
 combat, firearms and consequences), and keeps every earlier feature.
+
+### M24 update
+
+- **Visual fidelity pass**: `M24Core.swift` adds `M24Version`,
+  `M24ReleaseRules`, `M24FogRules`, `M24CloudRules`, `M24MaterialRules`,
+  `M24LightingRules`, `M24SnapshotCatalog` and `M24ChangelogRules`. All 11
+  flaws from the v1.13.0 screenshots are fixed in the shared shaders, renderer
+  and city meshes the iPhone app uses, and the snapshot harness renders
+  through the same passes.
+- **Ground**: one material cell per surface. Dark worn asphalt roads,
+  concrete/tan terrazzo sidewalks, warm beige sand, pale stone promenade
+  pavers and a courtyard lawn (flag 23) never sample the 16-cell world atlas;
+  emissive lamps, neon pools and lit windows are excluded from the world atlas
+  too.
+- **Fog and clouds**: fog density is cut to 0.00055 by day (0.0010 night,
+  0.0012 rain, 0.85 Low tier scale) and starts at 28 m, so the foreground
+  stays crisp and only the far skyline softens; golden hour and night colours
+  follow `M24FogRules`. Clouds are soft domain-warped fbm with no hard
+  rectangular patches.
+- **Buildings, palms and cars**: PBR stucco, concrete and stone facades with
+  grime, darker shaded sides, framed reflective windows and ground-floor
+  storefronts; green leaflet palm fronds and bark-panel trunks; darker rich
+  clearcoat car paints, dark glass, warm headlight and red taillight lenses,
+  wheels and contact shadows.
+- **Night and shadows**: bloom on streetlights, neon, headlights, taillights
+  and lit shop windows; softer warm lamp pools; lit building windows; stronger
+  SSAO (radius 0.85, intensity 1.55, 10/14/20 samples by tier) that also
+  darkens direct light softly, plus base contact AO and stronger contact
+  shadows.
+- **Snapshot catalog**: 154 offscreen Metal pictures (1280x720): 108 grid
+  shots (12 districts x 9 times, closer cameras), 9 material close-ups, 8
+  debug views (shadows, SSAO, bloom, reflections, environment reflections,
+  fog, ACES, Low vs High split), 16 Low/High pair shots (8 pairs), 5 collision
+  shots and 8 close cameras (building, car at 5 m, shop front, crowd at 3 m,
+  lamppost and bench at 2 m, palm, night street, storefront). CI builds a
+  contact sheet and publishes `Vice_v1.14.0_screenshots.zip`.
+- **Changelog and release**: `CHANGELOG.md` logs every v1.14.0 CI run and fix.
+  `Tools/check_changelog.py` gates the workflow. `M24Version` defines version
+  1.14.0 build 26; the workflow checks Info.plist, packages
+  `Vice_v1.14.0.ipa` and `Vice_v1.14.0_screenshots.zip`, and publishes both
+  under tag `v1.14.0`.
+- **Self-test and CI**: new M24 checks cover version and release rules, fog,
+  clouds, ground mapping, emissive exclusion, lighting, the 154-shot catalog,
+  shader, renderer, mesh and harness hooks, project, workflow, README, engine
+  map and changelog, plus every earlier check (73 Swift files).
 
 ### M23 update
 

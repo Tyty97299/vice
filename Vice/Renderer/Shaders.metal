@@ -261,20 +261,26 @@ static float3 evaluateSky(float3 dir, float time, constant FrameUniforms &frame)
     float lightning = saturate(frame.weatherParams.w);
     float m17Glow = max(frame.skyParams.w, 1.0);
 
-    // Two-layer drifting cloud deck with slow drift and sun-lit edges. M9
-    // weather raises the cover, speeds the drift and darkens the sky.
+    // M24 clouds: domain-warped soft fbm with no hard rectangular patches.
+    // Keep in lockstep with M24CloudRules in M24Core.swift.
     if (y > 0.015) {
         float cloudWind = 0.84 + 0.30 * saturate(cloudCover + rainAmt * 0.4);
         float2 cloudDrift = float2(0.0028 + 0.0052 * cloudCover, 0.0011 + 0.0020 * cloudCover) * cloudWind;
-        float2 cloudUV = dir.xz / (y + 0.22) * 0.62 + cloudDrift * time;
-        float base = fbmNoise(cloudUV * 1.35 + float2(4.1, 9.2));
-        float detail = fbmNoise(cloudUV * 3.10 + float2(13.7, 2.4));
-        float lo = mix(0.50, 0.34, cloudCover);
-        float hi = mix(0.78, 0.68, cloudCover);
-        float shape = base * 0.72 + detail * 0.38;
+        float2 cloudP = dir.xz / (y + 0.35) * 0.42 + cloudDrift * time;
+        float2 warp = float2(
+            fbmNoise(cloudP * 0.70 + float2(4.1, 9.2)),
+            fbmNoise(cloudP * 0.70 + float2(17.3, 2.8))
+        ) - 0.5;
+        float2 cloudQ = cloudP + warp * 0.85;
+        float base = fbmNoise(cloudQ * 1.15 + float2(4.1, 9.2));
+        float detail = fbmNoise(cloudQ * 2.60 + float2(13.7, 2.4));
+        float shape = base * 0.78 + detail * 0.22;
+        float lo = mix(0.54, 0.36, cloudCover);
+        float hi = lo + mix(0.20, 0.26, cloudCover);
         float density = smoothstep(lo, hi, shape);
-        float rim = smoothstep(lo * 0.80, hi, shape) * (1.0 - density);
-        float horizonFade = smoothstep(0.015, 0.16, y) * (1.0 - smoothstep(0.78, 1.0, y) * 0.30);
+        density = density * density * (3.0 - 2.0 * density);
+        float rim = smoothstep(lo * 0.86, hi, shape) * (1.0 - density);
+        float horizonFade = smoothstep(0.01, 0.30, y) * (1.0 - smoothstep(0.85, 1.0, y) * 0.35);
         float day = frame.cycleParams.w;
         float sunPeek = pow(saturate(dot(dir, sunDir)), 4.0);
         float3 litCloud = mix(frame.skyHorizonColor.rgb, frame.hazeColor.rgb, 0.55) * 1.10
@@ -284,7 +290,7 @@ static float3 evaluateSky(float3 dir, float time, constant FrameUniforms &frame)
         float3 cloudCol = mix(darkCloud, litCloud, 0.25 + 0.75 * day) * (0.86 + 0.26 * detail);
         cloudCol += frame.hazeColor.rgb * rim * 0.09 * (0.4 + 0.6 * day);
         cloudCol *= mix(1.0, 0.62, cloudCover);
-        color = mix(color, cloudCol, saturate((density + rim * 0.10) * horizonFade * (0.82 + 0.18 * cloudCover)));
+        color = mix(color, cloudCol, saturate((density + rim * 0.10) * horizonFade * 0.78 * (0.82 + 0.18 * cloudCover)));
     }
 
     // Overcast darkens the whole dome; lightning flashes grey-blue at a
@@ -855,7 +861,8 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float3 roadORM = m23RoadORM.sample(m21RoadSampler, roadUV).rgb;
             roadRough = clamp(roadORM.g, 0.05, 1.0);
             ao = roadORM.r;
-            baseColor = mix(baseColor, roadAlbedo * 1.35, 0.72);
+            // M24: dark worn asphalt, mostly the packed road albedo.
+            baseColor = mix(baseColor, roadAlbedo * 1.15, 0.86);
             baseColor *= 0.90 + 0.20 * roadNR.a;
             normal = normalize(normal + float3(roadN.x, 0.0, roadN.y) * m23.pbrParams.x);
             roughness = clamp(mix(roughness, roadRough, 0.85), 0.05, 1.0);
@@ -882,7 +889,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             baseColor *= mix(1.0, 0.42, m17StreetWet);
             baseColor *= 0.86 + 0.24 * detailDirt + 0.10 * (detailRough - 0.5);
             baseColor *= mix(1.0, 0.42, puddle);
-            baseColor += float3(0.010, 0.012, 0.016) * (1.0 - puddle);
+            baseColor += float3(0.004, 0.005, 0.007) * (1.0 - puddle);
             baseColor += float3(0.085, 0.040, 0.105) * night * puddle
                        * (0.5 + 0.5 * weatherWet + 0.25 * rainAmt) * m17Glow;
         }
@@ -1057,8 +1064,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float4 walkNR = m21SidewalkNormalRough.sample(m21WalkSampler, walkUV);
             float3 walkN = walkNR.xyz * 2.0 - 1.0;
             float3 walkORM = m23SidewalkORM.sample(m21WalkSampler, walkUV).rgb;
-            baseColor = mix(baseColor, walkAlbedo * 1.05, 0.72);
-            baseColor *= (0.86 + 0.22 * tone) * (0.70 + 0.30 * joint);
+            // M24: concrete/tan terrazzo sidewalk with subtle slab tone.
+            baseColor = mix(baseColor, walkAlbedo * float3(1.04, 0.99, 0.92), 0.86);
+            baseColor *= (0.94 + 0.10 * tone) * (0.78 + 0.22 * joint);
             normal = normalize(normal + float3(walkN.x, 0.0, walkN.y) * m23.pbrParams.y);
             ao = walkORM.r;
             metallic = walkORM.b;
@@ -1067,6 +1075,8 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float ripplePhase = wp.x * 0.85 + wp.z * 0.45 + fbmNoise(wp.xz * 0.22) * 5.0;
             float ripple = sin(ripplePhase);
             float grain = hash21(floor(wp.xz * 6.0 + wp.y * 2.0));
+            // M24: warm beige sand with soft dune ripple and grain.
+            baseColor = mix(baseColor, float3(0.58, 0.46, 0.30), 0.35);
             baseColor *= 0.88 + 0.10 * ripple + 0.14 * grain;
             baseColor *= 0.94 + 0.10 * fbmNoise(wp.xz * 0.35);
             normal = normalize(normal + float3(cos(ripplePhase) * 0.12, 0.0, cos(ripplePhase) * 0.07));
@@ -1084,9 +1094,10 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float4 promNR = m21SidewalkNormalRough.sample(m21PromSampler, promUV);
             float3 promN = promNR.xyz * 2.0 - 1.0;
             float3 promORM = m23SidewalkORM.sample(m21PromSampler, promUV).rgb;
-            baseColor = mix(baseColor, promAlbedo * float3(1.02, 0.98, 0.94), 0.62);
-            baseColor *= (0.86 + 0.20 * tone) * (0.68 + 0.32 * joint);
-            baseColor *= 0.92 + 0.12 * fbmNoise(wp.xz * 0.9);
+            // M24: pale stone pavers.
+            baseColor = mix(baseColor, promAlbedo * float3(1.06, 1.02, 0.96), 0.78);
+            baseColor *= (0.92 + 0.12 * tone) * (0.74 + 0.26 * joint);
+            baseColor *= 0.94 + 0.10 * fbmNoise(wp.xz * 0.9);
             normal = normalize(normal + float3(promN.x, 0.0, promN.y) * m23.pbrParams.y);
             ao = promORM.r;
             metallic = promORM.b;
@@ -1112,7 +1123,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         wcell = 10;
     } else if (materialFlag > 18.5 && materialFlag < 19.5) {
         wcell = 6;
-    } else if (materialFlag < 0.5 && metallic <= 0.25 && !(metallic < 0.12 && roughness > 0.55)) {
+    } else if (materialFlag < 0.5 && metallic <= 0.25 && !(metallic < 0.12 && roughness > 0.55) && in.params.z < 0.05) {
+        // M24: emissive lamps, neon pools and lit windows never sample the
+        // world atlas; only plain painted surfaces use the trim cell.
         wcell = 15;
     }
     if (wcell >= 0) {
@@ -1147,18 +1160,53 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         NdotVClamped = max(NdotV, 1.0e-4);
     }
 
+    // M24 facades: grime and darker tone near the pavement.
+    if (materialFlag > 4.5 && materialFlag < 7.5) {
+        float3 wp = in.worldPosition;
+        float m24GroundGrime = mix(0.62, 1.0, smoothstep(0.0, 0.85, wp.y - 0.16));
+        baseColor *= m24GroundGrime;
+        float m24Streak = fbmNoise(float2((wp.x + wp.z) * 2.6, wp.y * 0.30 + 7.0));
+        baseColor *= 0.90 + 0.14 * m24Streak;
+    }
+
+    // M24 courtyard lawn (flag 23): soft green grass, never the world atlas.
+    if (materialFlag > 22.5 && materialFlag < 23.5) {
+        float3 wp = in.worldPosition;
+        float blade = fbmNoise(wp.xz * 3.1 + float2(wp.y * 0.7, 1.3));
+        float patch = fbmNoise(wp.xz * 0.42 + float2(5.1, 2.7));
+        baseColor = mix(float3(0.055, 0.16, 0.055), float3(0.11, 0.25, 0.075), saturate(patch * 0.7 + blade * 0.5));
+        baseColor *= 0.86 + 0.26 * blade;
+        roughness = clamp(0.86 + (blade - 0.5) * 0.16, 0.6, 1.0);
+        metallic = 0.0;
+        ao = 1.0;
+        NdotV = saturate(dot(normal, viewDir));
+        NdotVClamped = max(NdotV, 1.0e-4);
+    }
+
     // M9 realistic glass (8): tinted, grimy and strongly reflective through
     // the wet reflection mask. Transparency is faked by the dark tint.
     if (materialFlag > 7.5 && materialFlag < 8.5) {
         float grime = detailDirt;
-        baseColor = mix(baseColor * 0.44, float3(0.045, 0.078, 0.098), 0.62);
-        baseColor *= 0.68 + 0.36 * grime + 0.06 * fbmNoise(in.worldPosition.xz * 23.0 + in.worldPosition.y * 17.0);
-        metallic = 0.0;
-        roughness = mix(0.028, 0.24, grime);
-        normal = normalize(normal + float3(detailNx, 0.0, detailNy) * 0.035);
-        wetness = postReflect * mix(0.66, 1.0, saturate(weatherWet + rainAmt * 0.25));
-        baseColor *= mix(1.0, 0.88, rainAmt);
-        glassAmount = 1.0;
+        if (in.params.z > 0.02) {
+            // M24 lit window, headlight or taillight lens: keep the warm
+            // interior colour so the night emissive pass glows and blooms
+            // instead of turning dark blue.
+            baseColor *= 0.92 + 0.16 * grime;
+            metallic = 0.0;
+            roughness = 0.20;
+            normal = normalize(normal + float3(detailNx, 0.0, detailNy) * 0.02);
+            wetness = postReflect * 0.45;
+            glassAmount = 0.35;
+        } else {
+            baseColor = mix(baseColor * 0.44, float3(0.045, 0.078, 0.098), 0.62);
+            baseColor *= 0.68 + 0.36 * grime + 0.06 * fbmNoise(in.worldPosition.xz * 23.0 + in.worldPosition.y * 17.0);
+            metallic = 0.0;
+            roughness = mix(0.028, 0.24, grime);
+            normal = normalize(normal + float3(detailNx, 0.0, detailNy) * 0.035);
+            wetness = postReflect * mix(0.66, 1.0, saturate(weatherWet + rainAmt * 0.25));
+            baseColor *= mix(1.0, 0.88, rainAmt);
+            glassAmount = 1.0;
+        }
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
     }
@@ -1233,8 +1281,22 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         roughness = clamp(roughness - 0.05 + 0.09 * (1.0 - tread), 0.35, 1.0);
     }
 
+    // M24 contact AO: vertical surfaces darken near the ground so walls,
+    // props, cars and characters sit firmly on the pavement.
+    if (normal.y < 0.8) {
+        float m24Contact = saturate(m23.contactParams.x);
+        float m24BaseAO = mix(1.0 - 0.42 * m24Contact, 1.0, smoothstep(0.0, 0.80, in.worldPosition.y - 0.05));
+        ao *= m24BaseAO;
+    }
+
     float3 keyDir = normalize(frame.keyLightDirection.xyz);
     float3 sunDir = normalize(frame.sunDirection.xyz);
+
+    // M24: shaded facade sides sit darker than sunlit faces.
+    if (materialFlag > 4.5 && materialFlag < 7.5) {
+        float m24Facing = saturate(dot(normal, keyDir) * 0.5 + 0.5);
+        indirect *= mix(0.72, 1.0, m24Facing);
+    }
 
     ShadowSample shadow = sampleShadowCascades(frame, in.worldPosition, normal, keyDir, shadow0, shadow1, shadow2);
 
@@ -1325,18 +1387,53 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float m21Glow = 1.0 + 0.35 * m21Night + 0.15 * m21Golden;
     float m21LampBoost = (materialFlag > 2.5 && materialFlag < 3.5) ? (1.0 + 0.45 * m21Night) : 1.0;
     float m21HeadlightBoost = (materialFlag < 0.5 && emissiveStrength > 5.0) ? (1.0 + 0.55 * m21Night) : 1.0;
-    emissiveStrength *= m21Glow * m21LampBoost * m21HeadlightBoost;
+    // M24 night bloom: lamps, neon, headlights, taillights, lit windows and
+    // storefront glass glow harder after dark. Keep in lockstep with
+    // M24LightingRules in M24Core.swift.
+    float m24Night = smoothstep(0.10, 0.45, night);
+    float m24Storefront = (materialFlag > 2.5 && materialFlag < 3.5 && emissiveStrength < 1.5) ? 1.0 : 0.0;
+    float m24LitWindow = (materialFlag > 7.5 && materialFlag < 8.5 && in.params.z > 0.02) ? 1.0 : 0.0;
+    float m24LampBoost = (materialFlag < 0.5 && emissiveStrength > 5.0) ? (1.0 + 0.60 * m24Night) : 1.0;
+    float m24NeonBoost = (materialFlag > 16.5 && materialFlag < 17.5) ? (1.0 + 0.55 * m24Night) : 1.0;
+    float m24WindowBoost = 1.0 + 0.60 * m24Night * max(m24LitWindow, m24Storefront);
+    if (m24Storefront > 0.5) {
+        baseColor = mix(baseColor, float3(1.0, 0.74, 0.44), 0.72 * m24Night);
+        emissiveStrength *= 0.80 + 1.60 * m24Night;
+    }
+    emissiveStrength *= m21Glow * m21LampBoost * m21HeadlightBoost * m24LampBoost * m24NeonBoost * m24WindowBoost;
     direct += baseColor * emissiveStrength * emissiveGate * m17EmissiveBoost;
 
-    // M23 height fog with a warm sun-scatter lobe toward the low sun.
+    // M24 height fog: thin aerial perspective that starts beyond the near
+    // foreground so close surfaces stay crisp. Keep in lockstep with
+    // M24FogRules in M24Core.swift.
     float fogDistance = length(toCamera);
     float heightAtten = exp(-max(in.worldPosition.y, 0.0) * frame.fogParams.x);
-    float fogFactor = saturate(1.0 - exp(-fogDistance * frame.fogColor.a * heightAtten));
+    float fogSpan = max(fogDistance - 28.0, 0.0);
+    float fogFactor = saturate(1.0 - exp(-fogSpan * frame.fogColor.a * heightAtten));
     float3 fogCol = frame.fogColor.rgb;
     float sunScatter = pow(saturate(dot(-viewDir, sunDir)), 8.0) * 0.35;
     fogCol = mix(fogCol, frame.sunLowColor.rgb * 0.35, sunScatter * (1.0 - m21Night * 0.5));
     direct = mix(direct, fogCol, fogFactor);
     indirect = mix(indirect, fogCol, fogFactor);
+
+    // M24 debug views 5 and 6: environment reflections and fog factor.
+    if (debugView > 4.5 && debugView < 5.5) {
+        float envFresnel = 0.04 + 0.96 * pow(1.0 - NdotV, 5.0);
+        float3 envDebug = prefiltered * envFresnel * 1.6 + irradiance * 0.15;
+        SceneOut envOut;
+        envOut.color = float4(max(envDebug, float3(0.0)), 0.0);
+        envOut.indirect = float4(0.0);
+        envOut.mask = float4(0.0);
+        return envOut;
+    }
+    if (debugView > 5.5 && debugView < 6.5) {
+        float3 fogDebug = mix(float3(0.04, 0.05, 0.08), float3(0.72, 0.82, 0.95), fogFactor);
+        SceneOut fogOut;
+        fogOut.color = float4(fogDebug, 0.0);
+        fogOut.indirect = float4(0.0);
+        fogOut.mask = float4(0.0);
+        return fogOut;
+    }
 
     // M19: the second colour attachment carries the reflection mask bits.
     // Bit 1 wet road/puddle, bit 2 ocean, bit 4 car clearcoat, bit 8 glass,
@@ -2209,7 +2306,11 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     }
     float ao = aoTexture.sample(linearSampler, uv).r;
     float aoStrength = saturate(frame.fogParams.w);
-    float3 hdr = direct + indirect * mix(1.0, saturate(ao), aoStrength);
+    // M24: SSAO darkens indirect light fully and direct light softly so
+    // contact creases read clearly without crushing sunlit faces.
+    float aoMix = mix(1.0, saturate(ao), aoStrength);
+    float aoDirect = mix(1.0, saturate(ao), aoStrength * 0.55);
+    float3 hdr = direct * aoDirect + indirect * aoMix;
     float3 bloom = bloomTexture.sample(linearSampler, uv).rgb;
     float3 reflection = reflectionTexture.sample(linearSampler, uv).rgb;
     float debugView = frame.fogParams.z;
@@ -2233,7 +2334,7 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     // Shadow debug view: the scene pass already wrote the cascade tint. Only
     // tone map it, with no AO, bloom, or exposure adaptation.
     if (debugView > 0.5 && debugView < 1.5) {
-        return float4(acesToneMap(hdr * 1.2), 1.0);
+        return float4(acesToneMap(direct * 1.2), 1.0);
     }
 
     // SSAO debug view: show the blurred ambient occlusion texture as greyscale.
@@ -2249,9 +2350,21 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     }
 
     // Reflection debug view: denoised reflection buffer only.
-    if (debugView > 3.5) {
+    if (debugView > 3.5 && debugView < 4.5) {
         float3 exposedReflection = reflection * exposure;
         return float4(acesToneMap(exposedReflection), 1.0);
+    }
+
+    // M24 debug views 5-7: environment reflections, fog and raw ACES.
+    if (debugView > 4.5 && debugView < 5.5) {
+        return float4(acesToneMap(hdr * 1.2), 1.0);
+    }
+    if (debugView > 5.5 && debugView < 6.5) {
+        return float4(acesToneMap(hdr * 1.2), 1.0);
+    }
+    if (debugView > 6.5 && debugView < 7.5) {
+        float3 exposed = (direct * aoDirect + indirect * aoMix) * exposure;
+        return float4(acesToneMap(exposed), 1.0);
     }
 
     // Reconstruct world position and normal from depth for the reflection

@@ -4,6 +4,79 @@ All notable changes to Vice are recorded here. Versions follow the M10–M23
 milestone sequence. Every CI run and every fix must add a dated line under the
 current version's **CI run** section.
 
+## [1.14.0] - 2026-12-17
+
+Build 26 · M24 · Visual fidelity pass: fixes all 11 flaws from the v1.13.0
+screenshots in the shared shaders, renderer and city meshes, with a 154-shot
+snapshot catalog rendered through the same passes.
+
+### Added
+
+- `Vice/Core/M24Core.swift` with `M24Version`, `M24ReleaseRules`,
+  `M24FogRules`, `M24CloudRules`, `M24MaterialRules`, `M24LightingRules`,
+  `M24SnapshotCatalog` (154 shots) and `M24ChangelogRules`.
+- M24 snapshot catalog: 108 grid shots (12 districts x 9 times, closer
+  cameras), 9 material close-ups (asphalt, sidewalk, stucco, concrete, stone,
+  glass, car paint, metal, wood), 8 debug views (shadows, SSAO, bloom,
+  reflections, environment reflections, fog, ACES, Low vs High split), 16
+  Low/High pair shots (8 pairs), 5 collision shots (car-building, car-prop,
+  car-sea wall, pedestrian-prop, sea wall gap) and 8 close cameras (building,
+  car at 5 m, shop front, crowd at 3 m, lamppost and bench at 2 m, palm, night
+  street, storefront).
+- `Tools/M23Snapshots/main.swift` rewritten as the M24 harness: real 3-cascade
+  shadows (2 on Low), real reflections (Low cubemap, High SSR), real SSAO and
+  blur, real bloom chain, real auto exposure, rain streaks, hero cars with
+  wheels and contact shadows, skinned hero pedestrians, hero props, storefronts
+  and the M21/M22/M23 source textures.
+
+### Changed
+
+- `Shaders.metal`: ground surfaces map to one material cell each (dark worn
+  asphalt, concrete/tan terrazzo sidewalk, warm beige sand, pale stone
+  promenade pavers, courtyard lawn flag 23) and never sample the 16-cell world
+  atlas; emissive lamps, neon pools and lit windows are excluded from the world
+  atlas; lit window glass keeps its warm colour; facades get grime, darker
+  shaded sides and stronger PBR; palms use green leaflet fronds and bark
+  panels; night lamps, neon, headlights, taillights and lit shop windows get
+  emissive boosts and bloom; SSAO also darkens direct light softly and adds
+  base contact AO; fog starts at 28 m; clouds are domain-warped soft fbm;
+  debug views 4-7 fixed and added.
+- `Renderer.swift`: uses `M24LightingRules` for fog, SSAO (10/14/20 samples),
+  contact shadows, bloom threshold 0.85 and night bloom; keeps the M23 tokens.
+- `CityMeshes.swift` (courtyard flag 23), `CityMeshesM5.swift` (darker rich
+  car paints, dark glass, warm headlight and red taillight lenses),
+  `CityMeshesM22.swift` and `ProceduralMesh.swift` (tall palm reuses the
+  leaflet frond and bark panel builder, no striped trunk; softer warm lamp
+  lanterns).
+- Version is now 1.14.0 (build 26); release tag `v1.14.0`; IPA
+  `Vice_v1.14.0.ipa`; screenshots `Vice_v1.14.0_screenshots.zip`; 73 Swift
+  files (12 App, 42 Core, 19 Renderer).
+
+### Fixed
+
+- Ground pastel checkerboard: roads, sidewalks, promenades, sand, courtyards
+  and water use dedicated materials instead of the world atlas.
+- Fog: density cut to 0.00055 day (0.0010 night, 0.0012 rain, 0.85 Low scale),
+  starting at 28 m, so the foreground stays crisp and only the far skyline
+  softens.
+- Clouds: hard rectangular patches replaced with soft domain-warped fbm.
+- Buildings: pale ghost boxes replaced with PBR stucco/concrete/stone, darker
+  shaded sides, grime and framed windows.
+- Palms: white paper fronds and striped trunks replaced with green leaflet
+  fronds and bark panels.
+- Cars: darker glossy paints, dark glass, warm/red lenses, wheels and contact
+  shadows in close shots.
+- Night: bloom on streetlights, neon, headlights, taillights and lit shop
+  windows; soft lamp pools; lit building windows.
+- Shadows: stronger SSAO and contact darkening at object bases and walls.
+- Pedestrians: close crowd shots with readable clothes, skin and grounded
+  shadows.
+
+### CI run
+
+- 2026-12-17 — Apply run `49983656041` (commit `63da28c`) failed at `Apply the M24 patch`: `CHANGELOG.md: patch does not apply` because remote `CHANGELOG.md` already had the expanded run #109 entry. Fix: rebased the 1.14.0 block on the current `CHANGELOG.md` and split it into a separate changelog patch.
+- 2026-12-17 — Pending: M24 build run not started yet.
+
 ## [1.13.0] - 2026-12-17
 
 Build 25 · M23 · Phase 5: full PBR materials, ACES, environment lighting and
