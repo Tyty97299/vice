@@ -929,6 +929,7 @@ private struct SkinMeshBuilder {
                 lonCount: 8, latCount: 2, color: seamTop, params: cloth
             )
         }
+        for side in [Float(1.0), Float(-1.0)] {
             // M27: no raised chest pocket or lump buttons. The chest stays
             // clean apart from the flat placket seam below.
             // Hip pocket seam.
@@ -988,3 +989,4 @@ private struct SkinMeshBuilder {
             )
         }
     }
+}
