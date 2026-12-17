@@ -1,7 +1,7 @@
 {
   "assets": [
     {
-      "bytes": 197325,
+      "bytes": 206466,
       "cells": [
         "runner",
         "worker",
@@ -18,11 +18,11 @@
       "kind": "faceAtlas",
       "name": "M27FaceAtlasHigh",
       "rows": 2,
-      "sha256": "18bb7ddeb8b24bb4a84a332d30a2c72641a9bad76d85c69434b90dfeada50296",
+      "sha256": "d1d1b9208ea937b1bed1e5a07244688be334bf5cc71e850c7d877e6ca05f0817",
       "width": 2048
     },
     {
-      "bytes": 62408,
+      "bytes": 65005,
       "cells": [
         "runner",
         "worker",
@@ -39,7 +39,7 @@
       "kind": "faceAtlas",
       "name": "M27FaceAtlasLow",
       "rows": 2,
-      "sha256": "17a435e5d53a3439835566f354b1a9e3aa898d4ef961c07fd63c1e870c181b66",
+      "sha256": "ee9091361c077f80b53da533ba640818c016183ba4a253101c09b5e3195bb6a9",
       "width": 1024
     },
     {

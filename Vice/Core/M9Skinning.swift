@@ -351,7 +351,7 @@ private struct SkinMeshBuilder {
         // widens slightly at the hips. The shoulder line slopes down into the
         // sleeves instead of sitting under two ball joints.
         addTube(
-            bone: 1, length: 0.26, radiusTop: shoulderW * 0.98, radiusBottom: hipW * 0.80,
+            bone: 1, length: 0.26, radiusTop: shoulderW * 0.78, radiusBottom: hipW * 0.80,
             depthScale: depth / max(shoulderW, 0.05) * 0.86, sides: 16, rings: 6,
             color: arch.top, params: cloth, otherJoint: 0, otherWeightTop: 0.0, otherWeightBottom: 0.08,
             yOffset: 0.44
@@ -365,8 +365,8 @@ private struct SkinMeshBuilder {
         // Sloped trapezius and shoulder caps: smaller than M26 and tucked into
         // the sleeve top so no sphere reads at the shoulder.
         addEllipsoid(
-            bone: 1, center: SIMD3<Float>(0, 0.425, -0.004),
-            radii: SIMD3<Float>(shoulderW * 0.78, 0.048, depth * 0.72),
+            bone: 1, center: SIMD3<Float>(0, 0.428, -0.004),
+            radii: SIMD3<Float>(shoulderW * 0.84, 0.048, depth * 0.74),
             lonCount: 14, latCount: 4, color: arch.top, params: cloth,
             otherJoint: 2, otherWeight: 0.10
         )
@@ -791,12 +791,8 @@ private struct SkinMeshBuilder {
                 radii: SIMD3<Float>(0.032, 0.012, 0.006),
                 lonCount: 8, latCount: 2, color: arch.top * 0.86, params: cloth
             )
-            // Flat chest pocket (thin relief, same cloth tone).
-            addEllipsoid(
-                bone: 1, center: SIMD3<Float>(side * shoulderW * 0.44, 0.300, depth * 0.84),
-                radii: SIMD3<Float>(0.028, 0.034, 0.0045),
-                lonCount: 8, latCount: 3, color: arch.top * 0.93, params: cloth
-            )
+            // M27: no raised chest pocket or lump buttons. The chest stays
+            // clean apart from the flat placket seam below.
             // Hip pocket seam.
             addEllipsoid(
                 bone: 0, center: SIMD3<Float>(side * hipW * 0.72, -0.020, depth * 0.56),
@@ -817,14 +813,6 @@ private struct SkinMeshBuilder {
             lonCount: 14, latCount: 2, color: seamTop * 0.94, params: cloth,
             otherJoint: 0, otherWeight: 0.20
         )
-        // Subtle chest fold relief, very shallow so the torso stays clean.
-        for (side, y) in [(Float(1.0), Float(0.280)), (Float(-1.0), Float(0.135))] {
-            addEllipsoid(
-                bone: 1, center: SIMD3<Float>(side * shoulderW * 0.40, y, depth * 0.80),
-                radii: SIMD3<Float>(shoulderW * 0.26, 0.007, 0.005),
-                lonCount: 8, latCount: 2, color: arch.top * 0.955, params: cloth
-            )
-        }
         // Back yoke seam.
         addEllipsoid(
             bone: 1, center: SIMD3<Float>(0, 0.330, -depth * 0.80),

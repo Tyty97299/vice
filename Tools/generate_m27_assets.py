@@ -96,8 +96,8 @@ def draw_face_cell(img, index, x0, y0, w, h):
         d.ellipse([tx - s * 0.065, cy - s * 0.09, tx + s * 0.065, cy + s * 0.15], fill=shade(-9) + (42,))
 
     # Soft brows: thin tapered arcs mixed mostly with skin, no heavy bars.
-    brow_y = cy - s * 0.112
-    brow_col = mix(hair, skin, 0.46)
+    brow_y = cy - s * 0.124
+    brow_col = mix(hair, skin, 0.26)
     for sign in (-1, 1):
         ex = cx + sign * s * 0.074
         pts = [
@@ -106,20 +106,20 @@ def draw_face_cell(img, index, x0, y0, w, h):
             (ex + sign * s * 0.026, brow_y - s * 0.004),
             (ex + sign * s * 0.050, brow_y + s * 0.011),
         ]
-        d.line(pts, fill=brow_col, width=max(4, int(s * 0.018)), joint="curve")
+        d.line(pts, fill=brow_col, width=max(5, int(s * 0.024)), joint="curve")
         d.line([(pts[1][0], pts[1][1] + s * 0.004), (pts[2][0], pts[2][1] + s * 0.004)],
                fill=shade(-12), width=max(1, int(s * 0.006)), joint="curve")
 
     # Eyes: small almond shape, soft warm socket shadow, iris, pupil and a
     # distinct catchlight. Thin upper lash line in a hair/skin mix.
     eye_y = cy - s * 0.046
-    eye_w = s * 0.047
-    eye_h = s * 0.022
-    lash_col = mix(hair, skin, 0.26)
+    eye_w = s * 0.066
+    eye_h = s * 0.032
+    lash_col = mix(hair, skin, 0.18)
     for sign in (-1, 1):
-        ex = cx + sign * s * 0.073
-        d.ellipse([ex - eye_w * 1.5, eye_y - eye_h * 2.0,
-                   ex + eye_w * 1.5, eye_y + eye_h * 1.7], fill=shade(-13) + (70,))
+        ex = cx + sign * s * 0.082
+        d.ellipse([ex - eye_w * 1.45, eye_y - eye_h * 1.9,
+                   ex + eye_w * 1.45, eye_y + eye_h * 1.65], fill=shade(-16) + (95,))
         # Warm off-white sclera, almond silhouette via two arcs.
         almond = [
             (ex - eye_w, eye_y + s * 0.003),
@@ -137,7 +137,7 @@ def draw_face_cell(img, index, x0, y0, w, h):
                 (ex, eye_y - eye_h * 0.95), (ex + eye_w * 0.45, eye_y - eye_h * 0.76),
                 (ex + eye_w * 0.92, eye_y - eye_h * 0.30)], fill=shade(-9), width=max(4, int(s * 0.016)), joint="curve")
         # Iris: radial two-tone with limbal ring.
-        iris_r = s * 0.021
+        iris_r = s * 0.030
         d.ellipse([ex - iris_r, eye_y - iris_r, ex + iris_r, eye_y + iris_r],
                   fill=mix(eye_col, (20, 14, 10), 0.42))
         d.ellipse([ex - iris_r * 0.78, eye_y - iris_r * 0.78, ex + iris_r * 0.78, eye_y + iris_r * 0.78],
@@ -154,7 +154,7 @@ def draw_face_cell(img, index, x0, y0, w, h):
         d.line([(ex - eye_w, eye_y + s * 0.003), (ex - eye_w * 0.48, eye_y - eye_h * 0.80),
                 (ex, eye_y - eye_h), (ex + eye_w * 0.48, eye_y - eye_h * 0.80),
                 (ex + eye_w, eye_y + s * 0.003)], fill=lash_col,
-               width=max(3, int(s * 0.013)), joint="curve")
+               width=max(4, int(s * 0.016)), joint="curve")
         d.line([(ex - eye_w * 0.82, eye_y + eye_h * 0.50), (ex, eye_y + eye_h * 0.86),
                 (ex + eye_w * 0.82, eye_y + eye_h * 0.50)], fill=shade(-30),
                width=max(1, int(s * 0.006)), joint="curve")

@@ -446,16 +446,16 @@ enum M27SnapshotCatalog {
         out.append(makeShot(
             index: index, name: "m27Close_tideMartInterior2m", group: "m27CloseUp",
             district: "m27CloseUp", focus: "tideMartInterior2m", timeOfDay: night, rain: 0.0,
-            camera: SIMD3<Float>(-11.1, 1.58, -461.55),
-            target: SIMD3<Float>(-10.15, 1.42, -459.65),
-            fov: 48.0
+            camera: SIMD3<Float>(-10.35, 1.72, -462.15),
+            target: SIMD3<Float>(-10.45, 1.25, -458.95),
+            fov: 56.0
         ))
         index += 1
 
         // 169. Night sidewalk pool check: soft warm pool, soft ground contact.
         let poolPeds: [M24HeroPed] = [
-            M24HeroPed(x: -11.05, z: -462.55, y: 0.16, yaw: 0.28, style: 1, tint: tints[1]),
-            M24HeroPed(x: -9.45, z: -463.15, y: 0.16, yaw: -0.34, style: 3, tint: tints[3])
+            M24HeroPed(x: -12.35, z: -462.35, y: 0.16, yaw: 0.28, style: 1, tint: tints[1]),
+            M24HeroPed(x: -7.75, z: -462.95, y: 0.16, yaw: -0.34, style: 3, tint: tints[3])
         ]
         out.append(makeShot(
             index: index, name: "m27Close_nightPoolCheck", group: "m27CloseUp",
