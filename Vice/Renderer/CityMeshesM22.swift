@@ -466,6 +466,10 @@ extension MeshBuilder {
     mutating func addM22FoamStrip() {
         // Wavy flat foam ribbons on the original M22 shore foam cell.
         let rect = M22AssetCatalog.cellRect(6)
+        // The generator paints the foam square in the top half of the row slot;
+        // sample only that half so the ribbon never shows the dark atlas gap.
+        let vTop = rect.v0
+        let vBottom = rect.v0 + (rect.v1 - rect.v0) * 0.5
         let params = MeshBuilder.m22Params(metallic: 0.0, roughness: 0.42, emissive: 0.05)
         let sections = 4
         let totalWidth: Float = 12.0
@@ -484,8 +488,8 @@ extension MeshBuilder {
                 SIMD3<Float>(x0, y, z0 + 0.62),
                 normal: SIMD3<Float>(0, 1, 0),
                 color: SIMD3<Float>(0.86, 0.95, 0.95), params: params,
-                uv0: SIMD2<Float>(u0, rect.v1), uv1: SIMD2<Float>(u1, rect.v1),
-                uv2: SIMD2<Float>(u1, rect.v0), uv3: SIMD2<Float>(u0, rect.v0)
+                uv0: SIMD2<Float>(u0, vBottom), uv1: SIMD2<Float>(u1, vBottom),
+                uv2: SIMD2<Float>(u1, vTop), uv3: SIMD2<Float>(u0, vTop)
             )
         }
     }

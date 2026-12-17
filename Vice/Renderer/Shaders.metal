@@ -907,10 +907,11 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float3 shallowWater = float3(0.055, 0.42, 0.40);
             baseColor = mix(deepWater, shallowWater, smoothstep(0.55, 1.0, shore));
             float foamPhase = 0.5 + 0.5 * sin(time * 0.55 + in.worldPosition.x * 0.35);
-            float foamEdge = smoothstep(0.90, 0.985, shore + 0.03 * foamPhase);
-            float foamBand = smoothstep(0.86, 0.94, shore) * (1.0 - smoothstep(0.94, 1.0, shore));
-            float foam = saturate(foamEdge * 0.85 + foamBand * 0.35 * foamPhase);
-            baseColor = mix(baseColor, float3(0.86, 0.94, 0.94), foam);
+            float foamLace = fbmNoise(in.worldPosition.xz * float2(0.35, 1.1) + float2(time * 0.12, -time * 0.25));
+            float foamEdge = smoothstep(0.965, 0.995, shore + 0.015 * foamPhase) * (0.35 + 0.65 * smoothstep(0.35, 0.70, foamLace));
+            float foamBand = smoothstep(0.92, 0.965, shore) * (1.0 - smoothstep(0.965, 1.0, shore));
+            float foam = saturate(foamEdge * 0.75 + foamBand * 0.45 * foamPhase * smoothstep(0.40, 0.75, foamLace));
+            baseColor = mix(baseColor, float3(0.62, 0.76, 0.77), foam);
             float waveA = fbmNoise(in.worldPosition.xz * 0.42 + float2(time * 0.18, 0.0));
             float waveB = fbmNoise(in.worldPosition.xz * 0.95 - float2(0.0, time * 0.22));
             normal = normalize(normal + float3((waveA - 0.5) * 0.22, 0.0, (waveB - 0.5) * 0.22));

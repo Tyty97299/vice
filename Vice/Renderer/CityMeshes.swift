@@ -2537,6 +2537,12 @@ extension MeshBuilder {
     mutating func addM26DistantSkyline() {
         let skylineColor = SIMD3<Float>(0.115, 0.145, 0.195)
         let skylineParams = SIMD4<Float>(0.05, 0.74, 0.0, 6.0)
+        // Low coastal land mass so the backdrop towers stand on a distant shore.
+        let shoreColor = SIMD3<Float>(0.060, 0.092, 0.082)
+        let shoreParams = SIMD4<Float>(0.0, 0.88, 0.0, 0.0)
+        addBox(center: SIMD3<Float>(0, 0.75, -146), size: SIMD3<Float>(208, 1.5, 92), color: shoreColor, params: shoreParams)
+        addBox(center: SIMD3<Float>(-58, 1.25, -150), size: SIMD3<Float>(70, 2.5, 60), color: shoreColor * 1.12, params: shoreParams)
+        addBox(center: SIMD3<Float>(62, 1.35, -160), size: SIMD3<Float>(64, 2.7, 56), color: shoreColor * 1.08, params: shoreParams)
         let backdrop: [(Float, Float, Float, Float, Float)] = [
             (-74, -118, 14, 38, 12), (-50, -142, 18, 54, 14), (-24, -126, 12, 30, 11),
             (0, -156, 20, 62, 15), (26, -132, 13, 44, 12), (50, -148, 17, 50, 14),

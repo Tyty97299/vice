@@ -89,7 +89,7 @@ enum M26MaterialRules {
     static let roadNightTint: SIMD3<Float> = SIMD3<Float>(0.72, 0.76, 0.84)
     static let shallowWaterColor: SIMD3<Float> = SIMD3<Float>(0.055, 0.42, 0.40)
     static let deepWaterColor: SIMD3<Float> = SIMD3<Float>(0.010, 0.045, 0.085)
-    static let foamColor: SIMD3<Float> = SIMD3<Float>(0.86, 0.94, 0.94)
+    static let foamColor: SIMD3<Float> = SIMD3<Float>(0.62, 0.76, 0.77)
     static let foamBandWidth: Float = 2.6
     static let foamWaveSpeed: Float = 0.55
     static let nightAmbient: SIMD3<Float> = SIMD3<Float>(0.16, 0.24, 0.46)
@@ -408,6 +408,33 @@ enum M26SnapshotCatalog {
         M25SnapshotCatalog.sunlitFacade(style: style)
     }
 
+    /// Picks a downtown stepped tower facade that catches the midday sun, so
+    /// the facade close-up frames upper-floor windows and pilasters instead of
+    /// a ground-floor service bay.
+    private static func downtownTowerFacade() -> (point: SIMD3<Float>, normal: SIMD3<Float>, tangent: SIMD3<Float>, building: CityBuildingSpec)? {
+        var anyTower: (point: SIMD3<Float>, normal: SIMD3<Float>, tangent: SIMD3<Float>, building: CityBuildingSpec)?
+        for style in [BuildingStyle.artDeco, BuildingStyle.modern] {
+            for side in [CityFacadeSide.positiveZ, CityFacadeSide.positiveX, CityFacadeSide.negativeZ, CityFacadeSide.negativeX] {
+                for col in 3...4 {
+                    for row in 3...4 {
+                        guard let spec = CityPlan.chunk(col: col, row: row) else { continue }
+                        for (buildingIndex, building) in spec.buildings.enumerated() where building.style == style {
+                            let downtown = M16TrafficLifeRules.district(forX: building.centerX, z: building.centerZ) == .downtown
+                            guard M17FacadeCatalog.usesSteppedTower(downtown: downtown),
+                                  building.facadeSide == side,
+                                  let facade = M24SnapshotCatalog.buildingFacade(col: col, row: row, buildingIndex: buildingIndex) else { continue }
+                            if side == .positiveZ || side == .positiveX {
+                                return facade
+                            }
+                            if anyTower == nil { anyTower = facade }
+                        }
+                    }
+                }
+            }
+        }
+        return anyTower
+    }
+
     private static func makeShot(
         index: Int,
         name: String,
@@ -464,8 +491,8 @@ enum M26SnapshotCatalog {
         out.append(makeShot(
             index: index, name: "m26Close_characterFull2_5m", group: "m26CloseUp", district: "m26CloseUp",
             focus: "characterFull2_5m", timeOfDay: midday, rain: 0.0,
-            camera: SIMD3<Float>(-44.0, 1.18, -494.9), target: SIMD3<Float>(-44.0, 0.95, -497.4),
-            fov: 40.0, peds: [fullPed]
+            camera: SIMD3<Float>(-44.0, 1.05, -494.9), target: SIMD3<Float>(-44.0, 1.0, -497.4),
+            fov: 46.0, peds: [fullPed]
         ))
         index += 1
 
@@ -474,8 +501,8 @@ enum M26SnapshotCatalog {
         out.append(makeShot(
             index: index, name: "m26Close_carSide4m", group: "m26CloseUp", district: "m26CloseUp",
             focus: "carSide4m", timeOfDay: midday, rain: 0.0,
-            camera: SIMD3<Float>(-25.8, 1.08, -453.5), target: SIMD3<Float>(-30.0, 0.72, -453.5),
-            fov: 38.0, cars: [sideCar]
+            camera: SIMD3<Float>(-25.6, 0.95, -453.5), target: SIMD3<Float>(-30.0, 0.68, -453.5),
+            fov: 46.0, cars: [sideCar]
         ))
         index += 1
 
@@ -486,8 +513,8 @@ enum M26SnapshotCatalog {
         out.append(makeShot(
             index: index, name: "m26Close_palmCrown3m", group: "m26CloseUp", district: "m26CloseUp",
             focus: "palmCrown3m", timeOfDay: midday, rain: 0.0,
-            camera: SIMD3<Float>(-35.2, 7.25, -467.2), target: SIMD3<Float>(-38.0, 7.55, -470.0),
-            fov: 46.0, props: [crownPalm]
+            camera: SIMD3<Float>(-32.4, 8.4, -466.9), target: SIMD3<Float>(-37.84, 7.5, -470.41),
+            fov: 44.0, props: [crownPalm]
         ))
         index += 1
 
@@ -509,16 +536,18 @@ enum M26SnapshotCatalog {
         ))
         index += 1
 
-        // 166. Downtown facade at 5 m.
-        let facade = sunlitFacade(style: .artDeco) ?? facadePoint(style: .artDeco)
+        // 166. Downtown facade at 5 m: upper floors of a sunlit stepped tower.
+        let facade = downtownTowerFacade() ?? sunlitFacade(style: .artDeco) ?? facadePoint(style: .artDeco)
         let fPoint = facade?.point ?? SIMD3<Float>(0.0, 0.16, 0.0)
         let fNormal = facade?.normal ?? SIMD3<Float>(0.0, 0.0, 1.0)
+        let fTangent = facade?.tangent ?? SIMD3<Float>(1.0, 0.0, 0.0)
+        let facadeY = fPoint.y + 11.4
         out.append(makeShot(
             index: index, name: "m26Close_downtownFacade5m", group: "m26CloseUp", district: "m26CloseUp",
             focus: "downtownFacade5m", timeOfDay: midday, rain: 0.0,
-            camera: fPoint + fNormal * 5.2 + SIMD3<Float>(0.0, 1.85, 0.0),
-            target: fPoint + SIMD3<Float>(0.0, 1.55, 0.0),
-            fov: 55.0
+            camera: SIMD3<Float>(fPoint.x + fNormal.x * 5.2 + fTangent.x * 1.4, facadeY + 0.15, fPoint.z + fNormal.z * 5.2 + fTangent.z * 1.4),
+            target: SIMD3<Float>(fPoint.x + fTangent.x * 0.35, facadeY, fPoint.z + fTangent.z * 0.35),
+            fov: 48.0
         ))
         index += 1
 
