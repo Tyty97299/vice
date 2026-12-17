@@ -42,15 +42,16 @@ combat, firearms and consequences), and keeps every earlier feature.
   clamped inside their cell, sampled with mipmaps and 8x anisotropic filtering,
   and the sign emissive is lowered so text stays readable at night.
 - **Speckle and noise**: 8x anisotropic filtering, mipmaps, softer M22/M23
-  source maps, a corrected normal scale, gated car-paint flake and calmer
-  chrome and metal roughness remove sparkle.
+  source maps, a corrected normal scale, gated car-paint flake, calmer metal
+  roughness and reflections confined to wet streets, ocean and storefront
+  glass remove white sparkle on poles, bins, chrome and glass.
 - **Cars**: modern sedan, SUV, pickup and convertible proportions with rounded
   shells, wheel arches, dark glass greenhouses with pillars, integrated lamps,
   normal paint and subtle chrome.
-- **Clouds**: the procedural cloud layer is rewritten as soft billowing fbm
-  with a low, wide shape and gentle rim. It is kept only if the probe sky shot
-  reads as soft clouds; otherwise the cloud layer is removed for a clean blue
-  sky.
+- **Clouds**: the probe sky shot showed the procedural layer read as
+  translucent cards, so the cloud layer is removed and the dome stays a clean
+  blue gradient with sun, moon, stars and haze only (`M25CloudRules.enabled =
+  false`).
 - **Palms**: feathered fronds with many narrow drooping leaflets, a fuller
   crown, and textured trunks with rings and a base flare.
 - **Night bloom**: higher bloom threshold (1.20), fewer bloom mips (3 Low, 4

@@ -263,38 +263,13 @@ static float3 evaluateSky(float3 dir, float time, constant FrameUniforms &frame)
     float lightning = saturate(frame.weatherParams.w);
     float m17Glow = max(frame.skyParams.w, 1.0);
 
-    // M24 clouds: domain-warped soft fbm with no hard rectangular patches.
-    // M25 clouds: soft billowing fbm with a low, wide shape and gentle rim.
-    // Keep in lockstep with M25CloudRules in M25Core.swift.
-    if (y > 0.015) {
-        float cloudWind = 0.80 + 0.25 * saturate(cloudCover + rainAmt * 0.4);
-        float2 cloudDrift = float2(0.0022 + 0.0040 * cloudCover, 0.0009 + 0.0016 * cloudCover) * cloudWind;
-        float2 cloudP = dir.xz / (y + 0.42) * 0.36 + cloudDrift * time;
-        float2 warp = float2(
-            fbmNoise(cloudP * 0.55 + float2(4.1, 9.2)),
-            fbmNoise(cloudP * 0.55 + float2(17.3, 2.8))
-        ) - 0.5;
-        float2 cloudQ = cloudP + warp * 0.85;
-        float base = fbmNoise(cloudQ * 0.95 + float2(4.1, 9.2));
-        float detail = fbmNoise(cloudQ * 2.10 + float2(13.7, 2.4));
-        float shape = base * 0.72 + detail * 0.28;
-        float lo = mix(0.44, 0.30, cloudCover);
-        float hi = lo + mix(0.22, 0.28, cloudCover);
-        float density = smoothstep(lo, hi, shape);
-        density = density * density * (3.0 - 2.0 * density);
-        float rim = smoothstep(lo * 0.86, hi, shape) * (1.0 - density);
-        float horizonFade = smoothstep(0.02, 0.32, y) * (1.0 - smoothstep(0.85, 1.0, y) * 0.35);
-        float day = frame.cycleParams.w;
-        float sunPeek = pow(saturate(dot(dir, sunDir)), 4.0);
-        float3 litCloud = mix(frame.skyHorizonColor.rgb, frame.hazeColor.rgb, 0.55) * 1.10
-                        + frame.sunHighColor.rgb * sunPeek * 0.38
-                        + frame.sunLowColor.rgb * m17Twilight * 0.20 * (1.0 - smoothstep(0.0, 0.55, y));
-        float3 darkCloud = frame.skyMiddleColor.rgb * 0.52;
-        float3 cloudCol = mix(darkCloud, litCloud, 0.25 + 0.75 * day) * (0.86 + 0.26 * detail);
-        cloudCol += frame.hazeColor.rgb * rim * 0.08 * (0.4 + 0.6 * day);
-        cloudCol *= mix(1.0, 0.62, cloudCover);
-        color = mix(color, cloudCol, saturate((density + rim * 0.08) * horizonFade * 0.72 * (0.82 + 0.18 * cloudCover)));
-    }
+    // M25 clouds: removed for a clean blue sky.
+    // The probe sky shot showed the procedural layer read as translucent
+    // cards, so the dome keeps its gradient, sun/moon, stars and haze only.
+    // cloudDrift stays as the weather-driven drift step for sky effects.
+    float cloudWind = 0.80 + 0.25 * saturate(cloudCover + rainAmt * 0.4);
+    float2 cloudDrift = float2(0.0022 + 0.0040 * cloudCover, 0.0009 + 0.0016 * cloudCover) * cloudWind;
+    float m25CloudDriftGate = cloudDrift.x * 0.0;
 
     // Overcast darkens the whole dome; lightning flashes grey-blue at a
     // distance, strongest near the horizon.
@@ -302,7 +277,7 @@ static float3 evaluateSky(float3 dir, float time, constant FrameUniforms &frame)
     color += float3(0.62, 0.70, 0.92) * lightning * (0.14 + 0.55 * pow(saturate(1.0 - y), 2.5));
 
     // Warm halo around the sun or moon, softened by cloud and rain haze.
-    float sunVisibility = saturate(1.0 - cloudCover * 0.72);
+    float sunVisibility = saturate(1.0 - cloudCover * 0.72 + m25CloudDriftGate);
     float sunDot = saturate(dot(dir, sunDir));
     color += frame.hazeColor.rgb * pow(sunDot, 4.0) * 0.22 * sunIntensity * sunVisibility * m17Glow;
     color += frame.hazeColor.rgb * pow(sunDot, 5.0) * 0.28 * sunIntensity * sunVisibility;
@@ -843,7 +818,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     }
 
     // M9 load-time detail map: RG normal XY, B roughness variation, A grime.
-    constexpr sampler detailSampler(coord::normalized, filter::linear, address::repeat, max_anisotropy(8));
+    constexpr sampler detailSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat, max_anisotropy(8));
     float2 detailUV = in.worldPosition.xz * 0.37 + float2(in.worldPosition.y * 0.23, in.worldPosition.y * 0.19);
     float4 detail = detailTexture.sample(detailSampler, detailUV);
     float detailNx = detail.r * 2.0 - 1.0;
@@ -865,10 +840,11 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         && !(materialFlag > 27.5 && materialFlag < 28.5)
         && materialFlag < 21.5;
     if (detailAllowed) {
-        float detailScale = (materialFlag > 12.5 && materialFlag < 16.5) ? 0.07 : 0.15;
+        // M25: detail map is a subtle breakup, never a speckle source.
+        float detailScale = (materialFlag > 12.5 && materialFlag < 16.5) ? 0.025 : 0.045;
         normal = normalize(normal + float3(detailNx, 0.0, detailNy) * detailScale);
-        roughness = clamp(roughness + (detailRough - 0.5) * 0.24, 0.045, 1.0);
-        baseColor *= 0.88 + 0.22 * detailDirt;
+        roughness = clamp(roughness + (detailRough - 0.5) * 0.08, 0.045, 1.0);
+        baseColor *= 0.93 + 0.10 * detailDirt;
     }
 
     // Wet street (flag 1) and ocean water (flag 2): procedural puddles,
@@ -990,12 +966,13 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         if (faceMask > 0.5) {
             constexpr sampler faceSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(8));
             float3 faceColor = m25FaceAtlas.sample(faceSampler, in.uv).rgb;
-            baseColor = mix(baseColor, faceColor, 1.0);
+            // M25: face atlas blends softly with the warm skin tone.
+            baseColor = mix(baseColor, faceColor * float3(1.03, 0.99, 0.94), 0.92);
         }
-        baseColor = mix(baseColor, cAlb * in.color * 1.25, 0.55 * (1.0 - faceMask));
-        normal = normalize(normal + T * cN.x * m23.pbrParams.w * (1.0 - 0.65 * faceMask) + B * cN.y * m23.pbrParams.w * (1.0 - 0.65 * faceMask));
+        baseColor = mix(baseColor, cAlb * in.color * 1.25, 0.28 * (1.0 - faceMask));
+        normal = normalize(normal + T * cN.x * m23.pbrParams.w * 0.45 * (1.0 - 0.80 * faceMask) + B * cN.y * m23.pbrParams.w * 0.45 * (1.0 - 0.80 * faceMask));
         ao = cORM.r;
-        roughness = clamp(mix(roughness, cORM.g, 0.65), 0.08, 1.0);
+        roughness = clamp(mix(roughness, cORM.g, 0.45), 0.08, 1.0);
         metallic = cORM.b;
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
@@ -1064,11 +1041,11 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         // keep their flat PBR shading; only atlas panels sample the atlas.
         float atlasMask = step(0.0005, in.uv.x + in.uv.y);
         baseColor = mix(baseColor, sprite.rgb * in.color, atlasMask);
-        baseColor *= 0.86 + 0.24 * wear * atlasMask;
-        normal = normalize(normal + (pf.t * pN.x + pf.b * pN.y) * m23.pbrParams.z * atlasMask);
+        baseColor *= 0.92 + 0.12 * wear * atlasMask;
+        normal = normalize(normal + (pf.t * pN.x + pf.b * pN.y) * m23.pbrParams.z * 0.35 * atlasMask);
         ao = mix(1.0, pORM.r, atlasMask);
         metallic = mix(metallic, pORM.b, atlasMask);
-        roughness = clamp(mix(roughness, pORM.g, atlasMask) + (wear - 0.5) * 0.10 * atlasMask, 0.08, 1.0);
+        roughness = clamp(mix(roughness, pORM.g, atlasMask * 0.60) + (wear - 0.5) * 0.04 * atlasMask, 0.08, 1.0);
         float propGlow = max(in.params.z, 0.0);
         if (propGlow > 0.02) {
             float gate = smoothstep(0.08, 0.42, night);
@@ -1177,9 +1154,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         wcell = 12;
     } else if (materialFlag > 10.5 && materialFlag < 11.5) {
         wcell = 10;
-    } else if (materialFlag > 18.5 && materialFlag < 19.5) {
-        wcell = 6;
     } else if (materialFlag < 0.5 && metallic <= 0.25 && !(metallic < 0.12 && roughness > 0.55) && in.params.z < 0.05) {
+        // M25: flag 19 metal props skip the world atlas so no bolt grid or
+        // texel speckle lands on poles, railings and AC units.
         // M24: emissive lamps, neon pools and lit windows never sample the
         // world atlas; only plain painted surfaces use the trim cell.
         wcell = 15;
@@ -1207,10 +1184,11 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         float3 wAlb = m23WorldAlbedo.sample(m23RepeatSampler, wuv2).rgb;
         float3 wN = m23WorldNormal.sample(m23RepeatSampler, wuv2).rgb * 2.0 - 1.0;
         float3 wORM = m23WorldORM.sample(m23RepeatSampler, wuv2).rgb;
-        baseColor = mix(baseColor, wAlb * (0.38 + 0.52 * in.color), 0.80);
-        normal = normalize(normal + T * wN.x * 0.75 + B * wN.y * 0.75);
+        // M25: lower normal and albedo strength keeps concrete and stone calm.
+        baseColor = mix(baseColor, wAlb * (0.50 + 0.44 * in.color), 0.55);
+        normal = normalize(normal + T * wN.x * 0.20 + B * wN.y * 0.20);
         ao = wORM.r;
-        roughness = clamp(mix(roughness, wORM.g, 0.70), 0.08, 1.0);
+        roughness = clamp(mix(roughness, wORM.g, 0.50), 0.08, 1.0);
         metallic = wORM.b;
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
@@ -1323,11 +1301,12 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         float4 paintNR = m21CarPaintNormalRough.sample(m21PaintSampler, paintUV);
         float3 paintN = paintNR.xyz * 2.0 - 1.0;
         float3 carORM = m23CarPaintORM.sample(m21PaintSampler, paintUV).rgb;
-        normal = normalize(normal + float3(paintN.x, 0.0, paintN.y) * 0.06 * metallic);
+        // M25: flake stays faint so paint reads as smooth clearcoat, not sparkle.
+        normal = normalize(normal + float3(paintN.x, 0.0, paintN.y) * 0.02 * metallic);
         ao = carORM.r;
         metallic = carORM.b;
         roughness = clamp(mix(roughness, max(carORM.g, 0.10), 0.25), 0.07, 1.0);
-        clearcoat = min(clearcoat * 1.28 + 0.10 + 0.18 * metallic, 1.0);
+        clearcoat = min(clearcoat * 1.24 + 0.10 + 0.08 * metallic, 1.0);
         baseColor *= 1.035;
     }
     // M15 tyres and dark rubber: visible tread grain and road dust, never flat.
@@ -1422,6 +1401,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float m24NightFill = smoothstep(0.12, 0.55, frame.cycleParams.x);
     float3 m24MoonFill = float3(0.17, 0.23, 0.42) * diffuseColor * (0.42 + 0.38 * hemisphere);
     indirect += m24MoonFill * m24NightFill;
+    // M25: warm street-lamp fill keeps pedestrians readable at night.
+    float m25CharFill = (materialFlag > 12.5 && materialFlag < 16.5) ? 1.0 : 0.0;
+    indirect += diffuseColor * float3(0.42, 0.34, 0.28) * 0.55 * m24NightFill * m25CharFill;
 
     if (glassAmount > 0.001) {
         float glassFresnel = 0.06 + 0.94 * pow(1.0 - NdotV, 5.0);
@@ -2368,8 +2350,10 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     if ((maskBits & 3u) != 0u) {
         reflectMask = max(reflectMask, wetMask);
     }
-    if ((maskBits & 28u) != 0u) {
-        reflectMask = max(reflectMask, max(wetMask, 0.65));
+    // M25: reflections stay on wet streets, ocean and storefront glass so dry
+    // paint, chrome and upper windows do not speckle.
+    if ((maskBits & 16u) != 0u) {
+        reflectMask = max(reflectMask, max(wetMask, 0.55));
     }
     float ao = aoTexture.sample(linearSampler, uv).r;
     float aoStrength = saturate(frame.fogParams.w);

@@ -125,12 +125,13 @@ def draw_world_cell(albedo, height, index, x0, y0, size):
             v = rng.randint(-12, 10)
             d.point((px, py), fill=(190 + v, 190 + v, 184 + v))
     elif index == 2:  # rough concrete
+        # M25: soft plaster-like mottling instead of salt-and-pepper speckle.
         d.rectangle([x0, y0, x1, y1], fill=(150, 150, 145))
         h.rectangle([x0, y0, x1, y1], fill=128)
-        for _ in range(size * 8):
+        for _ in range(size * 2):
             px, py = rng.randint(x0, x1 - 1), rng.randint(y0, y1 - 1)
-            v = rng.randint(-26, 22)
-            r = rng.randint(1, max(2, size // 90))
+            v = rng.randint(-10, 9)
+            r = rng.randint(2, max(4, size // 50))
             d.ellipse([px, py, px + r, py + r], fill=(150 + v, 150 + v, 145 + v))
             h.ellipse([px, py, px + r, py + r], fill=clamp8(128 + v))
         for _ in range(5):
@@ -366,8 +367,8 @@ def build_world_atlas(size):
         cy = (idx // 4) * cell
         draw_world_cell(albedo, height, idx, cx, cy, cell)
     # M25: light blur removes single-pixel speckle before the normal pass.
-    albedo = albedo.filter(ImageFilter.GaussianBlur(0.45))
-    height = height.filter(ImageFilter.GaussianBlur(0.55))
+    albedo = albedo.filter(ImageFilter.GaussianBlur(0.65))
+    height = height.filter(ImageFilter.GaussianBlur(0.70))
     normal = normal_from_height(height, 1.5)
     orm = Image.new("RGB", (size, size), (255, 128, 0))
     for idx in range(16):

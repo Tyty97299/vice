@@ -1759,12 +1759,12 @@ extension MeshBuilder {
                     )
                 }
                 if style == .artDeco && !isGround {
-                    // Vertical neon fins running up the corners of the facade.
+                    // M25: stone pilasters replace the purple neon corner fins.
                     for finAlong in [Float(-8.85), Float(8.85)] {
                         addFacadeBoxM5(
-                            side: side, along: finAlong, y: (3.4 + height) * 0.5, width: 0.15,
-                            height: max(height - 3.4, 0.5), depth: 0.20, outset: 0.0,
-                            color: neon, params: neonParams
+                            side: side, along: finAlong, y: (3.4 + height) * 0.5, width: 0.26,
+                            height: max(height - 3.4, 0.5), depth: 0.22, outset: 0.0,
+                            color: trim, params: trimParams
                         )
                     }
                 }
@@ -1781,7 +1781,7 @@ extension MeshBuilder {
         if style == .artDeco {
             // Stepped art-deco crown with rounded tiers, neon belts and fins.
             addBox(center: SIMD3<Float>(0, height + 0.18, 0), size: SIMD3<Float>(19.3, 0.36, 19.3), color: trim, params: trimParams)
-            addBox(center: SIMD3<Float>(0, height + 0.52, 0), size: SIMD3<Float>(16.4, 0.14, 16.4), color: neon, params: SIMD4<Float>(0.0, 0.3, 4.8, 0.0))
+            addBox(center: SIMD3<Float>(0, height + 0.52, 0), size: SIMD3<Float>(16.4, 0.18, 16.4), color: trim, params: trimParams)
             addBox(center: SIMD3<Float>(0, height + 0.80, 0), size: SIMD3<Float>(15.0, 0.54, 15.0), color: trim, params: trimParams)
             addRoundedBox(center: SIMD3<Float>(0, height + 1.18, 0), size: SIMD3<Float>(9.8, 0.54, 9.8), roundness: 0.42, color: trim, params: trimParams)
             addEllipsoid(center: SIMD3<Float>(0, height + 1.43, 0), radii: SIMD3<Float>(3.0, 0.15, 3.0), rings: 6, sectors: 16, color: trim, params: trimParams)
@@ -1803,8 +1803,8 @@ extension MeshBuilder {
             for side in 0..<4 {
                 for finAlong in [Float(-6.2), Float(-2.2), Float(2.2), Float(6.2)] {
                     addFacadeBoxM5(
-                        side: side, along: finAlong, y: height + 0.85, width: 0.15, height: 0.58, depth: 0.22,
-                        outset: -6.95, color: neon, params: neonParams
+                        side: side, along: finAlong, y: height + 0.85, width: 0.22, height: 0.58, depth: 0.24,
+                        outset: -6.95, color: trim, params: trimParams
                     )
                 }
             }
@@ -1825,7 +1825,7 @@ extension MeshBuilder {
             for side in 0..<4 {
                 addFacadeQuadM5(
                     side: side, along: 0.0, y: height - 0.42, width: 15.0, height: 0.14, offset: 0.04,
-                    color: neon, params: SIMD4<Float>(0.0, 0.30, 4.2, 0.0)
+                    color: trim, params: trimParams
                 )
                 addFacadeBoxM5(
                     side: side, along: 0.0, y: height + 0.34, width: 19.7, height: 0.72, depth: 0.34, outset: -0.06,

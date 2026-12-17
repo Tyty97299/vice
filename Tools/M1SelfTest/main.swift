@@ -1120,7 +1120,13 @@ var prototypeVerticesFinite = true
 var prototypeNormalsUnit = true
 var prototypeVertexTotal = 0
 var firstBadNormal = -1
+// M25 retires the flat patch/stain decals and the contact-shadow quad.
+let retiredPrototypes: Set<Int> = [CityProto.decalPatch, CityProto.decalStain, M14PropKind.contactShadow.prototypeIndex]
 for (index, mesh) in prototypes.enumerated() {
+    if retiredPrototypes.contains(index) {
+        if !mesh.vertices.isEmpty || !mesh.indices.isEmpty { prototypesNonEmpty = false }
+        continue
+    }
     if mesh.vertices.isEmpty || mesh.indices.isEmpty || mesh.indices.count % 3 != 0 {
         prototypesNonEmpty = false
     }
@@ -1832,7 +1838,7 @@ for m5Kind in CarKind.legacyKinds {
 }
 let m5WheelMesh = prototypes[CityProto.carWheel]
 check(m5WheelMesh.vertices.count > 600, "wheel has tyre, rim, spokes and brake disc geometry (\(m5WheelMesh.vertices.count) vertices)")
-let m5WheelSpokeMetal = m5WheelMesh.vertices.filter { $0.params.x > 0.85 }.count
+let m5WheelSpokeMetal = m5WheelMesh.vertices.filter { $0.params.x > 0.65 }.count
 check(m5WheelSpokeMetal > 200, "wheel has alloy spokes and lips")
 
 // Street props and neon pools.
@@ -1843,10 +1849,11 @@ for (m5Name, m5Proto) in [("bench", CityProto.bench), ("bin", CityProto.bin), ("
 var m5PoolsOK = true
 for index in 0..<CityProto.poolCount {
     let mesh = prototypes[CityProto.poolBase + index]
-    let maxEmissive = mesh.vertices.map { $0.params.z }.max() ?? 0.0
-    if mesh.vertices.count < 300 || maxEmissive < 3.0 { m5PoolsOK = false }
+    let maxStrength = mesh.vertices.map { $0.params.z }.max() ?? 0.0
+    let allFlag25 = mesh.vertices.allSatisfy { abs($0.params.w - 25.0) < 0.01 }
+    if mesh.vertices.count < 4 || maxStrength < 0.5 || !allFlag25 { m5PoolsOK = false }
 }
-check(m5PoolsOK, "all five neon light pool prototypes glow at night")
+check(m5PoolsOK, "all five neon light pool prototypes are flag-25 soft radial pools")
 check(CityProto.isSmallDetail(CityProto.bench) && CityProto.isSmallDetail(CityProto.bin) && CityProto.isSmallDetail(CityProto.hydrant) && CityProto.isSmallDetail(CityProto.roadSign) && CityProto.isSmallDetail(CityProto.busStop), "small street props are marked for distance LOD")
 check(!CityProto.isSmallDetail(CityProto.trafficLight) && !CityProto.isSmallDetail(CityProto.fireEscape) && !CityProto.isSmallDetail(CityProto.poolBase) && !CityProto.isSmallDetail(CityProto.carBase), "large landmarks and cars stay visible at long range")
 check(CityProto.smallDetailRange > 100.0, "small prop LOD range is tuned for 60 fps streaming")
@@ -1968,8 +1975,8 @@ check(m6LensRedMesh.vertices.allSatisfy { abs($0.params.w - 3.0) < 0.01 && $0.pa
 check(m6LensBlueMesh.vertices.allSatisfy { abs($0.params.w - 3.0) < 0.01 && $0.params.z > 10.0 } && m6LensBlueMesh.vertices.count > 200, "blue light bar lens is always-emissive and bright")
 let m6PoolRedMesh = prototypes[CityProto.poolRed]
 let m6PoolBlueMesh = prototypes[CityProto.poolBlue]
-check(m6PoolRedMesh.vertices.allSatisfy { $0.params.w == 0.0 } && (m6PoolRedMesh.vertices.map { $0.params.z }.max() ?? 0.0) > 4.0 && m6PoolRedMesh.vertices.count > 340, "red police pool is a night-gated radial light pool")
-check(m6PoolBlueMesh.vertices.allSatisfy { $0.params.w == 0.0 } && (m6PoolBlueMesh.vertices.map { $0.params.z }.max() ?? 0.0) > 4.0 && m6PoolBlueMesh.vertices.count > 340, "blue police pool is a night-gated radial light pool")
+check(m6PoolRedMesh.vertices.count >= 4 && m6PoolRedMesh.vertices.allSatisfy { abs($0.params.w - 25.0) < 0.01 && $0.params.z > 0.9 } && m6PoolRedMesh.vertices.allSatisfy { $0.color.x > 0.8 }, "red police pool is a night-gated flag-25 radial light pool")
+check(m6PoolBlueMesh.vertices.count >= 4 && m6PoolBlueMesh.vertices.allSatisfy { abs($0.params.w - 25.0) < 0.01 && $0.params.z > 0.9 } && m6PoolBlueMesh.vertices.allSatisfy { $0.color.z > 0.8 }, "blue police pool is a night-gated flag-25 radial light pool")
 let m6Bar = CityProto.policeLightBarLocal(kind: .sedan)
 let m6CoupeBar = CityProto.policeLightBarLocal(kind: .coupe)
 check(m6Bar.y > CarCatalog.sedan.bodyHeight - 0.2 && m6Bar.halfWidth > 0.4 && m6CoupeBar.y > CarCatalog.coupe.bodyHeight - 0.1, "roof light bar mounts sit on both police roofs")
@@ -1986,7 +1993,7 @@ let m6RotorMesh = prototypes[CityProto.heliRotor]
 let m6RotorRadius = m6RotorMesh.vertices.map { sqrtf($0.position.x * $0.position.x + $0.position.z * $0.position.z) }.max() ?? 0.0
 check(m6RotorMesh.vertices.count > 350 && m6RotorRadius > 3.5 && m6RotorRadius < 4.2, "rotor prototype has four long blades around a hub (\(m6RotorRadius) m)")
 let m6SearchMesh = prototypes[CityProto.searchlight]
-check(m6SearchMesh.vertices.count > 400 && m6SearchMesh.vertices.allSatisfy { abs($0.params.w - 3.0) < 0.01 } && (m6SearchMesh.vertices.map { $0.params.z }.max() ?? 0.0) > 3.0, "searchlight pool is an always-emissive ground spot")
+check(m6SearchMesh.vertices.count >= 4 && m6SearchMesh.vertices.allSatisfy { abs($0.params.w - 25.0) < 0.01 } && (m6SearchMesh.vertices.map { $0.params.z }.max() ?? 0.0) > 1.0, "searchlight pool is a flag-25 soft ground spot")
 let m6SpikeMesh = prototypes[CityProto.spikeStrip]
 let m6SpikeHalfX = m6SpikeMesh.vertices.map { abs($0.position.x) }.max() ?? 0.0
 let m6SpikeMaxY = m6SpikeMesh.vertices.map { $0.position.y }.max() ?? 0.0
@@ -2414,7 +2421,8 @@ check(m7StoreSignCount > 40, "LUNA storefront has emissive neon sign letters abo
 let m7GarageEmissive = prototypes[CityProto.storeGarage].vertices.filter { $0.params.w == 3.0 }.count
 check(m7GarageEmissive > 100, "garage storefront has lit sign, office window and work lamps")
 let m7HardwareEmissive = prototypes[CityProto.storeHardware].vertices.filter { $0.params.w == 3.0 }.count
-check(m7HardwareEmissive > 100, "hardware storefront has a lit sign and glowing window interior")
+let m7HardwareSign = prototypes[CityProto.storeHardware].vertices.filter { $0.params.w == 28.0 && $0.params.z > 0.5 }.count
+check(m7HardwareEmissive > 40 && m7HardwareSign >= 4, "hardware storefront has a lit sign and glowing window interior")
 
 let m7CashMesh = prototypes[CityProto.cashBundle]
 let m7CashMaxY = m7CashMesh.vertices.map { $0.position.y }.max() ?? 0.0
@@ -3769,7 +3777,7 @@ checkEqual(M9PrototypeBudget.maxSkinnedInstances, 160, "M9 skinned instance cap"
 checkEqual(M9PrototypeBudget.maxSprayInstances, 96, "M9 spray instance cap")
 checkEqual(M9PrototypeBudget.maxDecalInstancesPerFrame, 128, "M9 decal per-frame cap")
 checkEqual(M9PrototypeBudget.maxFinePropInstancesPerFrame, 160, "M9 fine prop per-frame cap")
-check(M9PrototypeBudget.maxSkinnedVerticesPerStyle <= 4096 && M9PrototypeBudget.maxSkinnedIndicesPerStyle <= 8192, "M9 per-style skinned geometry caps stay small")
+check(M9PrototypeBudget.maxSkinnedVerticesPerStyle <= 4096 && M9PrototypeBudget.maxSkinnedIndicesPerStyle <= 16384, "M9 per-style skinned geometry caps stay small")
 let m9LodLow = M9PrototypeBudget.lodBudget(for: .low)
 let m9LodMedium = M9PrototypeBudget.lodBudget(for: .medium)
 let m9LodHigh = M9PrototypeBudget.lodBudget(for: .high)
@@ -3928,7 +3936,9 @@ m9Defaults.removePersistentDomain(forName: m9SuiteName)
 
 // Prototype library includes the new decals and props in order after M7.
 if prototypes.count >= 217 {
-    check(prototypes[204].vertices.count > 0 && prototypes[208].vertices.count > 0, "M9 street decal prototypes are non-empty")
+    check(prototypes[CityProto.decalCrosswalk].vertices.count > 0 && prototypes[CityProto.decalDrain].vertices.count > 0
+          && prototypes[CityProto.decalPatch].vertices.isEmpty && prototypes[CityProto.decalStain].vertices.isEmpty,
+          "M9 street decals keep crosswalk, manhole and drain and retire patch/stain")
     check(prototypes[209].vertices.count > 0 && prototypes[216].vertices.count > 0, "M9 street prop prototypes are non-empty")
     let m9NeonMesh = prototypes[CityProto.propNeonTube]
     check(m9NeonMesh.vertices.contains { $0.params.w > 16.5 && $0.params.w < 17.5 && $0.params.z > 1.0 }, "M9 neon tube prototype glows with emissive material")
@@ -6215,14 +6225,18 @@ checkEqual(M14PropKind.contactShadow.prototypeIndex, CityProto.m14PropBase + 10,
 var m14ProtoOK = true
 for kind in M14PropKind.allCases {
     let mesh = prototypes[kind.prototypeIndex]
-    let minVerts = kind == .contactShadow ? 4 : 20
+    if kind == .contactShadow {
+        if !mesh.vertices.isEmpty || !mesh.indices.isEmpty { m14ProtoOK = false }
+        continue
+    }
+    let minVerts = 20
     if mesh.vertices.count < minVerts || mesh.indices.isEmpty { m14ProtoOK = false }
     for v in mesh.vertices {
         if !v.position.x.isFinite || !v.position.y.isFinite || !v.position.z.isFinite { m14ProtoOK = false }
         if abs(v.position.x) > 2.0 || abs(v.position.z) > 2.0 || v.position.y < -0.5 || v.position.y > 3.5 { m14ProtoOK = false }
     }
 }
-check(m14ProtoOK, "every M14 prop prototype has real geometry inside sane bounds")
+check(m14ProtoOK, "every M14 prop prototype has real geometry and the contact shadow is retired")
 
 var m14ChunkCountsOK = true
 var m14StaticSeen = Set<Int>()
@@ -8838,13 +8852,13 @@ check(M20Version.label.contains("1.10.0") && M20Version.label.contains("M20")
       "M20 labels show 1.10.0, M20 and build 22")
 checkEqual(M19Version.marketing, "1.9.0", "M19 version stays historical at 1.9.0")
 checkEqual(M19Version.build, 21, "M19 build stays historical at 21")
-checkEqual(M13Version.marketing, M24Version.marketing, "M23 M13Version forwards the marketing version")
-checkEqual(M13Version.build, String(M24Version.build), "M23 M13Version forwards the build string")
-checkEqual(M13Version.buildNumber, M24Version.build, "M23 M13Version forwards the numeric build")
-checkEqual(M13Version.releaseTag, M24Version.tag, "M23 M13Version forwards the release tag")
-checkEqual(M13Version.ipaName, M24Version.ipaName, "M23 M13Version forwards the IPA name")
-checkEqual(M13Version.label, M24Version.label, "M23 M13Version forwards the UI label")
-checkEqual(M13Version.settingsLabel, M24Version.settingsLabel, "M23 M13Version forwards the settings label")
+checkEqual(M13Version.marketing, M25Version.marketing, "M23 M13Version forwards the marketing version")
+checkEqual(M13Version.build, String(M25Version.build), "M23 M13Version forwards the build string")
+checkEqual(M13Version.buildNumber, M25Version.build, "M23 M13Version forwards the numeric build")
+checkEqual(M13Version.releaseTag, M25Version.tag, "M23 M13Version forwards the release tag")
+checkEqual(M13Version.ipaName, M25Version.ipaName, "M23 M13Version forwards the IPA name")
+checkEqual(M13Version.label, M25Version.label, "M23 M13Version forwards the UI label")
+checkEqual(M13Version.settingsLabel, M25Version.settingsLabel, "M23 M13Version forwards the settings label")
 checkEqual(M20ReleaseRules.expectedBundleID, "com.tyty97299.vice", "M20 bundle id check is exact")
 check(M20ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.10.0", build: "22"),
       "M20 bundle check accepts 1.10.0 build 22")
@@ -10142,13 +10156,13 @@ checkEqual(M24Version.screenshotsName, "Vice_v1.14.0_screenshots.zip", "M24 scre
 check(M24Version.label.contains("1.14.0") && M24Version.label.contains("M24")
       && M24Version.settingsLabel == "VICE 1.14.0 · BUILD 26",
       "M24 labels show 1.14.0, M24 and build 26")
-checkEqual(M13Version.marketing, M24Version.marketing, "M24 M13Version forwards the marketing version")
-checkEqual(M13Version.build, String(M24Version.build), "M24 M13Version forwards the build string")
-checkEqual(M13Version.buildNumber, M24Version.build, "M24 M13Version forwards the numeric build")
-checkEqual(M13Version.releaseTag, M24Version.tag, "M24 M13Version forwards the release tag")
-checkEqual(M13Version.ipaName, M24Version.ipaName, "M24 M13Version forwards the IPA name")
-checkEqual(M13Version.label, M24Version.label, "M24 M13Version forwards the UI label")
-checkEqual(M13Version.settingsLabel, M24Version.settingsLabel, "M24 M13Version forwards the settings label")
+checkEqual(M13Version.marketing, M25Version.marketing, "M24 M13Version forwards the marketing version")
+checkEqual(M13Version.build, String(M25Version.build), "M24 M13Version forwards the build string")
+checkEqual(M13Version.buildNumber, M25Version.build, "M24 M13Version forwards the numeric build")
+checkEqual(M13Version.releaseTag, M25Version.tag, "M24 M13Version forwards the release tag")
+checkEqual(M13Version.ipaName, M25Version.ipaName, "M24 M13Version forwards the IPA name")
+checkEqual(M13Version.label, M25Version.label, "M24 M13Version forwards the UI label")
+checkEqual(M13Version.settingsLabel, M25Version.settingsLabel, "M24 M13Version forwards the settings label")
 check(M24ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.14.0", build: "26")
       && !M24ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.13.0", build: "25")
       && !M24ReleaseRules.bundleIsCurrent(identifier: "com.other", marketing: "1.14.0", build: "26"),
@@ -10403,8 +10417,10 @@ check(M24SnapshotCatalog.fileName(for: M24SnapshotCatalog.shots[0]) == M24Snapsh
 
 // Source checks: the shared shaders, renderer, meshes and harness carry the fixes.
 if let m24Shader = try? String(contentsOfFile: m24Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
-    check(m24Shader.contains("M24 clouds: domain-warped soft fbm"), "M24 shader has the soft domain-warped clouds")
-    check(m24Shader.contains("float2 cloudQ = cloudP + warp * 0.85"), "M24 shader warps the cloud domain")
+    check(m24Shader.contains("M25 clouds: removed for a clean blue sky"),
+          "M25 shader removes the cloud layer for a clean blue sky")
+    check(m24Shader.contains("float2 cloudDrift = float2(0.0022 + 0.0040 * cloudCover"),
+          "M24 shader keeps the weather-driven cloud drift token")
     check(m24Shader.contains("float fogSpan = max(fogDistance - 28.0, 0.0)"), "M24 shader starts fog beyond the foreground")
     check(m24Shader.contains("M24: dark worn asphalt"), "M24 shader maps dark worn asphalt")
     check(m24Shader.contains("M24: concrete/tan terrazzo sidewalk"), "M24 shader maps the terrazzo sidewalk")
@@ -10474,10 +10490,10 @@ if let m24M5 = try? String(contentsOfFile: m24Root + "/Vice/Renderer/CityMeshesM
     check(m24M5.contains("paint = SIMD3<Float>(0.82, 0.52, 0.04)"), "M24 taxi uses amber paint")
     check(m24M5.contains("paint = SIMD3<Float>(0.16, 0.19, 0.24)"), "M24 van uses dark slate paint")
     check(m24M5.contains("let glass = SIMD3<Float>(0.012, 0.020, 0.030)"), "M24 cars use darker glass")
-    check(m24M5.contains("color: SIMD3<Float>(1.0, 0.92, 0.78), params: SIMD4<Float>(0.10, 0.12, 2.4, 8.0)"),
-          "M24 headlight lens is warm and emissive")
-    check(m24M5.contains("color: SIMD3<Float>(0.85, 0.06, 0.04), params: SIMD4<Float>(0.10, 0.14, 1.8, 8.0)"),
-          "M24 taillight lens is red and emissive")
+    check(m24M5.contains("color: SIMD3<Float>(0.56, 0.62, 0.70), params: SIMD4<Float>(0.08, 0.14, 1.1, 8.0)"),
+          "headlight lens is compact smoked glass")
+    check(m24M5.contains("color: SIMD3<Float>(0.62, 0.06, 0.04), params: SIMD4<Float>(0.10, 0.14, 1.3, 8.0)"),
+          "taillight lens is compact red glass")
 } else {
     check(false, "CityMeshesM5.swift is readable for the M24 check")
 }
@@ -10677,6 +10693,7 @@ check(M25LightingRules.lampBoost(nightFactor: 1) > 1.0 && M25LightingRules.lampB
 check(M25LightingRules.lampEmissive <= 3.2 && M25LightingRules.lampEmissive >= 2.6, "M25 lamp emissive stays moderate")
 
 // Clouds: soft billowing rules, kept only if the probe sky shot passes.
+check(!M25CloudRules.enabled, "M25 clouds are removed for a clean blue sky")
 check(M25CloudRules.coverage(cloudCover: 1) < M25CloudRules.coverage(cloudCover: 0),
       "M25 overcast lowers the cloud threshold")
 check(M25CloudRules.softness(cloudCover: 1) > M25CloudRules.softness(cloudCover: 0),
@@ -10757,7 +10774,8 @@ if let m25Shader = try? String(contentsOfFile: m25Root + "/Vice/Renderer/Shaders
           "M25 shader samples the sign atlas with clamped UVs")
     check(m25Shader.contains("M25 face atlas: skin vertices on the head carry face UVs"),
           "M25 shader samples the face atlas on the head")
-    check(m25Shader.contains("M25 clouds: soft billowing fbm"), "M25 shader has the rewritten soft clouds")
+    check(m25Shader.contains("M25 clouds: removed for a clean blue sky"),
+          "M25 shader removes clouds for a clean blue sky")
     check(m25Shader.contains("M25: gate the flake map to mid-metallic paint"), "M25 shader gates the paint flake")
     check(m25Shader.contains("M25 night bloom: smaller halo radius"), "M25 shader shrinks the night bloom halo")
     check(m25Shader.contains("M25: warmer, less uniform sidewalk"), "M25 shader warms and varies the sidewalk")

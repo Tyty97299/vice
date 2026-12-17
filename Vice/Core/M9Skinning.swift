@@ -326,9 +326,11 @@ private struct SkinMeshBuilder {
         let skin = SkinMeshBuilder.skinParams
         let hair = SkinMeshBuilder.hairParams
         let shoe = SkinMeshBuilder.shoeParams
-        let seamTop = arch.top * 0.68
-        let seamBottom = arch.bottom * 0.70
-        let seamAccent = arch.accent * 0.82
+        // M25: quiet tonal seams keep the clothing one clean colour, never
+        // loud stripes or an accent-coloured placket.
+        let seamTop = arch.top * 0.84
+        let seamBottom = arch.bottom * 0.82
+        let seamAccent = arch.top * 0.88
 
         // MARK: Hips and torso
         // Hips / pelvis (joint 0), blended into the torso at the belt line.
@@ -350,7 +352,7 @@ private struct SkinMeshBuilder {
         // Upper chest cap rounds the shoulders into the collar.
         addEllipsoid(
             bone: 1, center: SIMD3<Float>(0, 0.405, 0.0),
-            radii: SIMD3<Float>(shoulderW * 0.94, 0.075, depth * 0.78),
+            radii: SIMD3<Float>(shoulderW * 0.89, 0.070, depth * 0.75),
             lonCount: 14, latCount: 4, color: arch.top, params: cloth,
             otherJoint: 2, otherWeight: 0.10
         )
@@ -358,7 +360,7 @@ private struct SkinMeshBuilder {
         for joint in [4, 7] {
             addEllipsoid(
                 bone: joint, center: SIMD3<Float>(0, 0.0, 0),
-                radii: SIMD3<Float>(armR * 1.32, armR * 1.24, armR * 1.30),
+                radii: SIMD3<Float>(armR * 1.14, armR * 1.10, armR * 1.12),
                 lonCount: 10, latCount: 5, color: arch.top, params: cloth,
                 otherJoint: 1, otherWeight: 0.35
             )
@@ -388,10 +390,11 @@ private struct SkinMeshBuilder {
             lonCount: 18, latCount: 12, color: arch.skin, params: skin,
             otherJoint: 2, otherWeight: 0.10, faceUV: true, faceCell: arch.id
         )
-        // Jaw and chin give the face a human profile under the atlas.
+        // Jaw and chin sit just under the head shell so they give a human
+        // profile without covering the face atlas with a second skin patch.
         addEllipsoid(
-            bone: 3, center: SIMD3<Float>(0, 0.028, 0.030),
-            radii: SIMD3<Float>(0.070 * hs, 0.058 * hs, 0.074 * hs),
+            bone: 3, center: SIMD3<Float>(0, 0.018, 0.006),
+            radii: SIMD3<Float>(0.062 * hs, 0.042 * hs, 0.060 * hs),
             lonCount: 12, latCount: 6, color: arch.skin, params: skin,
             otherJoint: 3, otherWeight: 0.0
         )
@@ -609,27 +612,27 @@ private struct SkinMeshBuilder {
         // Collar, front placket, waist belt, chest folds, back yoke, cuffs.
         addEllipsoid(
             bone: 1, center: SIMD3<Float>(0, 0.438, 0.0),
-            radii: SIMD3<Float>(shoulderW * 0.46, 0.022, depth * 0.62),
-            lonCount: 14, latCount: 2, color: seamAccent, params: cloth,
+            radii: SIMD3<Float>(shoulderW * 0.44, 0.022, depth * 0.60),
+            lonCount: 14, latCount: 2, color: arch.top * 0.88, params: cloth,
             otherJoint: 2, otherWeight: 0.15
         )
         addEllipsoid(
             bone: 1, center: SIMD3<Float>(0, 0.200, depth * 0.80),
-            radii: SIMD3<Float>(0.013, 0.225, 0.018),
-            lonCount: 6, latCount: 3, color: seamAccent, params: cloth
+            radii: SIMD3<Float>(0.010, 0.220, 0.014),
+            lonCount: 6, latCount: 3, color: seamTop, params: cloth
         )
         addEllipsoid(
             bone: 1, center: SIMD3<Float>(0, -0.030, 0.0),
             radii: SIMD3<Float>(hipW * 0.96, 0.014, depth * 0.86),
-            lonCount: 14, latCount: 2, color: seamTop, params: cloth,
+            lonCount: 14, latCount: 2, color: seamTop * 0.94, params: cloth,
             otherJoint: 0, otherWeight: 0.20
         )
         // Chest folds: two soft diagonal ridges on the front.
         for (side, y, tilt) in [(Float(1.0), Float(0.285), Float(0.22)), (Float(-1.0), Float(0.130), Float(-0.20))] {
             addEllipsoid(
                 bone: 1, center: SIMD3<Float>(side * shoulderW * 0.42, y, depth * 0.74),
-                radii: SIMD3<Float>(shoulderW * 0.34, 0.012, 0.016),
-                lonCount: 8, latCount: 2, color: arch.top * 0.86, params: cloth
+                radii: SIMD3<Float>(shoulderW * 0.32, 0.010, 0.012),
+                lonCount: 8, latCount: 2, color: arch.top * 0.94, params: cloth
             )
             _ = tilt
         }

@@ -62,7 +62,9 @@ extension MeshBuilder {
 
     mutating func addM15Billboard() {
         addM15Backing(width: 4.8, height: 2.4, centerY: 3.15)
-        addM15Panel(cell: M15PropKind.billboard.cell, width: 4.8, height: 2.4, centerY: 3.15)
+        // M25: panels sit just outside the backing box so the poster shows
+        // instead of a blank dark slab.
+        addM15Panel(cell: M15PropKind.billboard.cell, width: 4.8, height: 2.4, centerY: 3.15, z: 0.058)
         for side in [Float(-1.0), Float(1.0)] {
             addBox(
                 center: SIMD3<Float>(side * 1.85, 0.98, 0.0),
@@ -75,7 +77,7 @@ extension MeshBuilder {
 
     mutating func addM15Poster() {
         addM15Backing(width: 1.5, height: 0.75, centerY: 1.72)
-        addM15Panel(cell: M15PropKind.poster.cell, width: 1.5, height: 0.75, centerY: 1.72)
+        addM15Panel(cell: M15PropKind.poster.cell, width: 1.5, height: 0.75, centerY: 1.72, z: 0.058)
     }
 
     mutating func addM15StreetSign() {
@@ -86,7 +88,7 @@ extension MeshBuilder {
             params: SIMD4<Float>(0.55, 0.40, 0.0, 19.0)
         )
         addM15Backing(width: 1.08, height: 0.54, centerY: 2.38, depth: 0.06)
-        addM15Panel(cell: M15PropKind.streetSign.cell, width: 1.08, height: 0.54, centerY: 2.38)
+        addM15Panel(cell: M15PropKind.streetSign.cell, width: 1.08, height: 0.54, centerY: 2.38, z: 0.038)
     }
 
     mutating func addM15RoadMarking() {
@@ -156,7 +158,7 @@ extension MeshBuilder {
     mutating func addM15ShopBanner() {
         // Hanging cloth-style shop banner with its own top rail.
         addM15Backing(width: 2.2, height: 1.1, centerY: 3.05, depth: 0.06)
-        addM15Panel(cell: M15PropKind.shopBanner.cell, width: 2.2, height: 1.1, centerY: 3.05)
+        addM15Panel(cell: M15PropKind.shopBanner.cell, width: 2.2, height: 1.1, centerY: 3.05, z: 0.038)
         addBox(
             center: SIMD3<Float>(0.0, 3.65, 0.0),
             size: SIMD3<Float>(2.34, 0.07, 0.07),

@@ -66,8 +66,8 @@ SIGN_STYLE = [
 ]
 
 FACE_SKIN = [
-    (205, 172, 148), (183, 150, 123), (225, 196, 174), (193, 157, 128),
-    (157, 126, 105), (214, 183, 161), (190, 157, 133), (199, 165, 140),
+    (196, 152, 122), (174, 132, 104), (212, 172, 146), (182, 142, 114),
+    (150, 112, 88), (200, 162, 134), (180, 140, 112), (188, 148, 120),
 ]
 FACE_HAIR = [
     (34, 28, 24), (48, 38, 30), (156, 112, 58), (26, 22, 22),
@@ -146,6 +146,10 @@ def draw_sign_cell(img, index, x0, y0, size):
 
 
 def draw_face_cell(img, index, x0, y0, w, h):
+    # M25 round 2: soft, natural faces. Plain warm skin to the cell edges so
+    # the head sides blend in, thin tapered brows, small muted eyes with no
+    # goggle whites, a subtle nose and a closed muted-rose mouth. No hairline
+    # bar (the hair mesh covers the crown).
     d = ImageDraw.Draw(img)
     skin = FACE_SKIN[index % len(FACE_SKIN)]
     hair = FACE_HAIR[index % len(FACE_HAIR)]
@@ -153,55 +157,64 @@ def draw_face_cell(img, index, x0, y0, w, h):
     cx = x0 + w // 2
     cy = y0 + h // 2
     s = min(w, h)
-    # Subtle cheek and jaw shading.
-    d.ellipse([cx - int(s * 0.30), cy - int(s * 0.34), cx + int(s * 0.30), cy + int(s * 0.36)],
-              fill=tuple(min(255, c + 10) for c in skin))
-    # Hairline at the top of the cell (the hair mesh covers the crown).
-    d.rectangle([x0, y0, x0 + w - 1, y0 + int(h * 0.10)], fill=hair)
-    # Eyebrows.
-    brow_y = cy - int(s * 0.10)
-    brow_w = int(s * 0.085)
-    brow_h = max(2, s // 42)
+
+    def shade(delta):
+        return tuple(max(0, min(255, c + delta)) for c in skin)
+
+    def brow_color():
+        return tuple(max(0, min(255, int(hc * 0.60 + sc * 0.40))) for hc, sc in zip(hair, skin))
+
+    # The head maps the front hemisphere across the middle half of the cell,
+    # so features sit close to the centre line and read naturally on the face.
+    # Large low-contrast cheek/jaw light, then a soft forehead shade.
+    d.ellipse([cx - int(s * 0.20), cy - int(s * 0.22), cx + int(s * 0.20), cy + int(s * 0.22)], fill=shade(5))
+    d.ellipse([cx - int(s * 0.15), cy + int(s * 0.08), cx + int(s * 0.15), cy + int(s * 0.24)], fill=shade(-5))
+    # Brows: thin tapered arcs, softened with the skin tone.
+    brow_y = cy - int(s * 0.100)
     for sign in (-1, 1):
-        ex = cx + sign * int(s * 0.115)
-        d.rectangle([ex - brow_w, brow_y - brow_h, ex + brow_w, brow_y + brow_h], fill=hair)
-    # Eyes: sclera, iris, pupil, highlight.
-    eye_y = cy - int(s * 0.035)
-    eye_w = int(s * 0.070)
-    eye_h = int(s * 0.032)
+        ex = cx + sign * int(s * 0.062)
+        d.line([(ex - int(s * 0.036), brow_y + int(s * 0.006)),
+                (ex, brow_y - int(s * 0.003)),
+                (ex + int(s * 0.032), brow_y + int(s * 0.007))],
+               fill=brow_color(), width=max(2, s // 92), joint="curve")
+    # Eyes: small almond shapes, muted sclera, dark iris, tiny catchlight.
+    eye_y = cy - int(s * 0.046)
+    eye_w = int(s * 0.034)
+    eye_h = int(s * 0.016)
     for sign in (-1, 1):
-        ex = cx + sign * int(s * 0.115)
-        d.ellipse([ex - eye_w, eye_y - eye_h, ex + eye_w, eye_y + eye_h], fill=(246, 242, 236))
-        d.ellipse([ex - eye_h, eye_y - eye_h, ex + eye_h, eye_y + eye_h], fill=(58, 42, 32))
-        d.ellipse([ex - eye_h // 2, eye_y - eye_h // 2, ex + eye_h // 2, eye_y + eye_h // 2], fill=(12, 10, 10))
-        d.ellipse([ex - eye_h // 2, eye_y - eye_h // 2, ex - eye_h // 6, eye_y - eye_h // 6], fill=(255, 255, 255))
-        # Upper lid line.
-        d.line([(ex - eye_w, eye_y - eye_h), (ex + eye_w, eye_y - eye_h)], fill=(44, 30, 24), width=max(1, s // 90))
-    # Nose bridge and nostrils.
-    nose_y = cy + int(s * 0.055)
-    d.line([(cx, cy - int(s * 0.02)), (cx, nose_y)], fill=tuple(max(0, c - 26) for c in skin), width=max(2, s // 60))
-    d.ellipse([cx - int(s * 0.045), nose_y - int(s * 0.012), cx + int(s * 0.045), nose_y + int(s * 0.030)],
-              fill=tuple(max(0, c - 18) for c in skin))
+        ex = cx + sign * int(s * 0.062)
+        d.ellipse([ex - eye_w, eye_y - eye_h, ex + eye_w, eye_y + eye_h], fill=(202, 186, 166))
+        iris = max(3, int(s * 0.014))
+        d.ellipse([ex - iris, eye_y - iris, ex + iris, eye_y + iris], fill=(72, 50, 36))
+        pupil = max(2, iris // 2)
+        d.ellipse([ex - pupil, eye_y - pupil, ex + pupil, eye_y + pupil], fill=(24, 18, 14))
+        glint = max(1, iris // 4)
+        d.ellipse([ex - glint, eye_y - iris + glint, ex + glint, eye_y - iris + glint * 3], fill=(232, 224, 212))
+        # Thin skin-shadow upper lid, never a heavy dark bar.
+        d.line([(ex - eye_w, eye_y - eye_h + 1), (ex, eye_y - eye_h - 2), (ex + eye_w, eye_y - eye_h + 1)],
+               fill=shade(-55), width=max(1, s // 108), joint="curve")
+    # Nose: soft side shade, rounded tip, tiny nostrils.
+    nose_y = cy + int(s * 0.042)
+    d.line([(cx - int(s * 0.010), cy - int(s * 0.012)), (cx - int(s * 0.012), nose_y)],
+           fill=shade(-14), width=max(1, s // 118))
+    d.ellipse([cx - int(s * 0.026), nose_y - int(s * 0.004), cx + int(s * 0.026), nose_y + int(s * 0.024)], fill=shade(-9))
     for sign in (-1, 1):
-        nx = cx + sign * int(s * 0.024)
-        d.ellipse([nx - max(1, s // 80), nose_y + int(s * 0.012), nx + max(1, s // 80), nose_y + int(s * 0.030)],
-                  fill=(70, 42, 34))
-    # Mouth: upper and lower lip.
-    mouth_y = cy + int(s * 0.155)
-    lip_w = int(s * 0.095)
-    lip_h = int(s * 0.026)
-    lip_color = (150, 74, 72) if index % 2 == 0 else (132, 62, 62)
-    d.ellipse([cx - lip_w, mouth_y - lip_h, cx + lip_w, mouth_y + lip_h], fill=lip_color)
-    d.line([(cx - lip_w, mouth_y), (cx + lip_w, mouth_y)], fill=(82, 38, 38), width=max(1, s // 80))
-    # Chin shadow and optional stubble.
+        nx = cx + sign * int(s * 0.012)
+        d.ellipse([nx - max(1, s // 128), nose_y + int(s * 0.013), nx + max(1, s // 128), nose_y + int(s * 0.022)],
+                  fill=shade(-46))
+    # Mouth: closed muted-rose line with a faint lower-lip shade.
+    mouth_y = cy + int(s * 0.128)
+    lip_w = int(s * 0.042)
+    lip_col = (154, 98, 92) if index % 2 == 0 else (140, 90, 86)
+    d.line([(cx - lip_w, mouth_y), (cx, mouth_y + int(s * 0.007)), (cx + lip_w, mouth_y)],
+           fill=lip_col, width=max(2, s // 78), joint="curve")
+    d.line([(cx - int(lip_w * 0.68), mouth_y + int(s * 0.016)), (cx, mouth_y + int(s * 0.023)),
+            (cx + int(lip_w * 0.68), mouth_y + int(s * 0.016))],
+           fill=shade(-26), width=max(1, s // 124), joint="curve")
+    # Faint jaw shade only for worker, athlete and officer.
     if index in (1, 4, 6):
-        d.arc([cx - int(s * 0.20), cy + int(s * 0.10), cx + int(s * 0.20), cy + int(s * 0.34)],
-              20, 160, fill=tuple(max(0, c - 34) for c in skin), width=max(2, s // 70))
-    # Ears at the sides of the face cell.
-    for sign in (-1, 1):
-        ex = cx + sign * int(s * 0.30)
-        d.ellipse([ex - int(s * 0.035), cy - int(s * 0.04), ex + int(s * 0.035), cy + int(s * 0.09)],
-                  fill=tuple(max(0, c - 12) for c in skin))
+        d.arc([cx - int(s * 0.13), cy + int(s * 0.07), cx + int(s * 0.13), cy + int(s * 0.25)],
+              25, 155, fill=shade(-12), width=max(2, s // 86))
 
 
 def build_atlas(path, cols, rows, cell_w, cell_h, draw_fn):

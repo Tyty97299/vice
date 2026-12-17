@@ -446,9 +446,10 @@ flag.
   awnings, feathered palm fronds with ringed trunks and base flare, and modern
   rounded cars with wheel arches, dark glass greenhouses, pillars and subtle
   chrome.
-- **Clouds**: `M25CloudRules` matches the rewritten soft billowing fbm cloud
-  layer in `evaluateSky`; the layer is kept only if the probe sky shot passes,
-  otherwise it is removed for a clean blue sky.
+- **Clouds**: the probe sky shot showed the procedural cloud layer read as
+  translucent cards, so the cloud layer is removed from `evaluateSky` and
+  `M25CloudRules.enabled = false`; the dome keeps its gradient, sun/moon, stars
+  and haze for a clean blue sky.
 - **Snapshots**: `M25SnapshotCatalog` defines 161 shots: the 154 M24 shots
   with `m25_` ids plus 7 new close-ups (face at 1.5 m, car front 3/4 at 3 m,
   night sign, trash bin, hydrant, sidewalk check, sky).

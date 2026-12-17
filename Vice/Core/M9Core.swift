@@ -736,7 +736,9 @@ enum M9PrototypeBudget {
     static let skinnedStyleCount = M9ArchetypeCatalog.styleCount
     static let skinnedJointsPerInstance = 16
     static let maxSkinnedVerticesPerStyle = 4096
-    static let maxSkinnedIndicesPerStyle = 8192
+    // M25: the shared continuous body (head, neck, hands, clothing seams and
+    // folds) needs about 14.8k indices at most per style; 16k keeps the cap small.
+    static let maxSkinnedIndicesPerStyle = 16384
     static let maxSkinnedInstances = 160
     static let maxSprayInstances = 96
     static let maxRainStreaksHigh = 720

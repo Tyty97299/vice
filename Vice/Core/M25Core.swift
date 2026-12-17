@@ -303,12 +303,11 @@ enum M25LightingRules {
 
 // MARK: - M25 cloud rules
 
-/// M25 clouds: soft billowing fbm with a low, wide shape and a gentle rim.
-/// Kept in lockstep with the sky fragment shader. If the probe sky shot does
-/// not read as soft clouds, `enabled` is set to false and the shader removes
-/// the cloud layer entirely for a clean blue sky.
+/// M25 clouds: the probe sky shot showed the procedural cloud layer read as
+/// translucent cards, so the cloud layer is removed entirely for a clean blue
+/// sky. The tuning helpers stay for regression checks and future sky work.
 enum M25CloudRules {
-    static let enabled = true
+    static let enabled = false
     static let uvScale: Float = 0.36
     static let warpScale: Float = 0.55
     static let warpStrength: Float = 0.65

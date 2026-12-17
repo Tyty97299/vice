@@ -538,11 +538,11 @@ struct MeshBuilder {
             size: SIMD3<Float>(depthX + 0.35, 0.32, lengthZ + 0.55),
             color: trim, params: trimParams
         )
-        // Wraparound neon belt.
+        // M25: stone belt replaces the purple wraparound neon strip.
         addBox(
             center: SIMD3<Float>(centerX - side * 0.02, baseY + mainHeight * 0.84, centerZ),
             size: SIMD3<Float>(depthX + 0.16, 0.24, lengthZ + 0.20),
-            color: neon, params: neonParams
+            color: trim, params: trimParams
         )
 
         // Setback upper tier with a glowing band, then a stepped crown.
@@ -556,7 +556,7 @@ struct MeshBuilder {
         addBox(
             center: SIMD3<Float>(upperX, upperBase + upperHeight - 0.14, centerZ),
             size: SIMD3<Float>(depthX * 0.72, 0.22, lengthZ * 0.66 + 0.12),
-            color: neon, params: neonParams
+            color: trim, params: trimParams
         )
         let crownBase = upperBase + upperHeight
         addBox(
@@ -613,7 +613,7 @@ struct MeshBuilder {
         addBox(
             center: SIMD3<Float>(facadeX - side * 1.05, baseY + 3.00, centerZ),
             size: SIMD3<Float>(0.10, 0.10, lengthZ * 0.80),
-            color: neon, params: borderParams
+            color: trim, params: trimParams
         )
 
         addNeonSign(
