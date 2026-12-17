@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v1.15.0.ipa
+    name: Build Vice_v1.16.0.ipa
     runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
@@ -47,6 +47,9 @@ jobs:
       - name: Generate M25 sign and face atlases
         run: python3 Tools/generate_m25_assets.py
 
+      - name: Generate M26 face atlas
+        run: python3 Tools/generate_m26_assets.py
+
       - name: Cook M21 ASTC textures
         run: python3 Tools/cook_m21_assets.py
 
@@ -59,11 +62,12 @@ jobs:
       - name: Check CHANGELOG.md
         run: python3 Tools/check_changelog.py
 
-      - name: Run M1 to M25 math self-test
+      - name: Run M1 to M26 math self-test
         run: |
           set +e
           # Vice/Core/M21Core.swift Vice/Core/M22Core.swift Vice/Core/M23Core.swift
-          # Vice/Core/M24Core.swift Vice/Core/M25Core.swift Vice/Renderer/CityMeshesM22.swift
+          # Vice/Core/M24Core.swift Vice/Core/M25Core.swift Vice/Core/M26Core.swift
+          # Vice/Renderer/CityMeshesM22.swift
           swiftc -O \
             Vice/Renderer/Math.swift Vice/Renderer/PassTimestampRecorder.swift Vice/Renderer/ProceduralMesh.swift \
             Vice/Renderer/CityMeshes*.swift \
@@ -103,8 +107,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=1.15.0 \
-            CURRENT_PROJECT_VERSION=27 \
+            MARKETING_VERSION=1.16.0 \
+            CURRENT_PROJECT_VERSION=28 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -152,6 +156,10 @@ jobs:
           test -f "$APP_PATH/M25Assets/source/M25SignAtlasLow.png"
           test -f "$APP_PATH/M25Assets/source/M25FaceAtlasHigh.png"
           test -f "$APP_PATH/M25Assets/source/M25FaceAtlasLow.png"
+          test -d "$APP_PATH/M26Assets"
+          test -f "$APP_PATH/M26Assets/manifest.json"
+          test -f "$APP_PATH/M26Assets/source/M26FaceAtlasHigh.png"
+          test -f "$APP_PATH/M26Assets/source/M26FaceAtlasLow.png"
           strings "$APP_PATH/default.metallib" > /tmp/metallib.strings
           for fn in cityVertex cityShadowVertex skinnedVertex skinnedShadowVertex sprayFragment meshFragment reflectionRTKernel reflectionSSRKernel reflectionCubemapKernel reflectionDenoiseKernel rainVertex rainFragment envCaptureVertex envCaptureFragment; do
             if ! grep -q "$fn" /tmp/metallib.strings; then
@@ -164,14 +172,14 @@ jobs:
           BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")
           echo "Bundle: $BUNDLE_ID version $SHORT_VERSION build $BUILD_NUMBER"
           test "$BUNDLE_ID" = "com.tyty97299.vice"
-          test "$SHORT_VERSION" = "1.15.0"
-          test "$BUILD_NUMBER" = "27"
+          test "$SHORT_VERSION" = "1.16.0"
+          test "$BUILD_NUMBER" = "28"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v1.15.0.ipa
+          rm -rf Payload Vice_v1.16.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.15.0.ipa
-          SIZE=$(stat -f%z Vice_v1.15.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.16.0.ipa
+          SIZE=$(stat -f%z Vice_v1.16.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           test "$SIZE" -le 157286400
@@ -183,8 +191,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v1.15.0-ipa
-          path: Vice_v1.15.0.ipa
+          name: Vice_v1.16.0-ipa
+          path: Vice_v1.16.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -199,7 +207,7 @@ jobs:
           if-no-files-found: ignore
 
   snapshots-probe:
-    name: M25 offscreen snapshots (macos-15-intel probe)
+    name: M26 offscreen snapshots (macos-15-intel probe)
     runs-on: macos-15-intel
     timeout-minutes: 35
     steps: &snapshot_steps
@@ -217,6 +225,9 @@ jobs:
       - name: Generate M25 sign and face atlases
         run: python3 Tools/generate_m25_assets.py
 
+      - name: Generate M26 face atlas
+        run: python3 Tools/generate_m26_assets.py
+
       - name: Compile the real Metal shaders for macOS offscreen rendering
         run: |
           set -euo pipefail
@@ -225,7 +236,7 @@ jobs:
           ls -lh /tmp/Shaders.metallib
 
       - &snapshot_compile
-        name: Compile the M25 snapshot harness
+        name: Compile the M26 snapshot harness
         run: |
           set +e
           swiftc -O \
@@ -247,7 +258,7 @@ jobs:
       - name: Probe offscreen Metal
         run: /tmp/m23-snapshots --metallib /tmp/Shaders.metallib --out /tmp/m23-shots --probe
 
-      - name: Render the 161 M25 test pictures
+      - name: Render the 167 M26 test pictures
         run: /tmp/m23-snapshots --metallib /tmp/Shaders.metallib --out /tmp/m23-shots
 
       - name: Build the contact sheet and zip
@@ -255,20 +266,20 @@ jobs:
           set -euo pipefail
           python3 Tools/make_m23_contact_sheet.py /tmp/m23-shots /tmp/m23-shots/contact_sheet.png
           cd /tmp/m23-shots
-          zip -r "$GITHUB_WORKSPACE/Vice_v1.15.0_screenshots.zip" . -x '*.DS_Store'
+          zip -r "$GITHUB_WORKSPACE/Vice_v1.16.0_screenshots.zip" . -x '*.DS_Store'
           cd "$GITHUB_WORKSPACE"
-          ls -lh Vice_v1.15.0_screenshots.zip
+          ls -lh Vice_v1.16.0_screenshots.zip
 
       - name: Upload the screenshots artifact
         uses: actions/upload-artifact@v4
         with:
-          name: m25-screenshots
-          path: Vice_v1.15.0_screenshots.zip
+          name: m26-screenshots
+          path: Vice_v1.16.0_screenshots.zip
           if-no-files-found: error
           retention-days: 90
 
   snapshots-fallback:
-    name: M25 offscreen snapshots fallback (macos-26 arm64)
+    name: M26 offscreen snapshots fallback (macos-26 arm64)
     needs: snapshots-probe
     if: always() && needs.snapshots-probe.result != 'success'
     runs-on: macos-26
@@ -276,7 +287,7 @@ jobs:
     steps: *snapshot_steps
 
   release:
-    name: Publish v1.15.0 release assets
+    name: Publish v1.16.0 release assets
     needs: [build, snapshots-probe, snapshots-fallback]
     if: always() && needs.build.result == 'success' && (needs.snapshots-probe.result == 'success' || needs.snapshots-fallback.result == 'success')
     runs-on: ubuntu-latest
@@ -284,23 +295,23 @@ jobs:
       - name: Download the IPA artifact
         uses: actions/download-artifact@v4
         with:
-          name: Vice_v1.15.0-ipa
+          name: Vice_v1.16.0-ipa
           path: dist
 
       - name: Download the screenshots artifact
         uses: actions/download-artifact@v4
         with:
-          name: m25-screenshots
+          name: m26-screenshots
           path: dist
 
-      - name: Attach both assets to the v1.15.0 release
+      - name: Attach both assets to the v1.16.0 release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.15.0
-          name: "Vice 1.15.0 (build 27, unsigned) — M25 update: 74 Swift files, 161 shots"
+          tag_name: v1.16.0
+          name: "Vice 1.16.0 (build 28, unsigned) — M26 update: 75 Swift files, 167 shots"
           body_path: .github/release_body.md
           files: |
-            dist/Vice_v1.15.0.ipa
-            dist/Vice_v1.15.0_screenshots.zip
+            dist/Vice_v1.16.0.ipa
+            dist/Vice_v1.16.0_screenshots.zip
           make_latest: true
           fail_on_unmatched_files: true
