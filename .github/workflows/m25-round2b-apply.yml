@@ -1,0 +1,23 @@
+name: M25 round 2b apply
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply bloom threshold fix and changelog
+        run: |
+          set -euo pipefail
+          xz -d < .github/m25r2b.b64 > /tmp/m25_round2b.patch
+          git apply -p2 --check /tmp/m25_round2b.patch
+          git apply -p2 /tmp/m25_round2b.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Vice/Renderer/Renderer.swift CHANGELOG.md
+          git commit -m "Fix bloom threshold name and log run 50031844695 [skip ci]"
+          git push origin HEAD:main
