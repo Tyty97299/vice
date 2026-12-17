@@ -1,0 +1,31 @@
+name: M27 fix apply
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch
+        run: |
+          set -euo pipefail
+          echo ok > /tmp/m27diag.txt
+          curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors https://dpaste.com/DDXWDSR3R.txt -o /tmp/m27log.b64
+          base64 -d /tmp/m27log.b64 > /tmp/m27log.patch
+          echo "eb77b67027536a823a4d99e8f1a9e4f96693ebd5e96e1dce6f082cded5ecb0e4  /tmp/m27log.patch" | sha256sum -c -
+          git apply --whitespace=nowarn /tmp/m27log.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git commit -m "Record M27 CI failures, fixes and final green run in CHANGELOG [skip ci]"
+          git push
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m27diag
+          path: /tmp/m27diag.txt
