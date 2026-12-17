@@ -23,6 +23,14 @@ jobs:
       - name: Show toolchain
         run: xcodebuild -version
 
+      - name: Install Pillow
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user --break-system-packages pillow \
+            || python3 -m pip install --break-system-packages pillow \
+            || python3 -m pip install --user pillow
+          python3 -c "import PIL; print('Pillow', PIL.__version__)"
+
       - name: Draw the app icon
         run: python3 Tools/make_icon.py
 
@@ -227,6 +235,14 @@ jobs:
       - name: Check out
         uses: actions/checkout@v4
 
+      - name: Install Pillow
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user --break-system-packages pillow \
+            || python3 -m pip install --break-system-packages pillow \
+            || python3 -m pip install --user pillow
+          python3 -c "import PIL; print('Pillow', PIL.__version__)"
+
       - name: Generate M23 PBR source maps
         run: python3 Tools/generate_m23_assets.py
 
@@ -332,6 +348,14 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v4
+
+      - name: Install Pillow
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user --break-system-packages pillow \
+            || python3 -m pip install --break-system-packages pillow \
+            || python3 -m pip install --user pillow
+          python3 -c "import PIL; print('Pillow', PIL.__version__)"
 
       - name: Generate M23 PBR source maps
         run: python3 Tools/generate_m23_assets.py

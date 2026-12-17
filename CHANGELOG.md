@@ -55,8 +55,15 @@ golden-hour polish.
 
 ### CI run
 
-- 2026-12-17 — v1.13.0 build 25: M23 implementation committed; first CI run
-  pending.
+- 2026-12-17 — Setup: the M23 patch applied and committed as `8dd1793` in run
+  `49964748314`, but the push was rejected because the workflow token cannot
+  update `.github/workflows/build-ipa.yml`. The workflow update and apply
+  cleanup landed in commit `f952ff7`.
+- 2026-12-17 — Run `49965185931` (commit `f952ff7`) failed: `snapshots-probe`
+  and `build` stopped at `Generate M23 PBR source maps` with
+  `No module named 'PIL'`; the arm64 fallback was queued for the same reason.
+  Fix: added an `Install Pillow` step to `build`, `snapshots-probe` and
+  `snapshots-fallback`.
 
 ## [1.12.0] - 2026-12-16
 
