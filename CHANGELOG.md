@@ -11,6 +11,15 @@ night lighting, ground, water, cars, palms, facades, props and storefronts in
 the shared app code and M26 assets, keeps all 161 M25 shots unchanged and adds
 6 close-ups (167 total).
 
+Prompt (v1.16.0): implement the M26 realism pass for build 28 as written;
+keep all 161 M25 shots unchanged and add 6 close-ups (167 total); put every
+fix in shared app code and assets, never in the snapshot harness alone; check
+at least two Low/High pairs so both tiers show the night lighting, facade and
+ground fixes; self-review all 167 shots and the contact sheet, fix obvious
+issues and repeat until self-test, xcodebuild and release are green; update
+CHANGELOG.md with prompt, changes, files, errors and build log; release
+`Vice_v1.16.0.ipa` and `Vice_v1.16.0_screenshots.zip`.
+
 ### Added
 
 - `Vice/Core/M26Core.swift` with `M26Version`, `M26ReleaseRules`,
@@ -58,9 +67,19 @@ the shared app code and M26 assets, keeps all 161 M25 shots unchanged and adds
 - `CityMeshes.swift` and `CityMeshesM7.swift` add varied stucco, concrete and
   stone walls, recessed window reveals, mullions, balconies with railings,
   grime streaks, parapet caps, roofline variation and a distant skyline
-  backdrop; trim and dim the Tide Mart strip, OPEN box, MARISOL GARAGE bar and
-  cream doorway; add bin ribs and bands, and matte cast-iron hydrant bolts and
-  paint wear.
+  backdrop on a low coastal shore strip; trim and dim the Tide Mart strip, OPEN
+  box, MARISOL GARAGE bar and cream doorway; add bin ribs and bands, and matte
+  cast-iron hydrant bolts and paint wear.
+- `Shaders.metal` narrows and breaks up the water foam edge with noise lace
+  and a dimmer foam colour so the shoreline no longer turns into a flat white
+  wall. `CityMeshesM22.swift` samples only the painted foam square of the M22
+  shore foam cell, and `M22Core.swift` places the legacy foam ribbons under the
+  sand and water while keeping the M22 placement rules.
+- `M26Core.swift` adds a `downtownTowerFacade()` selector for the facade
+  close-up: it picks an art deco stepped tower on a sunlit avenue face and the
+  matching daytime hour, then frames upper-floor windows, stone sills and
+  pilasters. Close-up cameras for the character, car, palm crown, shoreline
+  and facade were reframed after screenshot review.
 - `Renderer.swift` and `Tools/M23Snapshots/main.swift` load the M26 face atlas
   into slot 27 (M25 sign atlas stays in slot 26), use `M26LightingRules` and
   render the 167-shot `M26SnapshotCatalog`.
@@ -80,12 +99,57 @@ the shared app code and M26 assets, keeps all 161 M25 shots unchanged and adds
   generic wheels; sparse palm crowns and smooth trunks.
 - Flat facades with no window reveals, mullions, railings, grime, parapet caps
   or skyline depth; clipped storefront signs; smooth bin and glossy hydrant.
+- Close-up framing clipped the character's head and the car's bumpers, put the
+  palm camera inside the fronds and framed a ground-floor service bay instead
+  of a sunlit tower facade; the shoreline close-up showed a black/cyan foam
+  slab, a blown-out white foam band and a skyline standing in open water.
 
 ### CI run
 
-- 2026-12-17 — M26 implementation committed to `main`; CI run pending. This
-  entry is updated with the real run id, compile results, fixes and final
-  release verification after the workflow finishes.
+- 2026-12-17 — First M26 run 50047835511 (commit `d6825ba`) failed: the Metal
+  shader compile rejected `sunDir` in `Shaders.metal:918`; both snapshot jobs
+  failed; the self-test reported 14 contract failures (M9 skinned caps
+  6144/24576, M24 version/build labels still on 1.15.0/27 and prototype count
+  313 instead of 314). Fixed in `b4654fe`: normalize
+  `frame.sunDirection.xyz`, move the car grille parts inside the mesh length
+  tolerance, move the skyline out of `addM17SteppedTower` into its own
+  `CityProto.m26Skyline` prototype, and update the M9/M24/prototype-count
+  expectations.
+- 2026-12-17 — Run 50053217060 (commit `b4654fe`, run 128): Metal shaders
+  compiled clean and `M1+M2+...+M26 self-test passed: 4150 checks`, but the
+  snapshot harness failed to compile because `m25Light.contactShadowStrength`
+  no longer exists on `M26Lighting`. Fixed in `9de7f0d` by using
+  `M26LightingRules.contactShadowStrength` in `Renderer.swift` and
+  `Tools/M23Snapshots/main.swift`; the build job was cancelled by concurrency
+  when the fix was dispatched.
+- 2026-12-17 — Run 50056977838 (commit `9de7f0d`, run 129): full green.
+  Shaders compiled; self-test passed 4150 checks in 12m30s; xcodebuild Release
+  for generic iOS device without signing succeeded in 2m23s; snapshots-probe
+  rendered all 167 shots, built the contact sheet and uploaded
+  `Vice_v1.16.0_screenshots.zip` (174,857,675 bytes); IPA artifact 66,432,559
+  bytes; `v1.16.0` release published. Self-review of all 167 shots and the
+  contact sheet found 5 visual issues: clipped character head, clipped car
+  bumpers, palm camera inside fronds, a black/cyan foam slab and blown-out
+  white foam at the shoreline, and a bland ground-floor shutter facade.
+- 2026-12-17 — Run 50062511240 (commit `7bbf8c1`, run 130): cancelled by
+  concurrency after the next fix push; its snapshot job had already compiled
+  and rendered all 167 shots (artifact 17121441889). Review of that artifact
+  confirmed the reframed character, car and palm shots, the narrower laced
+  water foam, the island under the skyline and the fixed foam-strip UVs; it
+  exposed the legacy flat foam quad still visible on the sand and a grey
+  facade still in block shadow.
+- 2026-12-17 — Run 50065424704 (commit `180ab3a`, run 131): full green.
+  `Shaders.metal` and the snapshot harness compiled; snapshots-probe rendered
+  167 shots and uploaded the contact sheet and `Vice_v1.16.0_screenshots.zip`
+  (174,732,737 bytes); self-test passed 4150 checks (13:39:23–13:55:15 UTC);
+  xcodebuild succeeded (13:55:15–13:58:31 UTC); IPA artifact 66,432,625 bytes;
+  xcodebuild log artifact 6,687 bytes. Review confirmed the legacy foam quad
+  is hidden under the sand/water and the shoreline is clean; it also showed
+  the +Z facade close-up was still shadowed by the next block, so `56e4b7e`
+  reorders the selector to prefer the sunlit east/west avenue faces.
+- 2026-12-17 — Final CHANGELOG and verification run after `56e4b7e`: pending
+  final run record; this line is updated with the final run id, self-test,
+  xcodebuild, screenshot artifact and release asset checks once green.
 
 ## [1.15.0] - 2026-12-17
 
