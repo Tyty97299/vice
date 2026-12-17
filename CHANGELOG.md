@@ -147,9 +147,23 @@ CHANGELOG.md with prompt, changes, files, errors and build log; release
   is hidden under the sand/water and the shoreline is clean; it also showed
   the +Z facade close-up was still shadowed by the next block, so `56e4b7e`
   reorders the selector to prefer the sunlit east/west avenue faces.
-- 2026-12-17 — Final CHANGELOG and verification run after `56e4b7e`: pending
-  final run record; this line is updated with the final run id, self-test,
-  xcodebuild, screenshot artifact and release asset checks once green.
+- 2026-12-17 — Final run 50070396876 (run 132, commit `e3c862a` with fix5 and
+  this CHANGELOG): full green. Shaders and snapshot harness compiled;
+  snapshots-probe rendered 167 shots and uploaded the contact sheet and
+  `Vice_v1.16.0_screenshots.zip` (artifact 174,739,861 bytes, inner zip
+  174,698,211 bytes) in 10m18s; self-test passed 4150 checks in 14m31s
+  (14:03:36–14:18:07 UTC); xcodebuild Release for generic iOS device without
+  signing succeeded (14:18:07–14:22:42 UTC, log 6,686 bytes); IPA artifact
+  66,432,661 bytes; release job republished `v1.16.0` in 30s
+  (14:22:45–14:23:15 UTC). Final asset check: `Vice_v1.16.0.ipa` 66,498,191
+  bytes sha256 `2b3a76a81f052b337bf27f7c0337116cc3dd41332212443859644dbd6c23b48b`;
+  `Vice_v1.16.0_screenshots.zip` 174,698,211 bytes sha256
+  `51fa5910aaa7c013eb41c11c3adbc58309479043755775b2b254cb4c04105701`.
+  Final review of the run 132 artifact confirmed all 167 shots and the contact
+  sheet: the art deco tower close-up now shows a warm sunlit wall with stone
+  sills, lintels, trim and blue glass; shoreline foam, palm crown, car,
+  character and Low/High night pairs are clean on both tiers. This
+  CHANGELOG-only follow-up commit records the run and skips CI.
 
 ## [1.15.0] - 2026-12-17
 
