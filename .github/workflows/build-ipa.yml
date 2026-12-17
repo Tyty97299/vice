@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v1.11.0.ipa
+    name: Build Vice_v1.12.0.ipa
     runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
@@ -32,6 +32,9 @@ jobs:
       - name: Cook M21 ASTC textures
         run: python3 Tools/cook_m21_assets.py
 
+      - name: Cook M22 ASTC textures
+        run: python3 Tools/cook_m22_assets.py
+
       - name: Run M1 to M21 math self-test
         run: |
           set -o pipefail
@@ -48,6 +51,7 @@ jobs:
             Vice/Renderer/CityMeshesM12.swift \
             Vice/Renderer/CityMeshesM14.swift \
             Vice/Renderer/CityMeshesM15.swift \
+            Vice/Renderer/CityMeshesM22.swift \
             Vice/Core/EconomyWorld.swift \
             Vice/Core/MissionWorld.swift \
             Vice/Core/CashPickupWorld.swift \
@@ -67,6 +71,7 @@ jobs:
             Vice/Core/M19Core.swift \
             Vice/Core/M20Core.swift \
             Vice/Core/M21Core.swift \
+            Vice/Core/M22Core.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
             Vice/Core/ExposureMath.swift \
@@ -115,8 +120,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=1.11.0 \
-            CURRENT_PROJECT_VERSION=23 \
+            MARKETING_VERSION=1.12.0 \
+            CURRENT_PROJECT_VERSION=24 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -146,6 +151,11 @@ jobs:
           test -f "$APP_PATH/M21Assets/manifest.json"
           test -f "$APP_PATH/M21Assets/source/M21WorldAtlasHigh.png"
           test -f "$APP_PATH/M21Assets/cooked/cook_report.json"
+          test -d "$APP_PATH/M22Assets"
+          test -f "$APP_PATH/M22Assets/manifest.json"
+          test -f "$APP_PATH/M22Assets/source/M22PropsAtlasHigh.png"
+          test -f "$APP_PATH/M22Assets/source/M22PropsAtlasLow.png"
+          test -f "$APP_PATH/M22Assets/cooked/cook_report.json"
           strings "$APP_PATH/default.metallib" > /tmp/metallib.strings
           for fn in cityVertex cityShadowVertex skinnedVertex skinnedShadowVertex sprayFragment meshFragment reflectionRTKernel reflectionSSRKernel reflectionCubemapKernel reflectionDenoiseKernel rainVertex rainFragment; do
             if ! grep -q "$fn" /tmp/metallib.strings; then
@@ -158,14 +168,14 @@ jobs:
           BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")
           echo "Bundle: $BUNDLE_ID version $SHORT_VERSION build $BUILD_NUMBER"
           test "$BUNDLE_ID" = "com.tyty97299.vice"
-          test "$SHORT_VERSION" = "1.11.0"
-          test "$BUILD_NUMBER" = "23"
+          test "$SHORT_VERSION" = "1.12.0"
+          test "$BUILD_NUMBER" = "24"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v1.11.0.ipa
+          rm -rf Payload Vice_v1.12.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.11.0.ipa
-          SIZE=$(stat -f%z Vice_v1.11.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.12.0.ipa
+          SIZE=$(stat -f%z Vice_v1.12.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           test "$SIZE" -le 157286400
@@ -177,8 +187,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v1.11.0-ipa
-          path: Vice_v1.11.0.ipa
+          name: Vice_v1.12.0-ipa
+          path: Vice_v1.12.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -196,26 +206,28 @@ jobs:
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.0
-          name: Vice 1.11.0 — M21 Lighting, Marisol Art and Street Materials (build 23, unsigned)
+          tag_name: v1.12.0
+          name: Vice 1.12.0 — M22 Thermal and Performance Smarts and City Life (build 24, unsigned)
           body: |
-            Unsigned Vice 1.11.0 (build 23), built by GitHub Actions on a macOS runner on top of v1.10.0.
+            Unsigned Vice 1.12.0 (build 24), built by GitHub Actions on a macOS runner on top of v1.11.0.
+
+            M22 update:
+            - Thermal and performance smarts: M22Core.swift and Renderer hooks add update stepping (near 1x, mid 2x, far 4x with accumulated dt and sleep beyond range, plus 18 m wake promotion and parked-car sleep), fixed 8x8 chunk walking without per-frame sorted instance keys, chunk and per-instance frustum/distance culling, three-level mesh LOD with hysteresis (Low 28/55 m, Medium 34/68 m, High 45/95 m), pooled pedestrian candidates and parked-car draw caps (16 Low, 26 Medium, 36 High/Ultra).
+            - City life props: 23 appended prototypes add LOD copies for palms, lamps, benches, bins, bollards, lifeguard towers and cars plus new bollards, globe promenade lamps, city street lamps, a sea wall, lifeguard towers, dune grass, rocks, buoys, beach showers and shore foam strips. Roads, crosswalks, bus stops, shop doors and sidewalks stay passable.
+            - Solid collision: street furniture and the sea wall get solid collision boxes in CityChunkSpec.propColliders; CityCollisionWorld and CityStreamer now combine building and prop colliders, and M20 pedestrian steering includes the new furniture footprints.
+            - Original M22 prop atlas: 2 procedural Pillow source PNGs (1024 High, 512 Low/Medium) in Vice/M22Assets/source with manifest.json and provenance.json, cooked to ASTC 4x4 KTX/PVR by Tools/cook_m22_assets.py with PNG fallback. Material flag 22 samples the atlas on fragment texture slot 12. Total texture budgets remain inside 64 MB High and 24 MB Low.
+            - Release: version 1.12.0 build 24, Info.plist checked by CI, IPA named Vice_v1.12.0.ipa (target 80 MB, hard cap 150 MB), README and engine map updated (69 Swift files: 12 App, 40 Core, 17 Renderer).
 
             M21 update:
-            - Lighting and colour: M21Core.swift adds golden-hour key warmth, cool sky fill and warm ground bounce, stronger shadow contrast, night glow for neon, shop windows, headlights and brake lights, and a filmic tone map with deep blacks and protected saturation. Low and High both use the same look; High keeps the M19 ray-traced reflections and mask bits.
-            - Original Marisol PNG and PBR assets: 45 original source PNGs in Vice/M21Assets/source with manifest.json and docs/ASSET_PROVENANCE.md cover a new 2048 px world atlas, storefronts, posters, billboards, licence plates, 15 phone/UI icons, minimap art, a phone wallpaper, road and sidewalk PBR sets and a car paint flake map. All names are invented Marisol names; no real brands, logos or characters are used.
-            - Texture pipeline: M21TextureLibrary.swift loads textures with MTKTextureLoader, sRGB for colour and emissive maps, linear for normal and roughness maps, generated mipmaps and private GPU storage. Tools/cook_m21_assets.py cooks ASTC KTX/PVR files in CI and keeps the source PNG as fallback. World texture budget: 24 MB Low, 40 MB Medium, 64 MB High, 80 MB Ultra. IPA target 80 MB, hard cap 150 MB.
-            - UI integration: the HUD cash, bank, health, armour and weapon chips load the 15 Marisol icons from M21Assets/source; the phone uses the Marisol wallpaper behind its tabs and the tab icons, and both minimaps draw the Marisol city map under their live roads and markers. Storefronts, posters, billboards, plates and signs ride on the M21 world atlas.
-            - Vehicles and street materials: car paint gains a clearcoat layer and flake normal/roughness map. Wheels spin and steer, brake lights and headlights gain night glow and longer beams, and worn road, curb, sidewalk, crosswalk and lane-marking maps replace flat colour. Wet-road reflection mask bit 1 and High ray-traced reflections stay intact.
-            - Release: version 1.11.0 build 23, Info.plist checked by CI, IPA named Vice_v1.11.0.ipa, README and engine map updated (67 Swift files).
+            All v1.11.0 features remain: golden-hour lighting and filmic tone map, the 45 PNG Marisol art and PBR set, world texture budgets, car paint clearcoat, wheel and lamp glow, worn street materials, and the M21 UI art.
 
-            All v1.10.0 features remain: crowd states, personal-space steering, body profiles and cloth tints, plus masked quarter-res reflections, zero shader stalls, debug toggle, HUD cleanup, engine map and gameplay hook locks, and every earlier milestone.
+            All earlier milestones remain through M22: crowd states, personal-space steering, body profiles and cloth tints, masked quarter-res reflections, zero shader stalls, debug toggle, HUD cleanup, engine map and gameplay hook locks.
 
-            Self-test: M1 to M21 checks including the M13.1 layout source-order check.
+            Self-test: M1 to M22 checks including the M13.1 layout source-order check, M22 update/LOD/culling/pool/prop/asset checks and the 69 Swift file map.
 
-            Not checked without a real iPhone: the new lighting, tone map, PBR textures, car paint, wheel and lamp glow, UI art and street materials in motion on an iPhone 15 Pro, frame pacing with the extra texture samples, and every earlier on-device visual, touch, EDR and thermal check.
+            Not checked without a real iPhone: the new update stepping, LOD transitions, culling, collision feel around street furniture and the sea wall, prop art and foam in motion on an iPhone 15 Pro, frame pacing and thermal behaviour, and every earlier on-device visual, touch, EDR and thermal check.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned and must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v1.11.0.ipa
+          files: Vice_v1.12.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
