@@ -20,7 +20,13 @@ MANIFEST = os.path.join(ASSETS, "manifest.json")
 
 
 def find_texturetool():
+    # Xcode 13+ replaces texturetool with TextureConverter. TextureConverter's
+    # texturetool compatibility mode accepts the same -e/-f/-m flags. Keep the
+    # old texturetool names as fallbacks for older Xcode installs.
     candidates = [
+        ["xcrun", "TextureConverter"],
+        ["xcrun", "--sdk", "iphoneos", "TextureConverter"],
+        ["xcrun", "--sdk", "macosx", "TextureConverter"],
         ["xcrun", "texturetool"],
         ["xcrun", "--sdk", "iphoneos", "texturetool"],
         ["xcrun", "--sdk", "macosx", "texturetool"],
@@ -28,7 +34,8 @@ def find_texturetool():
     for cmd in candidates:
         try:
             result = subprocess.run(cmd + ["-h"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
-            if result.returncode == 0 or b"Usage" in result.stdout or b"Usage" in result.stderr:
+            text = result.stdout + result.stderr
+            if result.returncode == 0 or b"Usage" in text or b"usage" in text:
                 return cmd
         except Exception:
             continue
@@ -36,21 +43,25 @@ def find_texturetool():
 
 
 def cook_one(tool, src, dst):
-    # Apple texturetool writes an ASTC payload inside a PVR container that
-    # MTKTextureLoader can read. Try the documented ASTC flags first.
+    # TextureConverter compatibility mode (or texturetool) writes an ASTC
+    # payload inside a PVR container that MTKTextureLoader can read. Try the
+    # documented flags first, then the extension-driven PVR variant.
     commands = [
         tool + ["-e", "ASTC", "-f", "PVR", "--block-width-4", "--block-height-4", "-m", "-o", dst, src],
         tool + ["-e", "ASTC", "-f", "PVR", "--block-width-4", "--block-height-4", "-o", dst, src],
+        tool + ["-e", "ASTC", "--block-width-4", "--block-height-4", "-m", "-o", dst, src],
     ]
     last = ""
     for cmd in commands:
         try:
-            result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+            result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
             if result.returncode == 0 and os.path.exists(dst) and os.path.getsize(dst) > 128:
                 return True, "astc4x4-pvr"
             last = (result.stderr or result.stdout or b"").decode("utf-8", "replace")[-300:]
         except Exception as exc:
             last = str(exc)
+        if os.path.exists(dst):
+            os.remove(dst)
     return False, last
 
 
