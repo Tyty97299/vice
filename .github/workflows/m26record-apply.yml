@@ -1,0 +1,26 @@
+name: M26 changelog record apply
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply the M26 final changelog record
+        run: |
+          set -euo pipefail
+          base64 -d .m26record/patch.b64 | gzip -dc > /tmp/m26record.patch
+          git apply --whitespace=nowarn /tmp/m26record.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git rm .github/workflows/m26record-apply.yml .m26record/patch.b64
+          git commit -m "M26: record final verification run 50070396876 in CHANGELOG [skip ci]"
+          git push
