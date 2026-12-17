@@ -975,9 +975,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float3 shallowWater = float3(0.050, 0.42, 0.40);
             baseColor = mix(deepWater, shallowWater, smoothstep(0.58, 0.985, shore));
             float foamPhase = 0.5 + 0.5 * sin(time * 0.55 + in.worldPosition.x * 0.18);
-            float foamLace = fbmNoise(in.worldPosition.xz * float2(2.2, 3.2) + float2(time * 0.06, -time * 0.12));
-            float foamLace2 = fbmNoise(in.worldPosition.xz * float2(5.5, 7.0) + float2(-time * 0.05, time * 0.08));
-            float foamLace3 = fbmNoise(in.worldPosition.xz * float2(11.0, 14.0) + float2(time * 0.04, time * 0.07));
+            float foamLace = fbmNoise(in.worldPosition.xz * float2(4.0, 5.5) + float2(time * 0.06, -time * 0.12));
+            float foamLace2 = fbmNoise(in.worldPosition.xz * float2(9.0, 11.0) + float2(-time * 0.05, time * 0.08));
+            float foamLace3 = fbmNoise(in.worldPosition.xz * float2(18.0, 22.0) + float2(time * 0.04, time * 0.07));
             float foamMask = smoothstep(0.44, 0.56, foamLace) * smoothstep(0.40, 0.54, foamLace2);
             foamMask *= 1.0 - 0.55 * smoothstep(0.55, 0.68, foamLace3);
             // Seaward distance in metres from the shared curved waterline.
@@ -990,7 +990,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float foamRaw = foamEdge * (0.18 + 0.72 * foamMask)
                 + foamTrail * (0.10 + 0.55 * foamMask) + foamSoft + swash * 0.85;
             float foam = smoothstep(0.08, 0.72, foamRaw);
-            baseColor = mix(baseColor, float3(0.90, 0.95, 0.95), foam * 0.82);
+            baseColor = mix(baseColor, float3(0.90, 0.95, 0.95), foam * 0.78);
             float waveA = fbmNoise(in.worldPosition.xz * 0.16 + float2(time * 0.09, 0.0));
             float waveB = fbmNoise(in.worldPosition.xz * 0.33 - float2(0.0, time * 0.10));
             float waveFade = 1.0 - smoothstep(0.82, 1.0, shore);
@@ -1821,8 +1821,10 @@ kernel void ssaoKernel(texture2d<float, access::sample> depthTex [[texture(0)]],
     float2 aoSize = float2(float(aoWidth), float(aoHeight));
     float2 fullSize = float2(u.params1.x, u.params1.y);
     float2 uv = (float2(float(gid.x), float(gid.y)) + 0.5) / aoSize;
+    // M28: linear depth sampling removes the nearest-texel moire that the
+    // fixed spiral left as horizontal bands on sand and other curved ground.
     constexpr sampler depthSampler(coord::normalized,
-                                   filter::nearest,
+                                   filter::linear,
                                    address::clamp_to_edge);
 
     float centerDepth = depthTex.sample(depthSampler, uv).r;
@@ -1851,10 +1853,11 @@ kernel void ssaoKernel(texture2d<float, access::sample> depthTex [[texture(0)]],
     float intensity = max(u.params0.z, 0.01);
     int sampleCount = clamp(int(u.params0.w), 1, 32);
 
-    // M28: no per-pixel rotation. Any fixed screen-space noise field leaves
-    // row-coherent bands after the small bilateral blur; the fixed spiral
-    // below is smooth and the wider blur removes its residual pattern.
-    float noiseAngle = 0.0;
+    // M28: row-balanced rotation. Each row cycles through all eight angles
+    // (3 and 8 are coprime), so the row average of the occlusion count is
+    // constant and no horizontal bands form; the 5x5 blur smooths the rest.
+    float noise = fract((float(gid.x) * 3.0 + float(gid.y) * 5.0) / 8.0);
+    float noiseAngle = noise * 6.2831853;
 
     float3 upAxis = abs(normal.z) < 0.99 ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
     float3 tangent = normalize(cross(upAxis, normal));
