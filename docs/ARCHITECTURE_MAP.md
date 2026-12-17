@@ -235,6 +235,8 @@ box-denoise flag (1 on Low, 0 elsewhere).
 | 21 | M21 PBR reserved | M21 road, sidewalk, car paint and character material variants share flags 0 to 20. |
 | 22 | M22 city life props | M22 prop atlas albedo on fragment texture slot 12 plus M23 prop normal/ORM, wear and night glow. |
 | 23 | Courtyard lawn | M24 dedicated lawn material, never the world atlas. |
+| 25 | Soft light pool | M25 radial ground light pool, one quad, discarded in daylight. |
+| 28 | Clean sign atlas | M25 4x4 sign atlas with clamped UVs, mipmaps and 8x anisotropic filtering. |
 
 ## 6. M19 reflection mask, Low fallback and pipeline warming
 
