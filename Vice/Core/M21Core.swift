@@ -143,7 +143,12 @@ enum M21LightingRules {
         let h = clamp01(normalY * 0.5 + 0.5)
         let sky = skyAmbient * max(fillStrength, 0.0)
         let warm = SIMD3<Float>(1.22, 1.04, 0.84)
-        let ground = groundAmbient * max(bounceStrength, 0.0) * warm
+        let bounceScale = max(bounceStrength, 0.0)
+        let ground = SIMD3<Float>(
+            groundAmbient.x * bounceScale * warm.x,
+            groundAmbient.y * bounceScale * warm.y,
+            groundAmbient.z * bounceScale * warm.z
+        )
         let golden = clamp01(goldenHour)
         let bounce = SIMD3<Float>(0.055, 0.032, 0.018) * golden * (1.0 - h)
         return sky * h + ground * (1.0 - h) + bounce
@@ -163,7 +168,21 @@ enum M21LightingRules {
         let c: Float = 2.43
         let d: Float = 0.59
         let f: Float = 0.14
-        let base = (x * (a * x + SIMD3<Float>(repeating: b))) / (x * (c * x + SIMD3<Float>(repeating: d)) + SIMD3<Float>(repeating: f))
+        let numerator = SIMD3<Float>(
+            x.x * (a * x.x + b),
+            x.y * (a * x.y + b),
+            x.z * (a * x.z + b)
+        )
+        let denominator = SIMD3<Float>(
+            x.x * (c * x.x + d) + f,
+            x.y * (c * x.y + d) + f,
+            x.z * (c * x.z + d) + f
+        )
+        let base = SIMD3<Float>(
+            numerator.x / denominator.x,
+            numerator.y / denominator.y,
+            numerator.z / denominator.z
+        )
         let bp = min(max(lighting.blackPoint, 0.0), 0.2)
         let lifted = SIMD3<Float>(
             max(base.x - bp, 0.0) / (1.0 - bp),
