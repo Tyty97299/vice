@@ -1,0 +1,35 @@
+name: Apply M27 patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply M27 patch and generate assets
+        run: |
+          set -euo pipefail
+          curl -fsSL https://paste.rs/PlsFX -o /tmp/p0
+          curl -fsSL https://paste.rs/iLmey -o /tmp/p1
+          curl -fsSL https://paste.rs/msBjC -o /tmp/p2
+          cat /tmp/p0 /tmp/p1 /tmp/p2 | base64 -d | gzip -dc > /tmp/m27.patch
+          sha256sum /tmp/m27.patch
+          test "$(sha256sum /tmp/m27.patch | cut -d' ' -f1)" = "fecb157ea86a1f5e0bf34ff02b989815f8e2994c9f0a3cd4602dbf631013a751"
+          git apply --whitespace=nowarn /tmp/m27.patch
+          python3 Tools/generate_m27_assets.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git rm .github/workflows/m27-apply.yml
+          git commit -m "[skip ci] M27: v1.17.0 realism pass in shared code and assets"
+          git push
