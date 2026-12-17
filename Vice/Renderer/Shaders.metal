@@ -915,7 +915,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float waveB = fbmNoise(in.worldPosition.xz * 0.95 - float2(0.0, time * 0.22));
             normal = normalize(normal + float3((waveA - 0.5) * 0.22, 0.0, (waveB - 0.5) * 0.22));
             float3 waterR = reflect(-viewDir, normal);
-            float waterGlint = pow(saturate(dot(waterR, sunDir)), 48.0);
+            float waterGlint = pow(saturate(dot(waterR, normalize(frame.sunDirection.xyz))), 48.0);
             baseColor += frame.sunHighColor.rgb * waterGlint * 0.22 * (1.0 - night);
         } else {
             // Dry asphalt is lighter and matte; rain darkens it further and

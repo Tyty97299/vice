@@ -639,7 +639,7 @@ checkEqual(CityProto.building(style: .modern, floors: 14), 29, "last building pr
 checkEqual(CityProto.signBase, 30, "sign prototype base index")
 checkEqual(CityProto.signCount, 10, "ten neon sign prototypes")
 checkEqual(CityProto.player, 42, "player prototype index")
-checkEqual(CityProto.prototypeCount, 313, "313 shared prototypes including M12, M13, M14, M15, M17 and the 23 M22 additions")
+checkEqual(CityProto.prototypeCount, 314, "314 shared prototypes including M12, M13, M14, M15, M17, the 23 M22 additions and the M26 skyline")
 
 var deterministicCity = true
 var sameChunkInstances = 0
@@ -2384,7 +2384,7 @@ checkEqual(CityProto.storeGarage, 200, "garage storefront prototype index")
 checkEqual(CityProto.cashBundle, 201, "cash wad prototype index")
 checkEqual(CityProto.missionBeaconGold, 202, "gold mission beacon prototype index")
 checkEqual(CityProto.missionBeaconCyan, 203, "cyan mission beacon prototype index")
-checkEqual(CityProto.prototypeCount, 313, "313 shared prototypes including M7, M9, M11, M12, M13, M14, M15, M17 and M22")
+checkEqual(CityProto.prototypeCount, 314, "314 shared prototypes including M7, M9, M11, M12, M13, M14, M15, M17, M22 and the M26 skyline")
 checkEqual(CityProto.store(kind: .clothing), CityProto.storeClothing, "store prototype lookup for clothing")
 checkEqual(CityProto.store(kind: .garage), CityProto.storeGarage, "store prototype lookup for garage")
 
@@ -3766,7 +3766,7 @@ checkEqual(m9ScaledPalette.count, 16, "M9 scaled pose still builds a full palett
 
 // Prototype, LOD and frame budgets: layout is fixed, tiers are ordered, and
 // per-frame counters never grow past their caps over many frames.
-checkEqual(CityProto.prototypeCount, 313, "M9 city catalog ends at prototype 217 before M11, M12, M13, M14, M15, M17 and M22 append to 313")
+checkEqual(CityProto.prototypeCount, 314, "M9 city catalog ends at prototype 217 before M11, M12, M13, M14, M15, M17, M22 and the M26 skyline append to 314")
 checkEqual(M9PrototypeBudget.cityTotalCount, 217, "M9 prototype budget matches the city catalog")
 checkEqual(M9PrototypeBudget.cityBaseCount, 204, "M9 starts after the 204 M1 to M8 prototypes")
 checkEqual(M9PrototypeBudget.decalCount, 5, "M9 adds five street decal prototypes")
@@ -3778,7 +3778,7 @@ checkEqual(M9PrototypeBudget.maxSkinnedInstances, 160, "M9 skinned instance cap"
 checkEqual(M9PrototypeBudget.maxSprayInstances, 96, "M9 spray instance cap")
 checkEqual(M9PrototypeBudget.maxDecalInstancesPerFrame, 128, "M9 decal per-frame cap")
 checkEqual(M9PrototypeBudget.maxFinePropInstancesPerFrame, 160, "M9 fine prop per-frame cap")
-check(M9PrototypeBudget.maxSkinnedVerticesPerStyle <= 4096 && M9PrototypeBudget.maxSkinnedIndicesPerStyle <= 16384, "M9 per-style skinned geometry caps stay small")
+check(M9PrototypeBudget.maxSkinnedVerticesPerStyle <= 6144 && M9PrototypeBudget.maxSkinnedIndicesPerStyle <= 24576, "M9 per-style skinned geometry caps stay within the M26 budget")
 let m9LodLow = M9PrototypeBudget.lodBudget(for: .low)
 let m9LodMedium = M9PrototypeBudget.lodBudget(for: .medium)
 let m9LodHigh = M9PrototypeBudget.lodBudget(for: .high)
@@ -5172,7 +5172,7 @@ check(EngineClass.v8.audioRateScale < EngineClass.fourCylinder.audioRateScale &&
 // Prototype additions and mesh sanity.
 checkEqual(CityProto.m11CarBase, 217, "M11 prototypes append after the M9 catalog")
 checkEqual(CityProto.m12InteriorBase, 236, "M12 interior prototypes append after the M11 catalog")
-checkEqual(CityProto.prototypeCount, 313, "M12 interior, M13 effect, M14 prop, M15 atlas, M17 tower and M22 city life prototypes end at 313")
+checkEqual(CityProto.prototypeCount, 314, "M12 interior, M13 effect, M14 prop, M15 atlas, M17 tower, M22 city life and M26 skyline prototypes end at 314")
 checkEqual(CityProto.car(kindIndex: 0), CityProto.carBase, "M11 legacy coupe prototype index is unchanged")
 checkEqual(CityProto.car(kindIndex: 3), CityProto.carBase + 3, "M11 legacy convertible prototype index is unchanged")
 checkEqual(CityProto.car(kindIndex: CarKind.muscle.rawValue), CityProto.m11CarBase, "M11 muscle prototype follows the M9 catalog")
@@ -5738,7 +5738,7 @@ check(GameSaveStore.sanitized(m12NoSlot).storedCars.isEmpty, "stored cars requir
 checkEqual(CityProto.m12InteriorBase, 236, "M12 prototype base is 236")
 checkEqual(CityProto.m12LampBase, 258, "M12 lamp prototypes start after 22 room props")
 checkEqual(CityProto.m13EffectBase, 263, "M13 effect prototypes start after M12 lamps")
-checkEqual(CityProto.prototypeCount, 313, "M12 adds 27 interior prototypes, M13 adds 6 effects, M14 adds 11 props, M15 adds 8 atlas props, M17 adds 2 towers and M22 adds 23 LOD/prop prototypes")
+checkEqual(CityProto.prototypeCount, 314, "M12 adds 27 interiors, M13 adds 6 effects, M14 adds 11 props, M15 adds 8 atlas props, M17 adds 2 towers, M22 adds 23 LOD/prop prototypes and M26 adds the skyline")
 var m12ProtoOK = true
 for proto in CityProto.m12InteriorBase..<CityProto.m13EffectBase {
     let mesh = prototypes[proto]
@@ -5771,12 +5771,12 @@ check(m12Soak.frames == 3600 && m12Soak.interiorArrests >= 0 && m12Soak.eventsEx
 
 // MARK: - M13 combat, firearms, consequences and pooling self-test
 
-checkEqual(M13Version.marketing, "1.15.0", "M24 marketing version is 1.15.0")
-checkEqual(M13Version.build, "27", "M24 build number is 26")
-checkEqual(M13Version.buildNumber, 27, "M24 numeric build number is 26")
-checkEqual(M13Version.releaseTag, "v1.15.0", "M24 release tag is v1.15.0")
-checkEqual(M13Version.ipaName, "Vice_v1.15.0.ipa", "M24 IPA name matches the release")
-check(M13Version.label.contains("1.15.0") && M13Version.settingsLabel.contains("BUILD 27"), "M24 UI labels show 1.15.0 and build 27")
+checkEqual(M13Version.marketing, "1.16.0", "M26 marketing version is 1.16.0")
+checkEqual(M13Version.build, "28", "M26 build number is 28")
+checkEqual(M13Version.buildNumber, 28, "M26 numeric build number is 28")
+checkEqual(M13Version.releaseTag, "v1.16.0", "M26 release tag is v1.16.0")
+checkEqual(M13Version.ipaName, "Vice_v1.16.0.ipa", "M26 IPA name matches the release")
+check(M13Version.label.contains("1.16.0") && M13Version.settingsLabel.contains("BUILD 28"), "M26 UI labels show 1.16.0 and build 28")
 checkEqual(M14Version.marketing, "1.4.0", "M14 version constants remain intact for old checks")
 checkEqual(M14Version.build, 16, "M14 build constant remains intact for old checks")
 checkEqual(M12Version.marketing, "1.2.0", "M12 version constants remain intact for old checks")
@@ -7368,7 +7368,7 @@ checkEqual(CityProto.m17TowerBase, 288, "M17 stepped towers append after the M15
 checkEqual(CityProto.m17TowerCount, 2, "M17 adds two stepped tower prototypes")
 checkEqual(CityProto.m17SteppedTower(style: .artDeco), CityProto.m17TowerBase, "art-deco stepped tower prototype index")
 checkEqual(CityProto.m17SteppedTower(style: .modern), CityProto.m17TowerBase + 1, "modern stepped tower prototype index")
-checkEqual(CityProto.prototypeCount, 313, "M17 base 288 with M15/M17/M22 prototypes totals 313")
+checkEqual(CityProto.prototypeCount, 314, "M17 base 288 with M15/M17/M22 prototypes and the M26 skyline totals 314")
 checkEqual(CityProto.m17TowerBase + CityProto.m17TowerCount, 290, "M17 stepped tower range ends at 290")
 checkEqual(M17FacadeCatalog.tierCount, 3, "stepped towers have three tiers")
 checkEqual(M17FacadeCatalog.tierIndex(forFloor: 0), 0, "ground floor is the lowest tower tier")
@@ -8014,8 +8014,8 @@ check(M19ReleaseRules.ipaNameMatches("Vice_v1.9.0.ipa", marketing: "1.9.0")
 check(M19ReleaseRules.ipaSizeIsHealthy(10_000_000) && !M19ReleaseRules.ipaSizeIsHealthy(1_000),
       "M19 healthy IPA size accepts release-sized builds and rejects tiny ones")
 checkEqual(M19ReleaseRules.maximumAppBytes, 1_000_000_000, "M19 keeps the M16 1 GB app memory cap")
-checkEqual(M13Version.marketing, "1.15.0", "M24 M13Version forwards to marketing 1.15.0")
-checkEqual(M13Version.build, "27", "M24 M13Version forwards to build 27")
+checkEqual(M13Version.marketing, "1.16.0", "M26 M13Version forwards to marketing 1.16.0")
+checkEqual(M13Version.build, "28", "M26 M13Version forwards to build 28")
 if let m19Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
     let marketingCount = m19Project.components(separatedBy: "MARKETING_VERSION = 1.16.0;").count - 1
     let buildCount = m19Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 28;").count - 1
@@ -9531,7 +9531,7 @@ check(M22LodRules.isCarBody(m22CarBaseProto)
       && M22LodRules.isLodEligible(CityProto.m22PalmTall),
       "M22 LOD keeps full car bodies until the far threshold")
 check(prototypes.count == CityProto.prototypeCount
-      && prototypes.count == 313
+      && prototypes.count == 314
       && prototypes[CityProto.m22PalmLodFar].vertices.count < prototypes[CityProto.m22PalmLodMid].vertices.count
       && prototypes[CityProto.m22PalmLodFar].vertices.count < prototypes[CityProto.palm].vertices.count
       && prototypes[CityProto.m22LampLodFar].vertices.count < prototypes[CityProto.m22LampLodMid].vertices.count

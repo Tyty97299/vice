@@ -225,7 +225,10 @@ enum CityProto {
     static let m22CarLodMid = m22PalmTall + 1
     static let m22CarLodFar = m22CarLodMid + 1
     static let m22PropCount = 23
-    static let prototypeCount = m22Base + m22PropCount
+    // M26 distant skyline backdrop appended after M22 so every old prototype
+    // index stays stable.
+    static let m26Skyline = m22Base + m22PropCount
+    static let prototypeCount = m26Skyline + 1
     /// Helicopter rotor hub offset in helicopter body local space.
     static let heliRotorLocalY: Float = 1.32
     static let heliRotorLocalZ: Float = 0.15
@@ -1027,6 +1030,9 @@ enum CityPlan {
         let m22Colliders = solidPropColliders(for: instances)
             + M22CityLifeRules.propColliders(for: m22Placements)
             + M22CityLifeRules.seaWallColliders(cx: cx)
+        if let skyline = m26SkylineInstance(col: coord.col, row: coord.row) {
+            instances.append(skyline)
+        }
 
         return CityChunkSpec(
             coord: coord,
@@ -1595,6 +1601,9 @@ enum CityPlan {
         }
         let propColliders = solidPropColliders(for: instances)
             + M22CityLifeRules.propColliders(for: m22Placements)
+        if let skyline = m26SkylineInstance(col: coord.col, row: coord.row) {
+            instances.append(skyline)
+        }
 
         return CityChunkSpec(
             coord: coord,
@@ -1604,6 +1613,20 @@ enum CityPlan {
             colliders: colliders,
             buildings: buildings,
             propColliders: propColliders
+        )
+    }
+
+    /// M26 distant skyline backdrop. It sits far across the bay south of the
+    /// beach and is attached to every third chunk in both axes so any loaded
+    /// 3 x 3 chunk window draws it exactly once at the same world position.
+    private static func m26SkylineInstance(col: Int, row: Int) -> CityInstanceSpec? {
+        guard col % 3 == 0 && row % 3 == 0 else { return nil }
+        return CityInstanceSpec(
+            prototype: CityProto.m26Skyline,
+            transform: yawTransform(
+                position: SIMD3<Float>(0.0, oceanLevelY - 0.10, -640.0),
+                yaw: 0.0
+            )
         )
     }
 

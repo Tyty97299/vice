@@ -226,6 +226,8 @@ extension ProceduralMesh {
         result.append(makeCityPrototype { $0.addM22PalmTall() })
         result.append(makeCityPrototype { $0.addM22CarLodMid() })
         result.append(makeCityPrototype { $0.addM22CarLodFar() })
+        // M26 distant skyline backdrop, placed across the bay by CityPlan.
+        result.append(makeCityPrototype { $0.addM26DistantSkyline() })
         return result
     }
 
@@ -2526,8 +2528,13 @@ extension MeshBuilder {
         addM17RoofACUnit(center: SIMD3<Float>(-3.8, height + 0.78, -3.3), darkMetal: darkMetal, darkMetalParams: darkMetalParams)
         addM17RoofACUnit(center: SIMD3<Float>(3.9, height + 0.78, -3.4), darkMetal: darkMetal, darkMetalParams: darkMetalParams)
 
-        // M26 distant skyline backdrop: layered silhouette blocks far behind
-        // the downtown towers, with sparse lit window strips at night.
+    }
+
+    /// M26 distant skyline backdrop: layered silhouette blocks far across the
+    /// bay, with sparse lit window strips at night. It stays in its own
+    /// prototype so the stepped towers keep their exact tier profile and the
+    /// skyline is drawn once per 3 x 3 chunk window.
+    mutating func addM26DistantSkyline() {
         let skylineColor = SIMD3<Float>(0.115, 0.145, 0.195)
         let skylineParams = SIMD4<Float>(0.05, 0.74, 0.0, 6.0)
         let backdrop: [(Float, Float, Float, Float, Float)] = [

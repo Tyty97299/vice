@@ -729,18 +729,18 @@ extension MeshBuilder {
         // horizontal slats instead of one chrome bar.
         let grilleY = bottom + lowerH * 0.56
         addRoundedBox(
-            center: SIMD3<Float>(0.0, grilleY, L - 0.012),
+            center: SIMD3<Float>(0.0, grilleY, L - 0.0245),
             size: SIMD3<Float>(hw * 1.06, 0.27, 0.045), roundness: 0.35,
             color: paint, params: paintParams
         )
         addRoundedBox(
-            center: SIMD3<Float>(0.0, grilleY, L - 0.030),
+            center: SIMD3<Float>(0.0, grilleY, L - 0.035),
             size: SIMD3<Float>(hw * 0.92, 0.20, 0.06), roundness: 0.40,
             color: dark, params: darkParams
         )
         for slat in [Float(-0.055), Float(0.0), Float(0.055)] {
             addRoundedBox(
-                center: SIMD3<Float>(0.0, grilleY + slat, L - 0.004),
+                center: SIMD3<Float>(0.0, grilleY + slat, L - 0.016),
                 size: SIMD3<Float>(hw * 0.86, 0.016, 0.026), roundness: 0.5,
                 color: SIMD3<Float>(0.11, 0.12, 0.14), params: SIMD4<Float>(0.35, 0.42, 0.0, 0.0)
             )
