@@ -1,0 +1,94 @@
+{
+  "assets": [
+    {
+      "bytes": 196242,
+      "cells": [
+        "runner",
+        "worker",
+        "tourist",
+        "local",
+        "athlete",
+        "elder",
+        "police",
+        "lead"
+      ],
+      "columns": 4,
+      "file": "source/M28FaceAtlasHigh.png",
+      "height": 1024,
+      "kind": "faceAtlas",
+      "name": "M28FaceAtlasHigh",
+      "rows": 2,
+      "sha256": "029e563ffde83717e9582f2bf99592bdd68af7be6b2f5658ee752692de56c3d9",
+      "width": 2048
+    },
+    {
+      "bytes": 69326,
+      "cells": [
+        "runner",
+        "worker",
+        "tourist",
+        "local",
+        "athlete",
+        "elder",
+        "police",
+        "lead"
+      ],
+      "columns": 4,
+      "file": "source/M28FaceAtlasLow.png",
+      "height": 512,
+      "kind": "faceAtlas",
+      "name": "M28FaceAtlasLow",
+      "rows": 2,
+      "sha256": "28d87e3d37276470ed31310f10d7eafafacc992676de8a8d0b32d5e6917125b7",
+      "width": 1024
+    },
+    {
+      "bytes": 112422,
+      "cells": [
+        "skin",
+        "cloth",
+        "hair",
+        "leather"
+      ],
+      "columns": 2,
+      "file": "source/M28ClothAtlasHigh.png",
+      "height": 1024,
+      "kind": "clothAtlas",
+      "name": "M28ClothAtlasHigh",
+      "rows": 2,
+      "sha256": "6bfb0bbb1d75a4f4bae591eb3739e80357f9b51452a2d91bd5ed96ede24f7c80",
+      "width": 1024
+    },
+    {
+      "bytes": 48976,
+      "cells": [
+        "skin",
+        "cloth",
+        "hair",
+        "leather"
+      ],
+      "columns": 2,
+      "file": "source/M28ClothAtlasLow.png",
+      "height": 512,
+      "kind": "clothAtlas",
+      "name": "M28ClothAtlasLow",
+      "rows": 2,
+      "sha256": "d958148cbfd0660397f08870ae8300b398d05639e291f70051bcbee2608b0333",
+      "width": 512
+    }
+  ],
+  "build": 30,
+  "faceCells": [
+    "runner",
+    "worker",
+    "tourist",
+    "local",
+    "athlete",
+    "elder",
+    "police",
+    "lead"
+  ],
+  "generator": "Tools/generate_m28_assets.py",
+  "milestone": "M28",
+  "version": "1.18.0"
+}

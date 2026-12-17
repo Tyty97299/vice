@@ -356,8 +356,8 @@ extension MeshBuilder {
         addBox(
             center: SIMD3<Float>(0.0, 0.08, 0.0),
             size: SIMD3<Float>(136.0, 0.16, 136.0),
-            color: SIMD3<Float>(0.30, 0.29, 0.28),
-            params: SIMD4<Float>(0.02, 0.72, 0.0, 10.0)
+            color: SIMD3<Float>(0.33, 0.31, 0.285),
+            params: SIMD4<Float>(0.02, 0.76, 0.0, 10.0)
         )
         // Pale granite kerb stones around the block edge.
         let kerbColor = SIMD3<Float>(0.43, 0.42, 0.40)
@@ -390,8 +390,8 @@ extension MeshBuilder {
         addBox(
             center: SIMD3<Float>(0.0, 0.08, 0.0),
             size: SIMD3<Float>(150.0, 0.16, 29.0),
-            color: SIMD3<Float>(0.38, 0.33, 0.31),
-            params: SIMD4<Float>(0.02, 0.70, 0.0, 12.0)
+            color: SIMD3<Float>(0.35, 0.325, 0.30),
+            params: SIMD4<Float>(0.02, 0.76, 0.0, 12.0)
         )
         // Decorative paving bands and a terracotta sea-wall edge.
         let bandColor = SIMD3<Float>(0.50, 0.32, 0.25)
@@ -424,16 +424,57 @@ extension MeshBuilder {
     mutating func addCitySand() {
         let sand = SIMD3<Float>(0.62, 0.50, 0.33)
         let sandParams = SIMD4<Float>(0.0, 0.92, 0.0, 11.0)
-        addBox(
-            center: SIMD3<Float>(0.0, 0.025, 0.0),
-            size: SIMD3<Float>(150.0, 0.05, 66.0),
-            color: sand, params: sandParams
-        )
-        // Soft dunes break up the flat beach.
+        // M28 smooth sand: a curved strip that follows the shared shoreline
+        // curve in local beach-chunk space (local -33 is the waterline at
+        // z = -552, local +33 meets the promenade). No atlas stripes.
+        let segments = 75
+        let xMin: Float = -75.0
+        let xMax: Float = 75.0
+        let step = (xMax - xMin) / Float(segments)
+        let landZ: Float = 33.0
+        func shoreLocal(_ x: Float) -> Float {
+            -33.0 + M28ShoreRules.shoreOffset(x)
+        }
+        for i in 0..<segments {
+            let x0 = xMin + Float(i) * step
+            let x1 = x0 + step
+            let z0 = shoreLocal(x0)
+            let z1 = shoreLocal(x1)
+            // Sand top from the curved waterline up to the promenade edge.
+            addQuad(
+                SIMD3<Float>(x0, 0.05, landZ), SIMD3<Float>(x1, 0.05, landZ),
+                SIMD3<Float>(x1, 0.05, z1), SIMD3<Float>(x0, 0.05, z0),
+                normal: SIMD3<Float>(0.0, 1.0, 0.0), color: sand, params: sandParams
+            )
+            // Sloping skirt from the sand edge into the water, so no gap opens
+            // between the beach and the sea at ground level.
+            addQuad(
+                SIMD3<Float>(x0, 0.05, z0), SIMD3<Float>(x1, 0.05, z1),
+                SIMD3<Float>(x1, -0.34, z1 - 0.55), SIMD3<Float>(x0, -0.34, z0 - 0.55),
+                normal: SIMD3<Float>(0.0, 0.35, -0.94), color: SIMD3<Float>(0.42, 0.34, 0.23), params: SIMD4<Float>(0.0, 0.62, 0.0, 11.0)
+            )
+            // Damp sand band just above the waterline, following the curve.
+            addQuad(
+                SIMD3<Float>(x0, 0.055, z0 + 7.0), SIMD3<Float>(x1, 0.055, z1 + 7.0),
+                SIMD3<Float>(x1, 0.056, z1 + 0.15), SIMD3<Float>(x0, 0.056, z0 + 0.15),
+                normal: SIMD3<Float>(0.0, 1.0, 0.0),
+                color: SIMD3<Float>(0.40, 0.32, 0.22),
+                params: SIMD4<Float>(0.0, 0.48, 0.0, 11.0)
+            )
+            // Thin wet glint band right at the edge.
+            addQuad(
+                SIMD3<Float>(x0, 0.058, z0 + 1.5), SIMD3<Float>(x1, 0.058, z1 + 1.5),
+                SIMD3<Float>(x1, 0.059, z1 + 0.05), SIMD3<Float>(x0, 0.059, z0 + 0.05),
+                normal: SIMD3<Float>(0.0, 1.0, 0.0),
+                color: SIMD3<Float>(0.33, 0.27, 0.19),
+                params: SIMD4<Float>(0.0, 0.22, 0.0, 11.0)
+            )
+        }
+        // Soft dunes break up the flat beach (kept inland of the wet band).
         let dunes: [(Float, Float, Float, Float, Float)] = [
             (-48.0, 6.0, 15.0, 0.48, 5.2), (12.0, 10.0, 19.0, 0.62, 6.0),
-            (52.0, 2.0, 13.0, 0.40, 4.6), (-21.0, -12.0, 11.0, 0.30, 3.8),
-            (36.0, -15.0, 12.0, 0.34, 4.0), (-64.0, -9.0, 9.0, 0.28, 3.4)
+            (52.0, 2.0, 13.0, 0.40, 4.6), (-21.0, 0.0, 11.0, 0.30, 3.8),
+            (36.0, -1.0, 12.0, 0.34, 4.0), (-64.0, 3.0, 9.0, 0.28, 3.4)
         ]
         for d in dunes {
             let lighter = SIMD3<Float>(sand.x * 1.06, sand.y * 1.05, sand.z * 1.04)
@@ -443,20 +484,30 @@ extension MeshBuilder {
                 rings: 6, sectors: 12, color: lighter, params: sandParams
             )
         }
-        // Wet sand band near the shoreline.
-        addFlatQuad(
-            x0: -75.0, x1: 75.0, zNear: -24.5, zFar: -33.0, y: 0.054,
-            color: SIMD3<Float>(0.37, 0.30, 0.21),
-            params: SIMD4<Float>(0.0, 0.55, 0.0, 11.0)
-        )
     }
 
     mutating func addCityWater() {
-        addFlatQuad(
-            x0: -75.0, x1: 75.0, zNear: 0.0, zFar: -460.0, y: 0.0,
-            color: SIMD3<Float>(0.010, 0.040, 0.070),
-            params: SIMD4<Float>(0.0, 0.10, 0.0, 2.0)
-        )
+        // M28 curved water sheet: local +z is toward land; the near edge
+        // follows the same shoreline curve (pushed 0.5 m under the sand edge
+        // so no seam opens) and runs to the horizon at local z = -460.
+        let segments = 60
+        let xMin: Float = -75.0
+        let xMax: Float = 75.0
+        let step = (xMax - xMin) / Float(segments)
+        let waterColor = SIMD3<Float>(0.010, 0.042, 0.072)
+        let waterParams = SIMD4<Float>(0.0, 0.10, 0.0, 2.0)
+        func nearZ(_ x: Float) -> Float {
+            M28ShoreRules.shoreOffset(x) + 0.5
+        }
+        for i in 0..<segments {
+            let x0 = xMin + Float(i) * step
+            let x1 = x0 + step
+            addQuad(
+                SIMD3<Float>(x0, 0.0, nearZ(x0)), SIMD3<Float>(x1, 0.0, nearZ(x1)),
+                SIMD3<Float>(x1, 0.0, -460.0), SIMD3<Float>(x0, 0.0, -460.0),
+                normal: SIMD3<Float>(0.0, 1.0, 0.0), color: waterColor, params: waterParams
+            )
+        }
     }
 
     // MARK: - Facade helpers
@@ -2616,7 +2667,15 @@ extension MeshBuilder {
             M27SkylineTower(x: -46, z: -178, w: 21, h: 58, d: 16, shape: 6, tone: 2, grid: 1),
             M27SkylineTower(x: -6, z: -186, w: 24, h: 68, d: 17, shape: 7, tone: 1, grid: 2),
             M27SkylineTower(x: 38, z: -184, w: 23, h: 62, d: 16, shape: 8, tone: 0, grid: 3),
-            M27SkylineTower(x: 78, z: -176, w: 19, h: 50, d: 15, shape: 4, tone: 2, grid: 1)
+            M27SkylineTower(x: 78, z: -176, w: 19, h: 50, d: 15, shape: 4, tone: 2, grid: 1),
+            // M28: six low and mid fillers sit between and behind the main
+            // towers so the ridge reads as one varied skyline, not 14 spikes.
+            M27SkylineTower(x: -108, z: -150, w: 14, h: 24, d: 12, shape: 9, tone: 2, grid: 1),
+            M27SkylineTower(x: -86, z: -168, w: 16, h: 30, d: 13, shape: 0, tone: 1, grid: 0),
+            M27SkylineTower(x: -28, z: -166, w: 17, h: 27, d: 13, shape: 10, tone: 0, grid: 2),
+            M27SkylineTower(x: 14, z: -172, w: 16, h: 31, d: 13, shape: 2, tone: 2, grid: 1),
+            M27SkylineTower(x: 62, z: -168, w: 18, h: 26, d: 14, shape: 9, tone: 1, grid: 3),
+            M27SkylineTower(x: 104, z: -158, w: 15, h: 29, d: 12, shape: 3, tone: 0, grid: 0)
         ]
         for (index, t) in towers.enumerated() {
             let baseColor: SIMD3<Float>
@@ -2687,6 +2746,18 @@ extension MeshBuilder {
             case 7:
                 // Stepped ziggurat with a small dome-ish cap.
                 addEllipsoid(center: SIMD3<Float>(t.x, t.h * 1.02, t.z), radii: SIMD3<Float>(t.w * 0.22, t.h * 0.05, t.d * 0.22), rings: 6, sectors: 12, color: bodyColor * 1.14, params: skylineParams)
+            case 9:
+                // Low filler with a rooftop sign frame.
+                addBox(center: SIMD3<Float>(t.x, topY + 0.35, t.z), size: SIMD3<Float>(t.w * 1.03, 0.70, t.d * 1.03), color: bodyColor * 1.10, params: skylineParams)
+                addBox(center: SIMD3<Float>(t.x, topY + 1.75, t.z + t.d * 0.30), size: SIMD3<Float>(t.w * 0.62, 1.50, 0.28), color: bodyColor * 0.86, params: skylineParams)
+                for sx in [Float(-0.24), Float(0.24)] {
+                    addBox(center: SIMD3<Float>(t.x + sx * t.w, topY + 1.05, t.z + t.d * 0.30), size: SIMD3<Float>(0.20, 1.30, 0.20), color: bodyColor * 0.82, params: skylineParams)
+                }
+            case 10:
+                // Rounded low crown with a small lantern.
+                addBox(center: SIMD3<Float>(t.x, topY + 0.40, t.z), size: SIMD3<Float>(t.w * 1.02, 0.80, t.d * 1.02), color: bodyColor * 1.10, params: skylineParams)
+                addEllipsoid(center: SIMD3<Float>(t.x, topY + 0.85, t.z), radii: SIMD3<Float>(t.w * 0.34, 1.15, t.d * 0.34), rings: 5, sectors: 10, color: bodyColor * 1.14, params: skylineParams)
+                addBox(center: SIMD3<Float>(t.x, topY + 2.25, t.z), size: SIMD3<Float>(0.18, 1.60, 0.18), color: bodyColor * 0.84, params: skylineParams)
             default:
                 addBox(center: SIMD3<Float>(t.x, topY + 0.8, t.z), size: SIMD3<Float>(t.w * 0.66, 1.6, t.d * 0.66), color: bodyColor * 1.10, params: skylineParams)
             }
@@ -2704,42 +2775,42 @@ extension MeshBuilder {
             for row in 0..<rows {
                 let wy = 3.2 + Float(row) * 4.1
                 if wy > shaftTop { continue }
-                let code = (row * 7 + index * 5 + t.grid * 3) % 11
-                let lit = code == 1 || code == 4 || (t.grid == 3 && code == 8)
+                let code = (row * 7 + index * 5 + t.grid * 3) % 13
+                let lit = code == 3 || (t.grid == 1 && code == 9) || (t.h > 50 && code == 11)
                 let litColor: SIMD3<Float> = (row + index) % 3 == 0
-                    ? SIMD3<Float>(0.70, 0.84, 1.0)
-                    : SIMD3<Float>(1.0, 0.72, 0.42)
-                let winColor = lit ? litColor : SIMD3<Float>(0.045, 0.070, 0.100)
+                    ? SIMD3<Float>(0.56, 0.68, 0.84)
+                    : SIMD3<Float>(0.86, 0.62, 0.36)
+                let winColor = lit ? litColor : SIMD3<Float>(0.030, 0.046, 0.066)
                 let winParams = lit
-                    ? SIMD4<Float>(0.0, 0.30, 0.50 + 0.10 * Float((row + index) % 2), 8.0)
-                    : SIMD4<Float>(0.55, 0.10, 0.0, 8.0)
+                    ? SIMD4<Float>(0.0, 0.42, 0.30 + 0.06 * Float((row + index) % 2), 8.0)
+                    : SIMD4<Float>(0.35, 0.22, 0.0, 8.0)
                 switch t.grid {
                 case 0:
                     // Ribbon windows: two horizontal strips per floor.
                     for (k, off) in [Float(-0.30), Float(0.30)].enumerated() {
                         if (row + k + index) % 5 == 0 { continue }
-                        addBox(center: SIMD3<Float>(t.x + off * shaftW, wy, faceZ), size: SIMD3<Float>(shaftW * 0.44, 0.62, 0.05), color: winColor, params: winParams)
+                        addBox(center: SIMD3<Float>(t.x + off * shaftW, wy, faceZ), size: SIMD3<Float>(shaftW * 0.38, 0.50, 0.05), color: winColor, params: winParams)
                     }
                 case 1:
                     // Punched grid: three square-ish windows per floor.
                     for col in 0..<3 {
                         if (row * 3 + col + index) % 4 == 0 { continue }
                         let wx = t.x + (Float(col) - 1.0) * shaftW * 0.31
-                        addBox(center: SIMD3<Float>(wx, wy, faceZ), size: SIMD3<Float>(shaftW * 0.21, 1.15, 0.05), color: winColor, params: winParams)
+                        addBox(center: SIMD3<Float>(wx, wy, faceZ), size: SIMD3<Float>(shaftW * 0.18, 0.95, 0.05), color: winColor, params: winParams)
                     }
                 case 2:
                     // Vertical strips: continuous narrow piers with gaps.
                     for col in 0..<4 {
                         if (index + col) % 3 == 0 { continue }
                         let wx = t.x + (Float(col) - 1.5) * shaftW * 0.24
-                        addBox(center: SIMD3<Float>(wx, wy + 1.0, faceZ), size: SIMD3<Float>(0.58, 2.6, 0.05), color: winColor, params: winParams)
+                        addBox(center: SIMD3<Float>(wx, wy + 1.0, faceZ), size: SIMD3<Float>(0.46, 2.2, 0.05), color: winColor, params: winParams)
                     }
                 default:
                     // Sparse lit panes on a dark wall: small scattered windows.
                     for col in 0..<3 {
                         if (row * 5 + col * 3 + index) % 3 == 0 { continue }
                         let wx = t.x + (Float(col) - 1.0) * shaftW * 0.32
-                        addBox(center: SIMD3<Float>(wx, wy, faceZ), size: SIMD3<Float>(shaftW * 0.20, 0.95, 0.05), color: winColor, params: winParams)
+                        addBox(center: SIMD3<Float>(wx, wy, faceZ), size: SIMD3<Float>(shaftW * 0.17, 0.80, 0.05), color: winColor, params: winParams)
                     }
                 }
             }

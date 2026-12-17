@@ -54,6 +54,10 @@ struct CharacterAnimationState: Equatable {
     /// forward and a relaxed head turn). Shared by the app and the harness.
     var m27IdleSeed: Float = 0.0
     var m27IdleWeight: Float = 0.0
+    /// M28: per-NPC idle pose profile (arm bend, wrist relax, foot placement,
+    /// hip shift, torso and head turn). Shared by the app and the harness.
+    var m28IdleSeed: Float = 0.0
+    var m28IdleWeight: Float = 0.0
 }
 
 struct CharacterPartInstance {
@@ -249,6 +253,14 @@ enum CharacterRig {
         next.performerBlend = approach(current.performerBlend, clamp01(performerTarget), dt: dt, rate: 5.0)
         next.sitLeanBlend = approach(current.sitLeanBlend, clamp01(sitLeanTarget), dt: dt, rate: 4.0)
         next.noticeBlend = approach(current.noticeBlend, clamp01(noticeTarget), dt: dt, rate: M20CrowdRules.noticeRate)
+        // M28: every crowd pedestrian keeps a stable idle profile seed so a
+        // standing row has different arm bends, wrist relax and foot placement.
+        if !next.m28IdleSeed.isFinite || next.m28IdleWeight < 0.001 {
+            next.m28IdleSeed = (current.idleTime * 0.73 + next.phase * 1.31 + Float(current.phoneBlend) * 0.0).truncatingRemainder(dividingBy: 7.0) + 0.17
+            next.m27IdleSeed = next.m28IdleSeed
+            next.m28IdleWeight = 1.0
+            next.m27IdleWeight = 1.0
+        }
         return next
     }
 
@@ -389,6 +401,10 @@ enum CharacterRig {
         let m27Stance = sinf(m27Seed * 1.93 + 0.4)
         let m27WeightSide = cosf(m27Seed * 2.31 + 0.7)
         let m27ArmAsym = sinf(m27Seed * 3.17 + 1.2)
+        // M28: per-NPC idle profile on top of the M27 stance.
+        let m28Idle = clamp01(animation.m28IdleWeight) * (1.0 - move) * (1.0 - enter) * (1.0 - sit) * (1.0 - fall) * (1.0 - air)
+        let m28Seed = animation.m28IdleSeed.isFinite ? animation.m28IdleSeed : 0.0
+        let m28Profile = M28IdleRules.profile(seed: m28Seed)
 
         let breath = sinf(idleTime * 1.65)
         let shift = sinf(idleTime * 0.55)
@@ -450,6 +466,19 @@ enum CharacterRig {
         torsoYaw += 0.035 * m27Idle * sinf(m27Seed * 1.37 + 0.5)
         headYaw += 0.10 * m27Idle * sinf(m27Seed * 2.07 + 0.9)
         headPitch += 0.025 * m27Idle * sinf(m27Seed * 1.57 + 0.2)
+        // M28 varied natural idle: one foot forward, bent knees, hip shift,
+        // torso turn and a relaxed head turn per NPC.
+        thighForwardL += m28Profile.footForwardL * m28Idle
+        thighForwardR += m28Profile.footForwardR * m28Idle
+        kneeBendL += m28Profile.kneeBendL * m28Idle
+        kneeBendR += m28Profile.kneeBendR * m28Idle
+        hipShiftX += m28Profile.hipShift * m28Idle
+        hipsRoll += m28Profile.hipRoll * m28Idle
+        torsoRoll -= 0.55 * m28Profile.hipRoll * m28Idle
+        torsoYaw += m28Profile.torsoYaw * m28Idle
+        headYaw += m28Profile.headYaw * m28Idle
+        headPitch += m28Profile.headPitch * m28Idle
+        headRoll += m28Profile.headRoll * m28Idle
         let toeL = -0.22 * liftL + 0.16 * max(0.0, -cosf(phase)) * move
         let toeR = -0.22 * liftR + 0.16 * max(0.0, cosf(phase)) * move
 
@@ -457,13 +486,14 @@ enum CharacterRig {
         // M27: arms hang closer to the body with a relaxed elbow bend instead
         // of the old straight A-pose, with a small seeded asymmetry.
         let armBase = 0.055 * breathWeight + 0.045 * m27Idle * m27ArmAsym
-        var armForwardL = armBase - armSwing * cosf(phase)
-        var armForwardR = armBase + armSwing * cosf(phase)
+        var armForwardL = armBase - armSwing * cosf(phase) + m28Profile.armForwardL * m28Idle
+        var armForwardR = armBase + armSwing * cosf(phase) + m28Profile.armForwardR * m28Idle
         let m27ElbowBase = 0.22 + 0.115 * m27Idle
-        var elbowBendL = m27ElbowBase + 0.025 * breath * breathWeight + elbowLift * (0.90 + 0.10 * sinf(phase)) + 0.06 * m27Idle * m27ArmAsym
-        var elbowBendR = m27ElbowBase + 0.025 * breath * breathWeight + elbowLift * (0.90 - 0.10 * sinf(phase)) - 0.06 * m27Idle * m27ArmAsym
+        var elbowBendL = m27ElbowBase + 0.025 * breath * breathWeight + elbowLift * (0.90 + 0.10 * sinf(phase)) + 0.06 * m27Idle * m27ArmAsym + m28Profile.elbowBendL * m28Idle
+        var elbowBendR = m27ElbowBase + 0.025 * breath * breathWeight + elbowLift * (0.90 - 0.10 * sinf(phase)) - 0.06 * m27Idle * m27ArmAsym + m28Profile.elbowBendR * m28Idle
         var armOut = mix(0.105, 0.075, clamp01(jog * 0.6 + sprint * 0.4))
         armOut = mix(armOut, 0.062, m27Idle)
+        armOut = mix(armOut, m28Profile.armOut, m28Idle)
         armOut = mix(armOut, 0.055, clamp01(animation.phoneBlend) * 0.8)
 
         // Jump pose: legs tuck, arms lift for balance.
@@ -770,11 +800,11 @@ enum CharacterRig {
             * rotY(headYaw * 0.6) * rotX(headPitch * 0.55) * rotZ(headRoll * 0.5)
 
         // Left side is +X, right side is -X. Local +Z is forward.
-        func armParts(side: Float, forward: Float, elbow: Float) -> (upper: simd_float4x4, lower: simd_float4x4, hand: simd_float4x4) {
+        func armParts(side: Float, forward: Float, elbow: Float, wrist: Float) -> (upper: simd_float4x4, lower: simd_float4x4, hand: simd_float4x4) {
             let shoulder = torso * translation(side * 0.205 * bp.shoulder, 0.41, 0.0)
             let upper = shoulder * rotZ(side * armOut) * rotX(-forward) * rotY(side * 0.05)
             let lower = upper * translation(0.0, -0.285, 0.0) * rotX(-elbow)
-            let hand = lower * translation(0.0, -0.255, 0.0) * rotX(-0.10)
+            let hand = lower * translation(0.0, -0.255, 0.0) * rotX(-(0.10 + wrist))
             return (upper, lower, hand)
         }
         func legParts(side: Float, thigh: Float, knee: Float, toe: Float, groundLift: Float = 0.0) -> (upper: simd_float4x4, lower: simd_float4x4, foot: simd_float4x4, soleY: Float) {
@@ -816,8 +846,10 @@ enum CharacterRig {
             return (upper, lower, foot, minY)
         }
 
-        let armL = armParts(side: 1.0, forward: armForwardL, elbow: elbowBendL)
-        let armR = armParts(side: -1.0, forward: armForwardR, elbow: elbowBendR)
+        let wristL = m28Profile.wristBendL * m28Idle
+        let wristR = m28Profile.wristBendR * m28Idle
+        let armL = armParts(side: 1.0, forward: armForwardL, elbow: elbowBendL, wrist: wristL)
+        let armR = armParts(side: -1.0, forward: armForwardR, elbow: elbowBendR, wrist: wristR)
         let leftLift = footGroundOffsets.x.isFinite ? footGroundOffsets.x : 0.0
         let rightLift = footGroundOffsets.y.isFinite ? footGroundOffsets.y : 0.0
         let legL = legParts(side: 1.0, thigh: thighForwardL, knee: kneeBendL, toe: toeL, groundLift: leftLift)

@@ -57,8 +57,14 @@ Generator: Freebuff generate_image (original art) + Tools/generate_m21_assets.py
 | `M27FaceAtlasLow` | faceAtlas | 1024x512 | yes | m27_face_natural | generated |
 | `M27ClothAtlasHigh` | clothAtlas | 1024x1024 | yes | m27_cloth_weave | generated |
 | `M27ClothAtlasLow` | clothAtlas | 512x512 | yes | m27_cloth_weave | generated |
+| `M28FaceAtlasHigh` | faceAtlas | 2048x1024 | yes | m28_face_sculpted | generated |
+| `M28FaceAtlasLow` | faceAtlas | 1024x512 | yes | m28_face_sculpted | generated |
+| `M28ClothAtlasHigh` | clothAtlas | 1024x1024 | yes | m28_cloth_layered | generated |
+| `M28ClothAtlasLow` | clothAtlas | 512x512 | yes | m28_cloth_layered | generated |
 
 ## Source prompts
+
+- **m28_face_sculpted / m28_cloth_layered**: original M28 sculpted face and cloth atlases drawn by `Tools/generate_m28_assets.py`; brow ridge, eye sockets, nose, cheekbones, jaw/chin, clear eyes with iris, pupil, catchlight, upper lid, lashes, soft thin brows, skin-tone lips, layered hair strands, woven cloth and leather grain; no real brands.
 
 - **storefront_day**: Wide 1980s Miami Beach storefront row at golden hour, original retro art deco architecture, pastel coral and teal facades, awnings, large shop windows, palm trees, warm low sun, long shadows, no readable text, no logos, no brands, no people.
 - **storefront_day2**: Wide 1980s Miami Beach storefront row in late afternoon, original art deco shops with pastel pink, mint and cream facades, striped awnings, large glass windows, palm trees, soft warm light, no readable text, no logos, no brands, no people.

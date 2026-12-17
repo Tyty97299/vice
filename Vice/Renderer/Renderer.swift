@@ -507,20 +507,21 @@ final class Renderer {
             quality: initialSettings.quality,
             assetFolder: "M25Assets"
         )
-        // M27: natural face atlas and 2x cloth atlas from M27Assets. The
-        // legacy M26 load used assetFolder: "M26Assets" and
-        // M26MaterialRules.faceAtlasName(for:) and stays as history only.
+        // M28: sculpted face atlas and layered cloth/hair atlas from
+        // M28Assets. M27 history marker: M27MaterialRules.faceAtlasName(for:)
+        // and M27MaterialRules.clothAtlasName(for:) loaded from
+        // assetFolder: "M27Assets"; M26 history used "M26Assets".
         self.m25FaceAtlasTexture = m21Library.texture(
-            named: M27MaterialRules.faceAtlasName(for: initialSettings.quality),
+            named: M28MaterialRules.faceAtlasName(for: initialSettings.quality),
             kind: .worldAtlas,
             quality: initialSettings.quality,
-            assetFolder: "M27Assets"
+            assetFolder: "M28Assets"
         )
         self.m27ClothAtlasTexture = m21Library.texture(
-            named: M27MaterialRules.clothAtlasName(for: initialSettings.quality),
+            named: M28MaterialRules.clothAtlasName(for: initialSettings.quality),
             kind: .worldAtlas,
             quality: initialSettings.quality,
-            assetFolder: "M27Assets"
+            assetFolder: "M28Assets"
         )
         // M26 history marker: M26MaterialRules.faceAtlasName(for: quality) with
         // assetFolder: "M26Assets".
@@ -1198,17 +1199,19 @@ final class Renderer {
                 quality: clamped.quality,
                 assetFolder: "M25Assets"
             )
+            // M28 face and cloth atlases on both tiers; M27 history marker:
+            // M27MaterialRules.faceAtlasName / clothAtlasName in "M27Assets".
             m25FaceAtlasTexture = m21Library.texture(
-                named: M27MaterialRules.faceAtlasName(for: clamped.quality),
+                named: M28MaterialRules.faceAtlasName(for: clamped.quality),
                 kind: .worldAtlas,
                 quality: clamped.quality,
-                assetFolder: "M27Assets"
+                assetFolder: "M28Assets"
             )
             m27ClothAtlasTexture = m21Library.texture(
-                named: M27MaterialRules.clothAtlasName(for: clamped.quality),
+                named: M28MaterialRules.clothAtlasName(for: clamped.quality),
                 kind: .worldAtlas,
                 quality: clamped.quality,
-                assetFolder: "M27Assets"
+                assetFolder: "M28Assets"
             )
             // M23: swap the PBR maps and rebuild the sky cubemap for the tier.
             m23Textures = m23Library.loadSet(quality: clamped.quality)
@@ -2651,7 +2654,7 @@ final class Renderer {
 
             let bodyHalfW = def.halfWidth * 0.86
             let wheelWidth: Float = def.isMotorcycle ? 0.15 : ((car.kind == .pickup || car.kind == .van || car.kind == .buggy) ? 0.30 : 0.24)
-            let wheelX = def.isMotorcycle ? 0.0 : bodyHalfW + 0.10 - wheelWidth * 0.5
+            let wheelX = def.isMotorcycle ? 0.0 : bodyHalfW - 0.02 - wheelWidth * 0.5
             let axleZ = def.wheelbase * 0.5
             let wobble = state.wheelWobble.isFinite ? state.wheelWobble : 0.0
             if def.isMotorcycle {
@@ -3561,7 +3564,7 @@ final class Renderer {
 
             let bodyHalfW = def.halfWidth * 0.86
             let wheelWidth: Float = 0.24
-            let wheelX = bodyHalfW + 0.10 - wheelWidth * 0.5
+            let wheelX = bodyHalfW - 0.02 - wheelWidth * 0.5
             let axleZ = def.wheelbase * 0.5
             for sx in [Float(-1.0), Float(1.0)] {
                 for sz in [Float(-1.0), Float(1.0)] {
@@ -3816,7 +3819,7 @@ final class Renderer {
             grouped[CityProto.car(kindIndex: CarKind.coupe.rawValue), default: []].append(body)
             let hw = def.halfWidth * 0.86
             let wheelWidth: Float = 0.24
-            let wheelX = hw + 0.10 - wheelWidth * 0.5
+            let wheelX = hw - 0.02 - wheelWidth * 0.5
             let axleZ = def.wheelbase * 0.5
             let spin = rival.elapsed * rival.speed / max(def.wheelRadius, 0.1)
             for sx in [Float(-1.0), Float(1.0)] {
@@ -5317,6 +5320,18 @@ final class Renderer {
             cameraPosition: camera.eye
         )
         prepareSkinnedDrawGroups(into: &skinnedGroupsBuffer)
+        // M28: gather the nearest lamp pool instances for the warm lamp fill
+        // shared by the opaque city, skinned characters and additive overlay.
+        var m28LampMatrices: [simd_float4x4] = []
+        for draw in instanceDrawsBuffer where CityProto.isLightPool(draw.prototype) && draw.count > 0 {
+            let ptr = draw.buffer.contents().bindMemory(to: simd_float4x4.self, capacity: draw.count)
+            for i in 0..<draw.count {
+                m28LampMatrices.append(ptr[i])
+            }
+        }
+        var m28LampUniforms = M28LampRules.nearest(from: m28LampMatrices, to: camera.eye, nightFactor: nightFactor)
+        var m28LampOverlay = m28LampUniforms
+        m28LampOverlay.params.w = 1.0
         let sprayDraw = prepareSprayDraw()
         let cascadeCount = min(shadowTextures.count, settings.quality.shadowCascadeCount)
         let rainStreaks = (interiorWorld.active == nil && settings.quality.supportsRain && frameWeather.rainIntensity > 0.02)
@@ -5694,6 +5709,7 @@ final class Renderer {
         sceneEncoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 2)
         sceneEncoder.setFragmentBytes(&frameUniforms, length: uniformStride, index: 0)
         sceneEncoder.setFragmentBytes(&m23Uniforms, length: MemoryLayout<M23Uniforms>.stride, index: 1)
+        sceneEncoder.setFragmentBytes(&m28LampUniforms, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
         let fallbackShadow = shadowTextures[cascadeCount - 1]
         for index in 0..<Renderer.maxCascades {
             let texture = index < cascadeCount ? shadowTextures[index] : fallbackShadow
@@ -5770,8 +5786,18 @@ final class Renderer {
         }
         // M27 additive lamp pools: flag-25 quads draw after every opaque city,
         // skinned and character instance, with depth test but no depth write.
+        // M28: the same additive overlay pass also re-draws the storefront
+        // prototypes so flag-29 Tide Mart glass panes add subtle fresnel
+        // reflection while the opaque interior stays visible underneath.
+        func isM28OverlayProto(_ proto: Int) -> Bool {
+            CityProto.isLightPool(proto)
+                || proto == CityProto.storeConvenience
+                || proto == CityProto.storeHardware
+                || proto == CityProto.storeClothing
+                || proto == CityProto.storeGarage
+        }
         var hasPoolDraws = false
-        for draw in instanceDrawsBuffer where CityProto.isLightPool(draw.prototype) {
+        for draw in instanceDrawsBuffer where isM28OverlayProto(draw.prototype) {
             hasPoolDraws = true
             break
         }
@@ -5780,7 +5806,8 @@ final class Renderer {
             sceneEncoder.setRenderPipelineState(poolPipeline)
             sceneEncoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 2)
             sceneEncoder.setFragmentBytes(&frameUniforms, length: uniformStride, index: 0)
-            for draw in instanceDrawsBuffer where CityProto.isLightPool(draw.prototype) {
+            sceneEncoder.setFragmentBytes(&m28LampOverlay, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
+            for draw in instanceDrawsBuffer where isM28OverlayProto(draw.prototype) {
                 guard draw.prototype >= 0, draw.prototype < prototypeMeshes.count,
                       let mesh = prototypeMeshes[draw.prototype] else { continue }
                 sceneEncoder.setVertexBuffer(mesh.vertexBuffer, offset: 0, index: 0)
@@ -5794,6 +5821,7 @@ final class Renderer {
                     instanceCount: draw.count
                 )
             }
+            sceneEncoder.setFragmentBytes(&m28LampUniforms, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
             sceneEncoder.setDepthStencilState(meshDepthState)
             sceneEncoder.setRenderPipelineState(cityPipeline)
         }

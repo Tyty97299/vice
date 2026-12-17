@@ -4,6 +4,99 @@ All notable changes to Vice are recorded here. Versions follow the M10–M23
 milestone sequence. Every CI run and every fix must add a dated line under the
 current version's **CI run** section.
 
+## [1.18.0] - 2026-12-17
+
+Build 30 · M28 · Quality pass: continuous shoulders and arms, varied idle
+poses, sculpted faces and collars, circular wheel arches and smoother car
+bodies, smooth sand with a curved shoreline and lacy foam, stronger skyline
+haze, soft night shadows with wider warm pools and lamp fill, Tide Mart glass
+and a round ribbed metal bin, and warm grey concrete sidewalks. All fixes live
+in shared app code and M28 assets. Keeps the 172 M27 shots unchanged under
+`m28_` ids and adds 2 close-ups (174 shots total).
+
+Prompt (v1.18.0): implement the M28 quality pass for build 30 as written; keep
+the 172 existing M27 shots with the same cameras, targets, times, fov, groups
+and order under `m28_` ids and add 2 close-ups (character head and shoulders
+at 1.2 m in daylight, shoreline wet sand and foam edge at ground level);
+keep everything in shared app code and assets; review all 174 shots, the
+contact sheet and Low/High pairs 135/136, 139/140, 129/130 and 170/171 on
+both tiers; fix obvious shared-code issues and rerun until green; update
+CHANGELOG.md; release `Vice_v1.18.0.ipa` and `Vice_v1.18.0_screenshots.zip`
+under tag `v1.18.0`.
+
+### Added
+
+- `Vice/Core/M28Core.swift` with `M28Version` (1.18.0, build 30, tag v1.18.0),
+  `M28ReleaseRules`, `M28MaterialRules`, `M28ShoreRules`, `M28LightingRules`,
+  `M28LampRules`, `M28LampUniforms`, `M28IdleRules`, `M28IdleProfile`,
+  `M28SnapshotCatalog` (174 shots) and `M28ChangelogRules`.
+- `Tools/generate_m28_assets.py` and `Vice/M28Assets` with redrawn M28 face
+  and cloth/hair atlases (High 2048x1024 / 1024x1024, Low 1024x512 / 512x512),
+  manifest and provenance.
+- Shots 172 (`m28_172_m28Close_characterHeadShoulders1_2m`) and 173
+  (`m28_173_m28Close_shorelineFoamGround`) in group `m28CloseUp`.
+
+### Changed
+
+- Characters: one continuous torso-to-arm sweep per side, sculpted head,
+  rounded neck and folded collar, layered hair and thicker fingers in
+  `M9Skinning.swift`; per-NPC `M28IdleRules.profile` offsets in
+  `CharacterRig.swift`; pedestrians seed the M28 idle fields.
+- Cars: circular wheel wells with deep dark inner well and painted rolled lip,
+  smoother sedan/coupe/SUV bodies, tyres seated inside bodywork.
+- Shoreline/skyline: curved shared waterline in `addCitySand`/`addCityWater`
+  and the shader, sand without atlas stripes, lacy foam, calmer glint, 20
+  varied skyline towers, stronger distance haze.
+- Night: softened night shadow sampling with visibility floor, higher ambient,
+  wider warm additive pools (`pow(1 - r, 2.1)`, UV scale 0.78), shared
+  `M28LampUniforms` lamp fill bound in app and harness.
+- Tide Mart: additive glass panes (flag 29) in the front window and door leaf,
+  slim mullions/frames and clear handle, round ribbed metal bins with domed
+  lids replacing both red boxes.
+- Sidewalk and promenade: warm grey concrete with joints, stains and patches.
+- Renderer and harness load M28 face/cloth atlases, draw flag-29 store glass
+  in the additive overlay pass, pass nearest lamps, and render 174 shots.
+- Project, workflow, docs, contact sheet and changelog point to 1.18.0 build
+  30, M28 assets, 77 Swift files and 174 shots.
+
+### Fixed
+
+- Replaced ball shoulder/elbow joints and flat torso faces with a continuous
+  swept surface; removed pale cheek patches; fixed thin stick fingers.
+- Removed flat wheel-well liners and boxy car facades; tyres no longer sit
+  outside the bodywork.
+- Removed horizontal sand banding and straight shoreline; reduced mid-water
+  sparkle; softened skyline window bars.
+- Removed hard diagonal night shadow wedges; widened pools; lit people by
+  lamps.
+- Replaced red angular Tide Mart boxes with the round ribbed bin; made the
+  daytime storefront glass and door read as framed glass.
+- Replaced pale white sidewalk with warm grey concrete.
+
+### Files
+
+- `Vice/Core/M28Core.swift` (new), `Vice/Core/M13Core.swift`.
+- `Vice/Core/M9Skinning.swift`, `Vice/Core/CharacterRig.swift`,
+  `Vice/Core/PedestrianWorld.swift`, `Vice/Core/CityPlan.swift`.
+- `Vice/Renderer/CityMeshes.swift`, `Vice/Renderer/CityMeshesM5.swift`,
+  `Vice/Renderer/CityMeshesM7.swift`, `Vice/Renderer/Shaders.metal`,
+  `Vice/Renderer/Renderer.swift`.
+- `Tools/generate_m28_assets.py` (new), `Vice/M28Assets/*` (new),
+  `Tools/M23Snapshots/main.swift`, `Tools/M1SelfTest/main.swift`,
+  `Tools/check_changelog.py`, `Tools/make_m23_contact_sheet.py`.
+- `Vice.xcodeproj/project.pbxproj`, `.github/workflows/build-ipa.yml`,
+  `.github/release_body.md`, `README.md`, `docs/ARCHITECTURE_MAP.md`,
+  `docs/ASSET_PROVENANCE.md`, `CHANGELOG.md`.
+
+### Errors and fixes
+
+- CI errors and fixes for the M28 build are recorded under the CI run entries
+  below as each run finishes.
+
+### CI run
+
+- 2026-12-17 — M28 patch apply workflow pending; first build-ipa dispatch follows.
+
 ## [1.17.0] - 2026-12-17
 
 Build 29 · M27 · Realism pass: rebuilds characters, cars, palms, night light

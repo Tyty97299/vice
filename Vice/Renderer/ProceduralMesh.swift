@@ -1023,7 +1023,8 @@ extension MeshBuilder {
         _ sections: [ZLoftSection],
         ringCount: Int = 20,
         color: SIMD3<Float>,
-        params: SIMD4<Float>
+        params: SIMD4<Float>,
+        exclude: ((SIMD3<Float>) -> Bool)? = nil
     ) {
         let count = sections.count
         let rings = max(ringCount, 6)
@@ -1071,8 +1072,18 @@ extension MeshBuilder {
                 let b = base[i + 1][k]
                 let c = base[i + 1][k1]
                 let d = base[i][k1]
-                addTriangle(a, b, c)
-                addTriangle(a, c, d)
+                if let exclude = exclude {
+                    // M28: allow a body loft to leave clean wheel-arch openings.
+                    let pa = points[i][k]
+                    let pb = points[i + 1][k]
+                    let pc = points[i + 1][k1]
+                    let pd = points[i][k1]
+                    if !exclude((pa + pb + pc) / 3.0) { addTriangle(a, b, c) }
+                    if !exclude((pa + pc + pd) / 3.0) { addTriangle(a, c, d) }
+                } else {
+                    addTriangle(a, b, c)
+                    addTriangle(a, c, d)
+                }
             }
         }
         // End caps.

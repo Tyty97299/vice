@@ -1,17 +1,16 @@
-Unsigned Vice 1.17.0 (build 29), built by GitHub Actions on a macOS runner on top of v1.16.0.
+Unsigned Vice 1.18.0 (build 30), built by GitHub Actions on a macOS runner on top of v1.17.0.
 
-M27 update:
-- Realism pass: all fixes live in the shared shaders, renderer, character builder, city meshes and M27 assets the iPhone app uses; the snapshot harness renders through the same passes.
-- Characters: natural proportions, tapered torso, sloped shoulders, fitted sleeves, fingers and thumb, layered hair with hairline, neutral face geometry, relaxed idle stance, M27 natural face atlas (High 2048x1024, Low 1024x512) with almond eyes, iris, catchlights, soft brows and thin skin-tone lips, 2x2 cloth atlas (High 1024x1024, Low 512x512), real skinned idle pedestrians.
-- Cars: rebuilt sedan, coupe and pickup/SUV with straighter bodies, flat roofs, upright pillars, rubber trim, chrome beltline, dark flush wheel-well liners, no wedge and no wheel flares on shot 162 or any car; 0.66-0.68 m wheels with rubber tyres and five-spoke alloys.
-- Palms: bent rachises, 14 arching plus 6 upright fronds, 34 narrow curved leaflets per side, drooping tips, varied greens, six coconuts and a dead brown skirt.
-- Night lighting: flag-25 pools draw in a separate additive pass with smooth pow(1 - r, 2.8) falloff to zero, warm tint and soft core; no dark quads or hard ellipses; slight ambient and character fill lift.
-- Storefronts: Tide Mart has a real 3D interior (floor, lit walls, ceiling panels, shelves with goods, gondola, drinks fridge, checkout counter, promo bin, interior OPEN sign) behind window frames, with a glass door swung inward; hydrant and ribbed bin kept.
-- Facades and skyline: recessed window reveals, double mullions, sills, grime drips, floor bands and rain streaks; 14 varied skyline towers with setbacks, stepped crowns, spires, twin fins, beacons, four window grids and distance haze.
-- Ground and water: wavy waterline, eased foam bands, calmer water normals, smooth band-free sand with a wet-sand band, warm grey concrete sidewalk and promenade.
-- Snapshot catalog: 172 offscreen Metal pictures (1280x720) - the first 167 M26 shots unchanged under m27_ ids, 3 new close-ups (natural crowd 3 m, Tide Mart interior 2 m, night sidewalk pool check) and a separate daytime downtown Low/High pair - plus contact sheet and manifest in the zip.
-- Changelog and release: CHANGELOG.md logs every v1.17.0 CI run and fix; Tools/check_changelog.py gates it. Version 1.17.0 build 29, 76 Swift files (12 App, 45 Core, 19 Renderer).
+M28 quality pass:
+- Shared-code quality pass: all fixes live in the shared shaders, renderer, character builder, city meshes and M28 assets the iPhone app uses; the snapshot harness renders through the same passes.
+- Characters: continuous swept torso-to-shoulder-to-arm surface per side with sloped shoulders, rounded deltoids, fitted sleeves and taper to wrist; varied per-NPC idle poses (arm bend, wrist relax, foot forward, hip shift, torso and head turn); sculpted single-surface head with brow ridge, eye sockets, nose, cheekbones, jaw/chin and ears; M28 face atlas (High 2048x1024, Low 1024x512) with clear sclera, iris, pupil, catchlight, upper lid, lashes, soft thin brows and skin-tone lips; rounded neck and folded collar; sharper layered hair; thicker tapered fingers.
+- Cars: circular wheel wells with a deep dark inner well, painted rolled lip and tyres seated inside the bodywork; smoother sedan, coupe and SUV/pickup bodies with beltline, A/B/C pillars, bumpers, grille, lenses, mirrors, handles, center caps, creases and clearcoat.
+- Shoreline and skyline: curved shared waterline in geometry and shader, smooth band-free sand, thin lacy foam edge, damp sand, calmer mid-water glint, stronger distance haze and 20 varied skyline silhouettes with dimmer windows.
+- Night: soft night shadows with a visibility floor (no hard diagonal wedges), higher ambient, wider warm pools and warm lamp fill on people and nearby surfaces.
+- Tide Mart: subtle additive glass panes, slim mullions and frames, clear door handle, finished daytime front and a round ribbed metal bin with a domed lid in place of both red boxes.
+- Sidewalk: warm grey concrete with slab joints, stains, patches and aggregate.
+- Snapshot catalog: 174 offscreen Metal pictures (1280x720) - the first 172 M27 shots unchanged under m28_ ids plus 2 close-ups (character head and shoulders 1.2 m, shoreline foam at ground level) - plus contact sheet and manifest in the zip.
+- Changelog and release: CHANGELOG.md logs every v1.18.0 CI run and fix; Tools/check_changelog.py gates it. Version 1.18.0 build 30, 77 Swift files (12 App, 46 Core, 19 Renderer).
 
 All earlier milestones remain through M27.
 
-Self-test: M1 to M27 checks including the M13.1 layout source-order check, M27 realism/shared fixes/172-shot catalog/changelog checks and the 76 Swift file map.
+Self-test: M1 to M28 checks including the M13.1 layout source-order check, M28 quality/shared fixes/174-shot catalog/changelog checks and the 77 Swift file map.

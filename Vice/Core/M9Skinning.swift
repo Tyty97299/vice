@@ -322,6 +322,250 @@ private struct SkinMeshBuilder {
         }
     }
 
+
+    // MARK: - M28 continuous limb / torso sweep helpers
+
+    /// One ring of a continuous sweep. Centers are in the reference joint's
+    /// local space; `jointA`/`jointB` are the two bone influences with
+    /// weights `(1 - weightB, weightB)`.
+    private struct M28Ring {
+        var center: SIMD3<Float>
+        var rx: Float
+        var rz: Float
+        var color: SIMD3<Float>
+        var params: SIMD4<Float>
+        var jointA: Int
+        var jointB: Int
+        var weightB: Float
+    }
+
+    /// Sweeps elliptical rings into one closed, continuous surface and picks
+    /// the triangle winding that faces away from the ring centerline.
+    private mutating func addM28Limb(referenceJoint: Int, rings: [M28Ring], sides: Int) {
+        guard rings.count >= 2 else { return }
+        let safeSides = max(sides, 3)
+        let base = UInt32(vertices.count)
+        let row = safeSides
+        for ring in rings {
+            for side in 0..<safeSides {
+                let angle = Float(side) / Float(safeSides) * 2.0 * Float.pi
+                let cx = cosf(angle)
+                let sz = sinf(angle)
+                let local = ring.center + SIMD3<Float>(cx * ring.rx, 0.0, sz * ring.rz)
+                let nLocalRaw = SIMD3<Float>(cx / max(ring.rx, 0.001), 0.0, sz / max(ring.rz, 0.001))
+                let nLocal = simd_length(nLocalRaw) > 0.0001 ? simd_normalize(nLocalRaw) : SIMD3<Float>(0, 0, 1)
+                addVertex(
+                    transformPoint(joint: referenceJoint, local: local),
+                    normal: transformNormal(joint: referenceJoint, local: nLocal),
+                    color: ring.color,
+                    params: ring.params,
+                    joints: (ring.jointA, ring.jointB, 1.0 - ring.weightB, ring.weightB)
+                )
+            }
+        }
+        for r in 0..<(rings.count - 1) {
+            for side in 0..<safeSides {
+                let nextSide = (side + 1) % safeSides
+                let a = base + UInt32(r * row + side)
+                let b = base + UInt32(r * row + nextSide)
+                let c = base + UInt32((r + 1) * row + nextSide)
+                let d = base + UInt32((r + 1) * row + side)
+                let pa = vertices[Int(a)].position
+                let pb = vertices[Int(b)].position
+                let pc = vertices[Int(c)].position
+                let pd = vertices[Int(d)].position
+                let nA = vertices[Int(a)].normal
+                let nB = vertices[Int(b)].normal
+                let nC = vertices[Int(c)].normal
+                let nD = vertices[Int(d)].normal
+                let n1 = simd_cross(pb - pa, pc - pa)
+                let n2 = simd_cross(pc - pa, pd - pa)
+                let facing = simd_dot(n1, nA + nB + nC) + simd_dot(n2, nA + nC + nD)
+                if facing >= 0 {
+                    indices.append(a); indices.append(b); indices.append(c)
+                    indices.append(a); indices.append(c); indices.append(d)
+                } else {
+                    indices.append(a); indices.append(c); indices.append(b)
+                    indices.append(a); indices.append(d); indices.append(c)
+                }
+            }
+        }
+    }
+
+    /// M28 sculpted single-surface head: one smooth grid with a brow ridge,
+    /// recessed eye sockets, nose bridge and tip, cheekbones, lips, tapered
+    /// jaw and chin. The front carries the M28 face-atlas UVs; the M27/M26
+    /// face cell rectangle markers stay for source checks.
+    private mutating func addM28Head(
+        bone: Int,
+        center: SIMD3<Float>,
+        radii: SIMD3<Float>,
+        lonCount: Int,
+        latCount: Int,
+        color: SIMD3<Float>,
+        params: SIMD4<Float>,
+        otherJoint: Int,
+        otherWeight: Float,
+        faceCell: Int
+    ) {
+        let safeLon = max(lonCount, 3)
+        let safeLat = max(latCount, 2)
+        let cols = safeLon + 1
+        // M26 face structure. M27 uses M27MaterialRules.faceCellRect(style: faceCell); M28 keeps the cell layout.
+        let faceRect = M28MaterialRules.faceCellRect(style: faceCell)
+        var positions = [SIMD3<Float>]()
+        positions.reserveCapacity((safeLat + 1) * cols)
+        for latIndex in 0...safeLat {
+            let v = Float(latIndex) / Float(safeLat)
+            let lat = -Float.pi * 0.5 + Float.pi * v
+            let cl = cosf(lat)
+            let sl = sinf(lat)
+            for lonIndex in 0...safeLon {
+                let lon = Float(lonIndex) / Float(safeLon) * 2.0 * Float.pi
+                let dx = cosf(lon) * cl
+                let dy = sl
+                let dz = sinf(lon) * cl
+                // Front mask so every sculpted feature stays on the face.
+                let front = SkinMeshBuilder.smooth((dz - 0.02) / 0.36)
+                var px = center.x + dx * radii.x
+                var py = center.y + dy * radii.y
+                var pz = center.z + dz * radii.z
+                // Brow ridge and the shadowed plane just under it.
+                let browBand = expf(-powf((dy - 0.235) / 0.065, 2.0))
+                let browLobe = 1.0 - SkinMeshBuilder.smooth((abs(dx) - 0.34) / 0.36)
+                pz += 0.050 * radii.z * front * browBand * browLobe
+                py += 0.010 * radii.y * front * expf(-powf((dy - 0.185) / 0.05, 2.0)) * browLobe
+                // Recessed eye sockets.
+                for side in [Float(1.0), Float(-1.0)] {
+                    let ex = (dx - side * 0.30) / 0.155
+                    let ey = (dy - 0.095) / 0.125
+                    let socket = expf(-(ex * ex + ey * ey))
+                    pz -= 0.052 * radii.z * front * socket
+                }
+                // Nose: bridge, tip and small nostril wings.
+                let bridgeX = expf(-powf(dx / 0.080, 2.0))
+                let bridgeY = SkinMeshBuilder.smooth((dy + 0.20) / 0.10) * SkinMeshBuilder.smooth((0.24 - dy) / 0.12)
+                pz += 0.085 * radii.z * front * bridgeX * bridgeY
+                let tip = expf(-(powf(dx / 0.13, 2.0) + powf((dy + 0.145) / 0.085, 2.0)))
+                pz += 0.105 * radii.z * front * tip
+                for side in [Float(1.0), Float(-1.0)] {
+                    let nx = (dx - side * 0.115) / 0.075
+                    let ny = (dy + 0.175) / 0.055
+                    pz += 0.038 * radii.z * front * expf(-(nx * nx + ny * ny))
+                }
+                // Cheekbones and temple planes.
+                for side in [Float(1.0), Float(-1.0)] {
+                    let cx = (dx - side * 0.44) / 0.18
+                    let cy = (dy + 0.02) / 0.13
+                    let cheek = expf(-(cx * cx + cy * cy))
+                    pz += 0.034 * radii.z * front * cheek
+                    px += side * 0.020 * radii.x * front * cheek
+                    let txx = (abs(dx) - 0.70) / 0.20
+                    let tyy = (dy - 0.20) / 0.20
+                    let sgn: Float = dx >= 0 ? 1.0 : -1.0
+                    px -= sgn * 0.018 * radii.x * front * expf(-(txx * txx + tyy * tyy))
+                }
+                // Thin mouth plane and chin.
+                let lipX = expf(-powf(dx / 0.22, 2.0))
+                let upperLip = expf(-powf((dy + 0.325) / 0.042, 2.0))
+                let lowerLip = expf(-powf((dy + 0.385) / 0.045, 2.0))
+                pz += 0.036 * radii.z * front * lipX * (upperLip + 0.75 * lowerLip)
+                let mouthLine = expf(-powf((dy + 0.352) / 0.018, 2.0)) * lipX
+                pz -= 0.012 * radii.z * front * mouthLine
+                let chinX = expf(-powf(dx / 0.25, 2.0))
+                let chinY = expf(-powf((dy + 0.70) / 0.10, 2.0))
+                pz += 0.050 * radii.z * front * chinX * chinY
+                py -= 0.018 * radii.y * front * chinX * chinY
+                // Taper the lower face into a human jaw and chin.
+                let jaw = SkinMeshBuilder.smooth((-0.28 - dy) / 0.55)
+                px *= 1.0 - 0.21 * jaw
+                pz += 0.016 * radii.z * jaw * front * chinX
+                positions.append(SIMD3<Float>(px, py, pz))
+            }
+        }
+        // Smooth grid normals from neighbouring positions.
+        var normals = [SIMD3<Float>]()
+        normals.reserveCapacity(positions.count)
+        for latIndex in 0...safeLat {
+            for lonIndex in 0...safeLon {
+                let i = latIndex * cols + lonIndex
+                let c = positions[i]
+                let radial = simd_length(c - center) > 0.0001 ? simd_normalize((c - center) / radii) : SIMD3<Float>(0, 0, 1)
+                if latIndex == 0 || latIndex == safeLat {
+                    normals.append(radial)
+                    continue
+                }
+                let prevLon = lonIndex == 0 ? safeLon - 1 : lonIndex - 1
+                let nextLon = lonIndex == safeLon ? 1 : lonIndex + 1
+                let tu = positions[latIndex * cols + nextLon] - positions[latIndex * cols + prevLon]
+                let tv = positions[(latIndex + 1) * cols + lonIndex] - positions[(latIndex - 1) * cols + lonIndex]
+                var n = simd_cross(tv, tu)
+                let len = simd_length(n)
+                if len < 0.000001 {
+                    normals.append(radial)
+                } else {
+                    n /= len
+                    if simd_dot(n, radial) < 0 { n = -n }
+                    normals.append(n)
+                }
+            }
+        }
+        let base = UInt32(vertices.count)
+        for latIndex in 0...safeLat {
+            let v = Float(latIndex) / Float(safeLat)
+            let lat = -Float.pi * 0.5 + Float.pi * v
+            let cl = cosf(lat)
+            let sl = sinf(lat)
+            for lonIndex in 0...safeLon {
+                let lon = Float(lonIndex) / Float(safeLon) * 2.0 * Float.pi
+                let dx = cosf(lon) * cl
+                let dy = sl
+                let dz = sinf(lon) * cl
+                let i = latIndex * cols + lonIndex
+                var uv = SIMD2<Float>(0.0, 0.0)
+                if dz > 0.16 && abs(dx) < 0.94 && dy > -0.90 && dy < 0.82 {
+                    let uLocal = 0.5 + atan2f(dx, dz) / (2.0 * Float.pi)
+                    let vLocal = 0.5 - dy * 0.5
+                    uv = SIMD2<Float>(
+                        faceRect.u0 + uLocal * (faceRect.u1 - faceRect.u0),
+                        faceRect.v0 + vLocal * (faceRect.v1 - faceRect.v0)
+                    )
+                }
+                let nLocal = normals[i]
+                addVertex(
+                    transformPoint(joint: bone, local: positions[i]),
+                    normal: transformNormal(joint: bone, local: nLocal),
+                    color: color,
+                    params: params,
+                    joints: (bone, otherJoint, 1.0 - otherWeight, otherWeight),
+                    uv: uv
+                )
+            }
+        }
+        for latIndex in 0..<safeLat {
+            for lonIndex in 0..<safeLon {
+                let a = base + UInt32(latIndex * cols + lonIndex)
+                let b = base + UInt32(latIndex * cols + lonIndex + 1)
+                let c = base + UInt32((latIndex + 1) * cols + lonIndex + 1)
+                let d = base + UInt32((latIndex + 1) * cols + lonIndex)
+                let pa = vertices[Int(a)].position
+                let pb = vertices[Int(b)].position
+                let pc = vertices[Int(c)].position
+                let pd = vertices[Int(d)].position
+                let nA = vertices[Int(a)].normal
+                let n1 = simd_cross(pb - pa, pc - pa)
+                let n2 = simd_cross(pc - pa, pd - pa)
+                if simd_dot(n1 + n2, nA) >= 0 {
+                    indices.append(a); indices.append(b); indices.append(c)
+                    indices.append(a); indices.append(c); indices.append(d)
+                } else {
+                    indices.append(a); indices.append(c); indices.append(b)
+                    indices.append(a); indices.append(d); indices.append(c)
+                }
+            }
+        }
+    }
+
     mutating func build() {
         let hipW = arch.hipWidth
         let shoulderW = arch.shoulderWidth
@@ -347,36 +591,40 @@ private struct SkinMeshBuilder {
             latMin: -Float.pi * 0.5, latMax: Float.pi * 0.5, lonCount: 14, latCount: 6,
             color: arch.bottom, params: cloth, otherJoint: 1, otherWeight: 0.18
         )
-        // M27 natural torso: chest tapers into a narrower waist and then
-        // widens slightly at the hips. The shoulder line slopes down into the
-        // sleeves instead of sitting under two ball joints.
-        addTube(
-            bone: 1, length: 0.26, radiusTop: shoulderW * 0.72, radiusBottom: hipW * 0.82,
-            depthScale: depth / max(shoulderW, 0.05) * 0.86, sides: 14, rings: 6,
-            color: arch.top, params: cloth, otherJoint: 0, otherWeightTop: 0.0, otherWeightBottom: 0.08,
-            yOffset: 0.44
-        )
-        addTube(
-            bone: 1, length: 0.25, radiusTop: hipW * 0.80, radiusBottom: hipW * 0.96,
-            depthScale: depth / max(shoulderW, 0.05) * 0.88, sides: 14, rings: 5,
-            color: arch.top, params: cloth, otherJoint: 0, otherWeightTop: 0.05, otherWeightBottom: 0.34,
-            yOffset: 0.19
-        )
-        // Sloped trapezius and shoulder caps: smaller than M26 and tucked into
-        // the sleeve top so no sphere reads at the shoulder.
-        addEllipsoid(
-            bone: 1, center: SIMD3<Float>(0, 0.428, -0.004),
-            radii: SIMD3<Float>(shoulderW * 0.74, 0.046, depth * 0.72),
-            lonCount: 14, latCount: 4, color: arch.top, params: cloth,
-            otherJoint: 2, otherWeight: 0.10
-        )
-        for joint in [4, 7] {
-            addEllipsoid(
-                bone: joint, center: SIMD3<Float>(0, 0.018, 0),
-                radii: SIMD3<Float>(armR * 0.94, armR * 0.86, armR * 0.96),
-                lonCount: 10, latCount: 4, color: arch.top, params: cloth,
-                otherJoint: 1, otherWeight: 0.55
-            )
+        // M28: one continuous swept surface per side runs from the hip and
+        // waist up the torso side, slopes over the trapezius into the rounded
+        // shoulder, down the fitted sleeve, through the elbow and forearm to
+        // the wrist and palm base. No ball shoulder, ball elbow or torso tubes.
+        let armDrop = cosf(0.105)
+        let armReach = sinf(0.105)
+        let shoulderX: Float = 0.205
+        for side in [Float(1.0), Float(-1.0)] {
+            let armCenter: (Float) -> SIMD3<Float> = { d in
+                SIMD3<Float>(side * (shoulderX + armReach * d), 0.438 - armDrop * d, 0.0)
+            }
+            let rings: [M28Ring] = [
+                // Torso side: waist, ribs, chest, upper chest/trapezius.
+                M28Ring(center: SIMD3<Float>(side * hipW * 0.42, 0.02, 0), rx: hipW * 0.64, rz: depth * 0.94, color: arch.top, params: cloth, jointA: 1, jointB: 0, weightB: 0.25),
+                M28Ring(center: SIMD3<Float>(side * hipW * 0.42, 0.16, 0), rx: hipW * 0.60, rz: depth * 0.89, color: arch.top, params: cloth, jointA: 1, jointB: 0, weightB: 0.08),
+                M28Ring(center: SIMD3<Float>(side * shoulderW * 0.42, 0.29, 0), rx: shoulderW * 0.60, rz: depth * 0.84, color: arch.top, params: cloth, jointA: 1, jointB: 1, weightB: 0.0),
+                M28Ring(center: SIMD3<Float>(side * shoulderW * 0.46, 0.37, 0), rx: shoulderW * 0.57, rz: depth * 0.78, color: arch.top, params: cloth, jointA: 1, jointB: 1, weightB: 0.0),
+                M28Ring(center: SIMD3<Float>(side * shoulderW * 0.58, 0.405, 0), rx: shoulderW * 0.43, rz: depth * 0.56, color: arch.top, params: cloth, jointA: 1, jointB: 4, weightB: 0.10),
+                // Rounded shoulder cap and deltoid.
+                M28Ring(center: SIMD3<Float>(side * shoulderX, 0.438, 0), rx: armR * 1.18, rz: armR * 1.10, color: arch.top, params: cloth, jointA: 1, jointB: 4, weightB: 0.34),
+                M28Ring(center: armCenter(0.055), rx: armR * 1.19, rz: armR * 1.12, color: arch.top, params: cloth, jointA: 4, jointB: 1, weightB: 0.42),
+                // Fitted sleeve down the biceps and rolled hem.
+                M28Ring(center: armCenter(0.130), rx: armR * 1.09, rz: armR * 1.03, color: arch.top, params: cloth, jointA: 4, jointB: 1, weightB: 0.11),
+                M28Ring(center: armCenter(0.190), rx: armR * 1.03, rz: armR * 0.98, color: seamTop, params: cloth, jointA: 4, jointB: 4, weightB: 0.0),
+                // Bare arm: biceps, above elbow, elbow, forearm, wrist.
+                M28Ring(center: armCenter(0.205), rx: armR * 0.88, rz: armR * 0.86, color: arch.skin, params: skin, jointA: 4, jointB: 5, weightB: 0.06),
+                M28Ring(center: armCenter(0.268), rx: armR * 0.84, rz: armR * 0.82, color: arch.skin, params: skin, jointA: 4, jointB: 5, weightB: 0.34),
+                M28Ring(center: armCenter(0.296), rx: armR * 0.83, rz: armR * 0.82, color: arch.skin, params: skin, jointA: 4, jointB: 5, weightB: 0.50),
+                M28Ring(center: armCenter(0.340), rx: armR * 0.82, rz: armR * 0.78, color: arch.skin, params: skin, jointA: 5, jointB: 4, weightB: 0.22),
+                M28Ring(center: armCenter(0.430), rx: armR * 0.73, rz: armR * 0.69, color: arch.skin, params: skin, jointA: 5, jointB: 4, weightB: 0.04),
+                M28Ring(center: armCenter(0.532), rx: armR * 0.60, rz: armR * 0.56, color: arch.skin, params: skin, jointA: 5, jointB: 6, weightB: 0.30),
+                M28Ring(center: armCenter(0.558), rx: armR * 0.65, rz: armR * 0.70, color: arch.skin, params: skin, jointA: 6, jointB: 5, weightB: 0.20)
+            ]
+            addM28Limb(referenceJoint: 1, rings: rings, sides: 14)
         }
 
         // MARK: Neck and head
@@ -396,66 +644,15 @@ private struct SkinMeshBuilder {
             lonCount: 12, latCount: 3, color: arch.skin, params: skin,
             otherJoint: 1, otherWeight: 0.55
         )
-        // Head ellipsoid with face-atlas UVs on the front cap.
-        addEllipsoid(
+        // M28 sculpted single-surface head with a smooth brow ridge, eye
+        // sockets, nose bridge/tip, cheekbones, jaw, chin and lips. M26 face
+        // structure markers stay for source checks; the M28 atlas carries the
+        // clear eyes, lids, lashes, brows and skin-tone lips on the same UVs.
+        addM28Head(
             bone: 3, center: SIMD3<Float>(0, 0.085, 0.004),
             radii: SIMD3<Float>(0.095 * hs, 0.122 * hs, 0.104 * hs),
-            lonCount: 18, latCount: 12, color: arch.skin, params: skin,
-            otherJoint: 2, otherWeight: 0.10, faceUV: true, faceCell: arch.id
-        )
-        // Jaw and chin sit just under the head shell so they give a human
-        // profile without covering the face atlas with a second skin patch.
-        addEllipsoid(
-            bone: 3, center: SIMD3<Float>(0, 0.018, 0.006),
-            radii: SIMD3<Float>(0.062 * hs, 0.042 * hs, 0.060 * hs),
-            lonCount: 12, latCount: 6, color: arch.skin, params: skin,
-            otherJoint: 3, otherWeight: 0.0
-        )
-        // M27 neutral natural face geometry: soft brow plane (same skin
-        // tone, no dark bar), subtle nose bridge, small tip and wings, thin
-        // skin-tone lips and flat cheek planes. The 2x atlas supplies small
-        // almond eyes with iris and catchlight, soft brows and lip colour.
-        // M26 face structure markers stay for source checks.
-        addEllipsoid(
-            bone: 3, center: SIMD3<Float>(0, 0.130, 0.086 * hs),
-            radii: SIMD3<Float>(0.060 * hs, 0.008 * hs, 0.012 * hs),
-            lonCount: 12, latCount: 3, color: arch.skin * 0.985, params: skin
-        )
-        for side in [Float(1.0), Float(-1.0)] {
-            addEllipsoid(
-                bone: 3, center: SIMD3<Float>(side * 0.050 * hs, 0.074, 0.074 * hs),
-                radii: SIMD3<Float>(0.024 * hs, 0.020 * hs, 0.013 * hs),
-                lonCount: 6, latCount: 2, color: arch.skin * 1.01, params: skin
-            )
-        }
-        addEllipsoid(
-            bone: 3, center: SIMD3<Float>(0, 0.098, 0.097 * hs),
-            radii: SIMD3<Float>(0.009 * hs, 0.032 * hs, 0.013 * hs),
-            lonCount: 6, latCount: 2, color: arch.skin * 0.985, params: skin
-        )
-        addEllipsoid(
-            bone: 3, center: SIMD3<Float>(0, 0.066, 0.106 * hs),
-            radii: SIMD3<Float>(0.014 * hs, 0.012 * hs, 0.014 * hs),
-            lonCount: 6, latCount: 2, color: arch.skin * 1.015, params: skin
-        )
-        for side in [Float(1.0), Float(-1.0)] {
-            addEllipsoid(
-                bone: 3, center: SIMD3<Float>(side * 0.010 * hs, 0.061, 0.105 * hs),
-                radii: SIMD3<Float>(0.0055 * hs, 0.0045 * hs, 0.005 * hs),
-                lonCount: 6, latCount: 3, color: arch.skin * 0.72, params: skin
-            )
-        }
-        // Thin lips tinted from the skin tone, never thick painted bands.
-        let lipColor = arch.skin * 0.78 + SIMD3<Float>(0.11, 0.035, 0.025)
-        addEllipsoid(
-            bone: 3, center: SIMD3<Float>(0, 0.043, 0.098 * hs),
-            radii: SIMD3<Float>(0.022 * hs, 0.0038 * hs, 0.007 * hs),
-            lonCount: 10, latCount: 3, color: lipColor, params: skin
-        )
-        addEllipsoid(
-            bone: 3, center: SIMD3<Float>(0, 0.036, 0.0975 * hs),
-            radii: SIMD3<Float>(0.019 * hs, 0.0044 * hs, 0.007 * hs),
-            lonCount: 10, latCount: 3, color: lipColor * 1.04, params: skin
+            lonCount: 20, latCount: 14, color: arch.skin, params: skin,
+            otherJoint: 2, otherWeight: 0.10, faceCell: arch.id
         )
         // Ears with a softer inner fold.
         for side in [Float(1.0), Float(-1.0)] {
@@ -595,116 +792,48 @@ private struct SkinMeshBuilder {
             break
         }
 
-        // MARK: Arms
-        // M27: fitted sleeves follow the arm taper with a rolled hem at the
-        // biceps; no ball shoulder or ball elbow caps. Forearms taper to the
-        // wrist and hands have a thumb plus four separate fingers with two
-        // segments each and a relaxed inward curl.
-        for (upper, lower, hand) in [(4, 5, 6), (7, 8, 9)] {
-            // Upper sleeve starts inside the sloped shoulder and tapers down.
-            addTube(
-                bone: upper, length: 0.285, radiusTop: armR * 1.18, radiusBottom: armR * 0.92,
-                depthScale: 0.96, sides: 12, rings: 6, color: arch.top, params: cloth,
-                otherJoint: 1, otherWeightTop: 0.42, otherWeightBottom: 0.0,
-                yOffset: 0.055
-            )
-            // Fitted sleeve hem ring at mid upper arm.
-            addTube(
-                bone: upper, length: 0.028, radiusTop: armR * 0.98, radiusBottom: armR * 0.93,
-                depthScale: 0.96, sides: 12, rings: 2, color: seamTop, params: cloth,
-                otherJoint: upper, otherWeightTop: 0.0, otherWeightBottom: 0.0,
-                yOffset: -0.138
-            )
-            // Bare skin below the sleeve down to the elbow.
-            addTube(
-                bone: upper, length: 0.120, radiusTop: armR * 0.86, radiusBottom: armR * 0.80,
-                depthScale: 0.94, sides: 10, rings: 4, color: arch.skin, params: skin,
-                otherJoint: lower, otherWeightTop: 0.0, otherWeightBottom: 0.30,
-                yOffset: -0.170
-            )
-            // Soft elbow blend, tucked to the joint radius.
-            addEllipsoid(
-                bone: lower, center: SIMD3<Float>(0, 0.0, 0.0),
-                radii: SIMD3<Float>(armR * 0.86, armR * 0.86, armR * 0.86),
-                lonCount: 10, latCount: 4, color: arch.skin, params: skin,
-                otherJoint: upper, otherWeight: 0.45
-            )
-            // M26 forearm marker: tapered muscle swell near the elbow, slim
-            // wrist, no bulge.
-            addTube(
-                bone: lower, length: 0.255, radiusTop: armR * 0.86, radiusBottom: armR * 0.62,
-                depthScale: 0.92, sides: 10, rings: 6, color: arch.skin, params: skin,
-                otherJoint: upper, otherWeightTop: 0.40, otherWeightBottom: 0.0
-            )
-            addEllipsoid(
-                bone: lower, center: SIMD3<Float>(0, -0.070, 0.0),
-                radii: SIMD3<Float>(armR * 0.84, 0.070, armR * 0.78),
-                lonCount: 10, latCount: 4, color: arch.skin, params: skin,
-                otherJoint: upper, otherWeight: 0.20
-            )
-            // Wrist joint blends into the palm.
-            addEllipsoid(
-                bone: hand, center: SIMD3<Float>(0, 0.010, 0.0),
-                radii: SIMD3<Float>(armR * 0.64, 0.020, armR * 0.62),
-                lonCount: 8, latCount: 3, color: arch.skin, params: skin,
-                otherJoint: lower, otherWeight: 0.35
-            )
-            // M26 hand marker. M27 palm: flattened, slightly turned inward.
-            addEllipsoid(
-                bone: hand, center: SIMD3<Float>(0, -0.040, 0.0),
-                radii: SIMD3<Float>(armR * 0.64, 0.052, armR * 0.74),
-                lonCount: 10, latCount: 5, color: arch.skin, params: skin,
-                otherJoint: lower, otherWeight: 0.18
-            )
-            // Four fingers: base knuckle, middle phalanx and curled tip. The
-            // spread is along Z and the curl bends toward the palm (+X or -X).
-            let fingerSpread: [Float] = [-0.028, -0.0095, 0.0095, 0.028]
-            let fingerLengths: [Float] = [0.070, 0.082, 0.078, 0.066]
+        // MARK: Hands
+        // M28: the arm sweep already reaches the palm base. Each hand adds a
+        // flattened palm, four thicker tapered fingers in three phalanx rings
+        // with a relaxed inward curl, and a tapered two-segment thumb.
+        for hand in [6, 9] {
             let spreadScale = armR / 0.050
             let curlSign: Float = (hand == 6) ? 1.0 : -1.0
+            let thumbSide: Float = (hand == 6) ? -1.0 : 1.0
+            // M26 hand marker. Flattened palm with a slight inward turn.
+            addEllipsoid(
+                bone: hand, center: SIMD3<Float>(0, -0.042, 0.0),
+                radii: SIMD3<Float>(armR * 0.62, 0.056, armR * 0.76),
+                lonCount: 10, latCount: 5, color: arch.skin, params: skin,
+                otherJoint: 5, otherWeight: 0.16
+            )
+            // Four tapered fingers, each built as one small continuous limb.
+            let fingerSpread: [Float] = [-0.028, -0.0095, 0.0095, 0.028]
+            let fingerLengths: [Float] = [0.070, 0.082, 0.078, 0.066]
             for f in 0..<4 {
                 let z = fingerSpread[f] * spreadScale
                 let len = fingerLengths[f]
-                let baseY: Float = -0.078
-                addEllipsoid(
-                    bone: hand, center: SIMD3<Float>(0, baseY, z),
-                    radii: SIMD3<Float>(armR * 0.20, 0.022, armR * 0.19),
-                    lonCount: 5, latCount: 2, color: arch.skin * 0.99, params: skin,
-                    otherJoint: hand, otherWeight: 0.0
-                )
-                addEllipsoid(
-                    bone: hand, center: SIMD3<Float>(curlSign * armR * 0.08, baseY - len * 0.38, z),
-                    radii: SIMD3<Float>(armR * 0.19, len * 0.40, armR * 0.18),
-                    lonCount: 5, latCount: 2, color: arch.skin * 0.97, params: skin,
-                    otherJoint: hand, otherWeight: 0.0
-                )
-                addEllipsoid(
-                    bone: hand, center: SIMD3<Float>(curlSign * armR * 0.18, baseY - len * 0.80, z),
-                    radii: SIMD3<Float>(armR * 0.17, len * 0.26, armR * 0.16),
-                    lonCount: 5, latCount: 2, color: arch.skin * 0.95, params: skin,
-                    otherJoint: hand, otherWeight: 0.0
-                )
+                let baseY: Float = -0.080
+                let r0 = armR * 0.235
+                let fingerRings: [M28Ring] = [
+                    M28Ring(center: SIMD3<Float>(0, baseY + 0.010, z), rx: r0, rz: r0 * 0.95, color: arch.skin, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
+                    M28Ring(center: SIMD3<Float>(curlSign * armR * 0.035, baseY - len * 0.34, z), rx: r0 * 0.93, rz: r0 * 0.90, color: arch.skin, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
+                    M28Ring(center: SIMD3<Float>(curlSign * armR * 0.120, baseY - len * 0.70, z), rx: r0 * 0.82, rz: r0 * 0.80, color: arch.skin * 0.985, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
+                    M28Ring(center: SIMD3<Float>(curlSign * armR * 0.195, baseY - len * 0.94, z), rx: r0 * 0.64, rz: r0 * 0.62, color: arch.skin * 0.97, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
+                    M28Ring(center: SIMD3<Float>(curlSign * armR * 0.215, baseY - len * 1.00, z), rx: r0 * 0.22, rz: r0 * 0.22, color: arch.skin * 0.96, params: skin, jointA: hand, jointB: hand, weightB: 0.0)
+                ]
+                addM28Limb(referenceJoint: hand, rings: fingerRings, sides: 7)
             }
-            // Thumb: two segments angled forward from the palm base.
-            let thumbSide: Float = (hand == 6) ? -1.0 : 1.0
-            addEllipsoid(
-                bone: hand, center: SIMD3<Float>(thumbSide * armR * 0.42, -0.030, 0.020),
-                radii: SIMD3<Float>(armR * 0.28, 0.026, armR * 0.28),
-                lonCount: 8, latCount: 3, color: arch.skin, params: skin,
-                otherJoint: hand, otherWeight: 0.0
-            )
-            addEllipsoid(
-                bone: hand, center: SIMD3<Float>(thumbSide * armR * 0.56, -0.052, 0.044),
-                radii: SIMD3<Float>(armR * 0.23, 0.022, armR * 0.23),
-                lonCount: 8, latCount: 3, color: arch.skin * 0.97, params: skin,
-                otherJoint: hand, otherWeight: 0.0
-            )
-            addEllipsoid(
-                bone: hand, center: SIMD3<Float>(thumbSide * armR * 0.60, -0.070, 0.060),
-                radii: SIMD3<Float>(armR * 0.19, 0.018, armR * 0.19),
-                lonCount: 8, latCount: 3, color: arch.skin * 0.95, params: skin,
-                otherJoint: hand, otherWeight: 0.0
-            )
+            // Thumb: two tapered segments angled forward from the palm base.
+            let tr = armR * 0.30
+            let thumbRings: [M28Ring] = [
+                M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.36, -0.026, 0.018), rx: tr, rz: tr * 0.95, color: arch.skin, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
+                M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.50, -0.044, 0.036), rx: tr * 0.86, rz: tr * 0.82, color: arch.skin, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
+                M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.58, -0.060, 0.052), rx: tr * 0.74, rz: tr * 0.70, color: arch.skin * 0.985, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
+                M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.62, -0.074, 0.064), rx: tr * 0.50, rz: tr * 0.48, color: arch.skin * 0.97, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
+                M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.635, -0.079, 0.068), rx: tr * 0.18, rz: tr * 0.18, color: arch.skin * 0.96, params: skin, jointA: hand, jointB: hand, weightB: 0.0)
+            ]
+            addM28Limb(referenceJoint: hand, rings: thumbRings, sides: 8)
         }
 
         // MARK: Legs
@@ -780,18 +909,26 @@ private struct SkinMeshBuilder {
         // around the neck base, thin pocket and seam relief in the same cloth
         // tone, a flat placket seam, waist shaping and no lump buttons.
         addTube(
-            bone: 1, length: 0.050, radiusTop: 0.070, radiusBottom: 0.086,
-            depthScale: 0.86, sides: 16, rings: 3, color: arch.top * 0.90, params: cloth,
-            otherJoint: 2, otherWeightTop: 0.35, otherWeightBottom: 0.0,
-            yOffset: 0.468
+            bone: 1, length: 0.058, radiusTop: 0.072, radiusBottom: 0.092,
+            depthScale: 0.88, sides: 16, rings: 3, color: seamTop, params: cloth,
+            otherJoint: 2, otherWeightTop: 0.30, otherWeightBottom: 0.0,
+            yOffset: 0.474
         )
-        // Folded collar points follow the neck and sit flat on the chest.
+        // M28 folded shirt collar: a raised stand band and two rounded leaves
+        // with tips that sit on the upper chest on either side of the throat.
         for side in [Float(1.0), Float(-1.0)] {
             addEllipsoid(
-                bone: 1, center: SIMD3<Float>(side * 0.046, 0.432, depth * 0.66),
-                radii: SIMD3<Float>(0.032, 0.012, 0.006),
-                lonCount: 8, latCount: 2, color: arch.top * 0.86, params: cloth
+                bone: 1, center: SIMD3<Float>(side * 0.050, 0.434, depth * 0.74),
+                radii: SIMD3<Float>(0.042, 0.021, 0.011),
+                lonCount: 9, latCount: 3, color: arch.top * 0.90, params: cloth,
+                otherJoint: 2, otherWeight: 0.10
             )
+            addEllipsoid(
+                bone: 1, center: SIMD3<Float>(side * 0.036, 0.408, depth * 0.79),
+                radii: SIMD3<Float>(0.026, 0.014, 0.009),
+                lonCount: 8, latCount: 2, color: seamTop, params: cloth
+            )
+        }
             // M27: no raised chest pocket or lump buttons. The chest stays
             // clean apart from the flat placket seam below.
             // Hip pocket seam.

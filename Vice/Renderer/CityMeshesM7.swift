@@ -439,6 +439,71 @@ extension MeshBuilder {
         ], ringCount: sides, color: color, params: params)
     }
 
+    /// M28 round ribbed metal bin: tapered round body with vertical ribs, two
+    /// rolling bands and a domed lid, shared by the Tide Mart interior and
+    /// the pavement bin that replaces the old angular red boxes.
+    private mutating func addM28RoundBin(center: SIMD3<Float>, radius: Float, height: Float) {
+        let r = max(radius, 0.12)
+        let h = max(height, 0.35)
+        let x = center.x
+        let z = center.z
+        let y = center.y
+        let body = SIMD3<Float>(0.16, 0.21, 0.20)
+        let bodyParams = SIMD4<Float>(0.46, 0.54, 0.0, 0.0)
+        let rib = body * 1.20
+        let ribParams = SIMD4<Float>(0.52, 0.46, 0.0, 0.0)
+        let trim = SIMD3<Float>(0.34, 0.37, 0.39)
+        let trimParams = SIMD4<Float>(0.74, 0.36, 0.0, 0.0)
+        let dark = SIMD3<Float>(0.015, 0.016, 0.018)
+        let darkParams = SIMD4<Float>(0.10, 0.82, 0.0, 0.0)
+        // Tapered round body with a base foot and shoulder.
+        addYLoft([
+            YLoftSection(y: y, cx: x, cz: z, rx: r * 0.82, rz: r * 0.82, exponent: 1.0),
+            YLoftSection(y: y + h * 0.06, cx: x, cz: z, rx: r, rz: r, exponent: 1.0),
+            YLoftSection(y: y + h * 0.62, cx: x, cz: z, rx: r * 0.94, rz: r * 0.94, exponent: 1.0),
+            YLoftSection(y: y + h * 0.80, cx: x, cz: z, rx: r * 1.02, rz: r * 1.02, exponent: 1.0)
+        ], ringCount: 18, color: body, params: bodyParams)
+        // Vertical ribs around the body.
+        for k in 0..<12 {
+            let a = Float(k) * (2.0 * Float.pi / 12.0)
+            let n = SIMD3<Float>(cosf(a), 0.0, sinf(a))
+            addRoundedBox(
+                center: SIMD3<Float>(x + n.x * r * 0.97, y + h * 0.40, z + n.z * r * 0.97),
+                size: SIMD3<Float>(r * 0.14, h * 0.62, r * 0.16), roundness: 0.5,
+                color: rib, params: ribParams
+            )
+        }
+        // Rolling bands.
+        for bandT in [Float(0.20), Float(0.66)] {
+            let br = r * (bandT < 0.5 ? 1.03 : 1.00)
+            addYLoft([
+                YLoftSection(y: y + h * bandT - 0.025, cx: x, cz: z, rx: br, rz: br, exponent: 1.0),
+                YLoftSection(y: y + h * bandT + 0.025, cx: x, cz: z, rx: br, rz: br, exponent: 1.0)
+            ], ringCount: 18, color: trim, params: trimParams)
+        }
+        // Domed lid with a raised rim and a dark mouth slot.
+        addYLoft([
+            YLoftSection(y: y + h * 0.80, cx: x, cz: z, rx: r * 1.10, rz: r * 1.10, exponent: 1.0),
+            YLoftSection(y: y + h * 0.86, cx: x, cz: z, rx: r * 1.12, rz: r * 1.12, exponent: 1.0),
+            YLoftSection(y: y + h * 0.93, cx: x, cz: z, rx: r * 0.86, rz: r * 0.86, exponent: 1.0),
+            YLoftSection(y: y + h * 0.985, cx: x, cz: z, rx: r * 0.42, rz: r * 0.42, exponent: 1.0),
+            YLoftSection(y: y + h, cx: x, cz: z, rx: r * 0.16, rz: r * 0.16, exponent: 1.0)
+        ], ringCount: 18, color: trim * 1.06, params: trimParams)
+        addRoundedBox(
+            center: SIMD3<Float>(x, y + h * 0.965, z - r * 0.30),
+            size: SIMD3<Float>(r * 0.72, 0.055, r * 0.34), roundness: 0.6,
+            color: dark, params: darkParams
+        )
+        // Side lifting handles.
+        for sx in [Float(-1.0), Float(1.0)] {
+            addRoundedBox(
+                center: SIMD3<Float>(x + sx * r * 1.02, y + h * 0.70, z),
+                size: SIMD3<Float>(0.045, 0.14, r * 0.34), roundness: 0.55,
+                color: dark, params: darkParams
+            )
+        }
+    }
+
     private mutating func addM7ConvenienceStore() {
         let halfW = ShopCatalog.convenience.width * 0.5
         let height: Float = 3.42
@@ -603,25 +668,33 @@ extension MeshBuilder {
             let c = goods[(k + 2) % goods.count]
             addRoundedBox(center: SIMD3<Float>(-2.30, 1.26, -0.78 + Float(k) * 0.085), size: SIMD3<Float>(0.16, 0.08, 0.07), roundness: 0.35, color: c, params: whiteParams)
         }
-        // Front promo bin beside the counter.
-        addBox(center: SIMD3<Float>(-1.62, 0.54, -0.72), size: SIMD3<Float>(0.52, 0.72, 0.52), color: SIMD3<Float>(0.74, 0.20, 0.20), params: whiteParams)
-        addBox(center: SIMD3<Float>(-1.62, 0.80, -0.72), size: SIMD3<Float>(0.56, 0.08, 0.56), color: white, params: whiteParams)
+        // M28 round ribbed metal promo bin beside the counter (replaces the
+        // red angular box); a few goods sit on its domed lid edge.
+        addM28RoundBin(center: SIMD3<Float>(-1.62, 0.20, -0.72), radius: 0.27, height: 0.68)
         for (k, c) in [SIMD3<Float>(0.94, 0.78, 0.24), SIMD3<Float>(0.86, 0.36, 0.26), SIMD3<Float>(0.24, 0.58, 0.82)].enumerated() {
-            addRoundedBox(center: SIMD3<Float>(-1.76 + Float(k) * 0.15, 0.92, -0.76), size: SIMD3<Float>(0.13, 0.18, 0.12), roundness: 0.3, color: c, params: whiteParams)
+            addRoundedBox(center: SIMD3<Float>(-1.75 + Float(k) * 0.14, 0.50, -0.48), size: SIMD3<Float>(0.12, 0.17, 0.12), roundness: 0.3, color: c, params: whiteParams)
         }
 
-        // Front window framing: teal surround and two slim mullions, with no
-        // opaque pane so the interior stays visible. Slim glass edge strips
-        // at the corners catch the sky like a clean shop window.
-        addBox(center: SIMD3<Float>(-1.45, 2.58, fz - 0.03), size: SIMD3<Float>(3.36, 0.14, 0.14), color: teal, params: tealParams)
-        addBox(center: SIMD3<Float>(-1.45, 0.48, fz - 0.03), size: SIMD3<Float>(3.36, 0.16, 0.18), color: teal, params: tealParams)
+        // M28 Tide Mart window: slimmer teal surround and mullions, a clear
+        // interior view, and a flag-29 glass pane that the opaque pass
+        // discards and the additive overlay pass draws as subtle fresnel
+        // reflection, so the shop interior stays fully visible.
+        addBox(center: SIMD3<Float>(-1.45, 2.56, fz - 0.03), size: SIMD3<Float>(3.34, 0.10, 0.11), color: teal, params: tealParams)
+        addBox(center: SIMD3<Float>(-1.45, 0.49, fz - 0.03), size: SIMD3<Float>(3.34, 0.10, 0.14), color: teal, params: tealParams)
         for sx in [Float(-3.09), Float(0.19), Float(-1.90), Float(-0.85)] {
-            addBox(center: SIMD3<Float>(sx, 1.54, fz - 0.03), size: SIMD3<Float>(0.11, 2.02, 0.12), color: teal, params: tealParams)
+            addBox(center: SIMD3<Float>(sx, 1.53, fz - 0.03), size: SIMD3<Float>(0.074, 2.00, 0.10), color: teal, params: tealParams)
         }
-        // Thin glass edge glints along the window frame inside the opening.
-        addBox(center: SIMD3<Float>(-2.98, 1.54, fz - 0.09), size: SIMD3<Float>(0.05, 1.94, 0.025), color: glass, params: glassParams)
-        addBox(center: SIMD3<Float>(0.08, 1.54, fz - 0.09), size: SIMD3<Float>(0.05, 1.94, 0.025), color: glass, params: glassParams)
-        addBox(center: SIMD3<Float>(-1.45, 2.48, fz - 0.09), size: SIMD3<Float>(3.10, 0.045, 0.025), color: glass, params: glassParams)
+        // Painted sill below the glass and slim centre glazing bar.
+        addBox(center: SIMD3<Float>(-1.45, 0.555, fz - 0.065), size: SIMD3<Float>(3.14, 0.045, 0.13), color: steel, params: steelParams)
+        addBox(center: SIMD3<Float>(-1.45, 1.54, fz - 0.040), size: SIMD3<Float>(3.10, 0.035, 0.055), color: teal * 0.88, params: tealParams)
+        // M28 glass pane (flag 29): additive overlay only.
+        let paneColor = SIMD3<Float>(0.42, 0.58, 0.64)
+        let paneParams = SIMD4<Float>(0.0, 0.08, 0.50, 29.0)
+        addQuad(
+            SIMD3<Float>(0.14, 0.56, fz - 0.072), SIMD3<Float>(-3.05, 0.56, fz - 0.072),
+            SIMD3<Float>(-3.05, 2.51, fz - 0.072), SIMD3<Float>(0.14, 2.51, fz - 0.072),
+            normal: SIMD3<Float>(0.0, 0.0, -1.0), color: paneColor, params: paneParams
+        )
         // Hanging OPEN sign in the window: smaller box and restrained glow so
         // it stays readable instead of clipping to a white rectangle.
         addRoundedBox(
@@ -647,21 +720,28 @@ extension MeshBuilder {
         let leafX = along
         let leafY = SIMD3<Float>(0.0, 1.0, 0.0)
         let leafZ = simd_cross(leafX, leafY)
-        addOrientedBox(center: leafCenter, axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.57, halfY: 1.10, halfZ: 0.022, color: glass, params: glassParams)
-        addOrientedBox(center: leafCenter + SIMD3<Float>(0, 1.13, 0), axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.59, halfY: 0.045, halfZ: 0.036, color: teal, params: tealParams)
-        addOrientedBox(center: leafCenter - SIMD3<Float>(0, 1.13, 0), axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.59, halfY: 0.06, halfZ: 0.036, color: teal, params: tealParams)
-        for s in [Float(-0.56), Float(0.56)] {
-            addOrientedBox(center: leafCenter + leafX * s, axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.035, halfY: 1.14, halfZ: 0.036, color: teal, params: tealParams)
+        // M28 door leaf: slim teal frame and a flag-29 glass pane drawn in the
+        // additive overlay pass for subtle fresnel reflection.
+        let doorGlassParams = SIMD4<Float>(0.0, 0.08, 0.46, 29.0)
+        addOrientedBox(center: leafCenter, axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.54, halfY: 1.08, halfZ: 0.012, color: paneColor, params: doorGlassParams)
+        addOrientedBox(center: leafCenter + SIMD3<Float>(0, 1.10, 0), axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.57, halfY: 0.032, halfZ: 0.030, color: teal, params: tealParams)
+        addOrientedBox(center: leafCenter - SIMD3<Float>(0, 1.10, 0), axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.57, halfY: 0.050, halfZ: 0.030, color: teal, params: tealParams)
+        for s in [Float(-0.54), Float(0.54)] {
+            addOrientedBox(center: leafCenter + leafX * s, axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.026, halfY: 1.11, halfZ: 0.030, color: teal, params: tealParams)
         }
-        addOrientedBox(center: leafCenter - leafY * 0.10, axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.55, halfY: 0.03, halfZ: 0.032, color: teal, params: tealParams)
-        let handleCenter = leafCenter + leafX * 0.44 - leafY * 0.05 - leafZ * 0.075
-        addOrientedBox(center: handleCenter, axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.022, halfY: 0.32, halfZ: 0.040, color: steel, params: steelParams)
-        // Door casing on the front face around the opening.
-        addBox(center: SIMD3<Float>(1.85, 2.57, fz - 0.03), size: SIMD3<Float>(1.42, 0.14, 0.14), color: teal, params: tealParams)
-        for sx in [Float(1.14), Float(2.56)] {
-            addBox(center: SIMD3<Float>(sx, 1.45, fz - 0.03), size: SIMD3<Float>(0.13, 2.40, 0.14), color: teal, params: tealParams)
+        addOrientedBox(center: leafCenter - leafY * 0.10, axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.52, halfY: 0.022, halfZ: 0.026, color: teal, params: tealParams)
+        // Clear steel pull handle on the street side with two standoffs.
+        let handleCenter = leafCenter + leafX * 0.41 - leafY * 0.04 - leafZ * 0.115
+        addOrientedBox(center: handleCenter, axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.022, halfY: 0.26, halfZ: 0.028, color: SIMD3<Float>(0.62, 0.66, 0.70), params: steelParams)
+        for hy in [Float(-0.20), Float(0.20)] {
+            addOrientedBox(center: leafCenter + leafX * 0.41 + leafY * (hy - 0.04) - leafZ * 0.065, axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.020, halfY: 0.022, halfZ: 0.050, color: steel, params: steelParams)
         }
-        addBox(center: SIMD3<Float>(1.85, 0.27, fz - 0.10), size: SIMD3<Float>(1.30, 0.10, 0.08), color: steel, params: steelParams)
+        // Door casing on the front face: slim teal jambs and a steel kick plate.
+        addBox(center: SIMD3<Float>(1.85, 2.57, fz - 0.03), size: SIMD3<Float>(1.40, 0.10, 0.11), color: teal, params: tealParams)
+        for sx in [Float(1.16), Float(2.54)] {
+            addBox(center: SIMD3<Float>(sx, 1.45, fz - 0.03), size: SIMD3<Float>(0.080, 2.38, 0.11), color: teal, params: tealParams)
+        }
+        addBox(center: SIMD3<Float>(1.85, 0.27, fz - 0.10), size: SIMD3<Float>(1.28, 0.085, 0.075), color: steel, params: steelParams)
         // Nose plate and trim strip under the window.
         addBox(center: SIMD3<Float>(-1.45, 0.34, fz - 0.09), size: SIMD3<Float>(3.24, 0.11, 0.06), color: teal, params: tealParams)
 
@@ -693,17 +773,9 @@ extension MeshBuilder {
             color: SIMD3<Float>(1.0, 0.34, 0.62), params: SIMD4<Float>(0.0, 0.3, 1.2, 3.0)
         )
 
-        // Red ice box on the pavement beside the door.
-        addRoundedBox(
-            center: SIMD3<Float>(-3.02, 0.62, fz - 0.38),
-            size: SIMD3<Float>(0.62, 0.92, 0.52), roundness: 0.3,
-            color: SIMD3<Float>(0.74, 0.12, 0.12), params: whiteParams
-        )
-        addRoundedBox(
-            center: SIMD3<Float>(-3.02, 1.11, fz - 0.38),
-            size: SIMD3<Float>(0.66, 0.10, 0.56), roundness: 0.35,
-            color: white, params: whiteParams
-        )
+        // M28 round ribbed metal bin on the pavement beside the window
+        // (replaces the old angular red ice box).
+        addM28RoundBin(center: SIMD3<Float>(-3.02, 0.20, fz - 0.46), radius: 0.31, height: 0.86)
     }
 
     private mutating func addM7HardwareStore() {

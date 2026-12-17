@@ -1,0 +1,38 @@
+{
+  "assets": [
+    "M28FaceAtlasHigh",
+    "M28FaceAtlasLow",
+    "M28ClothAtlasHigh",
+    "M28ClothAtlasLow"
+  ],
+  "containsForbiddenBrand": false,
+  "forbiddenBrands": [
+    "Nike",
+    "Adidas",
+    "Coca-Cola",
+    "Pepsi",
+    "McDonald's",
+    "Starbucks",
+    "Ferrari",
+    "Lamborghini",
+    "Porsche",
+    "BMW",
+    "Mercedes",
+    "Apple",
+    "Samsung",
+    "Sony",
+    "Netflix",
+    "Disney",
+    "Miami Vice"
+  ],
+  "originalNames": [
+    "Marisol",
+    "Vice",
+    "Luna Boutique",
+    "Tide Mart",
+    "Palms Hardware",
+    "Marisol Garage"
+  ],
+  "prompt": "Original M28 sculpted face and cloth atlases: eight natural human faces for the Marisol pedestrians with a brow ridge, recessed eye sockets, nose bridge and tip, cheekbones, jaw and chin shading, clear sclera, iris, pupil and catchlight, upper lid and lashes, soft thin brows, lips near skin tone and no pale cheek patches. Layered hair strands, woven cloth, skin pores and leather grain. No real brands, logos or characters.",
+  "source": "Procedural Pillow drawing in Tools/generate_m28_assets.py"
+}

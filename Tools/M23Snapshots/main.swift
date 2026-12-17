@@ -4,8 +4,10 @@ import Metal
 import MetalKit
 import simd
 
-// M26 offscreen snapshot harness. Renders the 167-shot M27SnapshotCatalog
-// (M26: M26SnapshotCatalog / M26SnapshotCatalog.shots; M26Version.marketing / M26Version.build).
+// M27 history marker: M27SnapshotCatalog, M27Version.marketing, M27Version.build, Render the 172.
+// M28 offscreen snapshot harness. Renders the 174-shot M28SnapshotCatalog
+// (M27 history marker: M28SnapshotCatalog, M28Version.marketing,
+// M28Version.build, Render the 172; M26: M26SnapshotCatalog).
 // through the same passes the iPhone app runs: cascaded shadows, M23 sky
 // environment capture, HDR scene with the real M21/M22/M23 textures, SSR or
 // cubemap reflections with denoise, SSAO + blur, bloom chain, auto exposure
@@ -360,12 +362,13 @@ final class M23SnapshotRenderer {
         self.m22Low = try loadPNG("Vice/M22Assets/source", M22AssetCatalog.propsAtlasName(for: .low), srgb: true, mips: true)
         self.m25SignHigh = try loadPNG("Vice/M25Assets/source", M25MaterialRules.signAtlasName(for: .high), srgb: true, mips: true)
         self.m25SignLow = try loadPNG("Vice/M25Assets/source", M25MaterialRules.signAtlasName(for: .low), srgb: true, mips: true)
-        // M27 face and 2x cloth atlases. Legacy M26 history marker:
-        // Vice/M26Assets/source and M26MaterialRules.faceAtlasName(for:).
-        self.m25FaceHigh = try loadPNG("Vice/M27Assets/source", M27MaterialRules.faceAtlasName(for: .high), srgb: true, mips: true)
-        self.m25FaceLow = try loadPNG("Vice/M27Assets/source", M27MaterialRules.faceAtlasName(for: .low), srgb: true, mips: true)
-        self.m27ClothHigh = try loadPNG("Vice/M27Assets/source", M27MaterialRules.clothAtlasName(for: .high), srgb: true, mips: true)
-        self.m27ClothLow = try loadPNG("Vice/M27Assets/source", M27MaterialRules.clothAtlasName(for: .low), srgb: true, mips: true)
+        // M28 sculpted face and layered cloth atlases. History markers:
+        // M27MaterialRules.faceAtlasName / clothAtlasName in "Vice/M27Assets/source";
+        // M26MaterialRules.faceAtlasName in "Vice/M26Assets/source".
+        self.m25FaceHigh = try loadPNG("Vice/M28Assets/source", M28MaterialRules.faceAtlasName(for: .high), srgb: true, mips: true)
+        self.m25FaceLow = try loadPNG("Vice/M28Assets/source", M28MaterialRules.faceAtlasName(for: .low), srgb: true, mips: true)
+        self.m27ClothHigh = try loadPNG("Vice/M28Assets/source", M28MaterialRules.clothAtlasName(for: .high), srgb: true, mips: true)
+        self.m27ClothLow = try loadPNG("Vice/M28Assets/source", M28MaterialRules.clothAtlasName(for: .low), srgb: true, mips: true)
 
         func makeMesh(_ data: MeshData) -> HarnessMesh? {
             guard !data.vertices.isEmpty, !data.indices.isEmpty else { return nil }
@@ -600,7 +603,7 @@ final class M23SnapshotRenderer {
             grouped[M14PropKind.contactShadow.prototypeIndex, default: []].append(shadowMatrix)
             let bodyHalfW = def.halfWidth * 0.86
             let wheelWidth: Float = def.isMotorcycle ? 0.15 : ((kind == .pickup || kind == .van || kind == .buggy) ? 0.30 : 0.24)
-            let wheelX = def.isMotorcycle ? 0.0 : bodyHalfW + 0.10 - wheelWidth * 0.5
+            let wheelX = def.isMotorcycle ? 0.0 : bodyHalfW - 0.02 - wheelWidth * 0.5
             let axleZ = def.wheelbase * 0.5
             if def.isMotorcycle {
                 for sz in [Float(-1.0), Float(1.0)] {
@@ -644,12 +647,13 @@ final class M23SnapshotRenderer {
         var tints: [SIMD4<Float>] = []
         var pedStyles: [Int] = []
         let styleCount = max(skinnedMeshes.count, 1)
-        // M27: solve each pedestrian with a natural idle pose (relaxed arms,
-        // weight shift, look direction) and upload the real skinned bone
-        // palette instead of the frozen A-pose identity.
+        // M28: solve each pedestrian with a varied natural idle pose (arm
+        // bend, wrist relax, foot placement, hip shift, head turn) and upload
+        // the real skinned bone palette. M27 history marker:
+        // M27IdleRules.animation(seed:index:) was the previous stance.
         for (pedIndex, ped) in shot.peds.enumerated() {
             let seed = Float(ped.style) * 0.37 + 0.19
-            let anim = M27IdleRules.animation(seed: seed, index: pedIndex)
+            let anim = M28IdleRules.animation(seed: seed, index: pedIndex)
             let pose = CharacterRig.solve(
                 animation: anim,
                 basePosition: SIMD3<Float>(ped.x, ped.y, ped.z),
@@ -732,6 +736,14 @@ final class M23SnapshotRenderer {
         scenePass.depthAttachment.loadAction = .clear
         scenePass.depthAttachment.storeAction = .store
         scenePass.depthAttachment.clearDepth = 1.0
+        // M28: nearest lamp pools drive the shared warm lamp fill buffer.
+        var m28LampMatrices: [simd_float4x4] = []
+        for (proto, matrices) in grouped where CityProto.isLightPool(proto) {
+            m28LampMatrices.append(contentsOf: matrices)
+        }
+        var m28Lamps = M28LampRules.nearest(from: m28LampMatrices, to: eye, nightFactor: night)
+        var m28LampOverlay = m28Lamps
+        m28LampOverlay.params.w = 1.0
         guard let scene = commandBuffer.makeRenderCommandEncoder(descriptor: scenePass) else {
             throw RendererError.targetAllocationFailed("scene encoder")
         }
@@ -749,6 +761,7 @@ final class M23SnapshotRenderer {
         scene.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
         scene.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
         scene.setFragmentBytes(&m23, length: MemoryLayout<M23Uniforms>.stride, index: 1)
+        scene.setFragmentBytes(&m28Lamps, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
         let fallbackShadow = shadowTextures[cascadeCount - 1]
         for index in 0..<3 {
             scene.setFragmentTexture(index < cascadeCount ? shadowTextures[index] : fallbackShadow, index: index)
@@ -803,9 +816,18 @@ final class M23SnapshotRenderer {
         }
 
         // M27 additive lamp pool pass: after all opaque city, skinned and
-        // character instances, with depth test and no depth write.
+        // character instances, with depth test and no depth write. M28 also
+        // re-draws the storefront prototypes here so flag-29 Tide Mart glass
+        // panes add subtle fresnel reflection over the visible interior.
+        func isM28OverlayProto(_ proto: Int) -> Bool {
+            CityProto.isLightPool(proto)
+                || proto == CityProto.storeConvenience
+                || proto == CityProto.storeHardware
+                || proto == CityProto.storeClothing
+                || proto == CityProto.storeGarage
+        }
         var poolMatricesList: [(Int, [simd_float4x4])] = []
-        for (proto, matrices) in grouped where CityProto.isLightPool(proto) {
+        for (proto, matrices) in grouped where isM28OverlayProto(proto) {
             poolMatricesList.append((proto, matrices))
         }
         if !poolMatricesList.isEmpty {
@@ -813,6 +835,7 @@ final class M23SnapshotRenderer {
             scene.setRenderPipelineState(poolPipeline)
             scene.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
             scene.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
+            scene.setFragmentBytes(&m28LampOverlay, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
             for (proto, matrices) in poolMatricesList {
                 guard proto >= 0, proto < prototypeMeshes.count, let mesh = prototypeMeshes[proto] else { continue }
                 guard let buffer = device.makeBuffer(bytes: matrices, length: MemoryLayout<simd_float4x4>.stride * matrices.count, options: .storageModeShared) else { continue }
@@ -820,6 +843,7 @@ final class M23SnapshotRenderer {
                 scene.setVertexBuffer(buffer, offset: 0, index: 1)
                 scene.drawIndexedPrimitives(type: .triangle, indexCount: mesh.indexCount, indexType: .uint32, indexBuffer: mesh.indexBuffer, indexBufferOffset: 0, instanceCount: matrices.count)
             }
+            scene.setFragmentBytes(&m28Lamps, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
             scene.setDepthStencilState(meshDepthState)
             scene.setRenderPipelineState(meshPipeline)
         }
@@ -1148,7 +1172,7 @@ func main() {
     var metallibPath = "/tmp/Shaders.metallib"
     var outDir = "/tmp/m23-shots"
     var probe = false
-    var limit = M27SnapshotCatalog.shotCount
+    var limit = M28SnapshotCatalog.shotCount
     var only: String? = nil
     var qualityOverride: GraphicsQuality? = nil
     var args = CommandLine.arguments.dropFirst()
@@ -1182,9 +1206,9 @@ func main() {
         try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
         let renderer = try M23SnapshotRenderer(
             device: device, library: library, root: root,
-            width: M27SnapshotCatalog.width, height: M27SnapshotCatalog.height
+            width: M28SnapshotCatalog.width, height: M28SnapshotCatalog.height
         )
-        var shots = M27SnapshotCatalog.shots
+        var shots = M28SnapshotCatalog.shots
         if let only = only {
             shots = shots.filter { $0.id.contains(only) }
         }
@@ -1196,7 +1220,7 @@ func main() {
             if shot.debugView == 8 {
                 let lowBytes = try renderer.render(shot: shot, quality: .low, debugView: 0, elapsed: elapsed)
                 let highBytes = try renderer.render(shot: shot, quality: .high, debugView: 0, elapsed: elapsed)
-                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M27SnapshotCatalog.width, height: M27SnapshotCatalog.height)
+                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M28SnapshotCatalog.width, height: M28SnapshotCatalog.height)
             } else {
                 let quality = qualityOverride ?? (shot.quality == "low" ? .low : .high)
                 bytes = try renderer.render(shot: shot, quality: quality, debugView: shot.debugView, elapsed: elapsed)
@@ -1211,7 +1235,7 @@ func main() {
                 print("M23Snapshots: probe stats alpha>0 \(stats.alphaNonZero)/\(stats.pixels), rgb>0 \(stats.rgbNonZero)/\(stats.pixels), meanRGB \(stats.meanRGB), meanAlpha \(stats.meanAlpha)")
             }
             let url = outURL.appendingPathComponent(shot.id + ".png")
-            try writePNG(bytes, width: M27SnapshotCatalog.width, height: M27SnapshotCatalog.height, to: url)
+            try writePNG(bytes, width: M28SnapshotCatalog.width, height: M28SnapshotCatalog.height, to: url)
             manifest.append([
                 "index": shot.index,
                 "id": shot.id,
@@ -1235,10 +1259,10 @@ func main() {
             }
         }
         let manifestData = try JSONSerialization.data(withJSONObject: [
-            "version": M27Version.marketing,
-            "build": M27Version.build,
-            "width": M27SnapshotCatalog.width,
-            "height": M27SnapshotCatalog.height,
+            "version": M28Version.marketing,
+            "build": M28Version.build,
+            "width": M28SnapshotCatalog.width,
+            "height": M28SnapshotCatalog.height,
             "count": manifest.count,
             "shots": manifest
         ], options: [.prettyPrinted, .sortedKeys])

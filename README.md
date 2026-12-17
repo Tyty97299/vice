@@ -8,9 +8,10 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.17.0 (build 29) — M27 Realism Pass
+## Status: v1.18.0 (build 30) — M28 Quality Pass
 
-Vice 1.17.0 is the current release. It builds on v1.16.0 (M26 realism pass),
+Vice 1.18.0 is the current release. It builds on v1.17.0 (M27 realism pass),
+v1.16.0 (M26 realism pass),
 v1.15.0 (M25 visual polish
 pass), v1.14.0 (M24 visual
 fidelity pass), v1.13.0 (M23 full PBR,
@@ -21,6 +22,50 @@ sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16 animation and
 street life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14
 look pass), v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13
 combat, firearms and consequences), and keeps every earlier feature.
+
+### M28 update
+
+- **Quality pass**: `M28Core.swift` adds `M28Version` (1.18.0, build 30),
+  `M28ReleaseRules`, `M28MaterialRules`, `M28ShoreRules`, `M28LightingRules`,
+  `M28LampRules`, `M28IdleRules`, `M28SnapshotCatalog` (174 shots) and
+  `M28ChangelogRules`. Every fix lives in shared shaders, renderer, character
+  builder, city meshes and M28 assets; the harness renders the same passes.
+- **Characters**: one continuous swept torso-to-shoulder-to-arm surface per
+  side with sloped shoulders, rounded deltoids, fitted sleeves and taper to
+  the wrist; varied per-NPC idle poses (arm bend, wrist relax, foot forward,
+  hip shift, torso and head turn); sculpted single-surface head with brow
+  ridge, eye sockets, nose, cheekbones, jaw/chin and ears; clear eyes, upper
+  lids, lashes, soft thin brows and skin-tone lips from the redrawn M28 face
+  atlas (`Vice/M28Assets`, `M28FaceAtlasHigh` 2048x1024, `M28FaceAtlasLow`
+  1024x512, `M28ClothAtlasHigh` 1024x1024, `M28ClothAtlasLow` 512x512); rounded neck and
+  real folded collar; sharper layered hair; thicker tapered fingers.
+- **Cars**: circular wheel wells cut visually into the body with a deep dark
+  inner well, painted rolled lip and tyres seated inside the bodywork;
+  smoother sedan, coupe and SUV/pickup bodies with curved shoulder/beltline,
+  glasshouse with A/B/C pillars, bumpers, grille, lenses, mirrors, handles,
+  center caps, creases and clearcoat.
+- **Shoreline and skyline**: curved shared waterline in geometry and shader,
+  smooth band-free sand (no world-atlas stripes), thin lacy foam edge, damp
+  sand, calmer mid-water glint, stronger distance haze and 20 varied skyline
+  silhouettes with dimmer, sparser windows.
+- **Night**: softer, floored night shadows (no hard diagonal wedges), higher
+  ambient, wider warm additive pools and a shared lamp-fill buffer that lights
+  people and surfaces near lamps in both app and harness.
+- **Tide Mart**: subtle additive glass pane pass on the front window and door
+  leaf, slim mullions and frames, clear door handle, finished daytime front,
+  and a round ribbed metal bin with a domed lid in place of both red boxes.
+- **Sidewalk**: warm grey concrete with slab joints, stains, patches and
+  aggregate instead of pale white paving.
+- **Snapshot catalog**: 174 offscreen Metal pictures (1280x720): the first 172
+  M27 shots unchanged under `m28_` ids plus 2 close-ups (character head and
+  shoulders at 1.2 m, shoreline foam at ground level). CI builds the contact
+  sheet and publishes `Vice_v1.18.0_screenshots.zip`.
+- **Changelog and release**: `CHANGELOG.md` logs every v1.18.0 CI run and fix.
+  `M28Version` defines 1.18.0 build 30; the workflow packages
+  `Vice_v1.18.0.ipa` and `Vice_v1.18.0_screenshots.zip` under tag `v1.18.0`.
+- **Self-test and CI**: M28 checks cover version, 174-shot catalog, first 172
+  shot definitions, pair parity, M28 assets and hashes, shared-code guards and
+  docs (77 Swift files).
 
 ### M27 update
 
@@ -59,21 +104,21 @@ combat, firearms and consequences), and keeps every earlier feature.
 - **Shoreline and ground**: wavy waterline, eased foam bands, calmer water
   normals, smooth band-free sand with a glossy wet-sand band, and warm grey
   concrete sidewalks and promenade.
-- **Snapshot catalog**: 172 offscreen Metal pictures (1280x720): the first
+- **Snapshot catalog**: 174 offscreen Metal pictures (1280x720): the first
   167 M26 shots unchanged under `m27_` ids, 3 new close-ups (natural crowd
   3 m, Tide Mart interior 2 m, night sidewalk pool check) and a separate
   daytime downtown Low/High pair. CI builds a contact sheet and publishes
-  `Vice_v1.17.0_screenshots.zip`.
+  `Vice_v1.18.0_screenshots.zip`.
 - **Changelog and release**: `CHANGELOG.md` logs every v1.17.0 CI run and fix.
   `Tools/check_changelog.py` gates the workflow. `M27Version` defines version
   1.17.0 build 29; the workflow checks Info.plist, packages
-  `Vice_v1.17.0.ipa` and `Vice_v1.17.0_screenshots.zip`, and publishes both
+  `Vice_v1.18.0.ipa` and `Vice_v1.18.0_screenshots.zip`, and publishes both
   under tag `v1.17.0`.
 - **Self-test and CI**: new M27 checks cover version and release rules, M27
   assets and hashes, material, lighting and idle rules, the 172-shot catalog,
   shared character, shader, mesh, renderer and harness hooks, project,
   workflow, README, engine map and changelog, plus every earlier check
-  (76 Swift files).
+  (77 Swift files).
 
 ### M26 update
 

@@ -50,6 +50,15 @@ struct FrameUniforms {
     float4 postParams;      // M9 x film grain, y motion blur, z vignette, w reflection strength
 };
 
+// M28 warm lamp fill. Lockstep with M28LampUniforms in M28Core.swift (272
+// bytes): 8 nearest lamp pool positions/colors and params = (count, radius,
+// strength, passMode: 0 opaque, 1 additive overlay pass).
+struct M28LampUniforms {
+    float4 positions[8];
+    float4 colors[8];
+    float4 params;
+};
+
 struct SSAOUniforms {
     float4x4 view;
     float4x4 projection;
@@ -657,7 +666,9 @@ static ShadowSample sampleShadowCascades(constant FrameUniforms &frame,
 
     float slopeBias = frame.shadowParams.x * (1.0 + (1.0 - NdotL) * 2.5);
     float compareDepth = ndc.z - slopeBias;
-    float pcfStep = invResolution * frame.shadowParams.z;
+    // M28: widen the 3x3 PCF footprint at night so shadows stay soft.
+    float m28NightSoft = smoothstep(0.12, 0.55, saturate(frame.cycleParams.x));
+    float pcfStep = invResolution * frame.shadowParams.z * (1.0 + 1.35 * m28NightSoft);
 
     constexpr sampler shadowSampler(coord::normalized,
                                     filter::linear,
@@ -759,6 +770,7 @@ static M23Frame m23CotangentFrame(float3 normal, float3 worldPos, float2 uv) {
 fragment SceneOut meshFragment(MeshOut in [[stage_in]],
                                constant FrameUniforms &frame [[buffer(0)]],
                                constant M23Uniforms &m23 [[buffer(1)]],
+                               constant M28LampUniforms &m28Lamps [[buffer(2)]],
                              depth2d<float, access::sample> shadow0 [[texture(0)]],
                              depth2d<float, access::sample> shadow1 [[texture(1)]],
                              depth2d<float, access::sample> shadow2 [[texture(2)]],
@@ -809,31 +821,64 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float m21Golden = exp(-pow((frame.cycleParams.z - 0.16) / 0.20, 2.0));
     float m21Night = saturate(frame.cycleParams.x);
 
+    // M28 additive overlay pass (passMode 1) draws only flag-29 glass panes
+    // and flag-25 pools; everything else in a re-drawn store prototype is
+    // discarded so the opaque interior is never added twice.
+    float m28PassMode = m28Lamps.params.w;
+    if (m28PassMode > 0.5) {
+        if (!(materialFlag > 28.5 && materialFlag < 29.5) && !(materialFlag > 24.5 && materialFlag < 25.5)) {
+            discard_fragment();
+        }
+    }
+
+    // M28 Tide Mart glass panes (flag 29): discarded in the opaque pass so
+    // the shop interior stays visible; the additive overlay pass adds a
+    // subtle fresnel reflection of the sky and key light only.
+    if (materialFlag > 28.5 && materialFlag < 29.5) {
+        if (m28PassMode < 0.5) {
+            discard_fragment();
+        }
+        float paneFresnel = pow(saturate(1.0 - NdotV), 3.2);
+        float3 paneTint = float3(0.58, 0.74, 0.80);
+        constexpr sampler m28PaneSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
+        float3 paneEnv = m23Environment.sample(m28PaneSampler, reflect(-viewDir, normal), level(1.0)).rgb;
+        float3 paneLit = paneEnv * (0.04 + 0.22 * paneFresnel) * 0.62;
+        paneLit += mix(float3(0.58, 0.74, 0.80), baseColor, 0.35) * paneFresnel * 0.20;
+        float3 paneSun = reflect(-viewDir, normal);
+        paneLit += frame.keyLightColor.rgb * pow(saturate(dot(paneSun, normalize(frame.keyLightDirection.xyz))), 32.0) * 0.22 * (1.0 - 0.6 * night);
+        paneLit += paneTint * 0.018 + float3(0.02, 0.03, 0.04) * night * paneFresnel;
+        SceneOut paneOut;
+        paneOut.color = float4(max(paneLit, float3(0.0)), 0.0);
+        paneOut.indirect = float4(0.0);
+        paneOut.mask = float4(0.0);
+        return paneOut;
+    }
+
     // M25 soft light pools (flag 25): one radial quad, discarded in daylight.
     if (materialFlag > 24.5 && materialFlag < 25.5) {
         // M27 additive pool pass: the pool prototype is drawn after the opaque
         // city with additive blending, so the fragment outputs pure light.
-        // The falloff pow(1 - r, 2.8) eases to exactly zero at r = 1 and the
-        // fragment is discarded beyond the radius; there is no dark quad and
-        // no hard ellipse edge. Warm lamp tint with a soft hot core.
+        // M28: wider pool (UV scale 0.78) with a gentler edge power 2.1 and
+        // stronger warm output; old core was pow(saturate(1.0 - poolR), 2.8).
+        // The fragment is discarded beyond r = 1; no dark quad, no hard edge.
         float poolGate = smoothstep(0.08, 0.42, night);
         if (poolGate < 0.01) {
             discard_fragment();
         }
-        float2 poolUV = in.uv * 2.0 - 1.0;
+        float2 poolUV = (in.uv * 2.0 - 1.0) / 0.78;
         float poolR = length(poolUV);
         if (poolR >= 1.0) {
             discard_fragment();
         }
-        float falloff = pow(saturate(1.0 - poolR), 2.8);
+        float falloff = pow(saturate(1.0 - poolR), 2.1);
         if (falloff < 0.0012) {
             discard_fragment();
         }
         float strength = max(in.params.z, 0.0);
         // M26: warmer, slightly stronger streetlight pool with a soft core.
         float3 poolTint = mix(float3(1.0, 0.72, 0.42), float3(1.0, 0.88, 0.66), saturate(falloff * 1.3));
-        float3 poolLit = baseColor * poolTint * (falloff * strength * poolGate * 1.38);
-        poolLit += baseColor * float3(1.0, 0.90, 0.72) * (pow(saturate(1.0 - poolR), 5.5) * strength * poolGate * 0.26);
+        float3 poolLit = baseColor * poolTint * (falloff * strength * poolGate * 1.72);
+        poolLit += baseColor * float3(1.0, 0.90, 0.72) * (pow(saturate(1.0 - poolR), 4.6) * strength * poolGate * 0.30);
         SceneOut poolOut;
         poolOut.color = float4(poolLit, 0.0);
         poolOut.mask = float4(0.0);
@@ -911,30 +956,33 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         if (isWater) {
             // M26 water: shallow turquoise near shore, deep blue offshore,
             // animated white foam edge, wave normal detail and golden-hour
-            // sun glitter. Keep colours in lockstep with M26MaterialRules.
-            // M27: the shoreline follows an irregular curved waterline, the
-            // foam band eases in and out with fbm lace and the mid-water
-            // wave noise is calmer so no regular stripes appear.
-            float shoreWobble = 3.4 * sin(in.worldPosition.x * 0.043) + 1.8 * sin(in.worldPosition.x * 0.11 + 1.7) + 4.0 * (fbmNoise(in.worldPosition.xz * 0.018) - 0.5);
-            float shore = saturate((in.worldPosition.z + 652.0 + shoreWobble) / 100.0);
-            float3 deepWater = float3(0.012, 0.052, 0.095);
-            float3 shallowWater = float3(0.060, 0.41, 0.39);
-            baseColor = mix(deepWater, shallowWater, smoothstep(0.50, 0.97, shore));
-            float foamPhase = 0.5 + 0.5 * sin(time * 0.48 + in.worldPosition.x * 0.22 + shoreWobble * 0.6);
-            float foamLace = fbmNoise(in.worldPosition.xz * float2(0.22, 0.70) + float2(time * 0.08, -time * 0.16));
-            float foamLine = shore + 0.010 * foamPhase + 0.020 * (foamLace - 0.5);
-            float foamEdge = smoothstep(0.940, 0.990, foamLine) * (1.0 - smoothstep(1.000, 1.035, foamLine));
-            float foamSoft = smoothstep(0.900, 0.975, shore) * smoothstep(0.30, 0.78, foamLace) * 0.32;
-            float foam = saturate(foamEdge * (0.45 + 0.55 * smoothstep(0.30, 0.72, foamLace)) + foamSoft);
-            foam *= 1.0 - smoothstep(1.005, 1.030, shore);
-            baseColor = mix(baseColor, float3(0.68, 0.80, 0.80), foam * 0.82);
-            float waveA = fbmNoise(in.worldPosition.xz * 0.18 + float2(time * 0.10, 0.0));
-            float waveB = fbmNoise(in.worldPosition.xz * 0.37 - float2(0.0, time * 0.12));
-            float waveFade = 1.0 - smoothstep(0.80, 1.0, shore);
-            normal = normalize(normal + float3((waveA - 0.5) * 0.075, 0.0, (waveB - 0.5) * 0.075) * waveFade);
+            // sun glitter. M27: the shoreline follows an irregular curved waterline;
+            // M28: the water, wet sand and foam share the exact M28ShoreRules
+            // curve with a thin lacy foam edge and calmer glint.
+            float m28ShoreOffset = 2.8 * sin(in.worldPosition.x * 0.052 + 0.3)
+                + 1.4 * sin(in.worldPosition.x * 0.121 + 1.9)
+                + 2.2 * sin(in.worldPosition.x * 0.027 + 0.7);
+            float shore = saturate(1.0 + (in.worldPosition.z - (-552.0 + m28ShoreOffset)) / 60.0);
+            float3 deepWater = float3(0.012, 0.055, 0.090);
+            float3 shallowWater = float3(0.050, 0.42, 0.40);
+            baseColor = mix(deepWater, shallowWater, smoothstep(0.58, 0.985, shore));
+            float foamPhase = 0.5 + 0.5 * sin(time * 0.55 + in.worldPosition.x * 0.18);
+            float foamLace = fbmNoise(in.worldPosition.xz * float2(0.34, 1.05) + float2(time * 0.09, -time * 0.18));
+            float foamLace2 = fbmNoise(in.worldPosition.xz * float2(0.95, 2.25) + float2(-time * 0.07, time * 0.11));
+            float foamLine = shore + 0.012 * foamPhase + 0.016 * (foamLace - 0.5);
+            float foamEdge = smoothstep(0.972, 0.992, foamLine) * (1.0 - smoothstep(1.002, 1.026, foamLine));
+            float foamLaceMask = smoothstep(0.42, 0.74, foamLace) * smoothstep(0.28, 0.70, foamLace2);
+            float foamSoft = smoothstep(0.935, 0.988, shore) * foamLaceMask * 0.30;
+            float foam = saturate(foamEdge * (0.34 + 0.66 * foamLaceMask) + foamSoft);
+            foam *= 1.0 - smoothstep(1.006, 1.032, shore);
+            baseColor = mix(baseColor, float3(0.74, 0.84, 0.84), foam * 0.80);
+            float waveA = fbmNoise(in.worldPosition.xz * 0.16 + float2(time * 0.09, 0.0));
+            float waveB = fbmNoise(in.worldPosition.xz * 0.33 - float2(0.0, time * 0.10));
+            float waveFade = 1.0 - smoothstep(0.82, 1.0, shore);
+            normal = normalize(normal + float3((waveA - 0.5) * 0.045, 0.0, (waveB - 0.5) * 0.045) * waveFade);
             float3 waterR = reflect(-viewDir, normal);
-            float waterGlint = pow(saturate(dot(waterR, normalize(frame.sunDirection.xyz))), 48.0);
-            baseColor += frame.sunHighColor.rgb * waterGlint * 0.20 * (1.0 - night);
+            float waterGlint = pow(saturate(dot(waterR, normalize(frame.sunDirection.xyz))), 72.0);
+            baseColor += frame.sunHighColor.rgb * waterGlint * 0.11 * (1.0 - night);
         } else {
             // Dry asphalt is lighter and matte; rain darkens it further and
             // puddles turn into dark mirrors. Wetness carries a neon tint at
@@ -1164,11 +1212,11 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             // M26: warm grey sidewalk about 20-25% darker than M25, with
             // stains, repair patches and deeper expansion joints.
             baseColor = mix(baseColor, walkAlbedo * float3(0.86, 0.82, 0.75), 0.90);
-            baseColor = mix(baseColor, float3(0.47, 0.445, 0.41) * (0.86 + 0.13 * m27Aggregate + 0.10 * m25Warm), 0.62);
-            baseColor *= (0.95 + 0.05 * tone) * (0.80 + 0.20 * joint) * (0.94 + 0.07 * m25Warm);
-            baseColor *= 1.0 - 0.15 * m26Stain - 0.10 * m27Joint;
-            baseColor *= mix(1.0, 0.90, m26Patch);
-            baseColor *= 0.95 + 0.10 * m27Aggregate;
+            baseColor = mix(baseColor, float3(0.345, 0.325, 0.295) * (0.88 + 0.11 * m27Aggregate + 0.08 * m25Warm), 0.72);
+            baseColor *= (0.96 + 0.04 * tone) * (0.84 + 0.16 * joint) * (0.95 + 0.06 * m25Warm);
+            baseColor *= 1.0 - 0.13 * m26Stain - 0.08 * m27Joint;
+            baseColor *= mix(1.0, 0.91, m26Patch);
+            baseColor *= 0.96 + 0.08 * m27Aggregate;
             normal = normalize(normal + float3(walkN.x, 0.0, walkN.y) * m23.pbrParams.y * 0.75);
             ao = walkORM.r;
             metallic = walkORM.b;
@@ -1178,25 +1226,26 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             // along the shoreline. M27: smooth fine-grained sand with soft
             // colour drift, no hard banding, no grain sparkle, fewer ripple
             // lines, and a glossy wet-sand band that follows the same wavy
-            // waterline as the ocean foam.
+            // waterline as the ocean foam. M28: the wet band follows the exact
+            // M28ShoreRules curve and the sand is smooth with no atlas stripes.
             float dune = fbmNoise(wp.xz * 0.14 + float2(3.1, 7.7));
             float drift = fbmNoise(wp.xz * 0.045 + float2(9.4, 1.3));
             float ripple = fbmNoise(wp.xz * 0.42 + float2(dune * 2.3, 1.9)) * 2.0 - 1.0;
             float grain = fbmNoise(wp.xz * 7.0 + wp.y * 2.0) * 2.0 - 1.0;
             float footprint = smoothstep(0.76, 0.84, fbmNoise(wp.xz * 1.50 + float2(13.0, 4.0)));
-            float sandWobble = 3.4 * sin(wp.x * 0.043) + 1.8 * sin(wp.x * 0.11 + 1.7) + 4.0 * (fbmNoise(wp.xz * 0.018) - 0.5);
-            float sandShore = (wp.z + 652.0 + sandWobble) / 100.0;
-            float wetBand = smoothstep(0.945, 1.005, sandShore);
-            float dryTint = smoothstep(0.82, 1.0, sandShore) * (1.0 - smoothstep(1.0, 1.08, sandShore));
-            baseColor = mix(baseColor, float3(0.74, 0.64, 0.47), 0.62);
-            baseColor *= 0.94 + 0.08 * drift + 0.035 * ripple + 0.018 * grain;
-            baseColor *= 0.96 + 0.06 * dune;
-            baseColor *= 1.0 - 0.10 * footprint;
-            baseColor *= 1.0 - 0.06 * dryTint;
-            baseColor = mix(baseColor, baseColor * float3(0.54, 0.50, 0.44), wetBand * 0.86);
-            baseColor = mix(baseColor, float3(0.29, 0.255, 0.205), wetBand * 0.34);
+            float m28SandShoreOff = 2.8 * sin(wp.x * 0.052 + 0.3) + 1.4 * sin(wp.x * 0.121 + 1.9) + 2.2 * sin(wp.x * 0.027 + 0.7);
+            float sandShore = 1.0 + (wp.z - (-552.0 + m28SandShoreOff)) / 60.0;
+            float wetBand = smoothstep(0.962, 1.006, sandShore);
+            float dryTint = smoothstep(0.80, 0.99, sandShore) * (1.0 - smoothstep(1.0, 1.09, sandShore));
+            baseColor = mix(baseColor, float3(0.72, 0.62, 0.45), 0.58);
+            baseColor *= 0.95 + 0.07 * drift + 0.015 * ripple + 0.010 * grain;
+            baseColor *= 0.97 + 0.05 * dune;
+            baseColor *= 1.0 - 0.07 * footprint;
+            baseColor *= 1.0 - 0.05 * dryTint;
+            baseColor = mix(baseColor, baseColor * float3(0.56, 0.52, 0.46), wetBand * 0.82);
+            baseColor = mix(baseColor, float3(0.31, 0.27, 0.205), wetBand * 0.30);
             roughness = clamp(mix(roughness, 0.22, wetBand * 0.85), 0.12, 1.0);
-            normal = normalize(normal + float3((fbmNoise(wp.xz * 0.65 + 1.0) - 0.5) * 0.16, 0.0, (fbmNoise(wp.xz * 0.65 + 5.0) - 0.5) * 0.16) * (1.0 - wetBand * 0.6));
+            normal = normalize(normal + float3((fbmNoise(wp.xz * 0.65 + 1.0) - 0.5) * 0.09, 0.0, (fbmNoise(wp.xz * 0.65 + 5.0) - 0.5) * 0.09) * (1.0 - wetBand * 0.7));
         } else if (materialFlag > 11.5) {
             float2 tile = wp.xz / 2.2;
             float2 cell = floor(tile);
@@ -1212,9 +1261,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float3 promN = promNR.xyz * 2.0 - 1.0;
             float3 promORM = m23SidewalkORM.sample(m21PromSampler, promUV).rgb;
             // M24: pale stone pavers. M27: warmer grey concrete promenade.
-            baseColor = mix(baseColor, promAlbedo * float3(1.06, 1.02, 0.96), 0.78);
-            baseColor = mix(baseColor, float3(0.49, 0.465, 0.43) * (0.88 + 0.18 * fbmNoise(wp.xz * 7.0 + 3.0)), 0.60);
-            baseColor *= (0.95 + 0.07 * tone) * (0.84 + 0.16 * joint) * (0.95 + 0.07 * fbmNoise(wp.xz * 0.9));
+            baseColor = mix(baseColor, promAlbedo * float3(0.88, 0.84, 0.78), 0.80);
+            baseColor = mix(baseColor, float3(0.365, 0.340, 0.310) * (0.89 + 0.16 * fbmNoise(wp.xz * 7.0 + 3.0)), 0.70);
+            baseColor *= (0.96 + 0.05 * tone) * (0.86 + 0.14 * joint) * (0.96 + 0.06 * fbmNoise(wp.xz * 0.9));
             normal = normalize(normal + float3(promN.x, 0.0, promN.y) * m23.pbrParams.y);
             ao = promORM.r;
             metallic = promORM.b;
@@ -1236,8 +1285,6 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         wcell = 3;
     } else if (materialFlag > 8.5 && materialFlag < 9.5) {
         wcell = 12;
-    } else if (materialFlag > 10.5 && materialFlag < 11.5) {
-        wcell = 10;
     } else if (materialFlag < 0.5 && metallic <= 0.25 && !(metallic < 0.12 && roughness > 0.55) && in.params.z < 0.05) {
         // M25: flag 19 metal props skip the world atlas so no bolt grid or
         // texel speckle lands on poles, railings and AC units.
@@ -1415,6 +1462,11 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float3 sunDir = normalize(frame.sunDirection.xyz);
 
     ShadowSample shadow = sampleShadowCascades(frame, in.worldPosition, normal, keyDir, shadow0, shadow1, shadow2);
+    // M28: soft night shadows. Floor the visibility so shadows become gentle
+    // tonal falloff instead of hard diagonal wedges at night.
+    float m28NightMask = smoothstep(0.10, 0.45, night);
+    float m28ShadowFloor = mix(1.0, 0.42, m28NightMask);
+    shadow.visibility = mix(m28ShadowFloor, 1.0, shadow.visibility);
 
     float debugView = frame.fogParams.z;
     if (debugView > 0.5 && debugView < 1.5) {
@@ -1484,14 +1536,40 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     // and pedestrians stay readable against the night sky. Keep in lockstep
     // with M26MaterialRules.nightAmbient and nightAmbientStrength.
     float m24NightFill = smoothstep(0.12, 0.55, frame.cycleParams.x);
-    float3 m26NightFill = float3(0.16, 0.24, 0.46) * diffuseColor * (0.55 + 0.45 * hemisphere) * 1.04;
+    // M28: higher cool blue night fill (0.26, 0.33, 0.54) * 1.24.
+    float3 m26NightFill = float3(0.26, 0.33, 0.54) * diffuseColor * (0.60 + 0.40 * hemisphere) * 1.24;
     indirect += m26NightFill * m24NightFill;
     // M27 slight ambient lift at night: a touch more blue fill in the shadows
     // so unlit facades and pedestrians keep detail beside the lamp pools.
-    indirect += float3(0.21, 0.29, 0.50) * diffuseColor * 0.10 * m24NightFill;
+    indirect += float3(0.26, 0.33, 0.54) * diffuseColor * 0.08 * m24NightFill;
     // M25: warm street-lamp fill keeps pedestrians readable at night.
     float m25CharFill = (materialFlag > 12.5 && materialFlag < 16.5) ? 1.0 : 0.0;
-    indirect += diffuseColor * float3(0.42, 0.34, 0.28) * 0.68 * m24NightFill * m25CharFill;
+    indirect += diffuseColor * float3(0.54, 0.44, 0.35) * 0.78 * m24NightFill * m25CharFill;
+    // M28 warm radial lamp fill from the eight nearest pools (shared buffer
+    // bound in the app renderer and snapshot harness). Characters get a
+    // stronger lift so faces and clothes read under the street lights.
+    if (m28PassMode < 0.5 && m28Lamps.params.x > 0.5 && m28Lamps.params.z > 0.001) {
+        float m28LampRadius = max(m28Lamps.params.y, 0.5);
+        float m28LampStrength = m28Lamps.params.z;
+        float m28LampCharBoost = (materialFlag > 12.5 && materialFlag < 16.5) ? 1.75 : 1.0;
+        float3 m28LampLight = float3(0.0);
+        for (int li = 0; li < 8; ++li) {
+            if (float(li) >= m28Lamps.params.x) { break; }
+            float3 lampPos = m28Lamps.positions[li].xyz;
+            float3 lampCol = m28Lamps.colors[li].rgb;
+            float3 lampDelta = lampPos - in.worldPosition;
+            float lampDist = length(lampDelta);
+            float lampAtt = saturate(1.0 - lampDist / m28LampRadius);
+            lampAtt = lampAtt * lampAtt * (3.0 - 2.0 * lampAtt);
+            if (lampAtt <= 0.001) { continue; }
+            float3 lampL = normalize(lampDelta + float3(0.0, 0.75, 0.0));
+            float lampWrap = saturate(dot(normal, lampL) * 0.65 + 0.35);
+            m28LampLight += lampCol * (lampAtt * lampWrap);
+        }
+        indirect += diffuseColor * m28LampLight * m28LampStrength * 0.78 * m28LampCharBoost;
+        // Small warm specular glint on nearby painted or metallic surfaces.
+        indirect += F0 * m28LampLight * m28LampStrength * 0.16 * (1.0 - roughness * 0.6);
+    }
 
     if (glassAmount > 0.001) {
         float glassFresnel = 0.06 + 0.94 * pow(1.0 - NdotV, 5.0);
@@ -1567,8 +1645,10 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     fogCol = mix(fogCol, frame.sunLowColor.rgb * 0.35, sunScatter * (1.0 - m21Night * 0.5));
     // M27 skyline haze: distant towers fade toward the horizon haze colour so
     // the backdrop has depth and separates from the near stepped towers.
+    // M28: stronger haze band from 90 m to 440 m (0.68 day, 0.34 night).
     float3 m27HazeCol = mix(frame.hazeColor.rgb, frame.skyHorizonColor.rgb, 0.35);
-    fogCol = mix(fogCol, m27HazeCol, smoothstep(150.0, 440.0, fogDistance) * 0.42);
+    float m28HazeStrength = mix(0.68, 0.34, m21Night);
+    fogCol = mix(fogCol, m27HazeCol, smoothstep(90.0, 440.0, fogDistance) * m28HazeStrength);
     direct = mix(direct, fogCol, fogFactor);
     indirect = mix(indirect, fogCol, fogFactor);
 

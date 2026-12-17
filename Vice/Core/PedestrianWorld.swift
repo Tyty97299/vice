@@ -203,6 +203,12 @@ struct PedestrianWorld {
             var animation = CharacterAnimationState()
             animation.idleTime = Float(i) * 0.37
             animation.phase = Float(i) * 0.61
+            // M28: stable per-pedestrian idle seed so a standing crowd shows
+            // varied arm bends, wrist relax, foot placement and head turns.
+            animation.m27IdleSeed = Float(i) * 0.73 + 0.19
+            animation.m27IdleWeight = 1.0
+            animation.m28IdleSeed = Float(i) * 0.73 + 0.19
+            animation.m28IdleWeight = 1.0
             built.append(Pedestrian(
                 id: i,
                 style: style,
