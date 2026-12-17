@@ -1395,13 +1395,16 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     // M24LightingRules in M24Core.swift.
     float m24Night = smoothstep(0.10, 0.45, night);
     float m24Storefront = (materialFlag > 2.5 && materialFlag < 3.5 && emissiveStrength < 1.5) ? 1.0 : 0.0;
+    float m24ShopSign = (materialFlag > 2.5 && materialFlag < 3.5 && emissiveStrength >= 1.5) ? 1.0 : 0.0;
     float m24LitWindow = (materialFlag > 7.5 && materialFlag < 8.5 && in.params.z > 0.02) ? 1.0 : 0.0;
     float m24LampBoost = (materialFlag < 0.5 && emissiveStrength > 5.0) ? (1.0 + 0.25 * m24Night) : 1.0;
     float m24NeonBoost = (materialFlag > 16.5 && materialFlag < 17.5) ? (1.0 - 0.40 * m24Night) : 1.0;
     float m24WindowBoost = 1.0 + 0.22 * m24Night * m24LitWindow;
     if (m24Storefront > 0.5) {
-        baseColor = mix(baseColor, float3(1.0, 0.74, 0.44), 0.55 * m24Night);
-        emissiveStrength *= 0.85 + 0.15 * m24Night;
+        baseColor = mix(baseColor, float3(1.0, 0.74, 0.44), 0.50 * m24Night);
+        emissiveStrength *= 0.85 - 0.30 * m24Night;
+    } else if (m24ShopSign > 0.5) {
+        emissiveStrength *= 1.0 - 0.45 * m24Night;
     }
     emissiveStrength *= m21Glow * m21LampBoost * m21HeadlightBoost * m24LampBoost * m24NeonBoost * m24WindowBoost;
     direct += baseColor * emissiveStrength * emissiveGate * m17EmissiveBoost;
@@ -2409,7 +2412,7 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     float night = saturate(frame.cycleParams.x);
     float rainAmt = saturate(frame.weatherParams.x);
     hdr += reflection * reflectionWeight;
-    hdr += bloom * max(frame.bloomParams.x, 0.0) * (0.86 + 0.62 * night + 0.14 * night * night + 0.22 * rainAmt);
+    hdr += bloom * max(frame.bloomParams.x, 0.0) * (0.86 + 0.16 * night + 0.04 * night * night + 0.22 * rainAmt);
     hdr += float3(0.52, 0.58, 0.78) * frame.weatherParams.w * 0.10;
     hdr *= exposure;
 

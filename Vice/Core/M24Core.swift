@@ -920,7 +920,7 @@ enum M24SnapshotCatalog {
         let streetCrowd4 = crowd(center: SIMD3<Float>(0.8, 0.0, -313.5), count: 4, seed: 15, camera: streetCam, radius: 0.8)
         let debugSpecs: [(String, Float, Float, SIMD3<Float>, SIMD3<Float>, [M24HeroCar], [M24HeroPed])] = [
             ("shadows", midday, 0.0, streetCam, streetTarget, streetCars, streetCrowd4),
-            ("ssao", midday, 0.0, SIMD3<Float>(-44.0, 0.95, -494.4), SIMD3<Float>(-44.0, 0.55, -497.2), [], crowd(center: SIMD3<Float>(-44.0, 0.05, -497.0), count: 6, seed: 13, camera: SIMD3<Float>(-44.0, 0.95, -494.4), radius: 1.5)),
+            ("ssao", midday, 0.0, SIMD3<Float>(-44.0, 1.65, -493.2), SIMD3<Float>(-44.0, 0.85, -497.0), [], crowd(center: SIMD3<Float>(-44.0, 0.05, -497.0), count: 6, seed: 13, camera: SIMD3<Float>(-44.0, 1.65, -493.2), radius: 1.0)),
             ("bloom", night, 0.0, shopCam, shopTarget, [], shopCrowd3),
             ("reflections", night, 0.25, streetCam, streetTarget, streetCars, streetCrowd4),
             ("envReflections", midday, 0.0, streetCam, streetTarget, streetCars, streetCrowd4),
