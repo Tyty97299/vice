@@ -19,7 +19,8 @@ jobs:
           cat .m26apply/c-* | base64 -d > /tmp/payload.tar.gz
           tar -xzf /tmp/payload.tar.gz -C .
           git apply --whitespace=nowarn m26.patch
-          rm -rf .m26apply m26.patch .github/workflows/m26-apply.yml
+          git checkout HEAD -- .github/workflows/build-ipa.yml
+          rm -rf .m26apply m26.patch
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
