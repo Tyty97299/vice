@@ -533,7 +533,7 @@ final class M23SnapshotRenderer {
         m23.envParams = SIMD4<Float>(m23Light.environmentIntensity, Float(environment.mipCount), M23LightingRules.environmentRotation, 1.0)
         m23.materialParams = SIMD4<Float>(Float(M23MaterialRules.worldAtlasColumns), Float(M23MaterialRules.worldAtlasRows), M23MaterialRules.worldAtlasScale, Float(M23MaterialRules.characterAtlasColumns))
         m23.pbrParams = SIMD4<Float>(M23MaterialRules.roadNormalStrength, M23MaterialRules.sidewalkNormalStrength, M23MaterialRules.propsNormalStrength, M23MaterialRules.characterNormalStrength)
-        m23.contactParams = SIMD4<Float>(m25Light.contactShadowStrength, M26LightingRules.contactShadowRadius, M26LightingRules.contactShadowHeight, M26LightingRules.ssaoIndirectStrength)
+        m23.contactParams = SIMD4<Float>(M26LightingRules.contactShadowStrength, M26LightingRules.contactShadowRadius, M26LightingRules.contactShadowHeight, M26LightingRules.ssaoIndirectStrength)
 
         let m21 = quality == .low ? m21Low : m21High
         let m23Tex = quality == .low ? m23Low : m23High

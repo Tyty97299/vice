@@ -5532,7 +5532,7 @@ final class Renderer {
             M23MaterialRules.characterNormalStrength
         )
         m23Uniforms.contactParams = SIMD4<Float>(
-            m25Light.contactShadowStrength,
+            M26LightingRules.contactShadowStrength,
             M26LightingRules.contactShadowRadius,
             M26LightingRules.contactShadowHeight,
             M26LightingRules.ssaoIndirectStrength
