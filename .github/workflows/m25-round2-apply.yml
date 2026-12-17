@@ -1,0 +1,26 @@
+name: M25 round 2 apply
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply round-2 patch
+        run: |
+          set -euo pipefail
+          cat .github/m25r2_1.b64 .github/m25r2_2.b64 .github/m25r2_3.b64 > /tmp/m25_round2.xz
+          test "$(wc -c < /tmp/m25_round2.xz)" -eq 17144
+          xz -d < /tmp/m25_round2.xz > /tmp/m25_round2.patch
+          git apply -p2 --check /tmp/m25_round2.patch
+          git apply -p2 /tmp/m25_round2.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --stat
+          git commit -m "M25 round-2 visual fixes and self-test repair"
+          git push origin HEAD:main
