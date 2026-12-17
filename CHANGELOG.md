@@ -109,6 +109,23 @@ golden-hour polish.
   now fails the probe or render step if any picture is blank or near-black.
   The blank screenshots zip must be replaced by a following green run.
 
+- 2026-12-17 — Run `49975148959` (commit `138019e`, run #109): the readback
+  fix (commit `cd4680b`, pushed by apply run `49975080975`) worked. The probe
+  job passed in 4m03s: the probe shot and all 108 pictures rendered non-blank
+  (108 unique 1280x720 PNGs, 496,291 to 1,044,917 bytes each), the 3840x1782
+  contact sheet and `Vice_v1.13.0_screenshots.zip` (83,498,807 bytes) were
+  built and uploaded; the arm64 fallback was skipped. `build` passed the
+  3696-check self-test and the generic iOS build, packaged
+  `Vice_v1.13.0.ipa` (65,096,214 bytes) and the release job replaced both
+  assets on `v1.13.0` (SHA-256 `26559051ce72…` for the IPA and `7e3fb66f3d8d…`
+  for the screenshots zip). Downloaded both release links: HTTP 200 with the
+  same sizes and digests; the IPA holds `com.tyty97299.vice` 1.13.0 build 25,
+  21 cooked M23 KTX maps and 21 source PNGs, and the zip holds 108 distinct
+  pictures, the contact sheet and the manifest. A visual check of the contact
+  sheet and four full-size shots (dawn, midday, golden hour, night rain)
+  shows the real game render with sky, sea, tiled sidewalk, road markings,
+  palms, lamps, bus shelter, signs, props and M23 fog/ACES per time of day.
+
 ## [1.12.0] - 2026-12-16
 
 Build 24 · M22 · Phase 4: thermal and performance smarts plus city life props.
