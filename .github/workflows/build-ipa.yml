@@ -145,6 +145,7 @@ jobs:
           test -d "$APP_PATH/M21Assets"
           test -f "$APP_PATH/M21Assets/manifest.json"
           test -f "$APP_PATH/M21Assets/source/M21WorldAtlasHigh.png"
+          test -f "$APP_PATH/M21Assets/cooked/cook_report.json"
           strings "$APP_PATH/default.metallib" > /tmp/metallib.strings
           for fn in cityVertex cityShadowVertex skinnedVertex skinnedShadowVertex sprayFragment meshFragment reflectionRTKernel reflectionSSRKernel reflectionCubemapKernel reflectionDenoiseKernel rainVertex rainFragment; do
             if ! grep -q "$fn" /tmp/metallib.strings; then
@@ -203,7 +204,8 @@ jobs:
             M21 update:
             - Lighting and colour: M21Core.swift adds golden-hour key warmth, cool sky fill and warm ground bounce, stronger shadow contrast, night glow for neon, shop windows, headlights and brake lights, and a filmic tone map with deep blacks and protected saturation. Low and High both use the same look; High keeps the M19 ray-traced reflections and mask bits.
             - Original Marisol PNG and PBR assets: 45 original source PNGs in Vice/M21Assets/source with manifest.json and docs/ASSET_PROVENANCE.md cover a new 2048 px world atlas, storefronts, posters, billboards, licence plates, 15 phone/UI icons, minimap art, a phone wallpaper, road and sidewalk PBR sets and a car paint flake map. All names are invented Marisol names; no real brands, logos or characters are used.
-            - Texture pipeline: M21TextureLibrary.swift loads textures with MTKTextureLoader, sRGB for colour and emissive maps, linear for normal and roughness maps, generated mipmaps and private GPU storage. Tools/cook_m21_assets.py cooks ASTC PVR files in CI and keeps the source PNG as fallback. World texture budget: 24 MB Low, 40 MB Medium, 64 MB High, 80 MB Ultra. IPA target 80 MB, hard cap 150 MB.
+            - Texture pipeline: M21TextureLibrary.swift loads textures with MTKTextureLoader, sRGB for colour and emissive maps, linear for normal and roughness maps, generated mipmaps and private GPU storage. Tools/cook_m21_assets.py cooks ASTC KTX/PVR files in CI and keeps the source PNG as fallback. World texture budget: 24 MB Low, 40 MB Medium, 64 MB High, 80 MB Ultra. IPA target 80 MB, hard cap 150 MB.
+            - UI integration: the HUD cash, bank, health, armour and weapon chips load the 15 Marisol icons from M21Assets/source; the phone uses the Marisol wallpaper behind its tabs and the tab icons, and both minimaps draw the Marisol city map under their live roads and markers. Storefronts, posters, billboards, plates and signs ride on the M21 world atlas.
             - Vehicles and street materials: car paint gains a clearcoat layer and flake normal/roughness map. Wheels spin and steer, brake lights and headlights gain night glow and longer beams, and worn road, curb, sidewalk, crosswalk and lane-marking maps replace flat colour. Wet-road reflection mask bit 1 and High ray-traced reflections stay intact.
             - Release: version 1.11.0 build 23, Info.plist checked by CI, IPA named Vice_v1.11.0.ipa, README and engine map updated (67 Swift files).
 
@@ -211,7 +213,7 @@ jobs:
 
             Self-test: M1 to M21 checks including the M13.1 layout source-order check.
 
-            Not checked without a real iPhone: the new lighting, tone map, PBR textures, car paint, wheel and lamp glow and street materials in motion on an iPhone 15 Pro, frame pacing with the extra texture samples, and every earlier on-device visual, touch, EDR and thermal check.
+            Not checked without a real iPhone: the new lighting, tone map, PBR textures, car paint, wheel and lamp glow, UI art and street materials in motion on an iPhone 15 Pro, frame pacing with the extra texture samples, and every earlier on-device visual, touch, EDR and thermal check.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned and must be re-signed every 7 days with a free Apple ID.
           files: Vice_v1.11.0.ipa
