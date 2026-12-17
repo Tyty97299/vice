@@ -13,14 +13,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Generate assets
-        run: |
-          python3 Tools/generate_m22_assets.py
-          python3 Tools/generate_m23_assets.py
-          python3 Tools/generate_m25_assets.py
       - name: Typecheck harness
         run: |
-          set -uo pipefail
+          set +e
           swiftc -typecheck \
             Vice/Renderer/Math.swift \
             Vice/Renderer/PassTimestampRecorder.swift \
@@ -37,53 +32,13 @@ jobs:
             Vice/Renderer/CityMeshesM22.swift \
             Vice/Renderer/M23TextureLibrary.swift \
             Vice/Renderer/M23Environment.swift \
-            Vice/Core/EconomyWorld.swift \
-            Vice/Core/MissionWorld.swift \
-            Vice/Core/CashPickupWorld.swift \
-            Vice/Core/RenderSettings.swift \
-            Vice/Core/AudioCore.swift \
-            Vice/Core/M9Core.swift \
-            Vice/Core/M9Skinning.swift \
-            Vice/Core/M10Core.swift \
-            Vice/Core/M11Core.swift \
-            Vice/Core/M12Core.swift \
-            Vice/Core/M13Core.swift \
-            Vice/Core/M14Core.swift \
-            Vice/Core/M15Core.swift \
-            Vice/Core/M16Core.swift \
-            Vice/Core/M17Core.swift \
-            Vice/Core/M18Core.swift \
-            Vice/Core/M19Core.swift \
-            Vice/Core/M20Core.swift \
-            Vice/Core/M21Core.swift \
-            Vice/Core/M22Core.swift \
-            Vice/Core/M23Core.swift \
-            Vice/Core/M24Core.swift \
-            Vice/Core/M25Core.swift \
-            Vice/Core/SkyPresets.swift \
-            Vice/Core/CascadeMath.swift \
-            Vice/Core/ExposureMath.swift \
-            Vice/Core/RenderTypes.swift \
-            Vice/Core/ReflectionMath.swift \
-            Vice/Core/NightDriveCamera.swift \
-            Vice/Core/WetStreetMath.swift \
-            Vice/Core/ProceduralText.swift \
-            Vice/Core/CityPlan.swift \
-            Vice/Core/CityStreamer.swift \
-            Vice/Core/PlayerController.swift \
-            Vice/Core/ThirdPersonCamera.swift \
-            Vice/Core/DayNightCycle.swift \
-            Vice/Core/MinimapMath.swift \
-            Vice/Core/VehiclePhysics.swift \
-            Vice/Core/CarWorld.swift \
-            Vice/Core/ChaseCamera.swift \
-            Vice/Core/CharacterRig.swift \
-            Vice/Core/PedestrianWorld.swift \
-            Vice/Core/PoliceWorld.swift \
+            Vice/Core/*.swift \
             Tools/M23Snapshots/main.swift > /tmp/harness.log 2>&1
           STATUS=$?
-          grep -E "error:" /tmp/harness.log | head -40 | sed 's/%/%25/g' | while IFS= read -r line; do echo "::error title=Harness::$line"; done
-          tail -n 8 /tmp/harness.log
+          echo "swiftc status $STATUS"
+          grep -E "error:" /tmp/harness.log | head -30 | sed 's/%/%25/g' | while IFS= read -r line; do echo "::error title=Harness::$line"; done
+          echo "--- errors above; tail below ---"
+          tail -n 12 /tmp/harness.log
           exit $STATUS
   selftest:
     name: Self-test typecheck
@@ -93,7 +48,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Typecheck self-test
         run: |
-          set -uo pipefail
+          set +e
           swiftc -typecheck \
             Vice/Renderer/Math.swift \
             Vice/Renderer/PassTimestampRecorder.swift \
@@ -108,51 +63,11 @@ jobs:
             Vice/Renderer/CityMeshesM14.swift \
             Vice/Renderer/CityMeshesM15.swift \
             Vice/Renderer/CityMeshesM22.swift \
-            Vice/Core/EconomyWorld.swift \
-            Vice/Core/MissionWorld.swift \
-            Vice/Core/CashPickupWorld.swift \
-            Vice/Core/RenderSettings.swift \
-            Vice/Core/AudioCore.swift \
-            Vice/Core/M9Core.swift \
-            Vice/Core/M9Skinning.swift \
-            Vice/Core/M10Core.swift \
-            Vice/Core/M11Core.swift \
-            Vice/Core/M12Core.swift \
-            Vice/Core/M13Core.swift \
-            Vice/Core/M14Core.swift \
-            Vice/Core/M15Core.swift \
-            Vice/Core/M16Core.swift \
-            Vice/Core/M17Core.swift \
-            Vice/Core/M18Core.swift \
-            Vice/Core/M19Core.swift \
-            Vice/Core/M20Core.swift \
-            Vice/Core/M21Core.swift \
-            Vice/Core/M22Core.swift \
-            Vice/Core/M23Core.swift \
-            Vice/Core/M24Core.swift \
-            Vice/Core/M25Core.swift \
-            Vice/Core/SkyPresets.swift \
-            Vice/Core/CascadeMath.swift \
-            Vice/Core/ExposureMath.swift \
-            Vice/Core/RenderTypes.swift \
-            Vice/Core/ReflectionMath.swift \
-            Vice/Core/NightDriveCamera.swift \
-            Vice/Core/WetStreetMath.swift \
-            Vice/Core/ProceduralText.swift \
-            Vice/Core/CityPlan.swift \
-            Vice/Core/CityStreamer.swift \
-            Vice/Core/PlayerController.swift \
-            Vice/Core/ThirdPersonCamera.swift \
-            Vice/Core/DayNightCycle.swift \
-            Vice/Core/MinimapMath.swift \
-            Vice/Core/VehiclePhysics.swift \
-            Vice/Core/CarWorld.swift \
-            Vice/Core/ChaseCamera.swift \
-            Vice/Core/CharacterRig.swift \
-            Vice/Core/PedestrianWorld.swift \
-            Vice/Core/PoliceWorld.swift \
+            Vice/Core/*.swift \
             Tools/M1SelfTest/main.swift > /tmp/selftest.log 2>&1
           STATUS=$?
-          grep -E "error:" /tmp/selftest.log | head -40 | sed 's/%/%25/g' | while IFS= read -r line; do echo "::error title=SelfTest::$line"; done
-          tail -n 8 /tmp/selftest.log
+          echo "swiftc status $STATUS"
+          grep -E "error:" /tmp/selftest.log | head -30 | sed 's/%/%25/g' | while IFS= read -r line; do echo "::error title=SelfTest::$line"; done
+          echo "--- errors above; tail below ---"
+          tail -n 12 /tmp/selftest.log
           exit $STATUS
