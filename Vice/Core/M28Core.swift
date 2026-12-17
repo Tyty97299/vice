@@ -534,7 +534,7 @@ enum M28SnapshotCatalog {
     }
 
     static func groundY(x: Float, z: Float) -> Float {
-        M27SnapshotCatalog.groundY(x: x, z: z)
+        M26SnapshotCatalog.groundY(x: x, z: z)
     }
 
     private static func makeShot(
