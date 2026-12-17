@@ -351,7 +351,7 @@ private struct SkinMeshBuilder {
         // widens slightly at the hips. The shoulder line slopes down into the
         // sleeves instead of sitting under two ball joints.
         addTube(
-            bone: 1, length: 0.26, radiusTop: shoulderW * 0.78, radiusBottom: hipW * 0.80,
+            bone: 1, length: 0.26, radiusTop: shoulderW * 0.72, radiusBottom: hipW * 0.82,
             depthScale: depth / max(shoulderW, 0.05) * 0.86, sides: 14, rings: 6,
             color: arch.top, params: cloth, otherJoint: 0, otherWeightTop: 0.0, otherWeightBottom: 0.08,
             yOffset: 0.44
@@ -366,7 +366,7 @@ private struct SkinMeshBuilder {
         // the sleeve top so no sphere reads at the shoulder.
         addEllipsoid(
             bone: 1, center: SIMD3<Float>(0, 0.428, -0.004),
-            radii: SIMD3<Float>(shoulderW * 0.84, 0.048, depth * 0.74),
+            radii: SIMD3<Float>(shoulderW * 0.74, 0.046, depth * 0.72),
             lonCount: 14, latCount: 4, color: arch.top, params: cloth,
             otherJoint: 2, otherWeight: 0.10
         )
@@ -603,21 +603,21 @@ private struct SkinMeshBuilder {
         for (upper, lower, hand) in [(4, 5, 6), (7, 8, 9)] {
             // Upper sleeve starts inside the sloped shoulder and tapers down.
             addTube(
-                bone: upper, length: 0.285, radiusTop: armR * 1.06, radiusBottom: armR * 0.88,
+                bone: upper, length: 0.285, radiusTop: armR * 1.18, radiusBottom: armR * 0.92,
                 depthScale: 0.96, sides: 12, rings: 6, color: arch.top, params: cloth,
                 otherJoint: 1, otherWeightTop: 0.42, otherWeightBottom: 0.0,
-                yOffset: 0.040
+                yOffset: 0.055
             )
             // Fitted sleeve hem ring at mid upper arm.
             addTube(
-                bone: upper, length: 0.028, radiusTop: armR * 0.95, radiusBottom: armR * 0.90,
+                bone: upper, length: 0.028, radiusTop: armR * 0.98, radiusBottom: armR * 0.93,
                 depthScale: 0.96, sides: 12, rings: 2, color: seamTop, params: cloth,
                 otherJoint: upper, otherWeightTop: 0.0, otherWeightBottom: 0.0,
                 yOffset: -0.138
             )
             // Bare skin below the sleeve down to the elbow.
             addTube(
-                bone: upper, length: 0.120, radiusTop: armR * 0.83, radiusBottom: armR * 0.78,
+                bone: upper, length: 0.120, radiusTop: armR * 0.86, radiusBottom: armR * 0.80,
                 depthScale: 0.94, sides: 10, rings: 4, color: arch.skin, params: skin,
                 otherJoint: lower, otherWeightTop: 0.0, otherWeightBottom: 0.30,
                 yOffset: -0.170
@@ -625,61 +625,62 @@ private struct SkinMeshBuilder {
             // Soft elbow blend, tucked to the joint radius.
             addEllipsoid(
                 bone: lower, center: SIMD3<Float>(0, 0.0, 0.0),
-                radii: SIMD3<Float>(armR * 0.82, armR * 0.84, armR * 0.82),
+                radii: SIMD3<Float>(armR * 0.86, armR * 0.86, armR * 0.86),
                 lonCount: 10, latCount: 4, color: arch.skin, params: skin,
                 otherJoint: upper, otherWeight: 0.45
             )
             // M26 forearm marker: tapered muscle swell near the elbow, slim
             // wrist, no bulge.
             addTube(
-                bone: lower, length: 0.255, radiusTop: armR * 0.82, radiusBottom: armR * 0.58,
+                bone: lower, length: 0.255, radiusTop: armR * 0.86, radiusBottom: armR * 0.62,
                 depthScale: 0.92, sides: 10, rings: 6, color: arch.skin, params: skin,
                 otherJoint: upper, otherWeightTop: 0.40, otherWeightBottom: 0.0
             )
             addEllipsoid(
                 bone: lower, center: SIMD3<Float>(0, -0.070, 0.0),
-                radii: SIMD3<Float>(armR * 0.80, 0.070, armR * 0.74),
+                radii: SIMD3<Float>(armR * 0.84, 0.070, armR * 0.78),
                 lonCount: 10, latCount: 4, color: arch.skin, params: skin,
                 otherJoint: upper, otherWeight: 0.20
             )
             // Wrist joint blends into the palm.
             addEllipsoid(
                 bone: hand, center: SIMD3<Float>(0, 0.010, 0.0),
-                radii: SIMD3<Float>(armR * 0.62, 0.020, armR * 0.56),
+                radii: SIMD3<Float>(armR * 0.64, 0.020, armR * 0.62),
                 lonCount: 8, latCount: 3, color: arch.skin, params: skin,
                 otherJoint: lower, otherWeight: 0.35
             )
             // M26 hand marker. M27 palm: flattened, slightly turned inward.
             addEllipsoid(
-                bone: hand, center: SIMD3<Float>(0, -0.042, 0.0),
-                radii: SIMD3<Float>(armR * 0.68, 0.054, armR * 0.40),
+                bone: hand, center: SIMD3<Float>(0, -0.040, 0.0),
+                radii: SIMD3<Float>(armR * 0.64, 0.052, armR * 0.74),
                 lonCount: 10, latCount: 5, color: arch.skin, params: skin,
                 otherJoint: lower, otherWeight: 0.18
             )
             // Four fingers: base knuckle, middle phalanx and curled tip. The
             // spread is along Z and the curl bends toward the palm (+X or -X).
-            let fingerSpread: [Float] = [-0.030, -0.010, 0.010, 0.030]
-            let fingerLengths: [Float] = [0.086, 0.102, 0.098, 0.084]
+            let fingerSpread: [Float] = [-0.028, -0.0095, 0.0095, 0.028]
+            let fingerLengths: [Float] = [0.070, 0.082, 0.078, 0.066]
+            let spreadScale = armR / 0.050
             let curlSign: Float = (hand == 6) ? 1.0 : -1.0
             for f in 0..<4 {
-                let z = fingerSpread[f] * armR * 1.18
+                let z = fingerSpread[f] * spreadScale
                 let len = fingerLengths[f]
-                let baseY: Float = -0.082
+                let baseY: Float = -0.078
                 addEllipsoid(
                     bone: hand, center: SIMD3<Float>(0, baseY, z),
-                    radii: SIMD3<Float>(armR * 0.17, 0.024, armR * 0.145),
+                    radii: SIMD3<Float>(armR * 0.20, 0.022, armR * 0.19),
                     lonCount: 5, latCount: 2, color: arch.skin * 0.99, params: skin,
                     otherJoint: hand, otherWeight: 0.0
                 )
                 addEllipsoid(
-                    bone: hand, center: SIMD3<Float>(curlSign * armR * 0.10, baseY - len * 0.42, z),
-                    radii: SIMD3<Float>(armR * 0.155, len * 0.42, armR * 0.135),
+                    bone: hand, center: SIMD3<Float>(curlSign * armR * 0.08, baseY - len * 0.38, z),
+                    radii: SIMD3<Float>(armR * 0.19, len * 0.40, armR * 0.18),
                     lonCount: 5, latCount: 2, color: arch.skin * 0.97, params: skin,
                     otherJoint: hand, otherWeight: 0.0
                 )
                 addEllipsoid(
-                    bone: hand, center: SIMD3<Float>(curlSign * armR * 0.24, baseY - len * 0.88, z),
-                    radii: SIMD3<Float>(armR * 0.14, len * 0.30, armR * 0.125),
+                    bone: hand, center: SIMD3<Float>(curlSign * armR * 0.18, baseY - len * 0.80, z),
+                    radii: SIMD3<Float>(armR * 0.17, len * 0.26, armR * 0.16),
                     lonCount: 5, latCount: 2, color: arch.skin * 0.95, params: skin,
                     otherJoint: hand, otherWeight: 0.0
                 )
@@ -687,20 +688,20 @@ private struct SkinMeshBuilder {
             // Thumb: two segments angled forward from the palm base.
             let thumbSide: Float = (hand == 6) ? -1.0 : 1.0
             addEllipsoid(
-                bone: hand, center: SIMD3<Float>(thumbSide * armR * 0.38, -0.028, 0.018),
-                radii: SIMD3<Float>(armR * 0.24, 0.030, armR * 0.24),
+                bone: hand, center: SIMD3<Float>(thumbSide * armR * 0.42, -0.030, 0.020),
+                radii: SIMD3<Float>(armR * 0.28, 0.026, armR * 0.28),
                 lonCount: 8, latCount: 3, color: arch.skin, params: skin,
                 otherJoint: hand, otherWeight: 0.0
             )
             addEllipsoid(
-                bone: hand, center: SIMD3<Float>(thumbSide * armR * 0.56, -0.056, 0.050),
-                radii: SIMD3<Float>(armR * 0.19, 0.026, armR * 0.19),
+                bone: hand, center: SIMD3<Float>(thumbSide * armR * 0.56, -0.052, 0.044),
+                radii: SIMD3<Float>(armR * 0.23, 0.022, armR * 0.23),
                 lonCount: 8, latCount: 3, color: arch.skin * 0.97, params: skin,
                 otherJoint: hand, otherWeight: 0.0
             )
             addEllipsoid(
-                bone: hand, center: SIMD3<Float>(thumbSide * armR * 0.64, -0.082, 0.070),
-                radii: SIMD3<Float>(armR * 0.15, 0.020, armR * 0.15),
+                bone: hand, center: SIMD3<Float>(thumbSide * armR * 0.60, -0.070, 0.060),
+                radii: SIMD3<Float>(armR * 0.19, 0.018, armR * 0.19),
                 lonCount: 8, latCount: 3, color: arch.skin * 0.95, params: skin,
                 otherJoint: hand, otherWeight: 0.0
             )
@@ -710,7 +711,7 @@ private struct SkinMeshBuilder {
         // Upper leg (10/13), knee, lower leg (11/14), ankle and foot (12/15).
         for (upper, lower, foot) in [(10, 11, 12), (13, 14, 15)] {
             addTube(
-                bone: upper, length: 0.45, radiusTop: legR * 1.22, radiusBottom: legR * 1.00,
+                bone: upper, length: 0.45, radiusTop: legR * 1.28, radiusBottom: legR * 1.06,
                 depthScale: 1.05, sides: 12, rings: 6, color: arch.bottom, params: cloth,
                 otherJoint: 0, otherWeightTop: 0.28, otherWeightBottom: 0.0
             )
@@ -722,7 +723,7 @@ private struct SkinMeshBuilder {
                 otherJoint: upper, otherWeight: 0.45
             )
             addTube(
-                bone: lower, length: 0.45, radiusTop: legR * 1.00, radiusBottom: legR * 0.72,
+                bone: lower, length: 0.45, radiusTop: legR * 1.06, radiusBottom: legR * 0.78,
                 depthScale: 1.0, sides: 12, rings: 6, color: arch.bottom, params: cloth,
                 otherJoint: upper, otherWeightTop: 0.40, otherWeightBottom: 0.0
             )
