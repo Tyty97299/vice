@@ -38,21 +38,26 @@ under tag `v1.18.0`.
 
 ### Changed
 
-- Characters: one continuous torso-to-arm sweep per side, sculpted head,
-  rounded neck and folded collar, layered hair and thicker fingers in
+- Characters: one continuous torso-to-arm sweep per side with a rounded
+  shoulder cap that slopes into the deltoid, sculpted head, rounded neck and
+  swept V collar leaves, layered hair and thicker fingers in
   `M9Skinning.swift`; per-NPC `M28IdleRules.profile` offsets in
   `CharacterRig.swift`; pedestrians seed the M28 idle fields.
-- Cars: circular wheel wells with deep dark inner well and painted rolled lip,
+- Cars: solid smooth superellipse body loft with upright sides, dark circular
+  wheel-opening band and rolled painted lip that follows the body surface,
   smoother sedan/coupe/SUV bodies, tyres seated inside bodywork.
-- Shoreline/skyline: curved shared waterline in `addCitySand`/`addCityWater`
-  and the shader, sand without atlas stripes, lacy foam, calmer glint, 20
-  varied skyline towers, stronger distance haze.
+- Shoreline/skyline: curved periodic 150 m waterline shared by
+  `addCitySand`/`addCityWater` and chunk-local shader code, smooth sand without
+  atlas stripes or detail-map moire, precision-safe noise hash, narrow dark
+  wet band at the waterline, thin lacy foam edge, calmer glint, 20 varied
+  skyline towers, direct distance haze mix.
 - Night: softened night shadow sampling with visibility floor, higher ambient,
   wider warm additive pools (`pow(1 - r, 2.1)`, UV scale 0.78), shared
   `M28LampUniforms` lamp fill bound in app and harness.
 - Tide Mart: additive glass panes (flag 29) in the front window and door leaf,
-  slim mullions/frames and clear handle, round ribbed metal bins with domed
-  lids replacing both red boxes.
+  slim mullions/frames and clear handle, interior floor slab dropped to sill
+  height so the window stays clear, round ribbed metal bins with domed lids
+  replacing both red boxes.
 - Sidewalk and promenade: warm grey concrete with joints, stains and patches.
 - Renderer and harness load M28 face/cloth atlases, draw flag-29 store glass
   in the additive overlay pass, pass nearest lamps, and render 174 shots.
@@ -62,15 +67,25 @@ under tag `v1.18.0`.
 ### Fixed
 
 - Replaced ball shoulder/elbow joints and flat torso faces with a continuous
-  swept surface; removed pale cheek patches; fixed thin stick fingers.
-- Removed flat wheel-well liners and boxy car facades; tyres no longer sit
-  outside the bodywork.
-- Removed horizontal sand banding and straight shoreline; reduced mid-water
-  sparkle; softened skyline window bars.
+  swept surface; removed pale cheek patches; fixed thin stick fingers;
+  replaced bow-tie collar leaves with swept V leaves and removed pointed
+  shoulder epaulettes.
+- Removed flat wheel-well liners and boxy car facades; rebuilt car bodies as
+  one solid loft so no faces tear, and fitted arch bands and lips to the body
+  side so arches no longer float; tyres no longer sit outside the bodywork.
+- Removed horizontal sand banding and straight shoreline; excluded sand and
+  water from the non-mipmapped detail map to remove water speckle; rejected
+  tangent-plane occluders in the SSAO kernel so flat sand, road and water no
+  longer self-occlude at grazing angles and show fixed horizontal bands; made
+  foam thin and lacy; narrowed the wet band to the waterline; framed shot 172
+  so the full head is in view and shot 173 at ground level so wet sand and
+  foam edge fill the frame; reduced mid-water sparkle; softened skyline towers
+  in blue-grey haze.
 - Removed hard diagonal night shadow wedges; widened pools; lit people by
   lamps.
-- Replaced red angular Tide Mart boxes with the round ribbed bin; made the
-  daytime storefront glass and door read as framed glass.
+- Fixed the Tide Mart floor slab that crossed the window as a grey bar;
+  replaced red angular boxes with the round ribbed bin; made the daytime
+  storefront glass and door read as framed glass.
 - Replaced pale white sidewalk with warm grey concrete.
 
 ### Files
@@ -95,7 +110,64 @@ under tag `v1.18.0`.
 
 ### CI run
 
-- 2026-12-17 — M28 patch apply workflow pending; first build-ipa dispatch follows.
+- 2026-12-17 — Run 50126635064 (commit d350c02d, M28 implementation): snapshot
+  job rendered 174 shots and passed; build job failed self-test 24 of 4325
+  checks (4 M5 wheel-clearance checks on the upper-arc band, stale
+  M26/M27/M24 markers and README atlas names, 76-file and build 29 history
+  expectations). Fixed in 6eeaea5 (applied by temporary workflow fc4c203,
+  removed in 3d8f13c).
+- 2026-12-17 — Run 50132524288 (commit 3d8f13c): full green; self-test passed,
+  xcodebuild passed, 174 snapshots rendered, release assets published at
+  19:25Z. Review of all 174 shots and Low/High pairs found car bodies torn
+  with floating hoop arches, a grey Tide Mart slab across the glass, clipped
+  head in shot 172, shot 173 far from the waterline with no lacy foam, bow-tie
+  collar lumps and pointed shoulders. Fixed in dd2804c (applied by temporary
+  workflow d190396, removed in 2b89046).
+- 2026-12-17 — Run 50141653941 (commit 2b89046): full green; release updated at
+  20:09Z. Review found shot 172 still clipped by the ped height offset, foam
+  and sand noise quantized into blocks and stripes at world-scale z, foam too
+  broad, weak skyline haze and pointed shoulder caps. Fixed in dbe6e6a
+  (applied by temporary workflow cae87f3, run 50148521570, removed in
+  0effc60).
+- 2026-12-17 — Run 50148667771 (commit 0effc60): full green; release updated at
+  20:45Z. Review found horizontal sand moire stripes from the non-mipmapped
+  detail map aliasing plus water speckle, smooth non-lacy foam, a wet band
+  covering the whole beach, shot 173 too far from the waterline and a boxy
+  shoulder shelf. Fixed in faf2b9e (applied by temporary workflow 7d21f10, run
+  50155520283, removed in ede6833).
+- 2026-12-17 — Run 50155663432 (commit ede6833): full green; self-test passed,
+  xcodebuild passed, 174 snapshots rendered, release updated at 21:31Z.
+  Review found the shoulder cap now rounded and shot 172 fully framed, but
+  sand, road and water still showed fixed horizontal bands at the same pixel
+  rows in every shot (SSAO self-occlusion on flat ground at grazing angles),
+  and shot 173 foam read as soft blobs. Fixed in f21116a (applied by temporary
+  workflow ea84d45, run 50164557744, removed in 5a975bd).
+- 2026-12-17 — Run 50164704547 (commit 5a975bd): full green; self-test passed,
+  xcodebuild passed, 174 snapshots rendered, release updated at 22:09Z.
+  Review of the release zip found the sand and road row bands still present
+  and shot 173 foam reading as flat white cutouts. Fixed in 2a60466e (hashed
+  SSAO rotation, wet band moved to the waterline, softer lacy foam; applied by
+  temporary workflow 8f7b0d9d, run 50170667310, removed in 14fb240a).
+- 2026-12-17 — Run 50170797034 (commit 14fb240a): snapshot job rendered 174
+  shots; review of the artifact showed the same row bands, so the build job
+  was cancelled and fixed in a99ebaf5 (no per-pixel SSAO rotation, wider 5x5
+  bilateral AO blur, wet band fix, finer foam; applied by temporary workflow
+  884b0a8f, run 50173728303, removed in 5c052c71).
+- 2026-12-17 — Run 50173861087 (commit 5c052c71): snapshot job rendered 174
+  shots; review showed the bands came from nearest depth sampling in the SSAO
+  kernel, so the build job was cancelled and fixed in 769efcbb (linear depth
+  sampling, row-balanced eight-angle SSAO rotation, finer foam; applied by
+  temporary workflow fbb42538, run 50175572755, removed in 96064778).
+- 2026-12-17 — Run 50175683459 (commit 96064778): full green; self-test passed,
+  xcodebuild passed, 174 snapshots rendered, release assets updated at 23:20Z
+  (`Vice_v1.18.0.ipa` 67,366,559 bytes, `Vice_v1.18.0_screenshots.zip`
+  173,941,176 bytes). Review of all 174 shots, contact sheet and Low/High pairs
+  confirmed SSAO row bands gone from sand, road, sidewalk and water, foam thin
+  and lacy, wet sand dark at the waterline, shoulders rounded and shots 172 and
+  173 framed. Release verified: IPA Info.plist 1.18.0 build 30 with M28Assets,
+  zip has 174 PNGs, manifest.json (count 174) and contact_sheet.png.
+  sha256: IPA 6251eb7ab3ab409d9e77bd33935a8647277d6c08b9e3c9576024320c8f2e42e6,
+  screenshots d08bbf7b4afb1fb09e14063e6377d2f756c39eb1be491ac8b3a7850c206c7727.
 
 ## [1.17.0] - 2026-12-17
 
