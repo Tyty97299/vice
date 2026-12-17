@@ -198,7 +198,34 @@ enum CityProto {
     // prototype index stays stable.
     static let m17TowerBase = m15PropBase + m15PropCount
     static let m17TowerCount = 2
-    static let prototypeCount = m17TowerBase + m17TowerCount
+    // M22 Phase 4: simplified LOD copies and new city life props append after
+    // M17 so every existing prototype index stays stable.
+    static let m22Base = m17TowerBase + m17TowerCount
+    static let m22PalmLodMid = m22Base
+    static let m22PalmLodFar = m22PalmLodMid + 1
+    static let m22LampLodMid = m22PalmLodFar + 1
+    static let m22LampLodFar = m22LampLodMid + 1
+    static let m22BenchLodMid = m22LampLodFar + 1
+    static let m22BenchLodFar = m22BenchLodMid + 1
+    static let m22BinLodMid = m22BenchLodFar + 1
+    static let m22BinLodFar = m22BinLodMid + 1
+    static let m22Bollard = m22BinLodFar + 1
+    static let m22BollardLodFar = m22Bollard + 1
+    static let m22PromenadeLamp = m22BollardLodFar + 1
+    static let m22CityLamp = m22PromenadeLamp + 1
+    static let m22SeaWall = m22CityLamp + 1
+    static let m22LifeguardTower = m22SeaWall + 1
+    static let m22LifeguardTowerLodFar = m22LifeguardTower + 1
+    static let m22DuneGrass = m22LifeguardTowerLodFar + 1
+    static let m22Rock = m22DuneGrass + 1
+    static let m22Buoy = m22Rock + 1
+    static let m22Shower = m22Buoy + 1
+    static let m22FoamStrip = m22Shower + 1
+    static let m22PalmTall = m22FoamStrip + 1
+    static let m22CarLodMid = m22PalmTall + 1
+    static let m22CarLodFar = m22CarLodMid + 1
+    static let m22PropCount = 23
+    static let prototypeCount = m22Base + m22PropCount
     /// Helicopter rotor hub offset in helicopter body local space.
     static let heliRotorLocalY: Float = 1.32
     static let heliRotorLocalZ: Float = 0.15
@@ -403,10 +430,14 @@ struct CityChunkSpec {
     let instances: [CityInstanceSpec]
     let colliders: [CityCollisionBox]
     let buildings: [CityBuildingSpec]
+    /// M22 solid street furniture and sea wall boxes. Kept separate from
+    /// building colliders so existing beach and building checks stay valid.
+    let propColliders: [CityCollisionBox]
 
     var estimatedBytes: Int {
         instances.count * MemoryLayout<CityInstanceSpec>.stride
             + colliders.count * 24
+            + propColliders.count * 24
             + buildings.count * 92
     }
 }
@@ -980,6 +1011,22 @@ enum CityPlan {
                 )
             ))
         }
+        // M22 city life: bollards, globe lamps, benches, bins, sea wall,
+        // lifeguard tower, shore detail and foam strips.
+        let m22Placements = M22CityLifeRules.beachPlacements(cx: cx)
+        for placement in m22Placements {
+            instances.append(CityInstanceSpec(
+                prototype: placement.kind.prototypeIndex,
+                transform: yawTransform(
+                    position: SIMD3<Float>(placement.x, placement.y, placement.z),
+                    yaw: placement.yaw,
+                    scale: SIMD3<Float>(repeating: placement.scale)
+                )
+            ))
+        }
+        let m22Colliders = solidPropColliders(for: instances)
+            + M22CityLifeRules.propColliders(for: m22Placements)
+            + M22CityLifeRules.seaWallColliders(cx: cx)
 
         return CityChunkSpec(
             coord: coord,
@@ -987,7 +1034,8 @@ enum CityPlan {
             isBeach: true,
             instances: instances,
             colliders: [],
-            buildings: []
+            buildings: [],
+            propColliders: m22Colliders
         )
     }
 
@@ -1532,14 +1580,57 @@ enum CityPlan {
             }
         }
 
+        // M22 city life: extra streetlights, bollards, palms, benches and bins
+        // along the sidewalk ring.
+        let m22Placements = M22CityLifeRules.blockPlacements(cx: cx, cz: cz)
+        for placement in m22Placements {
+            instances.append(CityInstanceSpec(
+                prototype: placement.kind.prototypeIndex,
+                transform: yawTransform(
+                    position: SIMD3<Float>(placement.x, placement.y, placement.z),
+                    yaw: placement.yaw,
+                    scale: SIMD3<Float>(repeating: placement.scale)
+                )
+            ))
+        }
+        let propColliders = solidPropColliders(for: instances)
+            + M22CityLifeRules.propColliders(for: m22Placements)
+
         return CityChunkSpec(
             coord: coord,
             center: center,
             isBeach: false,
             instances: instances,
             colliders: colliders,
-            buildings: buildings
+            buildings: buildings,
+            propColliders: propColliders
         )
+    }
+
+    /// Solid boxes for existing benches, bins, hydrants, traffic lights and
+    /// road signs plus the new M22 furniture. Lamps and palm trunks already
+    /// sit on the M20 pedestrian footprint grid.
+    private static func solidPropColliders(for instances: [CityInstanceSpec]) -> [CityCollisionBox] {
+        var out: [CityCollisionBox] = []
+        for instance in instances {
+            let radius: Float
+            let height: Float
+            switch instance.prototype {
+            case CityProto.bench: radius = 0.72; height = 0.88
+            case CityProto.bin: radius = 0.32; height = 1.0
+            case CityProto.hydrant: radius = 0.22; height = 0.85
+            case CityProto.trafficLight: radius = 0.25; height = 4.7
+            case CityProto.roadSign: radius = 0.18; height = 3.0
+            default: continue
+            }
+            let t = instance.transform.columns.3
+            guard t.x.isFinite, t.y.isFinite, t.z.isFinite else { continue }
+            out.append(CityCollisionBox(
+                centerX: t.x, centerZ: t.z, halfX: radius, halfZ: radius,
+                minY: t.y, maxY: t.y + height
+            ))
+        }
+        return out
     }
 }
 
@@ -1555,7 +1646,7 @@ struct CityCollisionWorld {
         for row in 0..<CityPlan.chunkCount {
             for col in 0..<CityPlan.chunkCount {
                 if let spec = CityPlan.chunk(col: col, row: row) {
-                    built[row * CityPlan.chunkCount + col] = spec.colliders
+                    built[row * CityPlan.chunkCount + col] = spec.colliders + spec.propColliders
                 }
             }
         }

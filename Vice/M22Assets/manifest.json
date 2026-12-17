@@ -1,0 +1,87 @@
+{
+  "version": "1.12.0",
+  "build": 24,
+  "phase": "M22",
+  "originalNames": [
+    "Marisol Beach",
+    "Marisol Cab Co.",
+    "Marisol Island"
+  ],
+  "forbiddenBrands": [
+    "Nike",
+    "Adidas",
+    "Coca-Cola",
+    "Pepsi",
+    "McDonald's",
+    "Starbucks",
+    "Ferrari",
+    "Lamborghini",
+    "Porsche",
+    "BMW",
+    "Mercedes",
+    "Apple",
+    "Samsung",
+    "Sony",
+    "Netflix",
+    "Disney",
+    "Miami Vice"
+  ],
+  "generator": "Tools/generate_m22_assets.py (Pillow procedural original art)",
+  "license": "Original work generated for Vice. No real brands, logos or copyrighted characters.",
+  "assets": [
+    {
+      "name": "M22PropsAtlasHigh",
+      "kind": "propsAtlas",
+      "file": "source/M22PropsAtlasHigh.png",
+      "width": 1024,
+      "height": 1024,
+      "srgb": true,
+      "mipmaps": true,
+      "sourceFormat": "png",
+      "gpuFormat": "astc4x4",
+      "tier": "high",
+      "cells": [
+        "palmBark",
+        "palmFrond",
+        "benchWood",
+        "binMetal",
+        "bollardStripe",
+        "lampMetal",
+        "shoreFoam",
+        "lifeguardSign"
+      ],
+      "originalName": "Marisol Beach",
+      "prompt": "Original Marisol city life prop texture cells: palm bark, palm frond, bench wood, bin metal, bollard reflective stripe, lamp metal, shore foam, and a MARISOL BEACH lifeguard sign. No real brands, logos or characters.",
+      "generator": "Tools/generate_m22_assets.py (Pillow procedural original art)",
+      "license": "Original work generated for Vice. No real brands, logos or copyrighted characters.",
+      "sha256": "c8496f4f6cc2ee7f592508c70c49c0c439789200f89753330f4ffad1eb34bb6f"
+    },
+    {
+      "name": "M22PropsAtlasLow",
+      "kind": "propsAtlas",
+      "file": "source/M22PropsAtlasLow.png",
+      "width": 512,
+      "height": 512,
+      "srgb": true,
+      "mipmaps": true,
+      "sourceFormat": "png",
+      "gpuFormat": "astc4x4",
+      "tier": "low-medium",
+      "cells": [
+        "palmBark",
+        "palmFrond",
+        "benchWood",
+        "binMetal",
+        "bollardStripe",
+        "lampMetal",
+        "shoreFoam",
+        "lifeguardSign"
+      ],
+      "originalName": "Marisol Beach",
+      "prompt": "Original Marisol city life prop texture cells: palm bark, palm frond, bench wood, bin metal, bollard reflective stripe, lamp metal, shore foam, and a MARISOL BEACH lifeguard sign. No real brands, logos or characters.",
+      "generator": "Tools/generate_m22_assets.py (Pillow procedural original art)",
+      "license": "Original work generated for Vice. No real brands, logos or copyrighted characters.",
+      "sha256": "1c6a7b062cb7a72a4fe38035351d76047563cf1fb078c3f9eea36ae753beb391"
+    }
+  ]
+}

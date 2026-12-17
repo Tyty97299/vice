@@ -1,4 +1,4 @@
-# Vice Engine Map (v1.11.0 / M21)
+# Vice Engine Map (v1.12.0 / M22)
 
 This map is the reference for the Phase 1 engine work. It lists every source
 file, the render pass order, the shader functions, the uniform layouts, the
@@ -7,7 +7,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 
 ## 1. Source layout
 
-67 Swift files: 12 App, 39 Core, 16 Renderer. One Metal shader file
+69 Swift files: 12 App, 40 Core, 17 Renderer. One Metal shader file
 (`Vice/Renderer/Shaders.metal`, 23 functions). One self-test
 (`Tools/M1SelfTest/main.swift`).
 
@@ -28,7 +28,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/App/PhoneMenuView.swift` | Phone shell, map, missions, money, outfits, weapons, graphics and settings tabs. |
 | `Vice/App/ShopOverlayView.swift` | Shop overlay. |
 
-### Core (37)
+### Core (40)
 
 | File | Role |
 | --- | --- |
@@ -55,6 +55,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Core/M19Core.swift` | v1.9.0 version, release rules, gameplay hook locks, reflection/debug/HUD rules. |
 | `Vice/Core/M20Core.swift` | M20Version, crowd states, motion traits, notice blends, personal-space steering, prop footprints, M20BodyProfile and cloth tints. |
 | `Vice/Core/M21Core.swift` | M21Version, lighting and tone-map rules, Marisol asset catalog and budgets, vehicle and street material rules. |
+| `Vice/Core/M22Core.swift` | M22Version, M22UpdateRules, M22Frustum, M22CullRules, M22LodRules, M22Pool, M22AssetCatalog, M22CityLifeRules, M22PropCatalog and M22ShoreRules. |
 | `Vice/Core/M9Core.swift` | Weather, archetypes, detail texture, quality tiers, prototype budget. |
 | `Vice/Core/M9Skinning.swift` | Skinned character meshes and palettes. |
 | `Vice/Core/MinimapMath.swift` | Minimap projection and heading arrow. |
@@ -72,7 +73,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Core/VehiclePhysics.swift` | Car catalog and vehicle physics. |
 | `Vice/Core/WetStreetMath.swift` | Puddle mask and rain ripple math. |
 
-### Renderer (15)
+### Renderer (17)
 
 | File | Role |
 | --- | --- |
@@ -81,6 +82,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Renderer/CityMeshesM12.swift` | M12 interior and property meshes. |
 | `Vice/Renderer/CityMeshesM14.swift` | M14 viewmodel and contact shadow meshes. |
 | `Vice/Renderer/CityMeshesM15.swift` | M15 atlas signs, billboards, road markings. |
+| `Vice/Renderer/CityMeshesM22.swift` | M22 LOD variants and city life props: palms, lamps, bollards, sea wall, lifeguard tower, dunes, rocks, buoys, shower, foam and car LOD. |
 | `Vice/Renderer/CityMeshesM5.swift` | M5 surface materials and props. |
 | `Vice/Renderer/CityMeshesM6.swift` | M6 traffic and city detail. |
 | `Vice/Renderer/CityMeshesM7.swift` | M7 shops, doors and mission props. |
@@ -101,6 +103,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 - `Vice.xcodeproj/project.pbxproj` — app target, source list, version settings.
 - `.github/workflows/build-ipa.yml` — CI self-test, unsigned IPA build and release.
 - `Vice/M21Assets/` — original Marisol source PNGs, manifest and cooked ASTC PVR files.
+- `Vice/M22Assets/` — original M22 city life prop atlases (High 1024, Low 512), manifest, provenance ledger and cooked ASTC files.
 - `Tools/generate_m21_assets.py` — composes the Marisol source art and PBR maps.
 - `Tools/cook_m21_assets.py` — cooks ASTC KTX/PVR textures in CI with PNG fallback.
 - `docs/ASSET_PROVENANCE.md` — asset ledger, prompts, hashes and originality rules.
@@ -214,6 +217,8 @@ box-denoise flag (1 on Low, 0 elsewhere).
 | 18 | Decals | M21 road wear mask, wet sheen and contact shadow. |
 | 19 | Metal | Metallic boost and wet sheen. |
 | 20 | Atlas PNG surface | M21 Marisol atlas sample, normal/roughness/emissive maps, wear, grime, night glow. |
+| 21 | M21 PBR reserved | M21 road, sidewalk, car paint and character material variants share flags 0 to 20. |
+| 22 | M22 prop atlas | Original M22 city life atlas on fragment texture slot 12: palm bark/fronds, bench wood, bin metal, bollard stripe, lamp metal, shore foam, MARISOL BEACH sign; wear and subtle night glow. |
 
 ## 6. M19 reflection mask, Low fallback and pipeline warming
 

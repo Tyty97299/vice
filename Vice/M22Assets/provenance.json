@@ -1,0 +1,36 @@
+{
+  "phase": "M22",
+  "version": "1.12.0",
+  "build": 24,
+  "source": "Fully procedural Pillow composition in Tools/generate_m22_assets.py; no third-party art, photos, logos or brands.",
+  "originalNames": [
+    "Marisol Beach",
+    "Marisol Cab Co.",
+    "Marisol Island",
+    "MARISOL BEACH"
+  ],
+  "cells": [
+    "palmBark",
+    "palmFrond",
+    "benchWood",
+    "binMetal",
+    "bollardStripe",
+    "lampMetal",
+    "shoreFoam",
+    "lifeguardSign"
+  ],
+  "assets": [
+    {
+      "name": "M22PropsAtlasHigh",
+      "sha256": "c8496f4f6cc2ee7f592508c70c49c0c439789200f89753330f4ffad1eb34bb6f",
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "name": "M22PropsAtlasLow",
+      "sha256": "1c6a7b062cb7a72a4fe38035351d76047563cf1fb078c3f9eea36ae753beb391",
+      "width": 512,
+      "height": 512
+    }
+  ]
+}

@@ -90,17 +90,24 @@ final class M21TextureLibrary {
     /// Loads one texture by asset name. Cooked ASTC PVR wins; the source PNG
     /// is the fallback. A neutral 1x1 texture keeps the shader safe if both
     /// files are missing.
-    func texture(named name: String, kind: M21AssetKind, quality: GraphicsQuality) -> MTLTexture {
-        let key = "\(name)-\(quality.rawValue)"
+    func texture(
+        named name: String,
+        kind: M21AssetKind,
+        quality: GraphicsQuality,
+        assetFolder: String = "M21Assets"
+    ) -> MTLTexture {
+        let key = "\(assetFolder)/\(name)-\(quality.rawValue)"
         if let cached = cache[key] { return cached }
         let srgb = M21TextureRules.isSRGB(kind)
         let wantsMips = M21TextureRules.usesMipmaps(kind)
+        let cookedFolder = "\(assetFolder)/cooked"
+        let sourceFolder = "\(assetFolder)/source"
         var loaded: MTLTexture?
 
         if let cookedURL = bundle.url(
-            forResource: name, withExtension: "ktx", subdirectory: "M21Assets/cooked"
+            forResource: name, withExtension: "ktx", subdirectory: cookedFolder
         ) ?? bundle.url(
-            forResource: name, withExtension: "pvr", subdirectory: "M21Assets/cooked"
+            forResource: name, withExtension: "pvr", subdirectory: cookedFolder
         ) {
             loaded = try? loader.newTexture(
                 URL: cookedURL,
@@ -114,7 +121,7 @@ final class M21TextureLibrary {
             }
         }
         if loaded == nil, let sourceURL = bundle.url(
-            forResource: name, withExtension: "png", subdirectory: "M21Assets/source"
+            forResource: name, withExtension: "png", subdirectory: sourceFolder
         ) {
             loaded = try? loader.newTexture(
                 URL: sourceURL,

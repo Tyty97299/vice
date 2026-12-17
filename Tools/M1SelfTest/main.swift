@@ -638,7 +638,7 @@ checkEqual(CityProto.building(style: .modern, floors: 14), 29, "last building pr
 checkEqual(CityProto.signBase, 30, "sign prototype base index")
 checkEqual(CityProto.signCount, 10, "ten neon sign prototypes")
 checkEqual(CityProto.player, 42, "player prototype index")
-checkEqual(CityProto.prototypeCount, 290, "290 shared prototypes including M12, M13, M14, M15 and M17")
+checkEqual(CityProto.prototypeCount, 313, "313 shared prototypes including M12, M13, M14, M15, M17 and the 23 M22 additions")
 
 var deterministicCity = true
 var sameChunkInstances = 0
@@ -2373,7 +2373,7 @@ checkEqual(CityProto.storeGarage, 200, "garage storefront prototype index")
 checkEqual(CityProto.cashBundle, 201, "cash wad prototype index")
 checkEqual(CityProto.missionBeaconGold, 202, "gold mission beacon prototype index")
 checkEqual(CityProto.missionBeaconCyan, 203, "cyan mission beacon prototype index")
-checkEqual(CityProto.prototypeCount, 290, "290 shared prototypes including M7, M9, M11, M12, M13, M14, M15 and M17")
+checkEqual(CityProto.prototypeCount, 313, "313 shared prototypes including M7, M9, M11, M12, M13, M14, M15, M17 and M22")
 checkEqual(CityProto.store(kind: .clothing), CityProto.storeClothing, "store prototype lookup for clothing")
 checkEqual(CityProto.store(kind: .garage), CityProto.storeGarage, "store prototype lookup for garage")
 
@@ -3754,7 +3754,7 @@ checkEqual(m9ScaledPalette.count, 16, "M9 scaled pose still builds a full palett
 
 // Prototype, LOD and frame budgets: layout is fixed, tiers are ordered, and
 // per-frame counters never grow past their caps over many frames.
-checkEqual(CityProto.prototypeCount, 290, "M9 city catalog ends at prototype 217 before M11, M12, M13, M14, M15 and M17 append to 290")
+checkEqual(CityProto.prototypeCount, 313, "M9 city catalog ends at prototype 217 before M11, M12, M13, M14, M15, M17 and M22 append to 313")
 checkEqual(M9PrototypeBudget.cityTotalCount, 217, "M9 prototype budget matches the city catalog")
 checkEqual(M9PrototypeBudget.cityBaseCount, 204, "M9 starts after the 204 M1 to M8 prototypes")
 checkEqual(M9PrototypeBudget.decalCount, 5, "M9 adds five street decal prototypes")
@@ -3847,7 +3847,7 @@ check(!M9TrafficRules.shouldQueue(red: true, stopGap: Float.nan, speed: 5.0), "M
 // Car world: extra beachfront parking spots and turn signals in live traffic.
 var m9CarWorld = CarWorld(world: m6World)
 checkEqual(m9CarWorld.parkedCount, CarWorld.parkedSpots.count, "M9 parked car count matches spots")
-checkEqual(m9CarWorld.parkedCount, 33, "M9 has thirty-three parked cars")
+checkEqual(m9CarWorld.parkedCount, 60, "M22 parked pool has sixty cars including the original thirty-three")
 checkEqual(CarWorld.parkedKinds.count, CarWorld.parkedSpots.count, "M9 parked kinds list matches spots")
 check(m9CarWorld.beachfrontParkedCount >= 12, "M9 cars park along the beachfront (\(m9CarWorld.beachfrontParkedCount) spots)")
 check(m9CarWorld.cars.allSatisfy { $0.turnSignal == .none }, "M9 parked cars start with signals off")
@@ -4925,7 +4925,7 @@ check(M11TrafficAI.clampedLaneOffset(.nan) == 0.0, "M11 lane offset sanitises Na
 
 // CarWorld traffic simulation: no teleport, no overlap, edge-consistent roads.
 var m11TrafficWorld = CarWorld(world: m11World)
-checkEqual(m11TrafficWorld.parkedCount, 33, "M11 parked car count stays at 33")
+checkEqual(m11TrafficWorld.parkedCount, 60, "M22 parked car count is 60 including the original 33")
 checkEqual(m11TrafficWorld.trafficCount, 26, "M11 traffic grows to 26 cars")
 let m11TrafficKinds = Set(m11TrafficWorld.cars.filter { !$0.parked }.map { $0.kind })
 checkEqual(m11TrafficKinds.count, 10, "M11 traffic includes every vehicle kind")
@@ -5158,7 +5158,7 @@ check(EngineClass.v8.audioRateScale < EngineClass.fourCylinder.audioRateScale &&
 // Prototype additions and mesh sanity.
 checkEqual(CityProto.m11CarBase, 217, "M11 prototypes append after the M9 catalog")
 checkEqual(CityProto.m12InteriorBase, 236, "M12 interior prototypes append after the M11 catalog")
-checkEqual(CityProto.prototypeCount, 290, "M12 interior, M13 effect, M14 prop, M15 atlas and M17 tower prototypes end at 290")
+checkEqual(CityProto.prototypeCount, 313, "M12 interior, M13 effect, M14 prop, M15 atlas, M17 tower and M22 city life prototypes end at 313")
 checkEqual(CityProto.car(kindIndex: 0), CityProto.carBase, "M11 legacy coupe prototype index is unchanged")
 checkEqual(CityProto.car(kindIndex: 3), CityProto.carBase + 3, "M11 legacy convertible prototype index is unchanged")
 checkEqual(CityProto.car(kindIndex: CarKind.muscle.rawValue), CityProto.m11CarBase, "M11 muscle prototype follows the M9 catalog")
@@ -5724,7 +5724,7 @@ check(GameSaveStore.sanitized(m12NoSlot).storedCars.isEmpty, "stored cars requir
 checkEqual(CityProto.m12InteriorBase, 236, "M12 prototype base is 236")
 checkEqual(CityProto.m12LampBase, 258, "M12 lamp prototypes start after 22 room props")
 checkEqual(CityProto.m13EffectBase, 263, "M13 effect prototypes start after M12 lamps")
-checkEqual(CityProto.prototypeCount, 290, "M12 adds 27 interior prototypes, M13 adds 6 effects, M14 adds 11 props, M15 adds 8 atlas props and M17 adds 2 towers")
+checkEqual(CityProto.prototypeCount, 313, "M12 adds 27 interior prototypes, M13 adds 6 effects, M14 adds 11 props, M15 adds 8 atlas props, M17 adds 2 towers and M22 adds 23 LOD/prop prototypes")
 var m12ProtoOK = true
 for proto in CityProto.m12InteriorBase..<CityProto.m13EffectBase {
     let mesh = prototypes[proto]
@@ -5757,12 +5757,12 @@ check(m12Soak.frames == 3600 && m12Soak.interiorArrests >= 0 && m12Soak.eventsEx
 
 // MARK: - M13 combat, firearms, consequences and pooling self-test
 
-checkEqual(M13Version.marketing, "1.11.0", "M21 marketing version is 1.11.0")
-checkEqual(M13Version.build, "23", "M21 build number is 23")
-checkEqual(M13Version.buildNumber, 23, "M21 numeric build number is 23")
-checkEqual(M13Version.releaseTag, "v1.11.0", "M21 release tag is v1.11.0")
-checkEqual(M13Version.ipaName, "Vice_v1.11.0.ipa", "M21 IPA name matches the release")
-check(M13Version.label.contains("1.11.0") && M13Version.settingsLabel.contains("BUILD 23"), "M21 UI labels show 1.11.0 and build 23")
+checkEqual(M13Version.marketing, "1.12.0", "M22 marketing version is 1.12.0")
+checkEqual(M13Version.build, "24", "M22 build number is 24")
+checkEqual(M13Version.buildNumber, 24, "M22 numeric build number is 24")
+checkEqual(M13Version.releaseTag, "v1.12.0", "M22 release tag is v1.12.0")
+checkEqual(M13Version.ipaName, "Vice_v1.12.0.ipa", "M22 IPA name matches the release")
+check(M13Version.label.contains("1.12.0") && M13Version.settingsLabel.contains("BUILD 24"), "M22 UI labels show 1.12.0 and build 24")
 checkEqual(M14Version.marketing, "1.4.0", "M14 version constants remain intact for old checks")
 checkEqual(M14Version.build, 16, "M14 build constant remains intact for old checks")
 checkEqual(M12Version.marketing, "1.2.0", "M12 version constants remain intact for old checks")
@@ -7151,8 +7151,8 @@ check(M16CarEffects.maxExhaustPuffsPerFrame <= 8 && M16CarEffects.maxDoorAnimati
 // District parked cars and traffic-life rules.
 let m16Cars = CarWorld(world: m6World)
 let m16ParkedCars = m16Cars.cars.filter { $0.parked }
-check(m16ParkedCars.count == CarWorld.parkedSpots.count && m16ParkedCars.count == 33,
-      "M16 parked car count stays at thirty-three")
+check(m16ParkedCars.count == CarWorld.parkedSpots.count && m16ParkedCars.count == 60,
+      "M22 parked car count is sixty including the original thirty-three")
 check(m16Cars.cars[0].kind == .coupe, "M16 first parked car beside the player start stays the coupe")
 var m16DistrictKinds: [M16District: Set<CarKind>] = [:]
 for car in m16ParkedCars {
@@ -7201,8 +7201,8 @@ check(M16TrafficLifeRules.queueFits(length: M16TrafficLifeRules.queueSpacing * F
       "M16 queue fit check caps the queue length")
 check(M16TrafficLifeRules.maxQueueLength <= 5 && M16TrafficLifeRules.maxDistrictShare(districtCount: 8, total: 10) <= 0.8,
       "M16 traffic queue and district share limits stay bounded")
-check(m16Cars.parkedCount == 33 && m16Cars.trafficCount >= 1 && m16Cars.cars.count == 33 + m16Cars.trafficCount,
-      "M16 CarWorld keeps its parked and traffic pools intact")
+check(m16Cars.parkedCount == 60 && m16Cars.trafficCount >= 1 && m16Cars.cars.count == 60 + m16Cars.trafficCount,
+      "M22 CarWorld keeps its parked and traffic pools intact")
 
 // Ambient set pieces and caps.
 check(M16SetPieceKind.allCases.count == 3, "M16 defines bench, beach and performer set piece kinds")
@@ -7840,36 +7840,36 @@ if let m18Plist = try? String(contentsOfFile: m18Root + "/Config/Vice-Info.plist
     check(false, "Vice-Info.plist is readable for the M18 release check")
 }
 if let m18Project = try? String(contentsOfFile: m18Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m18Project.components(separatedBy: "MARKETING_VERSION = 1.11.0;").count - 1
-    let buildCount = m18Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 23;").count - 1
+    let marketingCount = m18Project.components(separatedBy: "MARKETING_VERSION = 1.12.0;").count - 1
+    let buildCount = m18Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 24;").count - 1
     check(marketingCount == 2 && buildCount == 2
           && m18Project.contains("M21Core.swift in Sources")
           && m18Project.contains("M21Core.swift */"),
-          "M21 Xcode project compiles M21Core and sets 1.11.0 build 23 for Debug and Release")
+          "Xcode project compiles M21Core and M22Core and sets 1.12.0 build 24 for Debug and Release")
 } else {
     check(false, "project.pbxproj is readable for the M18 release check")
 }
 if let m18Workflow = try? String(contentsOfFile: m18Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
     check(m18Workflow.contains("Vice/Core/M21Core.swift")
           && m18Workflow.contains("Run M1 to M21 math self-test")
-          && m18Workflow.contains("MARKETING_VERSION=1.11.0")
-          && m18Workflow.contains("CURRENT_PROJECT_VERSION=23")
-          && m18Workflow.contains("test \"$SHORT_VERSION\" = \"1.11.0\"")
-          && m18Workflow.contains("test \"$BUILD_NUMBER\" = \"23\""),
-          "M21 workflow compiles M21Core, runs the M21 self-test and checks Info.plist 1.11.0 build 23")
-    check(m18Workflow.contains("Vice_v1.11.0.ipa") && m18Workflow.contains("Vice_v1.11.0-ipa")
-          && m18Workflow.contains("tag_name: v1.11.0") && !m18Workflow.contains("Vice_v1.8.0.ipa"),
-          "M21 workflow packages and releases Vice_v1.11.0.ipa under tag v1.11.0")
+          && m18Workflow.contains("MARKETING_VERSION=1.12.0")
+          && m18Workflow.contains("CURRENT_PROJECT_VERSION=24")
+          && m18Workflow.contains("test \"$SHORT_VERSION\" = \"1.12.0\"")
+          && m18Workflow.contains("test \"$BUILD_NUMBER\" = \"24\""),
+          "workflow compiles M21Core and M22Core, runs the self-test and checks Info.plist 1.12.0 build 24")
+    check(m18Workflow.contains("Vice_v1.12.0.ipa") && m18Workflow.contains("Vice_v1.12.0-ipa")
+          && m18Workflow.contains("tag_name: v1.12.0") && !m18Workflow.contains("Vice_v1.8.0.ipa"),
+          "M21 workflow packages and releases Vice_v1.12.0.ipa under tag v1.11.0")
 } else {
     check(false, "build-ipa.yml is readable for the M18 release check")
 }
 if let m18Readme = try? String(contentsOfFile: m18Root + "/README.md", encoding: .utf8) {
-    check(m18Readme.contains("Status: v1.11.0 (build 23)")
+    check(m18Readme.contains("Status: v1.12.0 (build 24)")
           && m18Readme.contains("### M21 update")
-          && m18Readme.contains("Vice_v1.11.0.ipa")
-          && m18Readme.contains("67 Swift files")
+          && m18Readme.contains("Vice_v1.12.0.ipa")
+          && m18Readme.contains("69 Swift files")
           && !m18Readme.contains("0.1.1"),
-          "M21 README names v1.11.0 build 23, the M21 update and the release IPA")
+          "README names v1.12.0 build 24, the M22 update and the release IPA")
 } else {
     check(false, "README.md is readable for the M18 release check")
 }
@@ -7991,39 +7991,39 @@ check(M19ReleaseRules.ipaNameMatches("Vice_v1.9.0.ipa", marketing: "1.9.0")
 check(M19ReleaseRules.ipaSizeIsHealthy(10_000_000) && !M19ReleaseRules.ipaSizeIsHealthy(1_000),
       "M19 healthy IPA size accepts release-sized builds and rejects tiny ones")
 checkEqual(M19ReleaseRules.maximumAppBytes, 1_000_000_000, "M19 keeps the M16 1 GB app memory cap")
-checkEqual(M13Version.marketing, "1.11.0", "M21 M13Version forwards to marketing 1.11.0")
-checkEqual(M13Version.build, "23", "M21 M13Version forwards to build 23")
+checkEqual(M13Version.marketing, "1.12.0", "M22 M13Version forwards to marketing 1.12.0")
+checkEqual(M13Version.build, "24", "M22 M13Version forwards to build 24")
 if let m19Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m19Project.components(separatedBy: "MARKETING_VERSION = 1.11.0;").count - 1
-    let buildCount = m19Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 23;").count - 1
+    let marketingCount = m19Project.components(separatedBy: "MARKETING_VERSION = 1.12.0;").count - 1
+    let buildCount = m19Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 24;").count - 1
     check(marketingCount == 2 && buildCount == 2
           && m19Project.contains("M21Core.swift in Sources")
           && m19Project.contains("M21Core.swift */"),
-          "M21 Xcode project compiles M21Core and sets 1.11.0 build 23 for Debug and Release")
+          "Xcode project compiles M21Core and M22Core and sets 1.12.0 build 24 for Debug and Release")
 } else {
     check(false, "project.pbxproj is readable for the M19 release check")
 }
 if let m19Workflow = try? String(contentsOfFile: m19Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
     check(m19Workflow.contains("Vice/Core/M21Core.swift")
           && m19Workflow.contains("Run M1 to M21 math self-test")
-          && m19Workflow.contains("MARKETING_VERSION=1.11.0")
-          && m19Workflow.contains("CURRENT_PROJECT_VERSION=23")
-          && m19Workflow.contains("test \"$SHORT_VERSION\" = \"1.11.0\"")
-          && m19Workflow.contains("test \"$BUILD_NUMBER\" = \"23\""),
-          "M21 workflow compiles M21Core, runs the M21 self-test and checks Info.plist 1.11.0 build 23")
-    check(m19Workflow.contains("Vice_v1.11.0.ipa") && m19Workflow.contains("Vice_v1.11.0-ipa")
-          && m19Workflow.contains("tag_name: v1.11.0") && !m19Workflow.contains("Vice_v1.8.0.ipa"),
-          "M21 workflow packages and releases Vice_v1.11.0.ipa under tag v1.11.0")
+          && m19Workflow.contains("MARKETING_VERSION=1.12.0")
+          && m19Workflow.contains("CURRENT_PROJECT_VERSION=24")
+          && m19Workflow.contains("test \"$SHORT_VERSION\" = \"1.12.0\"")
+          && m19Workflow.contains("test \"$BUILD_NUMBER\" = \"24\""),
+          "workflow compiles M21Core and M22Core, runs the self-test and checks Info.plist 1.12.0 build 24")
+    check(m19Workflow.contains("Vice_v1.12.0.ipa") && m19Workflow.contains("Vice_v1.12.0-ipa")
+          && m19Workflow.contains("tag_name: v1.12.0") && !m19Workflow.contains("Vice_v1.8.0.ipa"),
+          "M21 workflow packages and releases Vice_v1.12.0.ipa under tag v1.11.0")
 } else {
     check(false, "build-ipa.yml is readable for the M19 release check")
 }
 if let m19Readme = try? String(contentsOfFile: m19Root + "/README.md", encoding: .utf8) {
-    check(m19Readme.contains("Status: v1.11.0 (build 23)")
+    check(m19Readme.contains("Status: v1.12.0 (build 24)")
           && m19Readme.contains("### M21 update")
-          && m19Readme.contains("Vice_v1.11.0.ipa")
-          && m19Readme.contains("67 Swift files")
+          && m19Readme.contains("Vice_v1.12.0.ipa")
+          && m19Readme.contains("69 Swift files")
           && !m19Readme.contains("0.1.1"),
-          "M21 README names v1.11.0 build 23, the M21 update and the release IPA")
+          "README names v1.12.0 build 24, the M22 update and the release IPA")
 } else {
     check(false, "README.md is readable for the M19 release check")
 }
@@ -8049,8 +8049,8 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
         }
     }
     let missingFiles = swiftFiles.filter { !m19Map.contains($0) }.sorted()
-    check(swiftFiles.count == 67 && missingFiles.isEmpty,
-          "M21 engine map lists all 67 Swift files (missing: \(missingFiles.prefix(4).joined(separator: ", ")))")
+    check(swiftFiles.count == 69 && missingFiles.isEmpty,
+          "M21 engine map lists all 69 Swift files (missing: \(missingFiles.prefix(4).joined(separator: ", ")))")
     if let m19Shader = try? String(contentsOfFile: m19Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
         var shaderFunctions: [String] = []
         for line in m19Shader.components(separatedBy: "\n") {
@@ -8073,10 +8073,10 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
     check(missingFlags.isEmpty, "M19 engine map lists material flags 0 to 20")
     check(m19Map.contains("M19Core.swift") && m19Map.contains("M19GameplayHooks")
           && m19Map.contains("M20Core.swift") && m19Map.contains("M21Core.swift")
-          && m19Map.contains("67 Swift files") && m19Map.contains("39 Core")
-          && m19Map.contains("16 Renderer")
+          && m19Map.contains("69 Swift files") && m19Map.contains("40 Core")
+          && m19Map.contains("17 Renderer")
           && m19Map.contains("FrameUniforms") && m19Map.contains("ReflectionUniforms"),
-          "M21 engine map names M19Core, the gameplay hooks, M20Core, M21Core, 67 Swift files and the uniform layouts")
+          "M21 engine map names M19Core, the gameplay hooks, M20Core, M21Core, 69 Swift files and the uniform layouts")
 } else {
     check(false, "docs/ARCHITECTURE_MAP.md is readable for the M19 engine map check")
 }
@@ -8825,13 +8825,13 @@ check(M20Version.label.contains("1.10.0") && M20Version.label.contains("M20")
       "M20 labels show 1.10.0, M20 and build 22")
 checkEqual(M19Version.marketing, "1.9.0", "M19 version stays historical at 1.9.0")
 checkEqual(M19Version.build, 21, "M19 build stays historical at 21")
-checkEqual(M13Version.marketing, M21Version.marketing, "M21 M13Version forwards the marketing version")
-checkEqual(M13Version.build, String(M21Version.build), "M21 M13Version forwards the build string")
-checkEqual(M13Version.buildNumber, M21Version.build, "M21 M13Version forwards the numeric build")
-checkEqual(M13Version.releaseTag, M21Version.tag, "M21 M13Version forwards the release tag")
-checkEqual(M13Version.ipaName, M21Version.ipaName, "M21 M13Version forwards the IPA name")
-checkEqual(M13Version.label, M21Version.label, "M21 M13Version forwards the UI label")
-checkEqual(M13Version.settingsLabel, M21Version.settingsLabel, "M21 M13Version forwards the settings label")
+checkEqual(M13Version.marketing, M22Version.marketing, "M22 M13Version forwards the marketing version")
+checkEqual(M13Version.build, String(M22Version.build), "M22 M13Version forwards the build string")
+checkEqual(M13Version.buildNumber, M22Version.build, "M22 M13Version forwards the numeric build")
+checkEqual(M13Version.releaseTag, M22Version.tag, "M22 M13Version forwards the release tag")
+checkEqual(M13Version.ipaName, M22Version.ipaName, "M22 M13Version forwards the IPA name")
+checkEqual(M13Version.label, M22Version.label, "M22 M13Version forwards the UI label")
+checkEqual(M13Version.settingsLabel, M22Version.settingsLabel, "M22 M13Version forwards the settings label")
 checkEqual(M20ReleaseRules.expectedBundleID, "com.tyty97299.vice", "M20 bundle id check is exact")
 check(M20ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.10.0", build: "22"),
       "M20 bundle check accepts 1.10.0 build 22")
@@ -8845,15 +8845,15 @@ check(M20ReleaseRules.ipaSizeIsHealthy(10_000_000) && !M20ReleaseRules.ipaSizeIs
       "M20 healthy IPA size accepts release-sized builds and rejects tiny ones")
 checkEqual(M20ReleaseRules.maximumAppBytes, 1_000_000_000, "M20 keeps the M16 1 GB app memory cap")
 if let m20Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m20Project.components(separatedBy: "MARKETING_VERSION = 1.11.0;").count - 1
-    let buildCount = m20Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 23;").count - 1
+    let marketingCount = m20Project.components(separatedBy: "MARKETING_VERSION = 1.12.0;").count - 1
+    let buildCount = m20Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 24;").count - 1
     check(marketingCount == 2 && buildCount == 2
           && m20Project.contains("M21Core.swift in Sources")
           && m20Project.contains("B1C0DE00000000000000004B /* M21Core.swift */")
           && m20Project.contains("C1C0DE00000000000000004B /* M21Core.swift in Sources */")
           && m20Project.contains("M21TextureLibrary.swift in Sources")
           && m20Project.contains("M21Assets in Resources"),
-          "M21 Xcode project compiles M21Core and M21TextureLibrary, bundles M21Assets and sets 1.11.0 build 23 for Debug and Release")
+          "Xcode project compiles M21Core, M22Core and M21TextureLibrary, bundles M21Assets and M22Assets and sets 1.12.0 build 24 for Debug and Release")
     check(!m20Project.contains("MARKETING_VERSION = 1.9.0;")
           && !m20Project.contains("CURRENT_PROJECT_VERSION = 21;"),
           "M20 project no longer carries the old 1.9.0 build 21 settings")
@@ -8863,38 +8863,38 @@ if let m20Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/proje
 if let m20Workflow = try? String(contentsOfFile: m19Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
     check(m20Workflow.contains("Vice/Core/M21Core.swift")
           && m20Workflow.contains("Run M1 to M21 math self-test")
-          && m20Workflow.contains("MARKETING_VERSION=1.11.0")
-          && m20Workflow.contains("CURRENT_PROJECT_VERSION=23")
-          && m20Workflow.contains("test \"$SHORT_VERSION\" = \"1.11.0\"")
-          && m20Workflow.contains("test \"$BUILD_NUMBER\" = \"23\"")
+          && m20Workflow.contains("MARKETING_VERSION=1.12.0")
+          && m20Workflow.contains("CURRENT_PROJECT_VERSION=24")
+          && m20Workflow.contains("test \"$SHORT_VERSION\" = \"1.12.0\"")
+          && m20Workflow.contains("test \"$BUILD_NUMBER\" = \"24\"")
           && m20Workflow.contains("Tools/cook_m21_assets.py"),
-          "M21 workflow compiles M21Core, cooks M21 assets, runs the M21 self-test and checks Info.plist 1.11.0 build 23")
-    check(m20Workflow.contains("Vice_v1.11.0.ipa") && m20Workflow.contains("Vice_v1.11.0-ipa")
-          && m20Workflow.contains("tag_name: v1.11.0")
+          "workflow compiles M21Core and M22Core, cooks M21 assets, runs the self-test and checks Info.plist 1.12.0 build 24")
+    check(m20Workflow.contains("Vice_v1.12.0.ipa") && m20Workflow.contains("Vice_v1.12.0-ipa")
+          && m20Workflow.contains("tag_name: v1.12.0")
           && m20Workflow.contains("M21 update:")
-          && m20Workflow.contains("67 Swift files")
+          && m20Workflow.contains("69 Swift files")
           && !m20Workflow.contains("Vice_v1.9.0.ipa"),
-          "M21 workflow packages and releases Vice_v1.11.0.ipa under tag v1.11.0 with M21 notes")
+          "M21 workflow packages and releases Vice_v1.12.0.ipa under tag v1.11.0 with M21 notes")
 } else {
     check(false, "build-ipa.yml is readable for the M20 release check")
 }
 if let m20Readme = try? String(contentsOfFile: m19Root + "/README.md", encoding: .utf8) {
-    check(m20Readme.contains("Status: v1.11.0 (build 23)")
+    check(m20Readme.contains("Status: v1.12.0 (build 24)")
           && m20Readme.contains("### M21 update")
-          && m20Readme.contains("Vice_v1.11.0.ipa")
-          && m20Readme.contains("67 Swift files")
+          && m20Readme.contains("Vice_v1.12.0.ipa")
+          && m20Readme.contains("69 Swift files")
           && !m20Readme.contains("0.1.1"),
-          "M21 README names v1.11.0 build 23, the M21 update and the release IPA")
+          "README names v1.12.0 build 24, the M22 update and the release IPA")
 } else {
     check(false, "README.md is readable for the M20 release check")
 }
 if let m20Map = try? String(contentsOfFile: m19Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m20Map.contains("v1.11.0 / M21")
-          && m20Map.contains("67 Swift files: 12 App, 39 Core, 16 Renderer")
+    check(m20Map.contains("v1.12.0 / M22")
+          && m20Map.contains("69 Swift files: 12 App, 40 Core, 17 Renderer")
           && m20Map.contains("Vice/Core/M21Core.swift")
           && m20Map.contains("Vice/Renderer/M21TextureLibrary.swift")
           && m20Map.contains("M21LightingRules"),
-          "M21 engine map names v1.11.0, 67 Swift files and the M21Core rules")
+          "M21 engine map names v1.11.0, 69 Swift files and the M21Core rules")
 } else {
     check(false, "docs/ARCHITECTURE_MAP.md is readable for the M20 release check")
 }
@@ -9329,8 +9329,527 @@ if let m21Workflow = try? String(contentsOfFile: m21Root + "/.github/workflows/b
     check(false, "build-ipa.yml is readable for the M21 check")
 }
 
+// MARK: - M22 Phase 4 thermal/performance smarts and city life self-test
+
+let m22Root = FileManager.default.currentDirectoryPath
+checkEqual(M22Version.marketing, "1.12.0", "M22 marketing version is 1.12.0")
+checkEqual(M22Version.build, 24, "M22 build number is 24")
+checkEqual(M22Version.tag, "v1.12.0", "M22 release tag is v1.12.0")
+checkEqual(M22Version.ipaName, "Vice_v1.12.0.ipa", "M22 IPA name is exact")
+check(M22Version.label.contains("1.12.0") && M22Version.label.contains("M22")
+      && M22Version.settingsLabel == "VICE 1.12.0 · BUILD 24",
+      "M22 labels show 1.12.0, M22 and build 24")
+check(M22ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.12.0", build: "24")
+      && !M22ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.11.0", build: "23")
+      && !M22ReleaseRules.bundleIsCurrent(identifier: "com.other", marketing: "1.12.0", build: "24"),
+      "M22 bundle check accepts 1.12.0 build 24 and rejects old versions and wrong bundle ids")
+check(M22ReleaseRules.ipaNameMatches("Vice_v1.12.0.ipa", marketing: "1.12.0")
+      && !M22ReleaseRules.ipaNameMatches("Vice_v1.11.0.ipa", marketing: "1.12.0")
+      && M22ReleaseRules.ipaMeetsTarget(60_000_000)
+      && !M22ReleaseRules.ipaMeetsTarget(90_000_000)
+      && M22ReleaseRules.ipaSizeIsHealthy(90_000_000)
+      && !M22ReleaseRules.ipaSizeIsHealthy(160_000_000),
+      "M22 IPA name, 80 MB target and 150 MB cap rules hold")
+
+// Update stepping rules.
+let m22LowRanges = M22UpdateRules.ranges(for: .low)
+let m22MedRanges = M22UpdateRules.ranges(for: .medium)
+let m22HighRanges = M22UpdateRules.ranges(for: .high)
+check(m22LowRanges == M22UpdateRanges(near: 30.0, mid: 60.0, far: 100.0)
+      && m22MedRanges == M22UpdateRanges(near: 35.0, mid: 72.0, far: 125.0)
+      && m22HighRanges == M22UpdateRanges(near: 40.0, mid: 85.0, far: 150.0)
+      && M22UpdateRules.ranges(for: .ultra) == m22HighRanges,
+      "M22 update ranges match Low/Medium/High and Ultra caps")
+check(M22UpdateRules.tier(distanceSq: 0.0, quality: .high) == .near
+      && M22UpdateRules.tier(distanceSq: 40.0 * 40.0, quality: .high) == .near
+      && M22UpdateRules.tier(distanceSq: 40.1 * 40.1, quality: .high) == .mid
+      && M22UpdateRules.tier(distanceSq: 85.0 * 85.0, quality: .high) == .mid
+      && M22UpdateRules.tier(distanceSq: 85.1 * 85.1, quality: .high) == .far
+      && M22UpdateRules.tier(distanceSq: 150.0 * 150.0, quality: .high) == .far
+      && M22UpdateRules.tier(distanceSq: 150.1 * 150.1, quality: .high) == .slept
+      && M22UpdateRules.tier(distanceSq: 100.1 * 100.1, quality: .low) == .slept
+      && M22UpdateRules.tier(distanceSq: Float.nan, quality: .high) == .slept,
+      "M22 update tiers pick near, mid, far and slept at the exact caps")
+check(M22UpdateRules.interval(for: .near) == 1 && M22UpdateRules.interval(for: .mid) == 2
+      && M22UpdateRules.interval(for: .far) == 4 && M22UpdateRules.interval(for: .slept) == 0
+      && M22UpdateRules.stepMultiplier(tier: .near, frame: 7, serial: 3) == 1
+      && M22UpdateRules.stepMultiplier(tier: .mid, frame: 10, serial: 0) == 2
+      && M22UpdateRules.stepMultiplier(tier: .mid, frame: 11, serial: 0) == 0
+      && M22UpdateRules.stepMultiplier(tier: .far, frame: 9, serial: 1) == 4
+      && M22UpdateRules.stepMultiplier(tier: .far, frame: 8, serial: 1) == 0
+      && M22UpdateRules.stepMultiplier(tier: .slept, frame: 8, serial: 1) == 0,
+      "M22 step multipliers update near 1x, mid 2x, far 4x and sleep 0x")
+var m22FarStepSum = 0
+for frame in 0..<8 {
+    m22FarStepSum += M22UpdateRules.stepMultiplier(tier: .far, frame: UInt64(frame), serial: 5)
+}
+var m22MidStepSum = 0
+for frame in 0..<8 {
+    m22MidStepSum += M22UpdateRules.stepMultiplier(tier: .mid, frame: UInt64(frame), serial: 2)
+}
+check(m22FarStepSum == 8 && m22MidStepSum == 8,
+      "M22 stepped intervals average one frame of motion over time")
+check(M22UpdateRules.promote(tier: .slept, distanceSq: 18.0 * 18.0) == .near
+      && M22UpdateRules.promote(tier: .far, distanceSq: 18.1 * 18.1) == .far
+      && M22UpdateRules.promote(tier: .mid, distanceSq: 4.0, radius: 10.0) == .near
+      && M22UpdateRules.parkedTier() == .slept,
+      "M22 promotion wakes nearby actors to near and parked cars sleep")
+checkNear(M22UpdateRules.accumulatedDelta(deltaTime: 1.0 / 60.0, multiplier: 4), 4.0 / 60.0, tolerance: 0.0001, "M22 far step accumulates four frames of dt")
+checkNear(M22UpdateRules.accumulatedDelta(deltaTime: Float.nan, multiplier: 3), 0.0, tolerance: 0.0001, "M22 non-finite dt becomes zero")
+check(M22UpdateRules.accumulatedDelta(deltaTime: 2.0, multiplier: 9) <= 0.4,
+      "M22 accumulated dt stays inside the physics clamp")
+
+// Frustum and distance culling.
+let m22Frustum = M22Frustum(viewProjection: matrix_identity_float4x4)
+check(m22Frustum.containsSphere(center: SIMD3<Float>(0, 0, 0), radius: 0.5),
+      "M22 identity frustum contains a centred sphere")
+check(!m22Frustum.containsSphere(center: SIMD3<Float>(5, 0, 0), radius: 0.5)
+      && !m22Frustum.containsSphere(center: SIMD3<Float>(0, 0, -5), radius: 0.5),
+      "M22 frustum rejects spheres outside left, right or near planes")
+check(m22Frustum.containsSphere(center: SIMD3<Float>(1.2, 0, 0), radius: 0.25),
+      "M22 frustum keeps a sphere that straddles a plane")
+check(!m22Frustum.containsSphere(center: SIMD3<Float>(Float.nan, 0, 0), radius: 1.0),
+      "M22 frustum rejects non-finite centres")
+check(m22Frustum.containsAABB(min: SIMD3<Float>(-0.5, -0.5, -0.5), max: SIMD3<Float>(0.5, 0.5, 0.5))
+      && !m22Frustum.containsAABB(min: SIMD3<Float>(2, 0, 0), max: SIMD3<Float>(3, 1, 1)),
+      "M22 frustum tests chunk AABBs conservatively")
+check(M22CullRules.shouldCullInstance(frustum: m22Frustum, center: SIMD3<Float>(5, 0, 0), radius: 0.5, maxDistanceSq: nil, focus: SIMD2<Float>(0, 0))
+      && !M22CullRules.shouldCullInstance(frustum: m22Frustum, center: SIMD3<Float>(0.2, 0, 0), radius: 0.5, maxDistanceSq: nil, focus: SIMD2<Float>(0, 0))
+      && M22CullRules.shouldCullInstance(frustum: nil, center: SIMD3<Float>(10, 0, 0), radius: 1.0, maxDistanceSq: 25.0, focus: SIMD2<Float>(0, 0))
+      && !M22CullRules.shouldCullInstance(frustum: nil, center: SIMD3<Float>(4, 0, 0), radius: 1.0, maxDistanceSq: 25.0, focus: SIMD2<Float>(0, 0)),
+      "M22 instance culling combines frustum and distance tests")
+check(M22CullRules.isPerInstanceCullable(CityProto.bench)
+      && M22CullRules.isPerInstanceCullable(CityProto.m22Bollard)
+      && !M22CullRules.isPerInstanceCullable(CityProto.road)
+      && !M22CullRules.isPerInstanceCullable(CityProto.m22SeaWall)
+      && !M22CullRules.isPerInstanceCullable(CityProto.buildingBase),
+      "M22 per-instance culling skips large slabs, buildings and the sea wall")
+check(M22CullRules.maxVisibleParkedCars(for: .low) == 16
+      && M22CullRules.maxVisibleParkedCars(for: .medium) == 26
+      && M22CullRules.maxVisibleParkedCars(for: .high) == 36
+      && M22CullRules.maxVisibleParkedCars(for: .ultra) == 36
+      && M22CullRules.maxM22PropsPerChunk(for: .low) == 18
+      && M22CullRules.maxM22PropsPerChunk(for: .medium) == 28
+      && M22CullRules.maxM22PropsPerChunk(for: .high) == 40
+      && M22CullRules.maxFoamStrips(for: .low) == 3
+      && M22CullRules.maxFoamStrips(for: .medium) == 5
+      && M22CullRules.maxFoamStrips(for: .high) == 8,
+      "M22 parked car, prop and foam caps match the plan")
+check(M22CullRules.boundsRadius(for: CityProto.palm) > 2.0
+      && M22CullRules.boundsRadius(for: CityProto.m22SeaWall) > 70.0
+      && M22PropCatalog.cullDistance(forPrototype: CityProto.m22FoamStrip) > 100.0
+      && M22PropCatalog.cullDistance(forPrototype: CityProto.m22Bollard) < 100.0,
+      "M22 bounds radii and prop cull distances are sensible")
+var m22CullStats = M22CullStats()
+m22CullStats.chunksTested = 3
+m22CullStats.instancesCulled = 7
+m22CullStats.reset()
+check(m22CullStats == M22CullStats(), "M22 cull stats reset to zero")
+
+// Mesh LOD thresholds, hysteresis and valid variants.
+check(M22LodRules.thresholds(for: .low) == M22LodThresholds(mid: 28.0, far: 55.0, hysteresis: 4.0)
+      && M22LodRules.thresholds(for: .medium) == M22LodThresholds(mid: 34.0, far: 68.0, hysteresis: 5.0)
+      && M22LodRules.thresholds(for: .high) == M22LodThresholds(mid: 45.0, far: 95.0, hysteresis: 6.0)
+      && M22LodRules.thresholds(for: .ultra) == M22LodRules.thresholds(for: .high),
+      "M22 LOD thresholds are Low 28/55, Medium 34/68, High 45/95")
+let m22DistSq: (Float) -> Float = { $0 * $0 }
+check(M22LodRules.level(distanceSq: m22DistSq(44.9), current: .full, quality: .high) == .full
+      && M22LodRules.level(distanceSq: m22DistSq(45.0), current: .full, quality: .high) == .mid
+      && M22LodRules.level(distanceSq: m22DistSq(94.9), current: .full, quality: .high) == .mid
+      && M22LodRules.level(distanceSq: m22DistSq(95.0), current: .full, quality: .high) == .far
+      && M22LodRules.level(distanceSq: m22DistSq(29.0), current: .full, quality: .low) == .mid
+      && M22LodRules.level(distanceSq: m22DistSq(56.0), current: .full, quality: .low) == .far,
+      "M22 LOD switches full to mid to far at the tier thresholds")
+check(M22LodRules.level(distanceSq: m22DistSq(40.0), current: .mid, quality: .high) == .mid
+      && M22LodRules.level(distanceSq: m22DistSq(39.0), current: .mid, quality: .high) == .full
+      && M22LodRules.level(distanceSq: m22DistSq(90.0), current: .far, quality: .high) == .far
+      && M22LodRules.level(distanceSq: m22DistSq(89.0), current: .far, quality: .high) == .mid
+      && M22LodRules.level(distanceSq: m22DistSq(39.0), current: .far, quality: .high) == .full,
+      "M22 LOD hysteresis prevents mid/far and full/mid flicker")
+check(M22LodRules.variant(basePrototype: CityProto.palm, level: .full) == CityProto.palm
+      && M22LodRules.variant(basePrototype: CityProto.m22PalmTall, level: .mid) == CityProto.m22PalmLodMid
+      && M22LodRules.variant(basePrototype: CityProto.palm, level: .far) == CityProto.m22PalmLodFar
+      && M22LodRules.variant(basePrototype: CityProto.lamp, level: .mid) == CityProto.m22LampLodMid
+      && M22LodRules.variant(basePrototype: CityProto.m22CityLamp, level: .far) == CityProto.m22LampLodFar
+      && M22LodRules.variant(basePrototype: CityProto.bench, level: .mid) == CityProto.m22BenchLodMid
+      && M22LodRules.variant(basePrototype: CityProto.bench, level: .far) == CityProto.m22BenchLodFar
+      && M22LodRules.variant(basePrototype: CityProto.bin, level: .mid) == CityProto.m22BinLodMid
+      && M22LodRules.variant(basePrototype: CityProto.bin, level: .far) == CityProto.m22BinLodFar
+      && M22LodRules.variant(basePrototype: CityProto.m22Bollard, level: .mid) == CityProto.m22Bollard
+      && M22LodRules.variant(basePrototype: CityProto.m22Bollard, level: .far) == CityProto.m22BollardLodFar
+      && M22LodRules.variant(basePrototype: CityProto.m22LifeguardTower, level: .mid) == CityProto.m22LifeguardTower
+      && M22LodRules.variant(basePrototype: CityProto.m22LifeguardTower, level: .far) == CityProto.m22LifeguardTowerLodFar,
+      "M22 LOD variants map palm, lamp, bench, bin, bollard and lifeguard tower")
+let m22CarBaseProto = CityProto.car(kindIndex: CarKind.sedan.rawValue)
+check(M22LodRules.isCarBody(m22CarBaseProto)
+      && M22LodRules.variant(basePrototype: m22CarBaseProto, level: .full) == m22CarBaseProto
+      && M22LodRules.variant(basePrototype: m22CarBaseProto, level: .mid) == m22CarBaseProto
+      && M22LodRules.variant(basePrototype: m22CarBaseProto, level: .far) == CityProto.m22CarLodFar
+      && !M22LodRules.isLodEligible(CityProto.road)
+      && M22LodRules.isLodEligible(CityProto.m22PalmTall),
+      "M22 LOD keeps full car bodies until the far threshold")
+check(prototypes.count == CityProto.prototypeCount
+      && prototypes.count == 313
+      && prototypes[CityProto.m22PalmLodFar].vertices.count < prototypes[CityProto.m22PalmLodMid].vertices.count
+      && prototypes[CityProto.m22PalmLodFar].vertices.count < prototypes[CityProto.palm].vertices.count
+      && prototypes[CityProto.m22LampLodFar].vertices.count < prototypes[CityProto.m22LampLodMid].vertices.count
+      && prototypes[CityProto.m22BenchLodFar].vertices.count < prototypes[CityProto.m22BenchLodMid].vertices.count
+      && prototypes[CityProto.m22BinLodFar].vertices.count < prototypes[CityProto.m22BinLodMid].vertices.count
+      && prototypes[CityProto.m22BollardLodFar].vertices.count < prototypes[CityProto.m22Bollard].vertices.count
+      && prototypes[CityProto.m22LifeguardTowerLodFar].vertices.count < prototypes[CityProto.m22LifeguardTower].vertices.count
+      && prototypes[CityProto.m22CarLodFar].vertices.count < prototypes[m22CarBaseProto].vertices.count,
+      "M22 LOD prototypes build and reduce vertex counts")
+check(CityProto.m22PalmLodMid >= CityProto.m22Base && CityProto.m22CarLodFar < CityProto.prototypeCount
+      && CityProto.m22PropCount == 23 && CityProto.m17TowerBase + CityProto.m17TowerCount == 290,
+      "M22 appended 23 prototypes after the stable 290 base")
+
+// Fixed-slot pool.
+var m22Pool = M22Pool(capacity: 3)
+let m22SlotA = m22Pool.acquire()
+let m22SlotB = m22Pool.acquire()
+let m22SlotC = m22Pool.acquire()
+check(m22SlotA != nil && m22SlotB != nil && m22SlotC != nil && m22Pool.activeCount == 3
+      && m22Pool.peakActive == 3 && m22Pool.availableCount == 0 && m22Pool.isExhausted
+      && m22Pool.acquire() == nil,
+      "M22 pool fills to capacity and refuses overflow")
+check(m22Pool.release(m22SlotB ?? -1) && m22Pool.activeCount == 2 && m22Pool.availableCount == 1
+      && !m22Pool.release(m22SlotB ?? -1) && !m22Pool.release(99) && !m22Pool.release(-1),
+      "M22 pool releases slots once and rejects bad or double releases")
+check(m22Pool.acquire() == m22SlotB && m22Pool.peakActive == 3 && m22Pool.totalAcquires == 4
+      && m22Pool.totalReleases == 1,
+      "M22 pool reuses the freed slot without growing")
+m22Pool.reset()
+check(m22Pool.activeCount == 0 && m22Pool.availableCount == 3 && m22Pool.peakActive == 3
+      && m22Pool.capacity == 3 && M22Pool(capacity: 0).acquire() == nil && M22Pool(capacity: -4).capacity == 0,
+      "M22 pool reset restores capacity and clamps bad capacities")
+
+// Asset catalog, atlas cells and budgets.
+check(M22AssetCatalog.propsAtlasName(for: .high) == "M22PropsAtlasHigh"
+      && M22AssetCatalog.propsAtlasName(for: .ultra) == "M22PropsAtlasHigh"
+      && M22AssetCatalog.propsAtlasName(for: .medium) == "M22PropsAtlasLow"
+      && M22AssetCatalog.propsAtlasName(for: .low) == "M22PropsAtlasLow"
+      && M22AssetCatalog.propsAtlasDimension(for: .high) == 1024
+      && M22AssetCatalog.propsAtlasDimension(for: .low) == 512
+      && M22AssetCatalog.cellCount == 8 && M22AssetCatalog.cellNames.count == 8,
+      "M22 atlas picks 1024 High and 512 Low/Medium with eight cells")
+var m22CellRectsValid = true
+var m22CellRectsDistinct: [(Float, Float)] = []
+for index in 0..<M22AssetCatalog.cellCount {
+    let rect = M22AssetCatalog.cellRect(index)
+    if !(rect.u0 >= 0 && rect.u1 <= 1.0001 && rect.v0 >= 0 && rect.v1 <= 1.0001
+         && rect.u1 - rect.u0 > 0.2 && rect.v1 - rect.v0 > 0.4) { m22CellRectsValid = false }
+    m22CellRectsDistinct.append((rect.u0, rect.v0))
+}
+var m22CellCentersUnique = true
+for i in 0..<m22CellRectsDistinct.count {
+    for j in (i + 1)..<m22CellRectsDistinct.count {
+        if m22CellRectsDistinct[i].0 == m22CellRectsDistinct[j].0
+            && m22CellRectsDistinct[i].1 == m22CellRectsDistinct[j].1 { m22CellCentersUnique = false }
+    }
+}
+check(m22CellRectsValid && m22CellCentersUnique
+      && M22AssetCatalog.cellRect(-1).u0 == M22AssetCatalog.cellRect(7).u0
+      && M22AssetCatalog.cellRect(-1).v1 == M22AssetCatalog.cellRect(7).v1,
+      "M22 atlas cell UVs stay inside 0..1 and each cell is unique")
+check(M22AssetCatalog.propsAtlasBytes(for: .high) > M22AssetCatalog.propsAtlasBytes(for: .low)
+      && M22AssetCatalog.worldTextureBytes(for: .high) <= 64 * 1024 * 1024
+      && M22AssetCatalog.worldTextureBytes(for: .low) <= 24 * 1024 * 1024
+      && M22AssetCatalog.fitsBudget(.low) && M22AssetCatalog.fitsBudget(.medium)
+      && M22AssetCatalog.fitsBudget(.high) && M22AssetCatalog.fitsBudget(.ultra),
+      "M22 total texture budgets stay inside 64 MB High and 24 MB Low")
+check(M22AssetCatalog.allRuntimeNames().count == 2
+      && M22AssetCatalog.isOriginalMarisolName("Marisol Beach")
+      && M22AssetCatalog.isOriginalMarisolName("M22PropsAtlasHigh")
+      && !M22AssetCatalog.containsForbiddenBrand("Marisol Beach")
+      && M22AssetCatalog.containsForbiddenBrand("Miami Vice"),
+      "M22 asset names stay original Marisol names")
+
+// City life props, placement, solid collision and clear lanes.
+check(M22PropCatalog.isValid() && M22PropKind.allCases.count == 14
+      && M22PropCatalog.materialFlag == 22.0
+      && M22PropCatalog.maxPerChunk >= M22CityLifeRules.beachPlacements(cx: 0).count
+      && M22PropCatalog.totalMaxPerChunk(isBeach: true) >= M22CityLifeRules.beachPlacements(cx: 0).count
+      && M22PropCatalog.totalMaxPerChunk(isBeach: false) >= M22CityLifeRules.blockPlacements(cx: 0, cz: 0).count,
+      "M22 prop catalog is valid with 14 kinds and caps above placements")
+let m22BeachPlacements = M22CityLifeRules.beachPlacements(cx: 0)
+let m22BlockPlacements = M22CityLifeRules.blockPlacements(cx: 0, cz: 0)
+check(m22BeachPlacements.count == 39
+      && m22BeachPlacements.filter { $0.kind == .bollard }.count == 10
+      && m22BeachPlacements.filter { $0.kind == .promenadeLamp }.count == 4
+      && m22BeachPlacements.filter { $0.kind == .palmTall }.count == 2
+      && m22BeachPlacements.filter { $0.kind == .palmLean }.count == 1
+      && m22BeachPlacements.filter { $0.kind == .bench }.count == 2
+      && m22BeachPlacements.filter { $0.kind == .bin }.count == 2
+      && m22BeachPlacements.filter { $0.kind == .seaWall }.count == 1
+      && m22BeachPlacements.filter { $0.kind == .lifeguardTower }.count == 1
+      && m22BeachPlacements.filter { $0.kind == .duneGrass }.count == 4
+      && m22BeachPlacements.filter { $0.kind == .rock }.count == 3
+      && m22BeachPlacements.filter { $0.kind == .buoy }.count == 2
+      && m22BeachPlacements.filter { $0.kind == .shower }.count == 1
+      && m22BeachPlacements.filter { $0.kind == .foamStrip }.count == 6,
+      "M22 beach chunk places the planned city life props")
+check(m22BlockPlacements.count == 14
+      && m22BlockPlacements.filter { $0.kind == .cityLamp }.count == 4
+      && m22BlockPlacements.filter { $0.kind == .bollard }.count == 4
+      && m22BlockPlacements.filter { $0.kind == .palmTall }.count == 2
+      && m22BlockPlacements.filter { $0.kind == .bench }.count == 2
+      && m22BlockPlacements.filter { $0.kind == .bin }.count == 2,
+      "M22 city block places lamps, bollards, palms, benches and bins")
+check(M22CityLifeBudget.minBollardsTotal <= 8 * (10 + CityPlan.chunkCount * 4)
+      && M22CityLifeBudget.minPromenadeLampsTotal <= 8 * 4
+      && M22CityLifeBudget.minCityLampsTotal <= 56 * 4
+      && M22CityLifeBudget.minLifeguardTowers <= 8
+      && M22CityLifeBudget.minFoamStrips <= 8 * 6
+      && M22ShoreRules.foamStripsPerChunk == 6
+      && M22ShoreRules.foamCount(quality: .low) == 3
+      && M22ShoreRules.foamCount(quality: .high) == 6
+      && M22ShoreRules.foamIsNearShore(z: CityPlan.waterNearZ + M22ShoreRules.foamZOffset),
+      "M22 city life totals meet the plan and shore foam respects quality caps")
+checkNear(M22CityLifeRules.seaWallOffsetZ, -486.45, tolerance: 0.01, "M22 sea wall sits at the promenade seaward edge")
+check(M22CityLifeRules.seaWallOffsetZ - 0.34 <= CityPlan.promenadeSouthZ
+      && M22CityLifeRules.seaWallOffsetZ + 0.34 < -484.4
+      && CityPlan.shoreMinZ < CityPlan.promenadeSouthZ,
+      "M22 sea wall stays outside the walkable promenade band")
+let m22SeaWallBoxes = M22CityLifeRules.seaWallColliders(cx: 12.0)
+check(m22SeaWallBoxes.count == 1
+      && abs((m22SeaWallBoxes[0].minX + m22SeaWallBoxes[0].maxX) * 0.5 - 12.0) < 0.01
+      && abs((m22SeaWallBoxes[0].maxX - m22SeaWallBoxes[0].minX) - 150.0) < 0.01
+      && abs((m22SeaWallBoxes[0].maxZ - m22SeaWallBoxes[0].minZ) - 0.68) < 0.01
+      && m22SeaWallBoxes[0].minY <= 0.01 && m22SeaWallBoxes[0].maxY >= 0.9,
+      "M22 sea wall has a solid 150 m collision box with height")
+let m22SolidBeach = M22CityLifeRules.propColliders(for: m22BeachPlacements)
+let m22SolidBlock = M22CityLifeRules.propColliders(for: m22BlockPlacements)
+check(m22SolidBeach.count == 26 && m22SolidBlock.count == 14
+      && m22SolidBeach.allSatisfy { $0.maxY > $0.minY && $0.maxX > $0.minX && $0.maxZ > $0.minZ }
+      && m22SolidBlock.allSatisfy { $0.maxY > $0.minY && $0.maxX > $0.minX && $0.maxZ > $0.minZ },
+      "M22 solid street furniture gets valid collision boxes")
+var m22SolidOffBand = 0
+var m22SolidOnRoad = 0
+var m22SolidInLot = 0
+var m22SolidBeachNorthIntrusion = 0
+for col in 0..<CityPlan.chunkCount {
+    for row in 0..<CityPlan.chunkCount {
+        let center = CityPlan.chunkCenter(col: col, row: row)
+        let items = M22CityLifeRules.placements(cx: center.x, cz: center.y, isBeach: row == 0)
+        for placement in items where placement.kind.solid {
+            if !M22CityLifeRules.isOnWalkableBand(x: placement.x, z: placement.z, col: col, row: row) {
+                m22SolidOffBand += 1
+            }
+            let lx = abs(placement.x - center.x)
+            let lz = abs(placement.z - center.y)
+            if row == 0 {
+                if placement.z > CityPlan.promenadeNorthZ - 1.0 { m22SolidOnRoad += 1 }
+                if placement.kind == .bollard && placement.z + 0.22 > -484.4 { m22SolidBeachNorthIntrusion += 1 }
+            } else {
+                if lx > 66.9 || lz > 66.9 { m22SolidOnRoad += 1 }
+                if !(lx >= 60.0 || lz >= 60.0) { m22SolidInLot += 1 }
+            }
+        }
+    }
+}
+check(m22SolidOffBand == 0, "M22 solid props stay on promenade, sand or sidewalk bands")
+check(m22SolidOnRoad == 0 && m22SolidInLot == 0 && m22SolidBeachNorthIntrusion == 0,
+      "M22 solid props keep roads, crosswalk corners, shop lots and the promenade lane clear")
+check(M22CityLifeRules.beachPlacements(cx: 0).allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && $0.yaw.isFinite }
+      && M22CityLifeRules.blockPlacements(cx: 0, cz: 0).allSatisfy { $0.x.isFinite && $0.z.isFinite },
+      "M22 placements are finite and deterministic")
+if let m22BeachSpec = CityPlan.chunk(col: 0, row: 0), let m22BlockSpec = CityPlan.chunk(col: 3, row: 3) {
+    let m22SeaBox = m22BeachSpec.propColliders.first {
+        abs(($0.minZ + $0.maxZ) * 0.5 - M22CityLifeRules.seaWallOffsetZ) < 0.01
+            && ($0.maxX - $0.minX) > 140.0
+    }
+    check(m22BeachSpec.colliders.isEmpty && m22BeachSpec.propColliders.count > 30
+          && m22SeaBox != nil && (m22SeaBox?.maxY ?? 0) >= 0.9
+          && m22BlockSpec.propColliders.count > 15
+          && m22BeachSpec.instances.contains { $0.prototype == CityProto.m22SeaWall }
+          && m22BeachSpec.instances.contains { $0.prototype == CityProto.m22FoamStrip },
+          "M22 chunks carry new prop instances and prop collision boxes without changing building colliders")
+} else {
+    check(false, "M22 chunks build for collision checks")
+}
+let m22Streamer = CityStreamer(radius: 1, loadBudget: 12, unloadBudget: 12)
+_ = m22Streamer.update(focus: SIMD2<Float>(-30.0, -472.0))
+var m22WalkedChunks = 0
+m22Streamer.forEachLoadedChunk { _ in m22WalkedChunks += 1 }
+let m22StreamedColliders = m22Streamer.loadedColliders()
+check(m22WalkedChunks == m22Streamer.loadedCount && m22WalkedChunks > 0
+      && m22StreamedColliders.contains { ($0.maxX - $0.minX) > 140.0 && $0.maxY >= 0.9 },
+      "M22 chunk walk visits loaded chunks in grid order and loaded colliders include the sea wall")
+check(CarWorld.parkedSpots.count == 60 && CarWorld.parkedKinds.count == 60
+      && M22CityLifeBudget.totalParkedCars == 60
+      && M22CityLifeBudget.maxExtraParkedCars == 27,
+      "M22 parked car pool has 60 spots and kinds (33 old plus 27 new)")
+var m22ParkedSpotsValid = true
+var m22ParkedSpotsSpaced = true
+for i in 4..<CarWorld.parkedSpots.count {
+    let spot = CarWorld.parkedSpots[i]
+    let nearestX = (spot.x / 150.0).rounded() * 150.0
+    let nearestZ = (spot.z / 150.0).rounded() * 150.0
+    if min(abs(spot.x - nearestX), abs(spot.z - nearestZ)) > 7.0 { m22ParkedSpotsValid = false }
+    for j in 0..<i {
+        let other = CarWorld.parkedSpots[j]
+        let dx = spot.x - other.x
+        let dz = spot.z - other.z
+        if dx * dx + dz * dz < 8.0 * 8.0 { m22ParkedSpotsSpaced = false }
+    }
+}
+check(m22ParkedSpotsValid && m22ParkedSpotsSpaced,
+      "M22 parked spots sit on road kerbs and keep 8 m spacing")
+check(M22CityLifeBudget.minBollardsTotal <= 304 && M22CityLifeBudget.minCityLampsTotal <= 224,
+      "M22 computed bollard and city lamp totals exceed the plan minimums")
+
+// M22 source hooks, shader slot and release wiring.
+if let m22ShaderSource = try? String(contentsOfFile: m22Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
+    check(m22ShaderSource.contains("m22PropsAtlas [[texture(12)]]")
+          && m22ShaderSource.contains("materialFlag > 21.5 && materialFlag < 22.5")
+          && m22ShaderSource.contains("m22PropsAtlas.sample"),
+          "M22 shader samples the prop atlas on texture slot 12 with material flag 22")
+} else {
+    check(false, "Shaders.metal is readable for the M22 check")
+}
+if let m22RendererSource = try? String(contentsOfFile: m22Root + "/Vice/Renderer/Renderer.swift", encoding: .utf8) {
+    check(m22RendererSource.contains("cityStreamer.forEachLoadedChunk")
+          && !m22RendererSource.contains("cityStreamer.instances()")
+          && !m22RendererSource.contains("grouped.keys.sorted()")
+          && m22RendererSource.contains("instanceGroupKeys.removeAll(keepingCapacity: true)")
+          && m22RendererSource.contains("m22PedCandidates.removeAll(keepingCapacity: true)")
+          && m22RendererSource.contains("M22Frustum(viewProjection: viewProjection)")
+          && m22RendererSource.contains("M22CullRules.shouldCullInstance")
+          && m22RendererSource.contains("M22LodRules.level")
+          && m22RendererSource.contains("maxVisibleParkedCars")
+          && m22RendererSource.contains("updateFrame: frameCounter")
+          && m22RendererSource.contains("setFragmentTexture(m22PropsAtlasTexture, index: 12)")
+          && m22RendererSource.contains("assetFolder: \"M22Assets\""),
+          "M22 renderer uses chunk walking, frustum culling, LOD state, pooling and the M22 atlas")
+} else {
+    check(false, "Renderer.swift is readable for the M22 check")
+}
+if let m22LoaderSource = try? String(contentsOfFile: m22Root + "/Vice/Renderer/M21TextureLibrary.swift", encoding: .utf8) {
+    check(m22LoaderSource.contains("assetFolder: String = \"M21Assets\"")
+          && m22LoaderSource.contains("\\(assetFolder)/cooked")
+          && m22LoaderSource.contains("\\(assetFolder)/source"),
+          "M21TextureLibrary loads M22Assets through the general asset folder parameter")
+} else {
+    check(false, "M21TextureLibrary.swift is readable for the M22 check")
+}
+if let m22CarSource = try? String(contentsOfFile: m22Root + "/Vice/Core/CarWorld.swift", encoding: .utf8),
+   let m22PedSource = try? String(contentsOfFile: m22Root + "/Vice/Core/PedestrianWorld.swift", encoding: .utf8),
+   let m22CityPlanSource = try? String(contentsOfFile: m22Root + "/Vice/Core/CityPlan.swift", encoding: .utf8),
+   let m22StreamerSource = try? String(contentsOfFile: m22Root + "/Vice/Core/CityStreamer.swift", encoding: .utf8),
+   let m22CrowdSource = try? String(contentsOfFile: m22Root + "/Vice/Core/M20Core.swift", encoding: .utf8) {
+    check(m22CarSource.contains("updateFrame: UInt64? = nil")
+          && m22CarSource.contains("M22UpdateRules.stepMultiplier")
+          && m22CarSource.contains("M22UpdateRules.accumulatedDelta")
+          && m22PedSource.contains("updateFrame: UInt64? = nil")
+          && m22PedSource.contains("M22UpdateRules.stepMultiplier")
+          && m22CityPlanSource.contains("propColliders: [CityCollisionBox]")
+          && m22CityPlanSource.contains("spec.colliders + spec.propColliders")
+          && m22StreamerSource.contains("func forEachLoadedChunk")
+          && m22StreamerSource.contains("spec.propColliders")
+          && m22CrowdSource.contains("M22CityLifeRules.placements"),
+          "M22 update stepping, chunk walk, prop colliders and crowd steering hooks are wired")
+} else {
+    check(false, "M22 core source files are readable for hook checks")
+}
+if let m22Project = try? String(contentsOfFile: m22Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
+    check(m22Project.contains("B1C0DE00000000000000004E /* M22Core.swift */")
+          && m22Project.contains("C1C0DE00000000000000004E /* M22Core.swift in Sources */")
+          && m22Project.contains("B1C0DE00000000000000004F /* CityMeshesM22.swift */")
+          && m22Project.contains("C1C0DE00000000000000004F /* CityMeshesM22.swift in Sources */")
+          && m22Project.contains("B1C0DE000000000000000050 /* M22Assets */")
+          && m22Project.contains("C1C0DE000000000000000050 /* M22Assets in Resources */")
+          && m22Project.contains("MARKETING_VERSION = 1.12.0;")
+          && m22Project.contains("CURRENT_PROJECT_VERSION = 24;"),
+          "M22 Xcode project compiles M22Core and CityMeshesM22, bundles M22Assets and sets 1.12.0 build 24")
+} else {
+    check(false, "project.pbxproj is readable for the M22 check")
+}
+if let m22Workflow = try? String(contentsOfFile: m22Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
+    check(m22Workflow.contains("Vice/Core/M22Core.swift")
+          && m22Workflow.contains("Vice/Renderer/CityMeshesM22.swift")
+          && m22Workflow.contains("python3 Tools/cook_m22_assets.py")
+          && m22Workflow.contains("test -d \"$APP_PATH/M22Assets\"")
+          && m22Workflow.contains("test -f \"$APP_PATH/M22Assets/manifest.json\"")
+          && m22Workflow.contains("test -f \"$APP_PATH/M22Assets/source/M22PropsAtlasHigh.png\"")
+          && m22Workflow.contains("test -f \"$APP_PATH/M22Assets/cooked/cook_report.json\"")
+          && m22Workflow.contains("MARKETING_VERSION=1.12.0")
+          && m22Workflow.contains("CURRENT_PROJECT_VERSION=24")
+          && m22Workflow.contains("test \"$SHORT_VERSION\" = \"1.12.0\"")
+          && m22Workflow.contains("test \"$BUILD_NUMBER\" = \"24\"")
+          && m22Workflow.contains("Vice_v1.12.0.ipa")
+          && m22Workflow.contains("Vice_v1.12.0-ipa")
+          && m22Workflow.contains("tag_name: v1.12.0")
+          && m22Workflow.contains("M22 update:")
+          && m22Workflow.contains("69 Swift files"),
+          "M22 workflow compiles M22Core and CityMeshesM22, cooks assets, checks the bundle and releases Vice_v1.12.0.ipa")
+} else {
+    check(false, "build-ipa.yml is readable for the M22 check")
+}
+if let m22Readme = try? String(contentsOfFile: m22Root + "/README.md", encoding: .utf8) {
+    check(m22Readme.contains("Status: v1.12.0 (build 24)")
+          && m22Readme.contains("### M22 update")
+          && m22Readme.contains("Vice_v1.12.0.ipa")
+          && m22Readme.contains("69 Swift files")
+          && m22Readme.contains("v1.12.0"),
+          "M22 README names v1.12.0 build 24, the M22 update, 69 Swift files and the release IPA")
+} else {
+    check(false, "README.md is readable for the M22 check")
+}
+if let m22Map = try? String(contentsOfFile: m22Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
+    check(m22Map.contains("v1.12.0 / M22")
+          && m22Map.contains("69 Swift files: 12 App, 40 Core, 17 Renderer")
+          && m22Map.contains("Vice/Core/M22Core.swift")
+          && m22Map.contains("Vice/Renderer/CityMeshesM22.swift")
+          && m22Map.contains("M22UpdateRules") && m22Map.contains("M22Frustum")
+          && m22Map.contains("M22LodRules") && m22Map.contains("M22Pool")
+          && m22Map.contains("| 22 |"),
+          "M22 engine map names v1.12.0, 69 Swift files, M22Core rules and material flag 22")
+} else {
+    check(false, "docs/ARCHITECTURE_MAP.md is readable for the M22 check")
+}
+let m22ManifestPath = m22Root + "/Vice/M22Assets/manifest.json"
+if let m22ManifestData = FileManager.default.contents(atPath: m22ManifestPath),
+   let m22ManifestObject = (try? JSONSerialization.jsonObject(with: m22ManifestData, options: [])) as? [String: Any] {
+    let m22Assets = m22ManifestObject["assets"] as? [[String: Any]] ?? []
+    let m22Names = m22Assets.compactMap { $0["name"] as? String }
+    let m22Dims = m22Assets.compactMap { $0["width"] as? Int }
+    let m22FilesExist = m22Assets.allSatisfy { asset in
+        guard let file = asset["file"] as? String else { return false }
+        let path = m22Root + "/Vice/M22Assets/" + file
+        return FileManager.default.fileExists(atPath: path)
+    }
+    let m22HashesValid = m22Assets.allSatisfy { asset in
+        (asset["sha256"] as? String)?.count == 64
+    }
+    let m22ForbiddenAbsent = !(m22ManifestObject["forbiddenBrands"] as? [String] ?? []).isEmpty
+    check(m22ManifestObject["version"] as? String == "1.12.0"
+          && m22ManifestObject["build"] as? Int == 24
+          && m22ManifestObject["phase"] as? String == "M22",
+          "M22 asset manifest names version 1.12.0 build 24 and phase M22")
+    check(m22Assets.count == 2 && m22Names.contains("M22PropsAtlasHigh") && m22Names.contains("M22PropsAtlasLow")
+          && m22Dims.contains(1024) && m22Dims.contains(512)
+          && m22FilesExist && m22HashesValid && m22ForbiddenAbsent
+          && m22Assets.allSatisfy { ($0["gpuFormat"] as? String) == "astc4x4"
+              && ($0["srgb"] as? Bool) == true && ($0["mipmaps"] as? Bool) == true },
+          "M22 manifest lists both ASTC 4x4 sRGB mipmapped atlases with matching source PNGs")
+    check((m22ManifestObject["originalNames"] as? [String] ?? []).contains("Marisol Beach")
+          && FileManager.default.fileExists(atPath: m22Root + "/Vice/M22Assets/provenance.json")
+          && FileManager.default.fileExists(atPath: m22Root + "/Tools/generate_m22_assets.py")
+          && FileManager.default.fileExists(atPath: m22Root + "/Tools/cook_m22_assets.py"),
+          "M22 manifest and tools carry original Marisol provenance")
+} else {
+    check(false, "M22Assets/manifest.json is readable")
+}
+if let m22CookSource = try? String(contentsOfFile: m22Root + "/Tools/cook_m22_assets.py", encoding: .utf8) {
+    check(m22CookSource.contains("M22Assets") && m22CookSource.contains("cook_report.json")
+          && m22CookSource.contains("astcCount") && m22CookSource.contains("magic_container"),
+          "M22 cook script targets M22Assets and writes its cook report")
+} else {
+    check(false, "Tools/cook_m22_assets.py is readable")
+}
+
 if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21 self-test passed: \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22 self-test passed: \(totalChecks) checks")
 } else {
     print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {

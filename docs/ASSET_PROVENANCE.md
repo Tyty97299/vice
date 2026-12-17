@@ -68,3 +68,8 @@ Generator: Freebuff generate_image (original art) + Tools/generate_m21_assets.py
 - **poster_boxing**: Retro 1980s boxing night poster illustration, original boxer silhouette in ring under bright spotlights, red and gold palette, gritty screen-print texture, no text, no letters, no logos, no brands.
 - **poster_carshow**: Retro 1980s Miami car show poster illustration, original low sports car silhouette with neon underglow, palm trees, pink and cyan sunset, screen-print texture, no text, no letters, no logos, no brands.
 - **car_paint_flake**: Seamless metallic car paint flake texture, fine silver and cyan sparkles on deep midnight blue, subtle micro glitter, top-down even lighting, realistic PBR normal and roughness source, no text, no logos.
+
+
+## M22 city life prop atlas (v1.12.0, build 24)
+
+- **M22PropsAtlasHigh.png / M22PropsAtlasLow.png**: original procedural Pillow art built by `Tools/generate_m22_assets.py`, 1024x1024 for High/Ultra and 512x512 for Low/Medium, 4x2 cells: palm bark, palm frond, bench wood, bin metal, bollard reflective stripe, lamp metal, shore foam and a MARISOL BEACH lifeguard sign. Manifest: `Vice/M22Assets/manifest.json`; ledger: `Vice/M22Assets/provenance.json`. GPU format: ASTC 4x4 with mipmaps, sRGB, cooked by `Tools/cook_m22_assets.py` with source PNG fallback. All names are original Marisol names; no real brands, logos or copyrighted characters are used.

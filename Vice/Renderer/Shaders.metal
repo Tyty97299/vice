@@ -691,7 +691,8 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
                              texture2d<float, access::sample> m21SidewalkNormalRough [[texture(8)]],
                              texture2d<float, access::sample> m21AtlasNormalRough [[texture(9)]],
                              texture2d<float, access::sample> m21AtlasEmissive [[texture(10)]],
-                             texture2d<float, access::sample> m21CarPaintNormalRough [[texture(11)]]) {
+                             texture2d<float, access::sample> m21CarPaintNormalRough [[texture(11)]],
+                             texture2d<float, access::sample> m22PropsAtlas [[texture(12)]]) {
     float3 normal = normalize(in.worldNormal);
     float3 toCamera = frame.cameraPosition.xyz - in.worldPosition;
     float3 viewDir = toCamera / max(length(toCamera), 1.0e-5);
@@ -847,6 +848,26 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float gate = smoothstep(0.08, 0.42, night);
             baseColor += sprite.rgb * signEmissive * (0.14 + 0.86 * gate);
             baseColor += atlasGlow * signEmissive * (0.20 + 0.80 * gate) * 1.35;
+        }
+        NdotV = saturate(dot(normal, viewDir));
+        NdotVClamped = max(NdotV, 1.0e-4);
+    }
+
+    // M22 original city life prop atlas (flag 22): palm bark/fronds, bench
+    // wood, bin metal, bollard stripe, lamp metal, shore foam and the
+    // MARISOL BEACH lifeguard sign. UVs already sit inside one atlas cell.
+    if (materialFlag > 21.5 && materialFlag < 22.5) {
+        constexpr sampler m22Sampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
+        float4 sprite = m22PropsAtlas.sample(m22Sampler, in.uv);
+        float wear = fbmNoise(in.worldPosition.xz * 1.9 + float2(in.worldPosition.y * 0.8, 5.3));
+        baseColor = sprite.rgb * in.color;
+        baseColor *= 0.86 + 0.24 * wear;
+        metallic = 0.04;
+        roughness = clamp(roughness * 0.90 + (wear - 0.5) * 0.12, 0.18, 0.95);
+        float propGlow = max(in.params.z, 0.0);
+        if (propGlow > 0.02) {
+            float gate = smoothstep(0.08, 0.42, night);
+            baseColor += sprite.rgb * propGlow * (0.18 + 0.82 * gate);
         }
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);

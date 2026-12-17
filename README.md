@@ -8,15 +8,63 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.11.0 (build 23) — M21 Lighting, Marisol Art and Street Materials
+## Status: v1.12.0 (build 24) — M22 Thermal and Performance Smarts and City Life
 
-Vice 1.11.0 is the current release. It builds on v1.10.0 (M20 realistic
-pedestrians and crowd behavior), v1.9.0 (M19 Phase 1 engine, reflections and
-HUD), v1.8.0 (M18 final review sweep), v1.7.0 (M17 city look and bug sweep),
-v1.6.0 (M16 animation and street life), v1.5.0 (M15 HUD, art polish and
-slower wanted), v1.4.0 (M14 look pass), v1.3.1 (launch crash hotfix,
-LayoutSafety) and v1.3.0 (M13 combat, firearms and consequences), and keeps
-every earlier feature.
+Vice 1.12.0 is the current release. It builds on v1.11.0 (M21 lighting,
+Marisol art and street materials), v1.10.0 (M20 realistic pedestrians and
+crowd behavior), v1.9.0 (M19 Phase 1 engine, reflections and HUD), v1.8.0
+(M18 final review sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16
+animation and street life), v1.5.0 (M15 HUD, art polish and slower wanted),
+v1.4.0 (M14 look pass), v1.3.1 (launch crash hotfix, LayoutSafety) and
+v1.3.0 (M13 combat, firearms and consequences), and keeps every earlier
+feature.
+
+### M22 update
+
+- **Update stepping and thermal smarts**: `M22Core.swift` adds `M22UpdateRules`
+  with Low 30/60/100 m, Medium 35/72/125 m and High/Ultra 40/85/150 m update
+  ranges. Near actors update every frame, mid actors every 2 frames with 2x
+  accumulated dt, far actors every 4 frames with 4x dt, and actors beyond the
+  far range sleep. Actors within 18 m of the player wake to near, and parked
+  cars sleep. `CarWorld.updateTraffic` and `PedestrianWorld.update` accept
+  optional update-frame and quality arguments so old callers keep full rate.
+- **Culling, chunk walk and LOD**: the renderer walks loaded chunks in a fixed
+  8x8 grid through `CityStreamer.forEachLoadedChunk`, without per-frame
+  `cityStreamer.instances()` or sorted instance keys. `M22Frustum` tests chunk
+  AABBs and small props against six view-projection planes, with distance caps
+  and per-quality prop/foam limits. `M22LodRules` switches palms, lamps,
+  benches, bins, bollards, lifeguard towers and far car bodies to lighter
+  meshes at Low 28/55 m, Medium 34/68 m and High/Ultra 45/95 m with
+  hysteresis.
+- **Pooling**: reusable pedestrian candidate storage, fixed-slot `M22Pool`
+  rules, a deterministic prototype iteration order and parked-car draw caps
+  (16 Low, 26 Medium, 36 High/Ultra) remove per-frame churn.
+- **City life props and solid collision**: 23 appended prototypes add LOD
+  copies plus palms, promenade globe lamps, city street lamps, benches, bins,
+  bollards, a sea wall, lifeguard towers, dune grass, rocks, buoys, beach
+  showers and shore foam strips. `CityChunkSpec.propColliders` carries solid
+  collision boxes for street furniture and the sea wall; `CityCollisionWorld`
+  and `CityStreamer` combine them with building colliders, and M20 pedestrian
+  steering includes the new footprints. Roads, crosswalks, bus stops, shop
+  doors and sidewalks stay passable.
+- **Original M22 prop atlas**: two procedural Pillow atlases (1024 High, 512
+  Low/Medium) with 8 cells live in `Vice/M22Assets/source` with `manifest.json`
+  and `provenance.json`. `Tools/generate_m22_assets.py` rebuilds them and
+  `Tools/cook_m22_assets.py` cooks ASTC 4x4 KTX/PVR in CI with PNG fallback.
+  Material flag 22 samples the atlas on fragment texture slot 12. Total world
+  texture budgets stay inside 64 MB High and 24 MB Low; the IPA target is
+  80 MB and the hard cap is 150 MB.
+- **Size and release**: `M22Version` in `M22Core.swift` defines version 1.12.0
+  build 24 and release rules. `Info.plist` reads 1.12.0 build 24, the workflow
+  checks both values, packages `Vice_v1.12.0.ipa` and publishes it under tag
+  `v1.12.0`.
+- **Self-test and CI**: new M22 checks cover update tiers, cadence, promotion
+  and accumulated dt, frustum and distance culling, LOD thresholds,
+  hysteresis and vertex counts, the fixed-slot pool, prop placement counts,
+  clear lanes, sea wall and furniture collision, parked-spot count and
+  spacing, atlas cells, budgets, asset manifest and provenance, source hooks,
+  shader slot 12 and release metadata, plus every earlier check (69 Swift
+  files).
 
 ### M21 update
 
@@ -51,13 +99,13 @@ mask bit 1 and High ray-traced reflections stay intact.
 - **Size and release**: `M21Version` in `M21Core.swift` defines version 1.11.0
 build 23 and release rules. `Info.plist` reads 1.11.0 build 23, the workflow
 checks both values, packages `Vice_v1.11.0.ipa` and publishes it under tag
-`v1.11.0`.
+`v1.11.0` (kept as the v1.11.0 release history; v1.12.0 is current).
 - **Self-test and CI**: new M21 checks cover lighting, tone mapping, fill and
 bounce, asset names, manifest and provenance, PNG headers, sRGB and mipmap
 rules, texture budgets, loader source hooks, shader and renderer wiring,
 vehicle clearcoat, wheel spin and steer, brake and headlight glow, street
 materials, project and workflow metadata and the README release names, plus
-every earlier check and the M13.1 layout source-order check (67 Swift files).
+every earlier check and the M13.1 layout source-order check (69 Swift files).
 
 ### M20 update (kept)
 
@@ -88,7 +136,7 @@ every earlier check and the M13.1 layout source-order check (67 Swift files).
 
 ### M19 update (kept)
 
-- **Engine map and hook locks**: `docs/ARCHITECTURE_MAP.md` maps all 65 Swift files,
+- **Engine map and hook locks**: `docs/ARCHITECTURE_MAP.md` maps all 69 Swift files,
   23 shader functions, 9 passes, uniform strides, material flags and 29
   UIView classes. `M19Core.swift` locks six gameplay hooks (driving, enter and
   exit, on-foot, combat, minimap, wanted) with real Core rules.

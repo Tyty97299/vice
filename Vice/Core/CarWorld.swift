@@ -189,7 +189,35 @@ struct CarWorld {
         (155.6, 232.0, 0.0),
         (144.4, 332.0, Float.pi),
         (5.6, 92.0, 0.0),
-        (-5.6, 192.0, Float.pi)
+        (-5.6, 192.0, Float.pi),
+        // M22 Phase 4: 27 extra parked cars along quieter city kerbs.
+        (-400.0, -155.6, Float.pi),
+        (-350.0, -144.4, 0.0),
+        (-185.0, -144.4, 0.0),
+        (-110.0, -155.6, Float.pi),
+        (-45.0, -144.4, 0.0),
+        (190.0, -155.6, Float.pi),
+        (250.0, -144.4, 0.0),
+        (345.0, -155.6, Float.pi),
+        (405.0, -144.4, 0.0),
+        (-400.0, 155.6, Float.pi),
+        (-345.0, 144.4, 0.0),
+        (-185.0, 144.4, 0.0),
+        (-45.0, 155.6, Float.pi),
+        (115.0, 155.6, Float.pi),
+        (190.0, 144.4, 0.0),
+        (260.0, 155.6, Float.pi),
+        (345.0, 144.4, 0.0),
+        (405.0, 155.6, Float.pi),
+        (-345.0, 5.6, 0.0),
+        (-185.0, -5.6, Float.pi),
+        (-110.0, 5.6, 0.0),
+        (190.0, 5.6, 0.0),
+        (255.0, -5.6, Float.pi),
+        (345.0, 5.6, 0.0),
+        (-155.6, 80.0, 0.0),
+        (144.4, -80.0, Float.pi),
+        (5.6, -80.0, 0.0)
     ]
 
     static let parkedKinds: [CarKind] = [
@@ -201,7 +229,11 @@ struct CarWorld {
         .buggy, .motorcycle, .coupe, .sedan,
         .pickup, .convertible, .police, .taxi,
         .van, .muscle, .buggy, .motorcycle,
-        .sedan
+        .sedan,
+        // M22 27 extra parked cars.
+        .sedan, .taxi, .van, .coupe, .pickup, .convertible, .muscle, .buggy, .police,
+        .motorcycle, .sedan, .taxi, .van, .coupe, .pickup, .convertible, .muscle, .buggy,
+        .police, .sedan, .taxi, .van, .coupe, .pickup, .convertible, .muscle, .buggy
     ]
 
     /// M6 traffic entries: (kind, route index, target waypoint, start metres
@@ -730,7 +762,10 @@ struct CarWorld {
         extraObstacles: [VehicleObstacle] = [],
         wantedStars: Int = 0,
         playerOnFoot: Bool = true,
-        playerSpeed: Float = 0.0
+        playerSpeed: Float = 0.0,
+        updateFrame: UInt64? = nil,
+        quality: GraphicsQuality = .high,
+        updateFocus: SIMD2<Float>? = nil
     ) {
         let dt: Float = deltaTime.isFinite ? min(max(deltaTime, 0.0), 0.1) : 0.0
         guard dt > 0.0, count > 1 else { return }
@@ -777,6 +812,20 @@ struct CarWorld {
             guard route.count >= 2 else { continue }
 
             var car = cars[index]
+            var loopDt = dt
+            if let frame = updateFrame {
+                let focus = updateFocus ?? playerPosition ?? SIMD2<Float>(car.state.position.x, car.state.position.z)
+                let dx = car.state.position.x - focus.x
+                let dz = car.state.position.z - focus.y
+                let distanceSq = dx * dx + dz * dz
+                let rawTier = M22UpdateRules.tier(distanceSq: distanceSq, quality: quality)
+                let tier = M22UpdateRules.promote(tier: rawTier, distanceSq: distanceSq)
+                let multiplier = M22UpdateRules.stepMultiplier(tier: tier, frame: frame, serial: index)
+                if multiplier == 0 { continue }
+                loopDt = M22UpdateRules.accumulatedDelta(deltaTime: dt, multiplier: multiplier)
+            }
+            // Inner shadow: the whole car update below uses the stepped dt.
+            let dt = loopDt
             let oldState = car.state
             let oldWaypoint = car.waypointIndex
             let def = car.definition

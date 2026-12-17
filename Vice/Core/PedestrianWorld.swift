@@ -845,7 +845,9 @@ struct PedestrianWorld {
         focus: SIMD2<Float>,
         playerInCar: Bool,
         vehicles: [PedestrianVehicle],
-        world: CityCollisionWorld
+        world: CityCollisionWorld,
+        updateFrame: UInt64? = nil,
+        quality: GraphicsQuality = .high
     ) {
         let dt = deltaTime.isFinite ? min(max(deltaTime, 0.0), 0.1) : 0.0
         guard dt > 0.0 else { return }
@@ -859,6 +861,19 @@ struct PedestrianWorld {
         }
         for pedIndex in peds.indices {
             var ped = peds[pedIndex]
+            var loopDt = dt
+            if let frame = updateFrame {
+                let dx = ped.position.x - focus.x
+                let dz = ped.position.z - focus.y
+                let distanceSq = dx * dx + dz * dz
+                let rawTier = M22UpdateRules.tier(distanceSq: distanceSq, quality: quality)
+                let tier = M22UpdateRules.promote(tier: rawTier, distanceSq: distanceSq)
+                let multiplier = M22UpdateRules.stepMultiplier(tier: tier, frame: frame, serial: pedIndex)
+                if multiplier == 0 { continue }
+                loopDt = M22UpdateRules.accumulatedDelta(deltaTime: dt, multiplier: multiplier)
+            }
+            // Inner shadow: the whole pedestrian update uses the stepped dt.
+            let dt = loopDt
             ped.hurtCooldown = max(0.0, ped.hurtCooldown - dt)
             ped.combatReaction.update(deltaTime: dt)
             ped.m16DodgeTimer = max(0.0, ped.m16DodgeTimer - dt)

@@ -300,6 +300,17 @@ extension M20CrowdRules {
                 }
             }
         }
+        // M22 city life furniture footprints, kept slightly larger than the
+        // solid collision boxes so walkers never touch a box corner.
+        for placement in M22CityLifeRules.placements(cx: cx, cz: cz, isBeach: row == 0) where placement.kind.solid {
+            let radius: Float
+            if placement.kind == .lifeguardTower {
+                radius = 1.50
+            } else {
+                radius = max(placement.kind.collisionRadius + 0.08, 0.34)
+            }
+            out.append(M20Prop(center: SIMD2<Float>(placement.x, placement.z), radius: radius))
+        }
         return out
     }
 }

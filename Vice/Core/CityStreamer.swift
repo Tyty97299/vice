@@ -126,8 +126,22 @@ final class CityStreamer {
         var result: [CityCollisionBox] = []
         for spec in loaded.values {
             result.append(contentsOf: spec.colliders)
+            result.append(contentsOf: spec.propColliders)
         }
         return result
+    }
+
+    /// M22: stable, allocation-free chunk walk in grid order. The renderer
+    /// uses this instead of building and sorting an instance array per frame.
+    func forEachLoadedChunk(_ body: (CityChunkSpec) -> Void) {
+        guard !loaded.isEmpty else { return }
+        for row in 0..<CityPlan.chunkCount {
+            for col in 0..<CityPlan.chunkCount {
+                if let spec = loaded[CityChunkCoord(col: col, row: row)] {
+                    body(spec)
+                }
+            }
+        }
     }
 
     func clear() {

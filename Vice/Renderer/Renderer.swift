@@ -256,6 +256,7 @@ final class Renderer {
     private let detailTexture: MTLTexture
     private let m21Library: M21TextureLibrary
     private var m21Textures: M21TextureSet
+    private var m22PropsAtlasTexture: MTLTexture
     private var worldAtlasTexture: MTLTexture
     private let skinnedMeshes: [SkinnedPrototypeMesh?]
     private var skinnedPaletteBuffers: [MTLBuffer?]
@@ -275,6 +276,10 @@ final class Renderer {
     private var instanceGroups: [Int: [simd_float4x4]] = [:]
     private var instanceGroupKeys: [Int] = []
     private var instanceDrawsBuffer: [InstanceDraw] = []
+    // M22 reusable crowd candidates, per-instance LOD hysteresis and cull stats.
+    private var m22PedCandidates: [(index: Int, distSq: Float)] = []
+    private var m22LodStates: [Int: M22LodLevel] = [:]
+    private var m22CullStats = M22CullStats()
     private var cascadeResolutions: [Int] = []
     private var weatherSystem = WeatherSystem()
     private var frameWeather = WeatherSnapshot()
@@ -479,6 +484,12 @@ final class Renderer {
         let m21Set = m21Library.loadSet(quality: initialSettings.quality)
         self.m21Library = m21Library
         self.m21Textures = m21Set
+        self.m22PropsAtlasTexture = m21Library.texture(
+            named: M22AssetCatalog.propsAtlasName(for: initialSettings.quality),
+            kind: .worldAtlas,
+            quality: initialSettings.quality,
+            assetFolder: "M22Assets"
+        )
         // M19: cache the M15 atlas for every tier at init so a quality switch
         // swaps a texture instead of decoding the PNG again.
         var atlasCache: [GraphicsQuality: MTLTexture] = [:]
@@ -1105,6 +1116,12 @@ final class Renderer {
             // M21: swap the Marisol atlas and PBR maps for the new tier.
             m21Textures = m21Library.loadSet(quality: clamped.quality)
             worldAtlasTexture = m21Textures.worldAtlas
+            m22PropsAtlasTexture = m21Library.texture(
+                named: M22AssetCatalog.propsAtlasName(for: clamped.quality),
+                kind: .worldAtlas,
+                quality: clamped.quality,
+                assetFolder: "M22Assets"
+            )
             cascadeResolutions = Array(clamped.quality.shadowResolutions.prefix(clamped.quality.shadowCascadeCount))
             targetsDirty = true
         }
@@ -1138,6 +1155,8 @@ final class Renderer {
         sprayInstanceBuffer = nil
         instanceGroups.removeAll(keepingCapacity: false)
         instanceGroupKeys.removeAll(keepingCapacity: false)
+        m22LodStates.removeAll(keepingCapacity: true)
+        m22CullStats.reset()
         instanceDrawsBuffer.removeAll(keepingCapacity: false)
         skinnedGroupsBuffer.removeAll(keepingCapacity: false)
         pedVehicles.removeAll(keepingCapacity: false)
@@ -2297,9 +2316,11 @@ final class Renderer {
 
     private func buildInstanceDraws(
         into draws: inout [InstanceDraw],
-        nightFactor: Float, focus: SIMD2<Float>, weather: WeatherSnapshot
+        nightFactor: Float, focus: SIMD2<Float>, weather: WeatherSnapshot,
+        frustum: M22Frustum?, cameraPosition: SIMD3<Float>
     ) {
         frameBudget.resetFrame()
+        m22CullStats.reset()
         frameDamagePieces = 0
         m14ContactShadowCount = 0
         skinnedBudgetCount = 0
@@ -2336,41 +2357,106 @@ final class Renderer {
             var finePropCount = 0
             var m14PropCount = 0
             var m14PerKind = [Int](repeating: 0, count: M14PropCatalog.count)
-            for spec in cityStreamer.instances() {
-                guard spec.prototype >= 0, spec.prototype < prototypeMeshes.count,
-                      prototypeMeshes[spec.prototype] != nil else { continue }
-                let isDecal = spec.prototype >= decalStart && spec.prototype <= decalEnd
-                let isFineProp = spec.prototype >= fineStart && spec.prototype <= fineEnd
-                let isM14Prop = spec.prototype >= m14Start && spec.prototype <= m14End
-                if isDecal && (!quality.supportsDecals || decalCount >= M9PrototypeBudget.maxDecalInstancesPerFrame) { continue }
-                if isFineProp && (!quality.supportsFineProps || finePropCount >= M9PrototypeBudget.maxFinePropInstancesPerFrame) { continue }
-                if isM14Prop {
-                    let kindIndex = spec.prototype - m14Start
-                    guard kindIndex >= 0, kindIndex < M14PropCatalog.specs.count else { continue }
-                    let propSpec = M14PropCatalog.specs[kindIndex]
-                    if propSpec.kind == .contactShadow { continue }
-                    if quality.tier == .low && propSpec.isSmallDetail { continue }
-                    let origin = spec.transform.columns.3
-                    let dx = origin.x - focus.x
-                    let dz = origin.z - focus.y
-                    let range = propSpec.cullDistance * (quality.tier == .high ? 1.0 : 0.82)
-                    if dx * dx + dz * dz > range * range { continue }
-                    if m14PropCount >= M14PropCatalog.maxNewPropInstancesPerFrame { continue }
-                    if m14PerKind[kindIndex] >= propSpec.maxPerFrame { continue }
-                    m14PerKind[kindIndex] += 1
-                    m14PropCount += 1
-                    grouped[spec.prototype, default: []].append(spec.transform)
-                    continue
+            let m22PropCap = M22CullRules.maxM22PropsPerChunk(for: quality)
+            let m22FoamCap = M22CullRules.maxFoamStrips(for: quality)
+            cityStreamer.forEachLoadedChunk { chunkSpec in
+                m22CullStats.chunksTested += 1
+                if let f = frustum {
+                    let chunkMin = SIMD3<Float>(chunkSpec.center.x - 75.0, -1.0, chunkSpec.center.y - 75.0)
+                    let chunkMax = SIMD3<Float>(chunkSpec.center.x + 75.0, 64.0, chunkSpec.center.y + 75.0)
+                    if !f.containsAABB(min: chunkMin, max: chunkMax) {
+                        m22CullStats.chunksCulled += 1
+                        return
+                    }
                 }
-                if CityProto.isSmallDetail(spec.prototype) {
-                    let origin = spec.transform.columns.3
-                    let dx = origin.x - focus.x
-                    let dz = origin.z - focus.y
-                    if dx * dx + dz * dz > lodRangeSq { continue }
+                let chunkLinear = chunkSpec.coord.row * CityPlan.chunkCount + chunkSpec.coord.col
+                var m22ChunkProps = 0
+                var m22ChunkFoam = 0
+                for (instanceIndex, inst) in chunkSpec.instances.enumerated() {
+                    let proto = inst.prototype
+                    guard proto >= 0, proto < prototypeMeshes.count,
+                          prototypeMeshes[proto] != nil else { continue }
+                    let isM22Prop = proto >= CityProto.m22Base
+                    let origin = inst.transform.columns.3
+                    if isM22Prop && proto == CityProto.m22FoamStrip && m22ChunkFoam >= m22FoamCap { continue }
+                    if isM22Prop && proto != CityProto.m22SeaWall && proto != CityProto.m22FoamStrip
+                        && m22ChunkProps >= m22PropCap { continue }
+                    if M22CullRules.isPerInstanceCullable(proto) {
+                        let radius = M22CullRules.boundsRadius(for: proto)
+                        let cullDistanceSq: Float?
+                        if isM22Prop {
+                            let range = M22PropCatalog.cullDistance(forPrototype: proto) + radius
+                            cullDistanceSq = range * range
+                        } else {
+                            cullDistanceSq = nil
+                        }
+                        m22CullStats.instancesTested += 1
+                        let center = SIMD3<Float>(origin.x, origin.y + min(radius, 2.0), origin.z)
+                        if M22CullRules.shouldCullInstance(
+                            frustum: frustum, center: center, radius: radius,
+                            maxDistanceSq: cullDistanceSq, focus: focus
+                        ) {
+                            m22CullStats.instancesCulled += 1
+                            continue
+                        }
+                    }
+                    let isDecal = proto >= decalStart && proto <= decalEnd
+                    let isFineProp = proto >= fineStart && proto <= fineEnd
+                    let isM14Prop = proto >= m14Start && proto <= m14End
+                    if isDecal && (!quality.supportsDecals || decalCount >= M9PrototypeBudget.maxDecalInstancesPerFrame) { continue }
+                    if isFineProp && (!quality.supportsFineProps || finePropCount >= M9PrototypeBudget.maxFinePropInstancesPerFrame) { continue }
+                    if isM14Prop {
+                        let kindIndex = proto - m14Start
+                        guard kindIndex >= 0, kindIndex < M14PropCatalog.specs.count else { continue }
+                        let propSpec = M14PropCatalog.specs[kindIndex]
+                        if propSpec.kind == .contactShadow { continue }
+                        if quality.tier == .low && propSpec.isSmallDetail { continue }
+                        let dx = origin.x - focus.x
+                        let dz = origin.z - focus.y
+                        let range = propSpec.cullDistance * (quality.tier == .high ? 1.0 : 0.82)
+                        if dx * dx + dz * dz > range * range { continue }
+                        if m14PropCount >= M14PropCatalog.maxNewPropInstancesPerFrame { continue }
+                        if m14PerKind[kindIndex] >= propSpec.maxPerFrame { continue }
+                        m14PerKind[kindIndex] += 1
+                        m14PropCount += 1
+                        grouped[proto, default: []].append(inst.transform)
+                        continue
+                    }
+                    if CityProto.isSmallDetail(proto) {
+                        let dx = origin.x - focus.x
+                        let dz = origin.z - focus.y
+                        if dx * dx + dz * dz > lodRangeSq { continue }
+                    }
+                    if isM22Prop && proto != CityProto.m22SeaWall {
+                        if proto == CityProto.m22FoamStrip {
+                            m22ChunkFoam += 1
+                        } else {
+                            m22ChunkProps += 1
+                        }
+                    }
+                    var drawProto = proto
+                    if M22LodRules.isLodEligible(proto) {
+                        let cdx = origin.x - cameraPosition.x
+                        let cdz = origin.z - cameraPosition.z
+                        let camDistSq = cdx * cdx + cdz * cdz
+                        let stateKey = (chunkLinear << 16) | (instanceIndex & 0xFFFF)
+                        let current = m22LodStates[stateKey] ?? .full
+                        let next = M22LodRules.level(distanceSq: camDistSq, current: current, quality: quality)
+                        m22LodStates[stateKey] = next
+                        switch next {
+                        case .full: m22CullStats.lodFull += 1
+                        case .mid: m22CullStats.lodMid += 1
+                        case .far: m22CullStats.lodFar += 1
+                        }
+                        let variant = M22LodRules.variant(basePrototype: proto, level: next)
+                        if variant >= 0, variant < prototypeMeshes.count, prototypeMeshes[variant] != nil {
+                            drawProto = variant
+                        }
+                    }
+                    if isDecal { decalCount += 1 }
+                    if isFineProp { finePropCount += 1 }
+                    grouped[drawProto, default: []].append(inst.transform)
                 }
-                if isDecal { decalCount += 1 }
-                if isFineProp { finePropCount += 1 }
-                grouped[spec.prototype, default: []].append(spec.transform)
             }
             frameBudget.addDecals(decalCount)
             frameBudget.addFineProps(finePropCount)
@@ -2382,9 +2468,14 @@ final class Renderer {
             appendSprayMatrices(weather: weather)
         }
         draws.removeAll(keepingCapacity: true)
-        let orderedKeys = grouped.keys.sorted()
-        instanceGroupKeys = orderedKeys
-        for proto in orderedKeys {
+        // M22: deterministic prototype order without sorting dictionary keys.
+        instanceGroupKeys.removeAll(keepingCapacity: true)
+        for proto in 0..<prototypeMeshes.count {
+            if let matrices = grouped[proto], !matrices.isEmpty {
+                instanceGroupKeys.append(proto)
+            }
+        }
+        for proto in instanceGroupKeys {
             guard proto >= 0, proto < prototypeMeshes.count, proto < instanceBuffers.count,
                   prototypeMeshes[proto] != nil,
                   let matrices = grouped[proto], !matrices.isEmpty else { continue }
@@ -2418,6 +2509,8 @@ final class Renderer {
         let blinkOn = sinf(lastElapsed * 9.0) > 0.0
         var damagePiecesThisFrame = 0
         var exhaustDrawn = 0
+        let maxParkedCars = M22CullRules.maxVisibleParkedCars(for: quality)
+        var parkedDrawn = 0
 
         func addDamage(_ proto: Int, _ matrix: simd_float4x4) {
             guard damagePiecesThisFrame < M11DamageBudget.maxPiecesPerFrame else { return }
@@ -2426,11 +2519,22 @@ final class Renderer {
         }
 
         for (index, car) in carWorld.cars.enumerated() {
+            if car.parked {
+                // M22 parked cars sleep: no lamps, damage, wheels or exhaust.
+                if parkedDrawn >= maxParkedCars { continue }
+                parkedDrawn += 1
+            }
             let def = car.definition
             let state = car.state
             let damage = car.damageState
             let effects = VehicleDamageRules.effects(for: damage)
-            let bodyProto = CityProto.car(kindIndex: car.kind.rawValue)
+            let carDx = state.position.x - focus.x
+            let carDz = state.position.z - focus.y
+            let carDistanceSq = carDx * carDx + carDz * carDz
+            let carLod = M22LodRules.level(distanceSq: carDistanceSq, current: .full, quality: quality)
+            let bodyProto = M22LodRules.variant(
+                basePrototype: CityProto.car(kindIndex: car.kind.rawValue), level: carLod
+            )
             let isDriven = drivenCarIndex != nil && drivenCarIndex == index
             var body = VehiclePhysics.bodyTransform(state: state, definition: def)
             if isDriven {
@@ -2449,6 +2553,9 @@ final class Renderer {
                 groundY: collisionWorld.groundHeight(x: state.position.x, z: state.position.z),
                 yaw: state.yaw, width: def.halfWidth * 2.15, length: def.halfLength * 2.05, focus: focus
             )
+            // Parked cars sleep after their body; far traffic keeps only the
+            // light silhouette and its contact shadow.
+            if car.parked || carLod == .far { continue }
 
             let bodyHalfW = def.halfWidth * 0.86
             let wheelWidth: Float = def.isMotorcycle ? 0.15 : ((car.kind == .pickup || car.kind == .van || car.kind == .buggy) ? 0.30 : 0.24)
@@ -2561,10 +2668,7 @@ final class Renderer {
             }
 
             // M11 pooled damage detail: budgeted meshes, skipped on far cars.
-            let dx = state.position.x - focus.x
-            let dz = state.position.z - focus.y
-            let distanceSq = dx * dx + dz * dz
-            let tier = M11DamageBudget.detailTier(distanceSq: distanceSq, quality: quality)
+            let tier = M11DamageBudget.detailTier(distanceSq: carDistanceSq, quality: quality)
             if tier > 0 && !damage.isFresh {
                 let flags = M11DamageBudget.flags(for: damage, tier: tier)
                 if tier >= 2 && (flags & M11DamageFlags.dent) != 0 {
@@ -3005,20 +3109,23 @@ final class Renderer {
 
         // Nearest pooled pedestrians, capped by the graphics tier.
         let maxPeds = quality.maxRenderedPedestrians
-        var candidates: [(index: Int, distSq: Float)] = []
-        candidates.reserveCapacity(pedestrians.peds.count)
+        // M22: reuse the candidate buffer instead of allocating per frame.
+        m22PedCandidates.removeAll(keepingCapacity: true)
+        if m22PedCandidates.capacity < pedestrians.peds.count {
+            m22PedCandidates.reserveCapacity(pedestrians.peds.count)
+        }
         for (index, ped) in pedestrians.peds.enumerated() {
             let dx = ped.position.x - focus.x
             let dz = ped.position.z - focus.y
             let distSq = dx * dx + dz * dz
             if distSq <= rangeSq {
-                candidates.append((index, distSq))
+                m22PedCandidates.append((index, distSq))
             }
         }
-        candidates.sort { $0.distSq < $1.distSq }
+        m22PedCandidates.sort { $0.distSq < $1.distSq }
         let pedDrawCap = max(4, maxPeds - 4)
         var drawnPeds = 0
-        for candidate in candidates {
+        for candidate in m22PedCandidates {
             if drawnPeds >= pedDrawCap { break }
             let ped = pedestrians.peds[candidate.index]
             let basePose = CharacterRig.solve(
@@ -4840,7 +4947,10 @@ final class Renderer {
             extraObstacles: policeObstacles,
             wantedStars: policeWorld.stars,
             playerOnFoot: drivenCarIndex == nil,
-            playerSpeed: drivenSpeedBefore
+            playerSpeed: drivenSpeedBefore,
+            updateFrame: frameCounter,
+            quality: settings.quality,
+            updateFocus: focusPoint
         )
         let trafficEvents = carWorld.consumeTrafficEvents()
         if trafficEvents.honks > 0 {
@@ -4877,7 +4987,9 @@ final class Renderer {
             focus: focusPoint,
             playerInCar: drivenCarIndex != nil,
             vehicles: pedVehicles,
-            world: collisionWorld
+            world: collisionWorld,
+            updateFrame: frameCounter,
+            quality: settings.quality
         )
 
         // M6 crimes: hitting a pedestrian, hitting another car, and damaging
@@ -5099,7 +5211,29 @@ final class Renderer {
         updateM12Simulation(deltaTime: deltaTime, playerPoint: playerPoint, focusPoint: focusPoint)
         updateM13Simulation(deltaTime: deltaTime, playerPoint: playerPoint, focusPoint: focusPoint)
         }
-        buildInstanceDraws(into: &instanceDrawsBuffer, nightFactor: nightFactor, focus: focusPoint, weather: frameWeather)
+        // M22: build the camera and view-projection before instance draws so
+        // chunk and per-instance frustum culling can run on the same matrices.
+        let aspect = Float(outputWidth) / Float(max(outputHeight, 1))
+        let camera = makeCamera()
+        let viewMatrix = makeLookAt(eye: camera.eye, target: camera.target, up: Float3(0.0, 1.0, 0.0))
+        let projectionMatrix = makePerspective(
+            fovYRadians: camera.fovY,
+            aspect: aspect,
+            nearZ: 0.1,
+            farZ: Renderer.farZ
+        )
+        let viewProjection = projectionMatrix * viewMatrix
+        let invViewProjection = simd_inverse(viewProjection)
+        let invProjection = simd_inverse(projectionMatrix)
+        let m22Frustum = interiorWorld.active == nil ? M22Frustum(viewProjection: viewProjection) : nil
+        buildInstanceDraws(
+            into: &instanceDrawsBuffer,
+            nightFactor: nightFactor,
+            focus: focusPoint,
+            weather: frameWeather,
+            frustum: m22Frustum,
+            cameraPosition: camera.eye
+        )
         prepareSkinnedDrawGroups(into: &skinnedGroupsBuffer)
         let sprayDraw = prepareSprayDraw()
         let cascadeCount = min(shadowTextures.count, settings.quality.shadowCascadeCount)
@@ -5126,19 +5260,6 @@ final class Renderer {
         }
 
         let sky = settings.sky == .cycle ? DayNightCycle.state(atTime: timeOfDay) : settings.sky.state
-        let aspect = Float(outputWidth) / Float(max(outputHeight, 1))
-        let camera = makeCamera()
-        let viewMatrix = makeLookAt(eye: camera.eye, target: camera.target, up: Float3(0.0, 1.0, 0.0))
-        let projectionMatrix = makePerspective(
-            fovYRadians: camera.fovY,
-            aspect: aspect,
-            nearZ: 0.1,
-            farZ: Renderer.farZ
-        )
-        let viewProjection = projectionMatrix * viewMatrix
-        let invViewProjection = simd_inverse(viewProjection)
-        let invProjection = simd_inverse(projectionMatrix)
-
         let keyDirection = simd_normalize(
             interiorWorld.activeDefinition != nil ? SIMD3<Float>(0.16, -1.0, 0.10) : sky.keyDirection
         )
@@ -5442,6 +5563,8 @@ final class Renderer {
         sceneEncoder.setFragmentTexture(m21Textures.atlasNormalRough, index: 9)
         sceneEncoder.setFragmentTexture(m21Textures.atlasEmissive, index: 10)
         sceneEncoder.setFragmentTexture(m21Textures.carPaintNormalRough, index: 11)
+        // M22 original city life prop atlas.
+        sceneEncoder.setFragmentTexture(m22PropsAtlasTexture, index: 12)
         for draw in instanceDrawsBuffer {
             guard draw.prototype >= 0, draw.prototype < prototypeMeshes.count,
                   let mesh = prototypeMeshes[draw.prototype] else { continue }

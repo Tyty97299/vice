@@ -202,6 +202,30 @@ extension ProceduralMesh {
             let style = BuildingStyle(rawValue: styleValue) ?? .artDeco
             result.append(makeCityPrototype { $0.addM17SteppedTower(style: style) })
         }
+        // M22 Phase 4 LOD variants and city life props in CityProto.m22* order.
+        result.append(makeCityPrototype { $0.addM22PalmLodMid() })
+        result.append(makeCityPrototype { $0.addM22PalmLodFar() })
+        result.append(makeCityPrototype { $0.addM22LampLodMid() })
+        result.append(makeCityPrototype { $0.addM22LampLodFar() })
+        result.append(makeCityPrototype { $0.addM22BenchLodMid() })
+        result.append(makeCityPrototype { $0.addM22BenchLodFar() })
+        result.append(makeCityPrototype { $0.addM22BinLodMid() })
+        result.append(makeCityPrototype { $0.addM22BinLodFar() })
+        result.append(makeCityPrototype { $0.addM22Bollard() })
+        result.append(makeCityPrototype { $0.addM22BollardLodFar() })
+        result.append(makeCityPrototype { $0.addM22PromenadeLamp() })
+        result.append(makeCityPrototype { $0.addM22CityLamp() })
+        result.append(makeCityPrototype { $0.addM22SeaWall() })
+        result.append(makeCityPrototype { $0.addM22LifeguardTower() })
+        result.append(makeCityPrototype { $0.addM22LifeguardTowerLodFar() })
+        result.append(makeCityPrototype { $0.addM22DuneGrass() })
+        result.append(makeCityPrototype { $0.addM22Rock() })
+        result.append(makeCityPrototype { $0.addM22Buoy() })
+        result.append(makeCityPrototype { $0.addM22Shower() })
+        result.append(makeCityPrototype { $0.addM22FoamStrip() })
+        result.append(makeCityPrototype { $0.addM22PalmTall() })
+        result.append(makeCityPrototype { $0.addM22CarLodMid() })
+        result.append(makeCityPrototype { $0.addM22CarLodFar() })
         return result
     }
 
