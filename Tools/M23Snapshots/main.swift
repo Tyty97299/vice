@@ -503,7 +503,7 @@ final class M23SnapshotRenderer {
         frame.cascadeTexelSizes = cascadeSetup.texelSizes
         frame.shadowParams = SIMD4<Float>(0.00035, 1.6, 1.0, 0.0)
         frame.bloomParams = SIMD4<Float>(
-            sky.bloomIntensity * m15Tint.bloomBoost * bloomScale * m21Light.bloomScale,
+            sky.bloomIntensity * m15Tint.bloomBoost * bloomScale * m21Light.bloomScale * (0.45 + 0.55 * night),
             M24LightingRules.bloomThreshold,
             m14Grade.warmth,
             m14Grade.filmic
@@ -936,6 +936,13 @@ final class M23SnapshotRenderer {
         var targetExposure = telemetry[2]
         if !(targetExposure > 0.01) || !(targetExposure < 64.0) {
             targetExposure = 1.0
+        }
+        // M24: keep the metered exposure inside the calibrated band so close
+        // subjects neither blow out nor crush; night shots stay brighter.
+        if night > 0.5 {
+            targetExposure = min(max(targetExposure, 0.62), 1.35)
+        } else {
+            targetExposure = min(max(targetExposure, 0.40), 0.80)
         }
 
         // MARK: Frame 2 - seed the target exposure, tone map and read back.

@@ -626,84 +626,95 @@ enum M24SnapshotCatalog {
         let fov: Float
     }
 
-    private static let districtAnchors: [DistrictAnchor] = [
-        DistrictAnchor(
-            name: "Ocean Drive Shops", slug: "oceanDriveShops",
-            camera: SIMD3<Float>(-30.0, 2.3, -463.2), target: SIMD3<Float>(-30.0, 1.7, -459.0),
-            pedCenter: SIMD3<Float>(-30.0, 0.16, -462.0), cars: [], fov: 55.0
-        ),
-        DistrictAnchor(
-            name: "Promenade", slug: "promenade",
-            camera: SIMD3<Float>(-30.0, 2.2, -471.0), target: SIMD3<Float>(-30.0, 1.4, -479.0),
-            pedCenter: SIMD3<Float>(-30.0, 0.16, -473.5), cars: [], fov: 55.0
-        ),
-        DistrictAnchor(
-            name: "Shoreline", slug: "shoreline",
-            camera: SIMD3<Float>(-30.0, 2.0, -497.0), target: SIMD3<Float>(-30.0, 0.9, -510.0),
-            pedCenter: SIMD3<Float>(-30.0, 0.05, -500.0), cars: [], fov: 55.0
-        ),
-        DistrictAnchor(
-            name: "Coastal Road", slug: "coastalRoad",
-            camera: SIMD3<Float>(-30.0, 2.4, -464.0), target: SIMD3<Float>(-30.0, 1.0, -453.0),
-            pedCenter: SIMD3<Float>(-30.0, 0.16, -461.5),
-            cars: [
-                M24HeroCar(x: -35.0, z: -453.5, y: 0.0, yaw: 1.5708, kind: 0),
-                M24HeroCar(x: -25.0, z: -453.5, y: 0.0, yaw: 1.5708, kind: 1),
-                M24HeroCar(x: -30.0, z: -452.0, y: 0.0, yaw: -1.5708, kind: 2)
-            ],
-            fov: 55.0
-        ),
-        DistrictAnchor(
-            name: "Coral Hotel", slug: "coralHotel",
-            camera: SIMD3<Float>(-30.0, 2.6, -465.0), target: SIMD3<Float>(-30.0, 6.0, -448.0),
-            pedCenter: SIMD3<Float>(-30.0, 0.16, -462.0),
-            cars: [
-                M24HeroCar(x: -38.0, z: -446.5, y: 0.0, yaw: 0.0, kind: 1),
-                M24HeroCar(x: -22.0, z: -446.5, y: 0.0, yaw: 3.1416, kind: 0)
-            ],
-            fov: 55.0
-        ),
-        DistrictAnchor(
-            name: "Downtown", slug: "downtown",
-            camera: SIMD3<Float>(-30.0, 3.0, -378.0), target: SIMD3<Float>(-30.0, 8.0, -360.0),
-            pedCenter: SIMD3<Float>(-30.0, 0.16, -375.0),
-            cars: [
-                M24HeroCar(x: -36.0, z: -346.5, y: 0.0, yaw: 1.5708, kind: 5),
-                M24HeroCar(x: -24.0, z: -346.5, y: 0.0, yaw: -1.5708, kind: 6)
-            ],
-            fov: 55.0
-        ),
-        DistrictAnchor(
-            name: "Courtyard", slug: "courtyard",
-            camera: SIMD3<Float>(-30.0, 2.4, -372.0), target: SIMD3<Float>(-30.0, 2.0, -378.0),
-            pedCenter: SIMD3<Float>(-30.0, 0.16, -374.0), cars: [], fov: 55.0
-        ),
-        DistrictAnchor(
-            name: "Alley", slug: "alley",
-            camera: SIMD3<Float>(-75.0, 2.2, -303.0), target: SIMD3<Float>(-75.0, 1.8, -314.0),
-            pedCenter: SIMD3<Float>(-75.0, 0.0, -304.5), cars: [], fov: 55.0
-        ),
-        DistrictAnchor(
-            name: "Rooftops", slug: "rooftops",
-            camera: SIMD3<Float>(-30.0, 26.0, -390.0), target: SIMD3<Float>(-30.0, 14.0, -370.0),
-            pedCenter: SIMD3<Float>(-30.0, 0.16, -375.0), cars: [], fov: 55.0
-        ),
-        DistrictAnchor(
-            name: "Palm Row", slug: "palmRow",
-            camera: SIMD3<Float>(-30.0, 2.2, -466.0), target: SIMD3<Float>(-30.0, 3.2, -479.5),
-            pedCenter: SIMD3<Float>(-30.0, 0.16, -470.0), cars: [], fov: 55.0
-        ),
-        DistrictAnchor(
-            name: "Night Strip", slug: "nightStrip",
-            camera: SIMD3<Float>(-30.0, 2.2, -463.5), target: SIMD3<Float>(-30.0, 1.8, -459.0),
-            pedCenter: SIMD3<Float>(-30.0, 0.16, -462.0), cars: [], fov: 55.0
-        ),
-        DistrictAnchor(
-            name: "Marina", slug: "marina",
-            camera: SIMD3<Float>(-30.0, 2.4, -480.0), target: SIMD3<Float>(-30.0, 1.2, -492.0),
-            pedCenter: SIMD3<Float>(-30.0, 0.16, -482.5), cars: [], fov: 55.0
-        )
-    ]
+    /// Finds a courtyard block (CityPlan layout < 0.28) for the courtyard shots.
+    static func courtyardCenter() -> SIMD2<Float> {
+        for row in 1..<CityPlan.chunkCount {
+            for col in 0..<CityPlan.chunkCount {
+                if CityPlan.random(col: col, row: row, salt: 1) < 0.28 {
+                    return CityPlan.chunkCenter(col: col, row: row)
+                }
+            }
+        }
+        return CityPlan.chunkCenter(col: 3, row: 1)
+    }
+
+    private static let districtAnchors: [DistrictAnchor] = {
+        let cy = courtyardCenter()
+        return [
+            DistrictAnchor(
+                name: "Ocean Drive Shops", slug: "oceanDriveShops",
+                camera: SIMD3<Float>(-36.0, 2.4, -467.0), target: SIMD3<Float>(-66.0, 2.0, -459.5),
+                pedCenter: SIMD3<Float>(-48.0, 0.16, -462.5), cars: [], fov: 58.0
+            ),
+            DistrictAnchor(
+                name: "Promenade", slug: "promenade",
+                camera: SIMD3<Float>(-30.0, 2.4, -469.0), target: SIMD3<Float>(-30.0, 1.4, -490.0),
+                pedCenter: SIMD3<Float>(-30.0, 0.16, -479.0), cars: [], fov: 58.0
+            ),
+            DistrictAnchor(
+                name: "Shoreline", slug: "shoreline",
+                camera: SIMD3<Float>(-30.0, 2.2, -496.0), target: SIMD3<Float>(-30.0, 0.9, -515.0),
+                pedCenter: SIMD3<Float>(-30.0, 0.05, -505.0), cars: [], fov: 58.0
+            ),
+            DistrictAnchor(
+                name: "Coastal Road", slug: "coastalRoad",
+                camera: SIMD3<Float>(-12.0, 4.0, -434.0), target: SIMD3<Float>(-12.0, 1.2, -472.0),
+                pedCenter: SIMD3<Float>(-12.0, 0.16, -441.0),
+                cars: [
+                    M24HeroCar(x: -19.0, z: -453.5, y: 0.0, yaw: 1.5708, kind: 0),
+                    M24HeroCar(x: -12.0, z: -453.5, y: 0.0, yaw: 1.5708, kind: 1),
+                    M24HeroCar(x: -5.0, z: -453.5, y: 0.0, yaw: -1.5708, kind: 3)
+                ],
+                fov: 56.0
+            ),
+            DistrictAnchor(
+                name: "Coral Hotel", slug: "coralHotel",
+                camera: SIMD3<Float>(-78.0, 5.6, -436.0), target: SIMD3<Float>(-60.0, 2.0, -498.0),
+                pedCenter: SIMD3<Float>(-75.2, 0.0, -445.6), cars: [], fov: 58.0
+            ),
+            DistrictAnchor(
+                name: "Downtown", slug: "downtown",
+                camera: SIMD3<Float>(0.0, 7.5, -382.0), target: SIMD3<Float>(0.0, 3.0, -452.0),
+                pedCenter: SIMD3<Float>(0.0, 0.0, -396.0),
+                cars: [
+                    M24HeroCar(x: -1.75, z: -404.0, y: 0.0, yaw: 0.0, kind: 4),
+                    M24HeroCar(x: 1.75, z: -416.0, y: 0.0, yaw: 3.1416, kind: 1),
+                    M24HeroCar(x: -1.75, z: -428.0, y: 0.0, yaw: 0.0, kind: 6)
+                ],
+                fov: 58.0
+            ),
+            DistrictAnchor(
+                name: "Courtyard", slug: "courtyard",
+                camera: SIMD3<Float>(cy.x, 2.0, cy.y + 32.0), target: SIMD3<Float>(cy.x, 0.8, cy.y + 2.0),
+                pedCenter: SIMD3<Float>(cy.x, 0.16, cy.y + 24.0), cars: [], fov: 58.0
+            ),
+            DistrictAnchor(
+                name: "Palm Row", slug: "palmRow",
+                camera: SIMD3<Float>(-48.0, 2.4, -468.0), target: SIMD3<Float>(-63.0, 3.4, -486.0),
+                pedCenter: SIMD3<Float>(-56.0, 0.16, -477.0), cars: [], fov: 58.0
+            ),
+            DistrictAnchor(
+                name: "Rooftops", slug: "rooftops",
+                camera: SIMD3<Float>(0.0, 26.0, -388.0), target: SIMD3<Float>(0.0, 9.0, -430.0),
+                pedCenter: SIMD3<Float>(0.0, 0.0, -400.0), cars: [], fov: 60.0
+            ),
+            DistrictAnchor(
+                name: "Night Strip", slug: "nightStrip",
+                camera: SIMD3<Float>(-10.0, 2.1, -467.0), target: SIMD3<Float>(-10.0, 1.8, -460.0),
+                pedCenter: SIMD3<Float>(-10.0, 0.16, -462.8), cars: [], fov: 58.0
+            ),
+            DistrictAnchor(
+                name: "Marina", slug: "marina",
+                camera: SIMD3<Float>(120.0, 4.0, -478.0), target: SIMD3<Float>(120.0, 1.8, -524.0),
+                pedCenter: SIMD3<Float>(120.0, 0.16, -485.5), cars: [], fov: 58.0
+            ),
+            DistrictAnchor(
+                name: "Collins Corner", slug: "collinsCorner",
+                camera: SIMD3<Float>(-150.0, 9.0, -370.0), target: SIMD3<Float>(-150.0, 3.0, -440.0),
+                pedCenter: SIMD3<Float>(-150.0, 0.0, -384.0), cars: [], fov: 58.0
+            )
+        ]
+    }()
 
     private static func makeShot(
         index: Int,
@@ -786,108 +797,127 @@ enum M24SnapshotCatalog {
         // 2. Material close-ups.
         let midday = timesOfDay[2]
         let golden = timesOfDay[4]
-        let dusk = timesOfDay[6]
         let night = timesOfDay[7]
         let stuccoFacade = facadePoint(style: .artDeco)
         let concreteFacade = facadePoint(style: .modern)
         let glassFacade = facadePoint(style: .artDeco)
-        let materialSpecs: [(String, SIMD3<Float>, SIMD3<Float>, Float, [M24HeroCar], [M24HeroPed])] = {
-            var specs: [(String, SIMD3<Float>, SIMD3<Float>, Float, [M24HeroCar], [M24HeroPed])] = []
-            // 0 asphalt
-            specs.append(("asphalt", SIMD3<Float>(-30.0, 1.25, -456.0), SIMD3<Float>(-30.0, 0.0, -452.0), 50.0, [], []))
-            // 1 sidewalk
-            specs.append(("sidewalk", SIMD3<Float>(-30.0, 1.35, -463.0), SIMD3<Float>(-30.0, 0.16, -459.6), 50.0, [], []))
-            // 2 stucco
-            if let f = stuccoFacade {
-                let cam = f.point + f.normal * 2.0 + SIMD3<Float>(0.0, 3.9, 0.0)
-                let tgt = f.point + f.normal * 0.05 + SIMD3<Float>(0.0, 3.9, 0.0)
-                specs.append(("stucco", cam, tgt, 50.0, [], []))
-            } else {
-                specs.append(("stucco", SIMD3<Float>(-30.0, 3.9, -463.0), SIMD3<Float>(-30.0, 3.9, -459.0), 50.0, [], []))
-            }
-            // 3 concrete
-            if let f = concreteFacade {
-                let cam = f.point + f.normal * 2.0 + SIMD3<Float>(0.0, 3.9, 0.0)
-                let tgt = f.point + f.normal * 0.05 + SIMD3<Float>(0.0, 3.9, 0.0)
-                specs.append(("concrete", cam, tgt, 50.0, [], []))
-            } else {
-                specs.append(("concrete", SIMD3<Float>(-30.0, 3.9, -463.0), SIMD3<Float>(-30.0, 3.9, -459.0), 50.0, [], []))
-            }
-            // 4 stone
-            specs.append(("stone", SIMD3<Float>(-30.0, 1.1, -483.6), SIMD3<Float>(-30.0, 0.5, -486.45), 50.0, [], []))
-            // 5 glass
-            if let f = glassFacade {
-                let along: Float = f.building.style == .artDeco ? 6.3 : 4.9
-                let windowPoint = f.point + f.tangent * along + SIMD3<Float>(0.0, 5.2, 0.0)
-                let cam = windowPoint + f.normal * 2.0
-                specs.append(("glass", cam, windowPoint, 50.0, [], []))
-            } else {
-                specs.append(("glass", SIMD3<Float>(-30.0, 5.2, -463.0), SIMD3<Float>(-30.0, 5.2, -459.0), 50.0, [], []))
-            }
-            // 6 car paint
-            let heroCar = M24HeroCar(x: -30.0, z: -453.5, y: 0.0, yaw: 1.5708, kind: 0)
-            specs.append(("carPaint", SIMD3<Float>(-30.0, 1.15, -455.9), SIMD3<Float>(-30.0, 0.75, -453.5), 50.0, [heroCar], []))
-            // 7 metal
-            specs.append(("metal", SIMD3<Float>(-25.0, 1.45, -462.8), SIMD3<Float>(-25.0, 1.15, -465.0), 50.0, [], []))
-            // 8 wood
-            specs.append(("wood", SIMD3<Float>(-18.0, 0.95, -480.3), SIMD3<Float>(-18.0, 0.55, -482.6), 50.0, [], []))
-            return specs
-        }()
+        let metalLamp = M24HeroProp(
+            prototype: CityProto.lamp, x: -25.0, y: 0.16, z: -466.0, yaw: 0.0, scale: 1.0
+        )
+        let woodBench = M24HeroProp(
+            prototype: CityProto.bench, x: -21.0, y: 0.16, z: -470.0, yaw: 0.3, scale: 1.0
+        )
+        var materialSpecs: [(String, SIMD3<Float>, SIMD3<Float>, Float, [M24HeroCar], [M24HeroPed], [M24HeroProp])] = []
+        // 0 asphalt: mid-street on the x = 0 road, looking along the lane.
+        materialSpecs.append(("asphalt", SIMD3<Float>(0.0, 1.35, -310.0), SIMD3<Float>(0.0, 0.0, -303.0), 55.0, [], [], []))
+        // 1 sidewalk: the block-corner sidewalk strip east of the (-75, -375) block.
+        materialSpecs.append(("sidewalk", SIMD3<Float>(-9.2, 1.5, -348.0), SIMD3<Float>(-9.6, 0.16, -344.0), 55.0, [], [], []))
+        // 2 stucco: art deco facade at 6 m.
+        if let f = stuccoFacade {
+            let cam = f.point + f.normal * 6.0 + SIMD3<Float>(0.0, 4.8, 0.0)
+            let tgt = f.point + f.normal * 0.05 + SIMD3<Float>(0.0, 4.8, 0.0)
+            materialSpecs.append(("stucco", cam, tgt, 55.0, [], [], []))
+        } else {
+            materialSpecs.append(("stucco", SIMD3<Float>(0.0, 4.8, -322.0), SIMD3<Float>(0.0, 4.8, -310.0), 55.0, [], [], []))
+        }
+        // 3 concrete: modern facade at 7 m.
+        if let f = concreteFacade {
+            let cam = f.point + f.normal * 7.0 + SIMD3<Float>(0.0, 5.2, 0.0)
+            let tgt = f.point + f.normal * 0.05 + SIMD3<Float>(0.0, 5.2, 0.0)
+            materialSpecs.append(("concrete", cam, tgt, 55.0, [], [], []))
+        } else {
+            materialSpecs.append(("concrete", SIMD3<Float>(0.0, 5.2, -330.0), SIMD3<Float>(0.0, 5.2, -318.0), 55.0, [], [], []))
+        }
+        // 4 stone: sea wall north face on the promenade.
+        materialSpecs.append(("stone", SIMD3<Float>(-30.0, 1.35, -481.6), SIMD3<Float>(-30.0, 0.55, -486.0), 50.0, [], [], []))
+        // 5 glass: upper-floor window of an art deco facade.
+        if let f = glassFacade {
+            let windowPoint = f.point + f.tangent * 6.4 + SIMD3<Float>(0.0, 5.4, 0.0)
+            let cam = windowPoint + f.normal * 3.0
+            materialSpecs.append(("glass", cam, windowPoint, 50.0, [], [], []))
+        } else {
+            materialSpecs.append(("glass", SIMD3<Float>(0.0, 5.4, -330.0), SIMD3<Float>(0.0, 5.4, -318.0), 50.0, [], [], []))
+        }
+        // 6 car paint: deep red coupe on the beach road, lit from the north.
+        let heroCar = M24HeroCar(x: -30.0, z: -453.5, y: 0.0, yaw: 1.5708, kind: 0)
+        materialSpecs.append(("carPaint", SIMD3<Float>(-30.0, 1.15, -449.3), SIMD3<Float>(-30.0, 0.72, -453.5), 48.0, [heroCar], [], []))
+        // 7 metal: promenade lamp post at 2 m.
+        materialSpecs.append(("metal", SIMD3<Float>(-23.4, 1.35, -464.4), SIMD3<Float>(-25.0, 1.5, -466.0), 50.0, [], [], [metalLamp]))
+        // 8 wood: bench at 2 m.
+        materialSpecs.append(("wood", SIMD3<Float>(-19.4, 0.95, -468.4), SIMD3<Float>(-21.0, 0.55, -470.0), 50.0, [], [], [woodBench]))
         for spec in materialSpecs {
             out.append(makeShot(
                 index: index, name: "material_\(spec.0)", group: "material", district: spec.0,
                 focus: "material", timeOfDay: midday, rain: 0.0, camera: spec.1, target: spec.2,
-                fov: spec.3, cars: spec.4, peds: spec.5
+                fov: spec.3, cars: spec.4, peds: spec.5, props: spec.6
             ))
             index += 1
         }
 
         // 3. Debug views.
-        let roadCam = SIMD3<Float>(-30.0, 2.4, -464.0)
-        let roadTarget = SIMD3<Float>(-30.0, 1.0, -453.0)
-        let shopCam = SIMD3<Float>(-30.0, 2.2, -463.5)
-        let shopTarget = SIMD3<Float>(-30.0, 1.8, -459.0)
-        let roadCars = [
-            M24HeroCar(x: -35.0, z: -453.5, y: 0.0, yaw: 1.5708, kind: 0),
-            M24HeroCar(x: -25.0, z: -453.5, y: 0.0, yaw: 1.5708, kind: 1),
-            M24HeroCar(x: -30.0, z: -452.0, y: 0.0, yaw: -1.5708, kind: 2)
+        let shopCam = SIMD3<Float>(-10.0, 2.1, -467.0)
+        let shopTarget = SIMD3<Float>(-10.0, 1.8, -460.0)
+        let streetCam = SIMD3<Float>(0.0, 2.6, -322.0)
+        let streetTarget = SIMD3<Float>(0.0, 1.4, -306.0)
+        let streetCars = [
+            M24HeroCar(x: 1.75, z: -308.5, y: 0.0, yaw: 0.0, kind: 0),
+            M24HeroCar(x: -1.75, z: -304.0, y: 0.0, yaw: 3.1416, kind: 1),
+            M24HeroCar(x: 1.75, z: -299.5, y: 0.0, yaw: 0.0, kind: 4)
         ]
+        let shopCrowd3 = crowd(center: SIMD3<Float>(-10.0, 0.16, -462.8), count: 3, seed: 12, camera: shopCam, radius: 1.0)
+        let shopCrowd4 = crowd(center: SIMD3<Float>(-10.0, 0.16, -462.8), count: 4, seed: 11, camera: shopCam, radius: 1.0)
+        let streetCrowd3 = crowd(center: SIMD3<Float>(0.8, 0.0, -313.5), count: 3, seed: 16, camera: streetCam, radius: 0.8)
+        let streetCrowd4 = crowd(center: SIMD3<Float>(0.8, 0.0, -313.5), count: 4, seed: 15, camera: streetCam, radius: 0.8)
         let debugSpecs: [(String, Float, Float, SIMD3<Float>, SIMD3<Float>, [M24HeroCar], [M24HeroPed])] = [
-            ("shadows", midday, 0.0, roadCam, roadTarget, roadCars, crowd(center: SIMD3<Float>(-30.0, 0.16, -461.5), count: 4, seed: 11, camera: roadCam)),
-            ("ssao", midday, 0.0, shopCam, shopTarget, [], crowd(center: SIMD3<Float>(-30.0, 0.16, -462.0), count: 4, seed: 12, camera: shopCam)),
-            ("bloom", night, 0.0, shopCam, shopTarget, [], crowd(center: SIMD3<Float>(-30.0, 0.16, -462.0), count: 3, seed: 13, camera: shopCam)),
-            ("reflections", night, 0.0, roadCam, roadTarget, roadCars, []),
-            ("envReflections", midday, 0.0, roadCam, roadTarget, roadCars, []),
-            ("fog", golden, 0.0, roadCam, roadTarget, roadCars, []),
-            ("aces", golden, 0.0, shopCam, shopTarget, [], crowd(center: SIMD3<Float>(-30.0, 0.16, -462.0), count: 4, seed: 14, camera: shopCam)),
-            ("lowVsHigh", midday, 0.0, roadCam, roadTarget, roadCars, crowd(center: SIMD3<Float>(-30.0, 0.16, -461.5), count: 4, seed: 15, camera: roadCam))
+            ("shadows", midday, 0.0, streetCam, streetTarget, streetCars, streetCrowd4),
+            ("ssao", midday, 0.0, streetCam, streetTarget, streetCars, streetCrowd4),
+            ("bloom", night, 0.0, shopCam, shopTarget, [], shopCrowd3),
+            ("reflections", night, 0.25, streetCam, streetTarget, streetCars, streetCrowd4),
+            ("envReflections", midday, 0.0, streetCam, streetTarget, streetCars, streetCrowd4),
+            ("fog", golden, 0.0, streetCam, streetTarget, streetCars, streetCrowd4),
+            ("aces", golden, 0.0, shopCam, shopTarget, [], shopCrowd4),
+            ("lowVsHigh", midday, 0.0, streetCam, streetTarget, streetCars, streetCrowd4)
         ]
         for (i, spec) in debugSpecs.enumerated() {
             out.append(makeShot(
                 index: index, name: "debug_\(debugNames[i])", group: "debug", district: "debug",
                 focus: spec.0, timeOfDay: spec.1, rain: spec.2, camera: spec.3, target: spec.4,
-                fov: 55.0, debugView: i + 1, cars: spec.5, peds: spec.6
+                fov: 56.0, debugView: i + 1, cars: spec.5, peds: spec.6
             ))
             index += 1
         }
 
         // 4. Low/High pairs.
+        let cy = courtyardCenter()
+        let courtyardCam = SIMD3<Float>(cy.x, 2.0, cy.y + 32.0)
+        let courtyardTarget = SIMD3<Float>(cy.x, 0.8, cy.y + 2.0)
+        let courtyardCrowd = crowd(center: SIMD3<Float>(cy.x, 0.16, cy.y + 24.0), count: 4, seed: 27, camera: courtyardCam, radius: 1.0)
+        let promenadeCam = SIMD3<Float>(-30.0, 2.4, -469.0)
+        let promenadeTarget = SIMD3<Float>(-30.0, 1.4, -490.0)
+        let promenadeCrowd = crowd(center: SIMD3<Float>(-30.0, 0.16, -479.0), count: 4, seed: 22, camera: promenadeCam, radius: 1.0)
+        let shoreCam = SIMD3<Float>(-30.0, 2.2, -496.0)
+        let shoreTarget = SIMD3<Float>(-30.0, 0.9, -515.0)
+        let shoreCrowd = crowd(center: SIMD3<Float>(-30.0, 0.05, -505.0), count: 3, seed: 23, camera: shoreCam, radius: 1.0)
+        let coralCam = SIMD3<Float>(-78.0, 5.6, -436.0)
+        let coralTarget = SIMD3<Float>(-60.0, 2.0, -498.0)
+        let coralCrowd = crowd(center: SIMD3<Float>(-75.2, 0.0, -445.6), count: 4, seed: 25, camera: coralCam, radius: 1.0)
+        let nightCrowd = crowd(center: SIMD3<Float>(-10.0, 0.16, -462.8), count: 4, seed: 33, camera: shopCam, radius: 1.0)
         let pairSpecs: [(String, Float, Float, SIMD3<Float>, SIMD3<Float>, [M24HeroCar], [M24HeroPed])] = [
-            ("oceanDrive", midday, 0.0, shopCam, shopTarget, [], crowd(center: SIMD3<Float>(-30.0, 0.16, -462.0), count: 4, seed: 21, camera: shopCam)),
-            ("promenade", golden, 0.0, SIMD3<Float>(-30.0, 2.2, -471.0), SIMD3<Float>(-30.0, 1.4, -479.0), [], crowd(center: SIMD3<Float>(-30.0, 0.16, -473.5), count: 4, seed: 22, camera: SIMD3<Float>(-30.0, 2.2, -471.0))),
-            ("shoreline", midday, 0.0, SIMD3<Float>(-30.0, 2.0, -497.0), SIMD3<Float>(-30.0, 0.9, -510.0), [], crowd(center: SIMD3<Float>(-30.0, 0.05, -500.0), count: 3, seed: 23, camera: SIMD3<Float>(-30.0, 2.0, -497.0))),
-            ("coastalRoad", midday, 0.0, roadCam, roadTarget, roadCars, crowd(center: SIMD3<Float>(-30.0, 0.16, -461.5), count: 4, seed: 24, camera: roadCam)),
-            ("coralHotel", timesOfDay[5], 0.10, SIMD3<Float>(-30.0, 2.6, -465.0), SIMD3<Float>(-30.0, 6.0, -448.0), [M24HeroCar(x: -38.0, z: -446.5, y: 0.0, yaw: 0.0, kind: 1), M24HeroCar(x: -22.0, z: -446.5, y: 0.0, yaw: 3.1416, kind: 0)], crowd(center: SIMD3<Float>(-30.0, 0.16, -462.0), count: 4, seed: 25, camera: SIMD3<Float>(-30.0, 2.6, -465.0))),
-            ("downtown", night, 0.0, SIMD3<Float>(-30.0, 3.0, -378.0), SIMD3<Float>(-30.0, 8.0, -360.0), [M24HeroCar(x: -36.0, z: -346.5, y: 0.0, yaw: 1.5708, kind: 5), M24HeroCar(x: -24.0, z: -346.5, y: 0.0, yaw: -1.5708, kind: 6)], crowd(center: SIMD3<Float>(-30.0, 0.16, -375.0), count: 4, seed: 26, camera: SIMD3<Float>(-30.0, 3.0, -378.0))),
-            ("courtyard", midday, 0.0, SIMD3<Float>(-30.0, 2.4, -372.0), SIMD3<Float>(-30.0, 2.0, -378.0), [], crowd(center: SIMD3<Float>(-30.0, 0.16, -374.0), count: 4, seed: 27, camera: SIMD3<Float>(-30.0, 2.4, -372.0))),
-            ("nightStrip", night, 0.0, shopCam, shopTarget, [], crowd(center: SIMD3<Float>(-30.0, 0.16, -462.0), count: 4, seed: 28, camera: shopCam))
+            ("oceanDrive", midday, 0.0, shopCam, shopTarget, [], shopCrowd4),
+            ("promenade", golden, 0.0, promenadeCam, promenadeTarget, [], promenadeCrowd),
+            ("shoreline", midday, 0.0, shoreCam, shoreTarget, [], shoreCrowd),
+            ("coastalRoad", midday, 0.0, streetCam, streetTarget, streetCars, streetCrowd4),
+            ("coralHotel", timesOfDay[5], 0.10, coralCam, coralTarget, [], coralCrowd),
+            ("downtown", night, 0.0, streetCam, streetTarget, streetCars, streetCrowd3),
+            ("courtyard", midday, 0.0, courtyardCam, courtyardTarget, [], courtyardCrowd),
+            ("nightStrip", night, 0.0, shopCam, shopTarget, [], nightCrowd)
         ]
         for spec in pairSpecs {
             for quality in ["low", "high"] {
                 out.append(makeShot(
                     index: index, name: "pair_\(spec.0)_\(quality)", group: "qualityPair",
                     district: spec.0, focus: "qualityPair", timeOfDay: spec.1, rain: spec.2,
-                    camera: spec.3, target: spec.4, fov: 55.0, quality: quality,
+                    camera: spec.3, target: spec.4, fov: 56.0, quality: quality,
                     cars: spec.5, peds: spec.6
                 ))
                 index += 1
@@ -919,15 +949,14 @@ enum M24SnapshotCatalog {
         }
         index += 1
         // 5b. Car touching a promenade lamp.
-        let lampX: Float = -25.0
-        let lampZ: Float = -465.0
-        let carPropX = lampX - coupeDef.halfWidth - 0.35 - 0.02
-        let carProp = M24HeroCar(x: carPropX, z: lampZ, y: 0.16, yaw: 1.5708, kind: 0)
+        let carProp = M24HeroCar(x: -25.0, z: -465.0, y: 0.16, yaw: 1.5708, kind: 0)
+        let propLampZ = -465.0 - coupeDef.halfWidth - 0.37
+        let propLamp = M24HeroProp(prototype: CityProto.lamp, x: -25.0, y: 0.16, z: propLampZ, yaw: 0.0, scale: 1.0)
         out.append(makeShot(
             index: index, name: "collision_carProp", group: "collision", district: "collision",
             focus: "carProp", timeOfDay: midday, rain: 0.0,
-            camera: SIMD3<Float>(carPropX - 3.4, 1.9, lampZ + 3.4), target: SIMD3<Float>(carPropX + 0.4, 0.8, lampZ),
-            fov: 50.0, cars: [carProp]
+            camera: SIMD3<Float>(-28.8, 1.8, -468.9), target: SIMD3<Float>(-25.0, 0.8, propLampZ + 0.4),
+            fov: 50.0, cars: [carProp], props: [propLamp]
         ))
         index += 1
         // 5c. Car touching the sea wall.
@@ -944,6 +973,7 @@ enum M24SnapshotCatalog {
         // 5d. Pedestrian touching a bench.
         let benchX: Float = -18.0
         let benchZ: Float = -482.6
+        let benchProp = M24HeroProp(prototype: CityProto.bench, x: benchX, y: 0.16, z: benchZ, yaw: 0.0, scale: 1.0)
         let pedZ = benchZ + 0.35 + 0.25
         let pedPropCam = SIMD3<Float>(benchX - 3.0, 1.5, benchZ + 3.1)
         let pedProp = M24HeroPed(
@@ -954,10 +984,10 @@ enum M24SnapshotCatalog {
             index: index, name: "collision_pedProp", group: "collision", district: "collision",
             focus: "pedProp", timeOfDay: midday, rain: 0.0,
             camera: pedPropCam, target: SIMD3<Float>(benchX, 0.9, benchZ + 0.1),
-            fov: 50.0, peds: [pedProp]
+            fov: 50.0, peds: [pedProp], props: [benchProp]
         ))
         index += 1
-        // 5e. Sea wall gap.
+        // 5e. Sea wall gap: two pedestrians beyond the wall line.
         let gapCam = SIMD3<Float>(-30.0, 2.2, -480.5)
         let gapPeds = [
             M24HeroPed(x: -30.8, z: -487.5, y: 0.05, yaw: 3.1416, style: 0, tint: pedTints[0]),
@@ -972,15 +1002,21 @@ enum M24SnapshotCatalog {
         index += 1
 
         // 6. Close cameras.
-        // 6a. Building.
+        // 6a. Building front with a small group at the entrance.
         if let f = stuccoFacade {
-            let cam = f.point + f.normal * 9.0 + SIMD3<Float>(0.0, 5.0, 0.0)
-            let tgt = f.point + f.normal * 0.05 + SIMD3<Float>(0.0, 6.5, 0.0)
-            let shopFront = f.point + f.normal * 1.8
+            let cam = f.point + f.normal * 9.0 + SIMD3<Float>(0.0, 5.2, 0.0)
+            let tgt = f.point + f.normal * 0.05 + SIMD3<Float>(0.0, 6.8, 0.0)
+            let shopFront = f.point + f.normal * 2.0
+            func frontPed(_ offset: Float, _ style: Int, _ tint: SIMD3<Float>) -> M24HeroPed {
+                let px = shopFront.x + f.tangent.x * offset
+                let pz = shopFront.z + f.tangent.z * offset
+                let yaw = atan2f(cam.x - px, cam.z - pz)
+                return M24HeroPed(x: px, z: pz, y: groundY(x: px, z: pz), yaw: yaw, style: style, tint: tint)
+            }
             let peds = [
-                M24HeroPed(x: shopFront.x + f.tangent.x * -2.2, z: shopFront.z + f.tangent.z * -2.2, y: 0.16, yaw: atan2f(cam.x - (shopFront.x + f.tangent.x * -2.2), cam.z - (shopFront.z + f.tangent.z * -2.2)), style: 1, tint: pedTints[0]),
-                M24HeroPed(x: shopFront.x + f.tangent.x * 1.8, z: shopFront.z + f.tangent.z * 1.8, y: 0.16, yaw: atan2f(cam.x - (shopFront.x + f.tangent.x * 1.8), cam.z - (shopFront.z + f.tangent.z * 1.8)), style: 3, tint: pedTints[1]),
-                M24HeroPed(x: shopFront.x + f.tangent.x * 3.6, z: shopFront.z + f.tangent.z * 3.6, y: 0.16, yaw: atan2f(cam.x - (shopFront.x + f.tangent.x * 3.6), cam.z - (shopFront.z + f.tangent.z * 3.6)), style: 5, tint: pedTints[2])
+                frontPed(-2.2, 1, pedTints[0]),
+                frontPed(1.8, 3, pedTints[1]),
+                frontPed(3.6, 5, pedTints[2])
             ]
             out.append(makeShot(
                 index: index, name: "close_building", group: "closeUp", district: "closeUp",
@@ -991,7 +1027,7 @@ enum M24SnapshotCatalog {
             out.append(makeShot(
                 index: index, name: "close_building", group: "closeUp", district: "closeUp",
                 focus: "building", timeOfDay: midday, rain: 0.0,
-                camera: SIMD3<Float>(-30.0, 5.0, -465.0), target: SIMD3<Float>(-30.0, 6.5, -459.0), fov: 55.0
+                camera: SIMD3<Float>(0.0, 5.2, -324.0), target: SIMD3<Float>(0.0, 6.8, -312.0), fov: 55.0
             ))
         }
         index += 1
@@ -1000,65 +1036,67 @@ enum M24SnapshotCatalog {
         out.append(makeShot(
             index: index, name: "close_car5m", group: "closeUp", district: "closeUp",
             focus: "car5m", timeOfDay: midday, rain: 0.0,
-            camera: SIMD3<Float>(-30.0, 1.35, -458.5), target: SIMD3<Float>(-30.0, 0.75, -453.5),
-            fov: 45.0, cars: [car5]
+            camera: SIMD3<Float>(-30.0, 1.35, -448.8), target: SIMD3<Float>(-30.0, 0.75, -453.5),
+            fov: 48.0, cars: [car5]
         ))
         index += 1
         // 6c. Shop front.
-        let shopCamFront = SIMD3<Float>(-66.0, 1.75, -465.0)
-        let shopPeds = crowd(center: SIMD3<Float>(-66.0, 0.16, -461.5), count: 2, seed: 31, camera: shopCamFront, radius: 1.4)
+        let shopCamFront = SIMD3<Float>(-66.0, 1.8, -468.0)
+        let shopPeds = crowd(center: SIMD3<Float>(-66.0, 0.16, -463.4), count: 2, seed: 31, camera: shopCamFront, radius: 1.2)
         out.append(makeShot(
             index: index, name: "close_shopFront", group: "closeUp", district: "closeUp",
             focus: "shopFront", timeOfDay: midday, rain: 0.0,
-            camera: shopCamFront, target: SIMD3<Float>(-66.0, 1.6, -459.0),
-            fov: 50.0, peds: shopPeds
+            camera: shopCamFront, target: SIMD3<Float>(-66.0, 2.0, -459.5),
+            fov: 55.0, peds: shopPeds
         ))
         index += 1
-        // 6d. Crowd at 3 m.
-        let crowdCam = SIMD3<Float>(-30.0, 1.65, -465.0)
-        let crowdPeds = crowd(center: SIMD3<Float>(-30.0, 0.16, -462.0), count: 6, seed: 32, camera: crowdCam, radius: 0.8)
+        // 6d. Crowd at about 3 m.
+        let crowdCam = SIMD3<Float>(-30.0, 1.65, -466.0)
+        let crowdPeds = crowd(center: SIMD3<Float>(-30.0, 0.16, -461.8), count: 6, seed: 32, camera: crowdCam, radius: 0.55)
         out.append(makeShot(
             index: index, name: "close_crowd3m", group: "closeUp", district: "closeUp",
             focus: "crowd3m", timeOfDay: midday, rain: 0.0,
-            camera: crowdCam, target: SIMD3<Float>(-30.0, 1.15, -462.0),
-            fov: 45.0, peds: crowdPeds
+            camera: crowdCam, target: SIMD3<Float>(-30.0, 1.1, -462.0),
+            fov: 48.0, peds: crowdPeds
         ))
         index += 1
-        // 6e. Lamppost and bench at 2 m.
-        let heroBench = M24HeroProp(
-            prototype: CityProto.bench, x: -23.5, y: 0.16, z: -465.8, yaw: 0.2, scale: 1.0
+        // 6e. Bench at 2 m.
+        let closeBench = M24HeroProp(
+            prototype: CityProto.bench, x: -24.0, y: 0.16, z: -466.0, yaw: 0.25, scale: 1.0
         )
         out.append(makeShot(
             index: index, name: "close_lampBench2m", group: "closeUp", district: "closeUp",
-            focus: "lampBench2m", timeOfDay: dusk, rain: 0.0,
-            camera: SIMD3<Float>(-25.0, 1.35, -463.4), target: SIMD3<Float>(-24.2, 0.9, -465.4),
-            fov: 50.0, props: [heroBench]
+            focus: "lampBench2m", timeOfDay: timesOfDay[6], rain: 0.0,
+            camera: SIMD3<Float>(-25.4, 1.35, -464.5), target: SIMD3<Float>(-24.0, 0.95, -466.0),
+            fov: 50.0, props: [closeBench]
         ))
         index += 1
         // 6f. Palm.
+        let closePalm = M24HeroProp(
+            prototype: CityProto.palm, x: -32.0, y: 0.16, z: -470.0, yaw: 0.6, scale: 1.15
+        )
         out.append(makeShot(
             index: index, name: "close_palm", group: "closeUp", district: "closeUp",
             focus: "palm", timeOfDay: midday, rain: 0.0,
-            camera: SIMD3<Float>(-48.5, 2.2, -475.5), target: SIMD3<Float>(-52.0, 4.2, -479.5),
-            fov: 55.0
+            camera: SIMD3<Float>(-28.6, 2.6, -474.2), target: SIMD3<Float>(-32.0, 5.0, -470.0),
+            fov: 58.0, props: [closePalm]
         ))
         index += 1
         // 6g. Night street.
-        let nightPeds = crowd(center: SIMD3<Float>(-30.0, 0.16, -462.0), count: 4, seed: 33, camera: shopCam)
         out.append(makeShot(
             index: index, name: "close_nightStreet", group: "closeUp", district: "closeUp",
             focus: "nightStreet", timeOfDay: night, rain: 0.0,
-            camera: shopCam, target: shopTarget, fov: 55.0, peds: nightPeds
+            camera: shopCam, target: shopTarget, fov: 56.0, peds: nightCrowd
         ))
         index += 1
-        // 6h. Storefront (garage).
-        let storeCam = SIMD3<Float>(56.0, 1.8, -466.0)
-        let storePeds = crowd(center: SIMD3<Float>(56.0, 0.16, -462.5), count: 2, seed: 34, camera: storeCam, radius: 1.4)
+        // 6h. Storefront (garage) at night.
+        let storeCam = SIMD3<Float>(56.0, 1.8, -468.0)
+        let storePeds = crowd(center: SIMD3<Float>(56.0, 0.16, -463.5), count: 2, seed: 34, camera: storeCam, radius: 1.2)
         out.append(makeShot(
             index: index, name: "close_storefront", group: "closeUp", district: "closeUp",
             focus: "storefront", timeOfDay: night, rain: 0.0,
-            camera: storeCam, target: SIMD3<Float>(56.0, 1.6, -459.0),
-            fov: 50.0, peds: storePeds
+            camera: storeCam, target: SIMD3<Float>(56.0, 2.0, -459.5),
+            fov: 55.0, peds: storePeds
         ))
         index += 1
 

@@ -862,8 +862,8 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             roadRough = clamp(roadORM.g, 0.05, 1.0);
             ao = roadORM.r;
             // M24: dark worn asphalt, mostly the packed road albedo.
-            baseColor = mix(baseColor, roadAlbedo * 1.15, 0.86);
-            baseColor *= 0.90 + 0.20 * roadNR.a;
+            baseColor = mix(baseColor, roadAlbedo * 0.80, 0.92);
+            baseColor *= 0.86 + 0.24 * roadNR.a;
             normal = normalize(normal + float3(roadN.x, 0.0, roadN.y) * m23.pbrParams.x);
             roughness = clamp(mix(roughness, roadRough, 0.85), 0.05, 1.0);
         }
@@ -910,13 +910,12 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             baseColor += float3(0.125, 0.068, 0.050) * fres * 0.30;
         } else if (materialFlag < 14.5) {
             // Cloth: woven micro-pattern and darker stitched seams.
-            float weave = 0.5 + 0.5 * sin(wp.x * 190.0 + wp.y * 60.0) * sin(wp.z * 190.0 + wp.y * 60.0);
-            float seamLine = smoothstep(0.060, 0.0, abs(fract(wp.y * 5.2 + wp.x * 0.15) - 0.5) - 0.012);
-            float fineWeave = 0.5 + 0.5 * sin(wp.x * 310.0 + wp.z * 40.0) * sin(wp.z * 310.0 + wp.y * 90.0);
-            baseColor *= 0.88 + 0.12 * weave + 0.05 * fineWeave;
-            baseColor *= 1.0 - 0.18 * seamLine;
-            baseColor += float3(0.060, 0.062, 0.070) * fres * 0.24;
-            roughness = clamp(roughness + (weave - 0.5) * 0.10 + (fineWeave - 0.5) * 0.04, 0.55, 1.0);
+            float weave = 0.5 + 0.5 * sin(wp.x * 38.0 + wp.y * 11.0) * sin(wp.z * 38.0 + wp.y * 11.0);
+            float seamLine = smoothstep(0.060, 0.0, abs(fract(wp.y * 2.2 + wp.x * 0.08) - 0.5) - 0.010);
+            baseColor *= 0.93 + 0.07 * weave;
+            baseColor *= 1.0 - 0.10 * seamLine;
+            baseColor += float3(0.060, 0.062, 0.070) * fres * 0.20;
+            roughness = clamp(roughness + (weave - 0.5) * 0.06, 0.55, 1.0);
         } else if (materialFlag < 15.5) {
             // Hair: strand striations and a soft specular sheen.
             float strand = 0.5 + 0.5 * sin((wp.x + wp.z) * 130.0 + wp.y * 40.0);
@@ -1151,7 +1150,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         float3 wAlb = m23WorldAlbedo.sample(m23RepeatSampler, wuv2).rgb;
         float3 wN = m23WorldNormal.sample(m23RepeatSampler, wuv2).rgb * 2.0 - 1.0;
         float3 wORM = m23WorldORM.sample(m23RepeatSampler, wuv2).rgb;
-        baseColor = mix(baseColor, wAlb * (0.55 + 0.65 * in.color), 0.62);
+        baseColor = mix(baseColor, wAlb * (0.38 + 0.52 * in.color), 0.80);
         normal = normalize(normal + T * wN.x * 0.75 + B * wN.y * 0.75);
         ao = wORM.r;
         roughness = clamp(mix(roughness, wORM.g, 0.70), 0.08, 1.0);
@@ -1167,6 +1166,8 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         baseColor *= m24GroundGrime;
         float m24Streak = fbmNoise(float2((wp.x + wp.z) * 2.6, wp.y * 0.30 + 7.0));
         baseColor *= 0.90 + 0.14 * m24Streak;
+        // M24: bring the pastel wall palette down to a rich mid tone.
+        baseColor *= 0.74;
     }
 
     // M24 courtyard lawn (flag 23): soft green grass, never the world atlas.
