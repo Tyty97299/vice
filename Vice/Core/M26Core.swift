@@ -412,8 +412,11 @@ enum M26SnapshotCatalog {
     /// daytime hour that lights that side, so the facade close-up frames upper
     /// floor windows, stone sills and pilasters instead of a service bay.
     private static func downtownTowerFacade() -> (point: SIMD3<Float>, normal: SIMD3<Float>, tangent: SIMD3<Float>, building: CityBuildingSpec, timeOfDay: Float)? {
+        // Prefer the east and west faces: the low midday sun leaves +Z faces
+        // in the shadow of the next block, while morning lights +X and
+        // afternoon lights -X across the open avenue.
         let sides: [(CityFacadeSide, Float)] = [
-            (.positiveZ, 0.50), (.positiveX, 0.36), (.negativeX, 0.64), (.negativeZ, 0.50)
+            (.positiveX, 0.36), (.negativeX, 0.64), (.positiveZ, 0.50), (.negativeZ, 0.50)
         ]
         for style in [BuildingStyle.artDeco, BuildingStyle.modern] {
             for (side, litTime) in sides {
