@@ -975,18 +975,20 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float3 shallowWater = float3(0.050, 0.42, 0.40);
             baseColor = mix(deepWater, shallowWater, smoothstep(0.58, 0.985, shore));
             float foamPhase = 0.5 + 0.5 * sin(time * 0.55 + in.worldPosition.x * 0.18);
-            float foamLace = fbmNoise(in.worldPosition.xz * float2(1.15, 1.75) + float2(time * 0.06, -time * 0.12));
-            float foamLace2 = fbmNoise(in.worldPosition.xz * float2(3.4, 4.6) + float2(-time * 0.05, time * 0.08));
-            float foamMask = smoothstep(0.46, 0.64, foamLace) * smoothstep(0.40, 0.62, foamLace2);
+            float foamLace = fbmNoise(in.worldPosition.xz * float2(2.6, 3.8) + float2(time * 0.06, -time * 0.12));
+            float foamLace2 = fbmNoise(in.worldPosition.xz * float2(7.0, 9.0) + float2(-time * 0.05, time * 0.08));
+            float foamMask = smoothstep(0.50, 0.58, foamLace) * smoothstep(0.46, 0.56, foamLace2);
             // Seaward distance in metres from the shared curved waterline.
             float seaDist = (-552.0 + m28ShoreOffset) - in.worldPosition.z;
             float edgeN = seaDist + 0.10 * (foamPhase - 0.5) + 0.14 * (foamLace - 0.5);
-            float foamEdge = smoothstep(0.02, 0.10, edgeN) * (1.0 - smoothstep(0.30, 0.72, edgeN));
-            float foamTrail = smoothstep(0.55, 0.95, edgeN) * (1.0 - smoothstep(0.95, 1.50, edgeN));
-            float foamSoft = smoothstep(0.15, 0.50, edgeN) * (1.0 - smoothstep(0.60, 1.10, edgeN)) * foamMask * 0.20;
-            float foam = saturate(foamEdge * (0.30 + 0.70 * foamMask)
-                + foamTrail * (0.12 + 0.55 * foamMask) + foamSoft);
-            baseColor = mix(baseColor, float3(0.90, 0.95, 0.95), foam * 0.92);
+            float foamEdge = smoothstep(0.02, 0.08, edgeN) * (1.0 - smoothstep(0.22, 0.55, edgeN));
+            float foamTrail = smoothstep(0.45, 0.85, edgeN) * (1.0 - smoothstep(0.85, 1.45, edgeN));
+            float foamSoft = smoothstep(0.15, 0.45, edgeN) * (1.0 - smoothstep(0.55, 1.05, edgeN)) * foamMask * 0.16;
+            float swash = smoothstep(0.03, 0.07, edgeN) * (1.0 - smoothstep(0.09, 0.16, edgeN));
+            float foamRaw = foamEdge * (0.20 + 0.80 * foamMask)
+                + foamTrail * (0.08 + 0.62 * foamMask) + foamSoft + swash * 0.55;
+            float foam = smoothstep(0.16, 0.55, foamRaw);
+            baseColor = mix(baseColor, float3(0.92, 0.96, 0.96), foam * 0.95);
             float waveA = fbmNoise(in.worldPosition.xz * 0.16 + float2(time * 0.09, 0.0));
             float waveB = fbmNoise(in.worldPosition.xz * 0.33 - float2(0.0, time * 0.10));
             float waveFade = 1.0 - smoothstep(0.82, 1.0, shore);
@@ -1887,8 +1889,12 @@ kernel void ssaoKernel(texture2d<float, access::sample> depthTex [[texture(0)]],
             continue;
         }
         float3 occluder = unprojectView(sampleUV, sampleRaw, u.invProjection);
+        // M28: reject occluders that sit on the centre tangent plane. Without
+        // this, flat sand, road and water self-occlude at grazing angles and
+        // the rotated kernel leaves fixed horizontal bands on the ground.
+        float planeDist = dot(occluder - viewPos, normal);
         // View space looks down -Z: a larger z is closer to the camera.
-        float occluded = (occluder.z >= sampleView.z + bias) ? 1.0 : 0.0;
+        float occluded = (planeDist >= bias && occluder.z >= sampleView.z + bias) ? 1.0 : 0.0;
         float range = smoothstep(0.0, 1.0, sampleRadius / max(abs(viewPos.z - occluder.z), 0.0001));
         occlusion += occluded * range;
     }

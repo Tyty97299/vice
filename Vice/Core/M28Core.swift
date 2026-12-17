@@ -609,7 +609,7 @@ enum M28SnapshotCatalog {
             district: "m28CloseUp", focus: "shorelineFoamGround",
             timeOfDay: midday, rain: 0.0,
             camera: SIMD3<Float>(-20.0, 0.30, -549.75),
-            target: SIMD3<Float>(-20.0, -0.02, -550.5),
+            target: SIMD3<Float>(-20.0, -0.06, -550.5),
             fov: 44.0
         ))
         index += 1
