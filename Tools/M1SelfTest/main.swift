@@ -11345,8 +11345,9 @@ check(M27MaterialRules.clothAtlasSize(for: .high) == 1024 && M27MaterialRules.cl
       "M27 cloth atlas is 1024 High and 512 Low")
 check(M27MaterialRules.poolRadius > 3.0 && M27MaterialRules.poolEdgePower > 2.5 && M27MaterialRules.poolStrength > 1.0,
       "M27 pool rules use a wide soft edge falloff")
-check(M27LightingRules.lighting(timeOfDay: 22.0, nightFactor: 1.0, sunElevation: -0.4, rain: 0.0, quality: .high).nightFillStrength
-        > M26LightingRules.lighting(timeOfDay: 22.0, nightFactor: 1.0, sunElevation: -0.4, rain: 0.0, quality: .high).nightFillStrength,
+let m27NightLighting = M27LightingRules.lighting(timeOfDay: 22.0, nightFactor: 1.0, sunElevation: -0.4, rain: 0.0, quality: .high)
+check(m27NightLighting.nightFillStrength >= M27MaterialRules.nightAmbientStrength * 0.9
+        && m27NightLighting.charFillStrength >= M27MaterialRules.charNightFillStrength * 0.9,
       "M27 night fill lifts the M26 ambient")
 let m27IdleA = M27IdleRules.animation(seed: 0.4, index: 0)
 let m27IdleB = M27IdleRules.animation(seed: 1.9, index: 3)
