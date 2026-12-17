@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v1.10.0.ipa
+    name: Build Vice_v1.11.0.ipa
     runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
@@ -29,7 +29,10 @@ jobs:
       - name: Draw the M15 PNG atlas and icons
         run: python3 Tools/generate_m15_assets.py
 
-      - name: Run M1 to M20 math self-test
+      - name: Cook M21 ASTC textures
+        run: python3 Tools/cook_m21_assets.py
+
+      - name: Run M1 to M21 math self-test
         run: |
           set -o pipefail
           swiftc -O \
@@ -63,6 +66,7 @@ jobs:
             Vice/Core/M18Core.swift \
             Vice/Core/M19Core.swift \
             Vice/Core/M20Core.swift \
+            Vice/Core/M21Core.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
             Vice/Core/ExposureMath.swift \
@@ -111,8 +115,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=1.10.0 \
-            CURRENT_PROJECT_VERSION=22 \
+            MARKETING_VERSION=1.11.0 \
+            CURRENT_PROJECT_VERSION=23 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -138,6 +142,9 @@ jobs:
           test -f "$APP_PATH/Info.plist"
           test -f "$APP_PATH/default.metallib"
           test -f "$APP_PATH/Assets.car"
+          test -d "$APP_PATH/M21Assets"
+          test -f "$APP_PATH/M21Assets/manifest.json"
+          test -f "$APP_PATH/M21Assets/source/M21WorldAtlasHigh.png"
           strings "$APP_PATH/default.metallib" > /tmp/metallib.strings
           for fn in cityVertex cityShadowVertex skinnedVertex skinnedShadowVertex sprayFragment meshFragment reflectionRTKernel reflectionSSRKernel reflectionCubemapKernel reflectionDenoiseKernel rainVertex rainFragment; do
             if ! grep -q "$fn" /tmp/metallib.strings; then
@@ -150,23 +157,27 @@ jobs:
           BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")
           echo "Bundle: $BUNDLE_ID version $SHORT_VERSION build $BUILD_NUMBER"
           test "$BUNDLE_ID" = "com.tyty97299.vice"
-          test "$SHORT_VERSION" = "1.10.0"
-          test "$BUILD_NUMBER" = "22"
+          test "$SHORT_VERSION" = "1.11.0"
+          test "$BUILD_NUMBER" = "23"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v1.10.0.ipa
+          rm -rf Payload Vice_v1.11.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.10.0.ipa
-          SIZE=$(stat -f%z Vice_v1.10.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.11.0.ipa
+          SIZE=$(stat -f%z Vice_v1.11.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
+          test "$SIZE" -le 157286400
+          if [ "$SIZE" -gt 83886080 ]; then
+            echo "::warning title=IPA size::IPA is above the 80 MB target but below the 150 MB cap"
+          fi
           echo "ipa_bytes=$SIZE" >> "$GITHUB_OUTPUT"
 
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v1.10.0-ipa
-          path: Vice_v1.10.0.ipa
+          name: Vice_v1.11.0-ipa
+          path: Vice_v1.11.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -184,24 +195,25 @@ jobs:
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.10.0
-          name: Vice 1.10.0 — M20 Crowd States, Steering and Body Profiles (build 22, unsigned)
+          tag_name: v1.11.0
+          name: Vice 1.11.0 — M21 Lighting, Marisol Art and Street Materials (build 23, unsigned)
           body: |
-            Unsigned Vice 1.10.0 (build 22), built by GitHub Actions on a macOS runner on top of v1.9.0.
+            Unsigned Vice 1.11.0 (build 23), built by GitHub Actions on a macOS runner on top of v1.10.0.
 
-            M20 update:
-            - Crowd states and motion traits: M20Core.swift adds six crowd states (ambient stroll, idle street life, notice, avoid dodge, panic flee, hit stagger), per-person motion traits (walk speed, stride cadence, turn rate, reaction delay, boldness) and smooth notice blends for look, phone and glance.
-            - Personal-space steering: walkers keep a 0.58 m personal space, stay inside their promenade, sidewalk, foot-patrol and crosswalk lanes, and steer around benches, bins, hydrants, signs, bus stops, traffic lights and cars. Seated people and bus waiters hold their spots.
-            - Body profiles and cloth tints: every pedestrian owns gentle shoulder, hip, torso, arm, leg and head proportions solved in local bone space, with feet still planted. Twelve subtle cloth tints vary outfit colour per person while police keep their uniform colour. Skin, hair and shoes keep their archetype colour; pose blends stay smooth.
-            - Release: version 1.10.0 build 22, Info.plist checked by CI, IPA named Vice_v1.10.0.ipa, README and engine map updated (65 Swift files).
+            M21 update:
+            - Lighting and colour: M21Core.swift adds golden-hour key warmth, cool sky fill and warm ground bounce, stronger shadow contrast, night glow for neon, shop windows, headlights and brake lights, and a filmic tone map with deep blacks and protected saturation. Low and High both use the same look; High keeps the M19 ray-traced reflections and mask bits.
+            - Original Marisol PNG and PBR assets: 45 original source PNGs in Vice/M21Assets/source with manifest.json and docs/ASSET_PROVENANCE.md cover a new 2048 px world atlas, storefronts, posters, billboards, licence plates, 15 phone/UI icons, minimap art, a phone wallpaper, road and sidewalk PBR sets and a car paint flake map. All names are invented Marisol names; no real brands, logos or characters are used.
+            - Texture pipeline: M21TextureLibrary.swift loads textures with MTKTextureLoader, sRGB for colour and emissive maps, linear for normal and roughness maps, generated mipmaps and private GPU storage. Tools/cook_m21_assets.py cooks ASTC PVR files in CI and keeps the source PNG as fallback. World texture budget: 24 MB Low, 40 MB Medium, 64 MB High, 80 MB Ultra. IPA target 80 MB, hard cap 150 MB.
+            - Vehicles and street materials: car paint gains a clearcoat layer and flake normal/roughness map. Wheels spin and steer, brake lights and headlights gain night glow and longer beams, and worn road, curb, sidewalk, crosswalk and lane-marking maps replace flat colour. Wet-road reflection mask bit 1 and High ray-traced reflections stay intact.
+            - Release: version 1.11.0 build 23, Info.plist checked by CI, IPA named Vice_v1.11.0.ipa, README and engine map updated (67 Swift files).
 
-            All v1.9.0 features remain: masked quarter-res reflections, zero shader stalls, debug toggle and HUD cleanup, engine map and gameplay hook locks, and every earlier milestone.
+            All v1.10.0 features remain: crowd states, personal-space steering, body profiles and cloth tints, plus masked quarter-res reflections, zero shader stalls, debug toggle, HUD cleanup, engine map and gameplay hook locks, and every earlier milestone.
 
-            Self-test: M1 to M20 checks including the M13.1 layout source-order check.
+            Self-test: M1 to M21 checks including the M13.1 layout source-order check.
 
-            Not checked without a real iPhone: crowd steering and pose blending in motion on an iPhone 15 Pro, cloth tints and body profiles under real lighting, frame pacing with the extra steering pass and per-instance tint buffer, and every earlier on-device visual, touch, EDR and thermal check.
+            Not checked without a real iPhone: the new lighting, tone map, PBR textures, car paint, wheel and lamp glow and street materials in motion on an iPhone 15 Pro, frame pacing with the extra texture samples, and every earlier on-device visual, touch, EDR and thermal check.
 
             Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned and must be re-signed every 7 days with a free Apple ID.
-          files: Vice_v1.10.0.ipa
+          files: Vice_v1.11.0.ipa
           make_latest: true
           fail_on_unmatched_files: true
