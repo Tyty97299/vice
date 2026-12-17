@@ -5986,7 +5986,7 @@ final class Renderer {
                 uniforms.params0 = SIMD4<Float>(
                     1.0 / Float(max(source.width, 1)),
                     1.0 / Float(max(source.height, 1)),
-                    m24BloomThreshold,
+                    m25BloomThreshold,
                     level == 0 ? 1.0 : 0.0
                 )
                 uniforms.params1 = SIMD4<Float>(0.0, 0.0, 0.0, 0.0)
