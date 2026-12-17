@@ -408,13 +408,15 @@ enum M26SnapshotCatalog {
         M25SnapshotCatalog.sunlitFacade(style: style)
     }
 
-    /// Picks a downtown stepped tower facade that catches the midday sun, so
-    /// the facade close-up frames upper-floor windows and pilasters instead of
-    /// a ground-floor service bay.
-    private static func downtownTowerFacade() -> (point: SIMD3<Float>, normal: SIMD3<Float>, tangent: SIMD3<Float>, building: CityBuildingSpec)? {
-        var anyTower: (point: SIMD3<Float>, normal: SIMD3<Float>, tangent: SIMD3<Float>, building: CityBuildingSpec)?
+    /// Picks a sunlit downtown stepped-tower facade (art deco first), with the
+    /// daytime hour that lights that side, so the facade close-up frames upper
+    /// floor windows, stone sills and pilasters instead of a service bay.
+    private static func downtownTowerFacade() -> (point: SIMD3<Float>, normal: SIMD3<Float>, tangent: SIMD3<Float>, building: CityBuildingSpec, timeOfDay: Float)? {
+        let sides: [(CityFacadeSide, Float)] = [
+            (.positiveZ, 0.50), (.positiveX, 0.36), (.negativeX, 0.64), (.negativeZ, 0.50)
+        ]
         for style in [BuildingStyle.artDeco, BuildingStyle.modern] {
-            for side in [CityFacadeSide.positiveZ, CityFacadeSide.positiveX, CityFacadeSide.negativeZ, CityFacadeSide.negativeX] {
+            for (side, litTime) in sides {
                 for col in 3...4 {
                     for row in 3...4 {
                         guard let spec = CityPlan.chunk(col: col, row: row) else { continue }
@@ -423,16 +425,13 @@ enum M26SnapshotCatalog {
                             guard M17FacadeCatalog.usesSteppedTower(downtown: downtown),
                                   building.facadeSide == side,
                                   let facade = M24SnapshotCatalog.buildingFacade(col: col, row: row, buildingIndex: buildingIndex) else { continue }
-                            if side == .positiveZ || side == .positiveX {
-                                return facade
-                            }
-                            if anyTower == nil { anyTower = facade }
+                            return (point: facade.point, normal: facade.normal, tangent: facade.tangent, building: facade.building, timeOfDay: litTime)
                         }
                     }
                 }
             }
         }
-        return anyTower
+        return nil
     }
 
     private static func makeShot(
@@ -536,17 +535,24 @@ enum M26SnapshotCatalog {
         ))
         index += 1
 
-        // 166. Downtown facade at 5 m: upper floors of a sunlit stepped tower.
-        let facade = downtownTowerFacade() ?? sunlitFacade(style: .artDeco) ?? facadePoint(style: .artDeco)
-        let fPoint = facade?.point ?? SIMD3<Float>(0.0, 0.16, 0.0)
-        let fNormal = facade?.normal ?? SIMD3<Float>(0.0, 0.0, 1.0)
-        let fTangent = facade?.tangent ?? SIMD3<Float>(1.0, 0.0, 0.0)
-        let facadeY = fPoint.y + 11.4
+        // 166. Downtown facade at 5 m: sunlit upper floors of a stepped tower,
+        // framed across a window bay edge, stone sills and wall pilasters.
+        let tower = downtownTowerFacade()
+        let fallback = sunlitFacade(style: .artDeco) ?? facadePoint(style: .artDeco)
+        let fPoint = tower?.point ?? fallback?.point ?? SIMD3<Float>(0.0, 0.16, 0.0)
+        let fNormal = tower?.normal ?? fallback?.normal ?? SIMD3<Float>(0.0, 0.0, 1.0)
+        let fTangent = tower?.tangent ?? fallback?.tangent ?? SIMD3<Float>(1.0, 0.0, 0.0)
+        let facadeY = fPoint.y + 12.2
+        let along: Float = 3.8
+        let sideStep: Float = 1.4
         out.append(makeShot(
             index: index, name: "m26Close_downtownFacade5m", group: "m26CloseUp", district: "m26CloseUp",
-            focus: "downtownFacade5m", timeOfDay: midday, rain: 0.0,
-            camera: SIMD3<Float>(fPoint.x + fNormal.x * 5.2 + fTangent.x * 1.4, facadeY + 0.15, fPoint.z + fNormal.z * 5.2 + fTangent.z * 1.4),
-            target: SIMD3<Float>(fPoint.x + fTangent.x * 0.35, facadeY, fPoint.z + fTangent.z * 0.35),
+            focus: "downtownFacade5m", timeOfDay: tower?.timeOfDay ?? midday, rain: 0.0,
+            camera: SIMD3<Float>(
+                fPoint.x + fNormal.x * 5.2 + fTangent.x * (along + sideStep), facadeY + 0.15,
+                fPoint.z + fNormal.z * 5.2 + fTangent.z * (along + sideStep)
+            ),
+            target: SIMD3<Float>(fPoint.x + fTangent.x * along, facadeY, fPoint.z + fTangent.z * along),
             fov: 48.0
         ))
         index += 1

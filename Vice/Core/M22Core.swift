@@ -780,9 +780,13 @@ enum M22CityLifeRules {
         for point in promenadeBins(cx: cx) {
             out.append(M22Placement(kind: .bin, x: point.x, y: gy, z: point.y, yaw: 0.0, scale: 1.0))
         }
+        // M26: the water shader draws the animated foam edge, so the old flat
+        // M22 foam ribbon sits under the sand and water instead of reading as
+        // a pasted quad on the beach; placements stay for the M22 shore rules.
+        let foamY = CityPlan.oceanLevelY - 0.12
         for (index, point) in shoreFoam(cx: cx).enumerated() {
             out.append(M22Placement(
-                kind: .foamStrip, x: point.x, y: CityPlan.sandGroundY + 0.012, z: point.y,
+                kind: .foamStrip, x: point.x, y: foamY, z: point.y,
                 yaw: (Float(index % 3) - 1.0) * 0.10, scale: 1.0
             ))
         }
