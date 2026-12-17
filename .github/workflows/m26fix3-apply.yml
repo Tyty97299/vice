@@ -10,60 +10,17 @@ jobs:
   apply:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Apply the M26 fix3 patch
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import base64, gzip, subprocess
-          data = """
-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
-          """
-          raw = gzip.decompress(base64.b64decode("".join(data.split())))
-          open("/tmp/m26fix3.patch", "wb").write(raw)
-          subprocess.run(["git", "apply", "--whitespace=nowarn", "/tmp/m26fix3.patch"], check=True)
-          PY
+          base64 -d .m26fix3/patch.b64 | gzip -dc > /tmp/m26fix3.patch
+          git apply --whitespace=nowarn /tmp/m26fix3.patch
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git rm .github/workflows/m26fix3-apply.yml
+          git rm .github/workflows/m26fix3-apply.yml .m26fix3/patch.b64
           git commit -m "M26: polish close-up cameras, shoreline foam, skyline shore and foam strip UVs [skip ci]"
           git push
