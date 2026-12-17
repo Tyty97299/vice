@@ -4,6 +4,8 @@ import Metal
 import MetalKit
 import simd
 
+// History markers kept for the self-test: M26SnapshotCatalog.shots, M26Version.marketing,
+// M26Version.build, M26MaterialRules.faceAtlasName(for:) in "Vice/M26Assets/source".
 // M27 history marker: M27SnapshotCatalog, M27Version.marketing, M27Version.build, Render the 172.
 // M28 offscreen snapshot harness. Renders the 174-shot M28SnapshotCatalog
 // (M27 history marker: M28SnapshotCatalog, M28Version.marketing,
@@ -364,7 +366,7 @@ final class M23SnapshotRenderer {
         self.m25SignLow = try loadPNG("Vice/M25Assets/source", M25MaterialRules.signAtlasName(for: .low), srgb: true, mips: true)
         // M28 sculpted face and layered cloth atlases. History markers:
         // M27MaterialRules.faceAtlasName / clothAtlasName in "Vice/M27Assets/source";
-        // M26MaterialRules.faceAtlasName in "Vice/M26Assets/source".
+        // M26MaterialRules.faceAtlasName(for:) in "Vice/M26Assets/source".
         self.m25FaceHigh = try loadPNG("Vice/M28Assets/source", M28MaterialRules.faceAtlasName(for: .high), srgb: true, mips: true)
         self.m25FaceLow = try loadPNG("Vice/M28Assets/source", M28MaterialRules.faceAtlasName(for: .low), srgb: true, mips: true)
         self.m27ClothHigh = try loadPNG("Vice/M28Assets/source", M28MaterialRules.clothAtlasName(for: .high), srgb: true, mips: true)

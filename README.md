@@ -78,9 +78,10 @@ combat, firearms and consequences), and keeps every earlier feature.
   tucked shoulders, fitted sleeves, real fingers and thumb, layered hair with
   hairline and fringe, neutral face geometry, and a relaxed natural idle
   stance in `CharacterRig.swift`. `Vice/M27Assets` holds a redrawn 4x2 face
-  atlas (High 2048x1024, Low 1024x512) with almond eyes, iris, pupil and
-  catchlight, soft brows, soft nose and thin skin-tone lips, plus a 2x2 cloth
-  atlas (High 1024x1024, Low 512x512) for skin, cloth, hair and leather.
+  atlas (`M27FaceAtlasHigh` 2048x1024, `M27FaceAtlasLow` 1024x512) with almond
+  eyes, iris, pupil and catchlight, soft brows, soft nose and thin skin-tone
+  lips, plus a 2x2 cloth atlas (`M27ClothAtlasHigh` 1024x1024,
+  `M27ClothAtlasLow` 512x512) for skin, cloth, hair and leather.
   Pedestrians in the harness use real skin palettes and idle poses.
 - **Cars**: rebuilt sedan, coupe and pickup/SUV bodies with straighter sides,
   boxy sections, flat roof panels, upright A/B/C pillars, raked flat glass,

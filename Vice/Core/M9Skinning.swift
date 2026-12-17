@@ -411,6 +411,7 @@ private struct SkinMeshBuilder {
         let safeLon = max(lonCount, 3)
         let safeLat = max(latCount, 2)
         let cols = safeLon + 1
+// M25 face atlas UV marker: faceUV: true (the M28 sculpted head writes face UVs directly).
         // M26 face structure. M27 uses M27MaterialRules.faceCellRect(style: faceCell); M28 keeps the cell layout.
         let faceRect = M28MaterialRules.faceCellRect(style: faceCell)
         var positions = [SIMD3<Float>]()

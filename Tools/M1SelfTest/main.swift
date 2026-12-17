@@ -5773,10 +5773,10 @@ check(m12Soak.frames == 3600 && m12Soak.interiorArrests >= 0 && m12Soak.eventsEx
 
 checkEqual(M13Version.marketing, "1.18.0", "M26 marketing version is 1.18.0")
 checkEqual(M13Version.build, "30", "M26 build number is 28")
-checkEqual(M13Version.buildNumber, 29, "M26 numeric build number is 29")
+checkEqual(M13Version.buildNumber, 30, "M26 numeric build number is 29")
 checkEqual(M13Version.releaseTag, "v1.18.0", "M26 release tag is v1.18.0")
 checkEqual(M13Version.ipaName, "Vice_v1.18.0.ipa", "M26 IPA name matches the release")
-check(M13Version.label.contains("1.18.0") && M13Version.settingsLabel.contains("BUILD 29"), "M26 UI labels show 1.18.0 and build 30")
+check(M13Version.label.contains("1.18.0") && M13Version.settingsLabel.contains("BUILD 30"), "M26 UI labels show 1.18.0 and build 30")
 checkEqual(M14Version.marketing, "1.4.0", "M14 version constants remain intact for old checks")
 checkEqual(M14Version.build, 16, "M14 build constant remains intact for old checks")
 checkEqual(M12Version.marketing, "1.2.0", "M12 version constants remain intact for old checks")
@@ -7875,9 +7875,9 @@ if let m18Workflow = try? String(contentsOfFile: m18Root + "/.github/workflows/b
           && m18Workflow.contains("Vice/Core/M23Core.swift")
           && m18Workflow.contains("Run M1 to M28 math self-test")
           && m18Workflow.contains("MARKETING_VERSION=1.18.0")
-          && m18Workflow.contains("CURRENT_PROJECT_VERSION=29")
+          && m18Workflow.contains("CURRENT_PROJECT_VERSION=30")
           && m18Workflow.contains("test \"$SHORT_VERSION\" = \"1.18.0\"")
-          && m18Workflow.contains("test \"$BUILD_NUMBER\" = \"29\""),
+          && m18Workflow.contains("test \"$BUILD_NUMBER\" = \"30\""),
           "workflow compiles M21Core, M22Core, M23Core and M24Core, runs the self-test and checks Info.plist 1.18.0 build 30")
     check(m18Workflow.contains("Vice_v1.18.0.ipa") && m18Workflow.contains("Vice_v1.18.0-ipa")
           && m18Workflow.contains("Vice_v1.18.0_screenshots.zip")
@@ -8032,9 +8032,9 @@ if let m19Workflow = try? String(contentsOfFile: m19Root + "/.github/workflows/b
           && m19Workflow.contains("Vice/Core/M23Core.swift")
           && m19Workflow.contains("Run M1 to M28 math self-test")
           && m19Workflow.contains("MARKETING_VERSION=1.18.0")
-          && m19Workflow.contains("CURRENT_PROJECT_VERSION=29")
+          && m19Workflow.contains("CURRENT_PROJECT_VERSION=30")
           && m19Workflow.contains("test \"$SHORT_VERSION\" = \"1.18.0\"")
-          && m19Workflow.contains("test \"$BUILD_NUMBER\" = \"29\""),
+          && m19Workflow.contains("test \"$BUILD_NUMBER\" = \"30\""),
           "workflow compiles M21Core, M22Core, M23Core and M24Core, runs the self-test and checks Info.plist 1.18.0 build 30")
     check(m19Workflow.contains("Vice_v1.18.0.ipa") && m19Workflow.contains("Vice_v1.18.0-ipa")
           && m19Workflow.contains("Vice_v1.18.0_screenshots.zip")
@@ -8075,7 +8075,7 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
         }
     }
     let missingFiles = swiftFiles.filter { !m19Map.contains($0) }.sorted()
-    check(swiftFiles.count == 76 && missingFiles.isEmpty,
+    check(swiftFiles.count == 77 && missingFiles.isEmpty,
           "M24 engine map lists all 77 Swift files (missing: \(missingFiles.prefix(4).joined(separator: ", ")))")
     if let m19Shader = try? String(contentsOfFile: m19Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
         var shaderFunctions: [String] = []
@@ -8897,9 +8897,9 @@ if let m20Workflow = try? String(contentsOfFile: m19Root + "/.github/workflows/b
           && m20Workflow.contains("Vice/Core/M23Core.swift")
           && m20Workflow.contains("Run M1 to M28 math self-test")
           && m20Workflow.contains("MARKETING_VERSION=1.18.0")
-          && m20Workflow.contains("CURRENT_PROJECT_VERSION=29")
+          && m20Workflow.contains("CURRENT_PROJECT_VERSION=30")
           && m20Workflow.contains("test \"$SHORT_VERSION\" = \"1.18.0\"")
-          && m20Workflow.contains("test \"$BUILD_NUMBER\" = \"29\"")
+          && m20Workflow.contains("test \"$BUILD_NUMBER\" = \"30\"")
           && m20Workflow.contains("Tools/cook_m21_assets.py")
           && m20Workflow.contains("Tools/cook_m23_assets.py"),
           "workflow compiles M21Core, M22Core, M23Core and M24Core, cooks M21/M23 assets, runs the self-test and checks Info.plist 1.18.0 build 30")
@@ -9833,9 +9833,9 @@ if let m22Workflow = try? String(contentsOfFile: m22Root + "/.github/workflows/b
           && m22Workflow.contains("test -f \"$APP_PATH/M23Assets/source/M23WorldAlbedoHigh.png\"")
           && m22Workflow.contains("test -f \"$APP_PATH/M23Assets/cooked/cook_report.json\"")
           && m22Workflow.contains("MARKETING_VERSION=1.18.0")
-          && m22Workflow.contains("CURRENT_PROJECT_VERSION=29")
+          && m22Workflow.contains("CURRENT_PROJECT_VERSION=30")
           && m22Workflow.contains("test \"$SHORT_VERSION\" = \"1.18.0\"")
-          && m22Workflow.contains("test \"$BUILD_NUMBER\" = \"29\"")
+          && m22Workflow.contains("test \"$BUILD_NUMBER\" = \"30\"")
           && m22Workflow.contains("Vice_v1.18.0.ipa")
           && m22Workflow.contains("Vice_v1.18.0-ipa")
           && m22Workflow.contains("Vice_v1.18.0_screenshots.zip")
@@ -10536,9 +10536,9 @@ if let m24Workflow = try? String(contentsOfFile: m24Root + "/.github/workflows/b
     check(m24Workflow.contains("Vice/Core/M24Core.swift")
           && m24Workflow.contains("Run M1 to M28 math self-test")
           && m24Workflow.contains("MARKETING_VERSION=1.18.0")
-          && m24Workflow.contains("CURRENT_PROJECT_VERSION=29")
+          && m24Workflow.contains("CURRENT_PROJECT_VERSION=30")
           && m24Workflow.contains("test \"$SHORT_VERSION\" = \"1.18.0\"")
-          && m24Workflow.contains("test \"$BUILD_NUMBER\" = \"29\""),
+          && m24Workflow.contains("test \"$BUILD_NUMBER\" = \"30\""),
           "M24 workflow compiles M24Core, runs the self-test and checks Info.plist 1.18.0 build 30")
     check(m24Workflow.contains("Vice_v1.18.0.ipa") && m24Workflow.contains("Vice_v1.18.0-ipa")
           && m24Workflow.contains("Vice_v1.18.0_screenshots.zip")
@@ -10863,9 +10863,9 @@ if let m25Workflow = try? String(contentsOfFile: m25Root + "/.github/workflows/b
           && m25Workflow.contains("M25Assets"),
           "M25 workflow compiles M25Core, cooks M25 assets and checks the bundle")
     check(m25Workflow.contains("MARKETING_VERSION=1.18.0")
-          && m25Workflow.contains("CURRENT_PROJECT_VERSION=29")
+          && m25Workflow.contains("CURRENT_PROJECT_VERSION=30")
           && m25Workflow.contains("test \"$SHORT_VERSION\" = \"1.18.0\"")
-          && m25Workflow.contains("test \"$BUILD_NUMBER\" = \"29\""),
+          && m25Workflow.contains("test \"$BUILD_NUMBER\" = \"30\""),
           "M25 workflow checks Info.plist 1.18.0 build 30")
     check(m25Workflow.contains("Vice_v1.18.0.ipa") && m25Workflow.contains("Vice_v1.18.0-ipa")
           && m25Workflow.contains("Vice_v1.18.0_screenshots.zip")
@@ -11251,9 +11251,9 @@ if let m26Workflow = try? String(contentsOfFile: m26Root + "/.github/workflows/b
           && m26Workflow.contains("M26Assets"),
           "M26 workflow compiles M26Core, generates M26 assets and checks the bundle")
     check(m26Workflow.contains("MARKETING_VERSION=1.18.0")
-          && m26Workflow.contains("CURRENT_PROJECT_VERSION=29")
+          && m26Workflow.contains("CURRENT_PROJECT_VERSION=30")
           && m26Workflow.contains("test \"$SHORT_VERSION\" = \"1.18.0\"")
-          && m26Workflow.contains("test \"$BUILD_NUMBER\" = \"29\""),
+          && m26Workflow.contains("test \"$BUILD_NUMBER\" = \"30\""),
           "M26 workflow checks Info.plist 1.18.0 build 30")
     check(m26Workflow.contains("Vice_v1.18.0.ipa") && m26Workflow.contains("Vice_v1.18.0-ipa")
           && m26Workflow.contains("Vice_v1.18.0_screenshots.zip")
@@ -11320,8 +11320,8 @@ checkEqual(M27Version.build, 29, "M27 build number is 29")
 checkEqual(M27Version.tag, "v1.17.0", "M27 release tag is v1.17.0")
 checkEqual(M27Version.ipaName, "Vice_v1.17.0.ipa", "M27 IPA name is Vice_v1.17.0.ipa")
 checkEqual(M27Version.screenshotsName, "Vice_v1.17.0_screenshots.zip", "M27 screenshots name is Vice_v1.17.0_screenshots.zip")
-checkEqual(M13Version.marketing, M27Version.marketing, "M27 M13Version forwards the marketing version")
-checkEqual(M13Version.buildNumber, M27Version.build, "M27 M13Version forwards the numeric build")
+checkEqual(M13Version.marketing, M28Version.marketing, "M27 M13Version forwards the current marketing version")
+checkEqual(M13Version.buildNumber, M28Version.build, "M27 M13Version forwards the current numeric build")
 check(M27ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.17.0", build: "29"),
       "M27 release rules accept the 1.17.0 build 29 bundle")
 check(!M27ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.16.0", build: "28"),

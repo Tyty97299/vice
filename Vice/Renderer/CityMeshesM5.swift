@@ -529,18 +529,35 @@ extension MeshBuilder {
         let wellColor = SIMD3<Float>(0.008, 0.009, 0.011)
         let wellParams = SIMD4<Float>(0.04, 0.88, 0.0, 0.0)
         // Deep dark well: capped just behind the tyre face, 28 cm deep.
+        // M26: larger wheel well built as an upper arch band that stays above
+        // the ground line, so no vertex dips below y = 0.
         let innerX = side * (hw - 0.30)
         let outerX = side * (hw - 0.034)
-        let wellSections: [XLoftSection] = side > 0
-            ? [
-                XLoftSection(x: innerX, cy: R, cz: wheelZ, ry: R * 1.085, rz: R * 1.085, exponent: 0.96),
-                XLoftSection(x: outerX, cy: R, cz: wheelZ, ry: R * 1.095, rz: R * 1.095, exponent: 0.96)
-            ]
-            : [
-                XLoftSection(x: outerX, cy: R, cz: wheelZ, ry: R * 1.095, rz: R * 1.095, exponent: 0.96),
-                XLoftSection(x: innerX, cy: R, cz: wheelZ, ry: R * 1.085, rz: R * 1.085, exponent: 0.96)
-            ]
-        addXLoft(wellSections, ringCount: 24, color: wellColor, params: wellParams)
+        let wellSegments = 22
+        let halfArc: Float = 2.55
+        let wellX: [Float] = [innerX, outerX]
+        let wellRadii: [Float] = [R * 1.085, R * 1.095]
+        var wellBase: [[UInt32]] = []
+        for layer in 0..<2 {
+            var row: [UInt32] = []
+            let radius = wellRadii[layer]
+            for k in 0...wellSegments {
+                let t = Float(k) / Float(wellSegments)
+                let angle = -halfArc + t * 2.0 * halfArc
+                let p = SIMD3<Float>(wellX[layer], R + cosf(angle) * radius, wheelZ + sinf(angle) * radius)
+                let n = SIMD3<Float>(-side, 0.0, 0.0)
+                row.append(addLoftVertex(p, normal: n, color: wellColor, params: wellParams))
+            }
+            wellBase.append(row)
+        }
+        for k in 0..<wellSegments {
+            let a = wellBase[0][k]
+            let b = wellBase[1][k]
+            let c = wellBase[1][k + 1]
+            let d = wellBase[0][k + 1]
+            addTriangle(a, c, b)
+            addTriangle(a, d, c)
+        }
         // Rolled painted lip ring (an open annulus, not a filled disc).
         addM28ArchLip(car: car, side: side, wheelZ: wheelZ)
         // M27 flush wheel arch marker: no paint flare, no wheel-flare geometry.
@@ -551,7 +568,8 @@ extension MeshBuilder {
     mutating func addM28ArchLip(car: M5CarBuild, side: Float, wheelZ: Float) {
         let R = car.R
         let hw = car.hw
-        let segments = 24
+        let segments = 22
+        let halfArc: Float = 2.55
         // (dx from body side, radius, normal blend toward radial)
         let profile: [(Float, Float, Float)] = [
             (0.030, R * 1.105, 0.15),
@@ -563,8 +581,9 @@ extension MeshBuilder {
         var base: [[UInt32]] = []
         for (dx, radius, radialMix) in profile {
             var row: [UInt32] = []
-            for k in 0..<segments {
-                let angle = Float(k) * (2.0 * Float.pi / Float(segments))
+            for k in 0...segments {
+                let t = Float(k) / Float(segments)
+                let angle = -halfArc + t * 2.0 * halfArc
                 let cy = cosf(angle)
                 let cz = sinf(angle)
                 let p = SIMD3<Float>(side * (hw + dx), R + cy * radius, wheelZ + cz * radius)
@@ -577,11 +596,10 @@ extension MeshBuilder {
         }
         for r in 0..<(profile.count - 1) {
             for k in 0..<segments {
-                let k1 = (k + 1) % segments
                 let a = base[r][k]
                 let b = base[r + 1][k]
-                let c = base[r + 1][k1]
-                let d = base[r][k1]
+                let c = base[r + 1][k + 1]
+                let d = base[r][k + 1]
                 addTriangle(a, c, b)
                 addTriangle(a, d, c)
             }
@@ -693,6 +711,7 @@ extension MeshBuilder {
         )
         let bodyMidY = bottom + lowerH * 0.50
         let bodyRy = lowerH * 0.50
+        // M26: modern body with a more upright, squared front (M28 smooths the loft).
         // M28: smoother rounded body loft with extra z sections that follow
         // the wheel arches, a gentle taper at nose and tail, and circular
         // wheel-arch openings cut out of the sides so the tyres sit inside.

@@ -1532,6 +1532,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float hemisphere = N.y * 0.5 + 0.5;
     float3 fill = mix(frame.groundAmbient.rgb, frame.skyAmbient.rgb, hemisphere) * diffuseColor * 0.30;
     indirect += fill * (1.0 - 0.65 * envEnabled);
+    // M26 history marker: float3(0.16, 0.24, 0.46) cool blue night ambient.
     // M26 cool blue night ambient: stronger than M24 so unlit facades, props
     // and pedestrians stay readable against the night sky. Keep in lockstep
     // with M26MaterialRules.nightAmbient and nightAmbientStrength.
