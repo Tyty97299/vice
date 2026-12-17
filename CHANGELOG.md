@@ -75,7 +75,8 @@ snapshot catalog rendered through the same passes.
 ### CI run
 
 - 2026-12-17 — Apply run `49983656041` (commit `63da28c`) failed at `Apply the M24 patch`: `CHANGELOG.md: patch does not apply` because remote `CHANGELOG.md` already had the expanded run #109 entry. Fix: rebased the 1.14.0 block on the current `CHANGELOG.md` and split it into a separate changelog patch.
-- 2026-12-17 — Pending: M24 build run not started yet.
+- 2026-12-17 — Run `49984916142` (commit `2bfceb3`, run #110): `snapshots-probe` and `snapshots-fallback` failed at `Compile the real Metal shaders` with `Vice/Renderer/Shaders.metal:1298:9: error: use of undeclared identifier 'indirect'` because the M24 shaded-facade block ran before `indirect` is declared; the `build` job failed at `Run M1 to M24 math self-test` with 7 of 3897 checks because the M23 `M13Version forwards` checks still compared against `M23Version`. Fix: moved the shaded-facade block below the IBL terms (just before the fog mix) and pointed the M23 forwarding checks at `M24Version`.
+- 2026-12-17 — Pending: M24 fix build run not started yet.
 
 ## [1.13.0] - 2026-12-17
 

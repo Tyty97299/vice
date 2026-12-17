@@ -1292,12 +1292,6 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float3 keyDir = normalize(frame.keyLightDirection.xyz);
     float3 sunDir = normalize(frame.sunDirection.xyz);
 
-    // M24: shaded facade sides sit darker than sunlit faces.
-    if (materialFlag > 4.5 && materialFlag < 7.5) {
-        float m24Facing = saturate(dot(normal, keyDir) * 0.5 + 0.5);
-        indirect *= mix(0.72, 1.0, m24Facing);
-    }
-
     ShadowSample shadow = sampleShadowCascades(frame, in.worldPosition, normal, keyDir, shadow0, shadow1, shadow2);
 
     float debugView = frame.fogParams.z;
@@ -1402,6 +1396,12 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     }
     emissiveStrength *= m21Glow * m21LampBoost * m21HeadlightBoost * m24LampBoost * m24NeonBoost * m24WindowBoost;
     direct += baseColor * emissiveStrength * emissiveGate * m17EmissiveBoost;
+
+    // M24: shaded facade sides sit darker than sunlit faces.
+    if (materialFlag > 4.5 && materialFlag < 7.5) {
+        float m24Facing = saturate(dot(normal, keyDir) * 0.5 + 0.5);
+        indirect *= mix(0.72, 1.0, m24Facing);
+    }
 
     // M24 height fog: thin aerial perspective that starts beyond the near
     // foreground so close surfaces stay crisp. Keep in lockstep with
