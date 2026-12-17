@@ -1397,11 +1397,11 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float m24Storefront = (materialFlag > 2.5 && materialFlag < 3.5 && emissiveStrength < 1.5) ? 1.0 : 0.0;
     float m24LitWindow = (materialFlag > 7.5 && materialFlag < 8.5 && in.params.z > 0.02) ? 1.0 : 0.0;
     float m24LampBoost = (materialFlag < 0.5 && emissiveStrength > 5.0) ? (1.0 + 0.25 * m24Night) : 1.0;
-    float m24NeonBoost = (materialFlag > 16.5 && materialFlag < 17.5) ? (1.0 + 0.22 * m24Night) : 1.0;
-    float m24WindowBoost = 1.0 + 0.22 * m24Night * max(m24LitWindow, m24Storefront);
+    float m24NeonBoost = (materialFlag > 16.5 && materialFlag < 17.5) ? (1.0 - 0.40 * m24Night) : 1.0;
+    float m24WindowBoost = 1.0 + 0.22 * m24Night * m24LitWindow;
     if (m24Storefront > 0.5) {
-        baseColor = mix(baseColor, float3(1.0, 0.74, 0.44), 0.62 * m24Night);
-        emissiveStrength *= 0.80 + 0.70 * m24Night;
+        baseColor = mix(baseColor, float3(1.0, 0.74, 0.44), 0.55 * m24Night);
+        emissiveStrength *= 0.85 + 0.15 * m24Night;
     }
     emissiveStrength *= m21Glow * m21LampBoost * m21HeadlightBoost * m24LampBoost * m24NeonBoost * m24WindowBoost;
     direct += baseColor * emissiveStrength * emissiveGate * m17EmissiveBoost;

@@ -416,7 +416,7 @@ extension MeshBuilder {
         let tyre = SIMD3<Float>(0.020, 0.023, 0.028)
         let tyreParams = SIMD4<Float>(0.02, 0.86, 0.0, 0.0)
         let silver = SIMD3<Float>(0.56, 0.59, 0.63)
-        let silverParams = SIMD4<Float>(0.80, 0.30, 0.0, 0.0)
+        let silverParams = SIMD4<Float>(0.88, 0.30, 0.0, 0.0)
         let gunmetal = SIMD3<Float>(0.14, 0.15, 0.17)
         let gunmetalParams = SIMD4<Float>(0.82, 0.32, 0.0, 0.0)
         addXLoft([

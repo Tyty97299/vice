@@ -503,7 +503,7 @@ final class M23SnapshotRenderer {
         frame.cascadeTexelSizes = cascadeSetup.texelSizes
         frame.shadowParams = SIMD4<Float>(0.00035, 1.6, 1.0, 0.0)
         frame.bloomParams = SIMD4<Float>(
-            sky.bloomIntensity * m15Tint.bloomBoost * bloomScale * m21Light.bloomScale * (0.42 + 0.24 * night),
+            sky.bloomIntensity * m15Tint.bloomBoost * bloomScale * m21Light.bloomScale * (0.42 + 0.18 * night),
             M24LightingRules.bloomThreshold,
             m14Grade.warmth,
             m14Grade.filmic

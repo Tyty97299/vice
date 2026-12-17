@@ -920,7 +920,7 @@ enum M24SnapshotCatalog {
         let streetCrowd4 = crowd(center: SIMD3<Float>(0.8, 0.0, -313.5), count: 4, seed: 15, camera: streetCam, radius: 0.8)
         let debugSpecs: [(String, Float, Float, SIMD3<Float>, SIMD3<Float>, [M24HeroCar], [M24HeroPed])] = [
             ("shadows", midday, 0.0, streetCam, streetTarget, streetCars, streetCrowd4),
-            ("ssao", midday, 0.0, SIMD3<Float>(-44.0, 1.65, -493.2), SIMD3<Float>(-44.0, 1.05, -497.2), [], crowd(center: SIMD3<Float>(-44.0, 0.05, -497.0), count: 6, seed: 13, camera: SIMD3<Float>(-44.0, 1.65, -493.2), radius: 1.5)),
+            ("ssao", midday, 0.0, SIMD3<Float>(-44.0, 0.95, -494.4), SIMD3<Float>(-44.0, 0.55, -497.2), [], crowd(center: SIMD3<Float>(-44.0, 0.05, -497.0), count: 6, seed: 13, camera: SIMD3<Float>(-44.0, 0.95, -494.4), radius: 1.5)),
             ("bloom", night, 0.0, shopCam, shopTarget, [], shopCrowd3),
             ("reflections", night, 0.25, streetCam, streetTarget, streetCars, streetCrowd4),
             ("envReflections", midday, 0.0, streetCam, streetTarget, streetCars, streetCrowd4),
@@ -1052,34 +1052,14 @@ enum M24SnapshotCatalog {
         index += 1
 
         // 6. Close cameras.
-        // 6a. Sunlit building front with a small group at the entrance.
-        if let f = stuccoFacade {
-            let cam = f.point + f.normal * 12.0 + SIMD3<Float>(0.0, 4.6, 0.0)
-            let tgt = f.point + f.normal * 0.05 + f.tangent * 1.5 + SIMD3<Float>(0.0, 6.2, 0.0)
-            let shopFront = f.point + f.normal * 2.0
-            func frontPed(_ offset: Float, _ style: Int, _ tint: SIMD3<Float>) -> M24HeroPed {
-                let px = shopFront.x + f.tangent.x * offset
-                let pz = shopFront.z + f.tangent.z * offset
-                let yaw = atan2f(cam.x - px, cam.z - pz)
-                return M24HeroPed(x: px, z: pz, y: groundY(x: px, z: pz), yaw: yaw, style: style, tint: tint)
-            }
-            let peds = [
-                frontPed(-2.2, 1, pedTints[0]),
-                frontPed(1.8, 3, pedTints[1]),
-                frontPed(3.6, 5, pedTints[2])
-            ]
-            out.append(makeShot(
-                index: index, name: "close_building", group: "closeUp", district: "closeUp",
-                focus: "building", timeOfDay: midday, rain: 0.0, camera: cam, target: tgt,
-                fov: 58.0, peds: peds
-            ))
-        } else {
-            out.append(makeShot(
-                index: index, name: "close_building", group: "closeUp", district: "closeUp",
-                focus: "building", timeOfDay: midday, rain: 0.0,
-                camera: SIMD3<Float>(0.0, 5.2, -324.0), target: SIMD3<Float>(0.0, 6.8, -312.0), fov: 55.0
-            ))
-        }
+        // 6a. Hardware storefront building front with a small group at the entrance.
+        let bldgCam = SIMD3<Float>(93.2, 1.8, -467.2)
+        let bldgPeds = crowd(center: SIMD3<Float>(94.0, 0.16, -463.9), count: 3, seed: 35, camera: bldgCam, radius: 1.3)
+        out.append(makeShot(
+            index: index, name: "close_building", group: "closeUp", district: "closeUp",
+            focus: "building", timeOfDay: midday, rain: 0.0, camera: bldgCam, target: SIMD3<Float>(94.0, 2.1, -460.0),
+            fov: 55.0, peds: bldgPeds
+        ))
         index += 1
         // 6b. Car at 5 m.
         let car5 = M24HeroCar(x: -30.0, z: -453.5, y: 0.0, yaw: 1.5708, kind: 0)
