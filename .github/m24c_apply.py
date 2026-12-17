@@ -7,6 +7,7 @@ import subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATCH = "/tmp/m24c.patch"
+CHUNK_LEN = 5408
 
 
 def main():
@@ -14,7 +15,10 @@ def main():
     for i in (0, 1):
         chunk = os.path.join(ROOT, ".github", "m24c_patch_%d.b64" % i)
         with open(chunk, "r", encoding="utf-8") as f:
-            data += "".join(f.read().split())
+            piece = "".join(f.read().split())
+        if i == 0:
+            piece = piece[:CHUNK_LEN]
+        data += piece
     raw = lzma.decompress(base64.b64decode(data))
     with open(PATCH, "wb") as f:
         f.write(raw)
