@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v1.13.0.ipa
+    name: Build Vice_v1.14.0.ipa
     runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
@@ -23,7 +23,8 @@ jobs:
       - name: Show toolchain
         run: xcodebuild -version
 
-      - name: Install Pillow
+      - &install_pillow
+        name: Install Pillow
         run: |
           set -euo pipefail
           python3 -m pip install --user --break-system-packages pillow \
@@ -52,7 +53,7 @@ jobs:
       - name: Check CHANGELOG.md
         run: python3 Tools/check_changelog.py
 
-      - name: Run M1 to M23 math self-test
+      - name: Run M1 to M24 math self-test
         run: |
           set -o pipefail
           swiftc -O \
@@ -90,6 +91,7 @@ jobs:
             Vice/Core/M21Core.swift \
             Vice/Core/M22Core.swift \
             Vice/Core/M23Core.swift \
+            Vice/Core/M24Core.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
             Vice/Core/ExposureMath.swift \
@@ -138,8 +140,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=1.13.0 \
-            CURRENT_PROJECT_VERSION=25 \
+            MARKETING_VERSION=1.14.0 \
+            CURRENT_PROJECT_VERSION=26 \
             build 2>&1 | tee /tmp/xcodebuild.log
 
       - name: Report build errors
@@ -193,14 +195,14 @@ jobs:
           BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")
           echo "Bundle: $BUNDLE_ID version $SHORT_VERSION build $BUILD_NUMBER"
           test "$BUNDLE_ID" = "com.tyty97299.vice"
-          test "$SHORT_VERSION" = "1.13.0"
-          test "$BUILD_NUMBER" = "25"
+          test "$SHORT_VERSION" = "1.14.0"
+          test "$BUILD_NUMBER" = "26"
           /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist"
-          rm -rf Payload Vice_v1.13.0.ipa
+          rm -rf Payload Vice_v1.14.0.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.13.0.ipa
-          SIZE=$(stat -f%z Vice_v1.13.0.ipa)
+          ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.14.0.ipa
+          SIZE=$(stat -f%z Vice_v1.14.0.ipa)
           echo "IPA size in bytes: $SIZE"
           test "$SIZE" -gt 100000
           test "$SIZE" -le 157286400
@@ -212,8 +214,8 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v1.13.0-ipa
-          path: Vice_v1.13.0.ipa
+          name: Vice_v1.14.0-ipa
+          path: Vice_v1.14.0.ipa
           if-no-files-found: error
           retention-days: 90
 
@@ -228,21 +230,14 @@ jobs:
           if-no-files-found: ignore
 
   snapshots-probe:
-    name: M23 offscreen snapshots (macos-15-intel probe)
+    name: M24 offscreen snapshots (macos-15-intel probe)
     runs-on: macos-15-intel
     timeout-minutes: 35
     steps:
       - name: Check out
         uses: actions/checkout@v4
 
-      - name: Install Pillow
-        run: |
-          set -euo pipefail
-          python3 -m pip install --user --break-system-packages pillow \
-            || python3 -m pip install --break-system-packages pillow \
-            || python3 -m pip install --user pillow
-          python3 -c "import PIL; print('Pillow', PIL.__version__)"
-
+      - *install_pillow
       - name: Generate M23 PBR source maps
         run: python3 Tools/generate_m23_assets.py
 
@@ -253,7 +248,8 @@ jobs:
           xcrun -sdk macosx metallib /tmp/Shaders.air -o /tmp/Shaders.metallib
           ls -lh /tmp/Shaders.metallib
 
-      - name: Compile the M23 snapshot harness
+      - &snapshot_compile
+        name: Compile the M24 snapshot harness
         run: |
           set -euo pipefail
           swiftc -O \
@@ -293,6 +289,7 @@ jobs:
             Vice/Core/M21Core.swift \
             Vice/Core/M22Core.swift \
             Vice/Core/M23Core.swift \
+            Vice/Core/M24Core.swift \
             Vice/Core/SkyPresets.swift \
             Vice/Core/CascadeMath.swift \
             Vice/Core/ExposureMath.swift \
@@ -319,7 +316,7 @@ jobs:
       - name: Probe offscreen Metal
         run: /tmp/m23-snapshots --metallib /tmp/Shaders.metallib --out /tmp/m23-shots --probe
 
-      - name: Render the 108 M23 test pictures
+      - name: Render the 154 M24 test pictures
         run: /tmp/m23-snapshots --metallib /tmp/Shaders.metallib --out /tmp/m23-shots
 
       - name: Build the contact sheet and zip
@@ -327,20 +324,20 @@ jobs:
           set -euo pipefail
           python3 Tools/make_m23_contact_sheet.py /tmp/m23-shots /tmp/m23-shots/contact_sheet.png
           cd /tmp/m23-shots
-          zip -r "$GITHUB_WORKSPACE/Vice_v1.13.0_screenshots.zip" . -x '*.DS_Store'
+          zip -r "$GITHUB_WORKSPACE/Vice_v1.14.0_screenshots.zip" . -x '*.DS_Store'
           cd "$GITHUB_WORKSPACE"
-          ls -lh Vice_v1.13.0_screenshots.zip
+          ls -lh Vice_v1.14.0_screenshots.zip
 
       - name: Upload the screenshots artifact
         uses: actions/upload-artifact@v4
         with:
-          name: m23-screenshots
-          path: Vice_v1.13.0_screenshots.zip
+          name: m24-screenshots
+          path: Vice_v1.14.0_screenshots.zip
           if-no-files-found: error
           retention-days: 90
 
   snapshots-fallback:
-    name: M23 offscreen snapshots fallback (macos-26 arm64)
+    name: M24 offscreen snapshots fallback (macos-26 arm64)
     needs: snapshots-probe
     if: always() && needs.snapshots-probe.result != 'success'
     runs-on: macos-26
@@ -349,14 +346,7 @@ jobs:
       - name: Check out
         uses: actions/checkout@v4
 
-      - name: Install Pillow
-        run: |
-          set -euo pipefail
-          python3 -m pip install --user --break-system-packages pillow \
-            || python3 -m pip install --break-system-packages pillow \
-            || python3 -m pip install --user pillow
-          python3 -c "import PIL; print('Pillow', PIL.__version__)"
-
+      - *install_pillow
       - name: Generate M23 PBR source maps
         run: python3 Tools/generate_m23_assets.py
 
@@ -367,73 +357,11 @@ jobs:
           xcrun -sdk macosx metallib /tmp/Shaders.air -o /tmp/Shaders.metallib
           ls -lh /tmp/Shaders.metallib
 
-      - name: Compile the M23 snapshot harness
-        run: |
-          set -euo pipefail
-          swiftc -O \
-            Vice/Renderer/Math.swift \
-            Vice/Renderer/PassTimestampRecorder.swift \
-            Vice/Renderer/ProceduralMesh.swift \
-            Vice/Renderer/CityMeshes.swift \
-            Vice/Renderer/CityMeshesM5.swift \
-            Vice/Renderer/CityMeshesM6.swift \
-            Vice/Renderer/CityMeshesM7.swift \
-            Vice/Renderer/CityMeshesM9.swift \
-            Vice/Renderer/CityMeshesM11.swift \
-            Vice/Renderer/CityMeshesM12.swift \
-            Vice/Renderer/CityMeshesM14.swift \
-            Vice/Renderer/CityMeshesM15.swift \
-            Vice/Renderer/CityMeshesM22.swift \
-            Vice/Renderer/M23TextureLibrary.swift \
-            Vice/Renderer/M23Environment.swift \
-            Vice/Core/EconomyWorld.swift \
-            Vice/Core/MissionWorld.swift \
-            Vice/Core/CashPickupWorld.swift \
-            Vice/Core/RenderSettings.swift \
-            Vice/Core/AudioCore.swift \
-            Vice/Core/M9Core.swift \
-            Vice/Core/M9Skinning.swift \
-            Vice/Core/M10Core.swift \
-            Vice/Core/M11Core.swift \
-            Vice/Core/M12Core.swift \
-            Vice/Core/M13Core.swift \
-            Vice/Core/M14Core.swift \
-            Vice/Core/M15Core.swift \
-            Vice/Core/M16Core.swift \
-            Vice/Core/M17Core.swift \
-            Vice/Core/M18Core.swift \
-            Vice/Core/M19Core.swift \
-            Vice/Core/M20Core.swift \
-            Vice/Core/M21Core.swift \
-            Vice/Core/M22Core.swift \
-            Vice/Core/M23Core.swift \
-            Vice/Core/SkyPresets.swift \
-            Vice/Core/CascadeMath.swift \
-            Vice/Core/ExposureMath.swift \
-            Vice/Core/RenderTypes.swift \
-            Vice/Core/ReflectionMath.swift \
-            Vice/Core/NightDriveCamera.swift \
-            Vice/Core/WetStreetMath.swift \
-            Vice/Core/ProceduralText.swift \
-            Vice/Core/CityPlan.swift \
-            Vice/Core/CityStreamer.swift \
-            Vice/Core/PlayerController.swift \
-            Vice/Core/ThirdPersonCamera.swift \
-            Vice/Core/DayNightCycle.swift \
-            Vice/Core/MinimapMath.swift \
-            Vice/Core/VehiclePhysics.swift \
-            Vice/Core/CarWorld.swift \
-            Vice/Core/ChaseCamera.swift \
-            Vice/Core/CharacterRig.swift \
-            Vice/Core/PedestrianWorld.swift \
-            Vice/Core/PoliceWorld.swift \
-            Tools/M23Snapshots/main.swift \
-            -o /tmp/m23-snapshots
-
+      - *snapshot_compile
       - name: Probe offscreen Metal
         run: /tmp/m23-snapshots --metallib /tmp/Shaders.metallib --out /tmp/m23-shots --probe
 
-      - name: Render the 108 M23 test pictures
+      - name: Render the 154 M24 test pictures
         run: /tmp/m23-snapshots --metallib /tmp/Shaders.metallib --out /tmp/m23-shots
 
       - name: Build the contact sheet and zip
@@ -441,20 +369,20 @@ jobs:
           set -euo pipefail
           python3 Tools/make_m23_contact_sheet.py /tmp/m23-shots /tmp/m23-shots/contact_sheet.png
           cd /tmp/m23-shots
-          zip -r "$GITHUB_WORKSPACE/Vice_v1.13.0_screenshots.zip" . -x '*.DS_Store'
+          zip -r "$GITHUB_WORKSPACE/Vice_v1.14.0_screenshots.zip" . -x '*.DS_Store'
           cd "$GITHUB_WORKSPACE"
-          ls -lh Vice_v1.13.0_screenshots.zip
+          ls -lh Vice_v1.14.0_screenshots.zip
 
       - name: Upload the screenshots artifact
         uses: actions/upload-artifact@v4
         with:
-          name: m23-screenshots
-          path: Vice_v1.13.0_screenshots.zip
+          name: m24-screenshots
+          path: Vice_v1.14.0_screenshots.zip
           if-no-files-found: error
           retention-days: 90
 
   release:
-    name: Publish v1.13.0 release assets
+    name: Publish v1.14.0 release assets
     needs: [build, snapshots-probe, snapshots-fallback]
     if: always() && needs.build.result == 'success' && (needs.snapshots-probe.result == 'success' || needs.snapshots-fallback.result == 'success')
     runs-on: ubuntu-latest
@@ -462,40 +390,23 @@ jobs:
       - name: Download the IPA artifact
         uses: actions/download-artifact@v4
         with:
-          name: Vice_v1.13.0-ipa
+          name: Vice_v1.14.0-ipa
           path: dist
 
       - name: Download the screenshots artifact
         uses: actions/download-artifact@v4
         with:
-          name: m23-screenshots
+          name: m24-screenshots
           path: dist
 
-      - name: Attach both assets to the v1.13.0 release
+      - name: Attach both assets to the v1.14.0 release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.13.0
-          name: Vice 1.13.0 — M23 Full PBR, ACES and Golden-Hour Polish (build 25, unsigned)
-          body: |
-            Unsigned Vice 1.13.0 (build 25), built by GitHub Actions on a macOS runner on top of v1.12.0.
-
-            M23 update:
-            - Full PBR materials: ORM packing is AO in R, roughness in G, metallic in B. A 16-cell world material atlas (stucco, painted and rough concrete, stone, terrazzo, wood, painted and corrugated metal, roof tile, asphalt patch, sand, palm bark, palm frond, fabric, leather, painted trim) covers world surfaces; road, sidewalk, car paint and atlas surfaces get dedicated ORM maps; props get normal and ORM maps; characters get a 4-cell skin/cloth/hair/leather albedo, normal and ORM atlas.
-            - Original M23 source maps: 21 procedural PNG maps generated by Tools/generate_m23_assets.py and cooked to ASTC 4x4 KTX/PVR by Tools/cook_m23_assets.py with PNG fallback. Total world texture bytes stay inside the existing 24/40/64/80 MB Low/Medium/High/Ultra budgets.
-            - ACES, bloom, SSAO and fog: direct and indirect light are split into separate HDR attachments; multi-scale SSAO (24 High/Ultra, 16 Medium, 12 Low) darkens indirect light only; ACES Filmic tone mapping replaces the stacked M21 curve; height fog density/colour and a warm sun-scatter lobe follow M23 lighting rules for day, golden hour, night and rain.
-            - Runtime sky environment and split-sum IBL: M23Environment.swift captures the current sky into a mipmapped cubemap (128 High/Ultra, 64 Medium, 32 Low) before the scene pass. The mesh shader uses it for diffuse irradiance and prefiltered specular IBL; glass, clearcoat and the reflection kernels use the same cubemap.
-            - Offscreen test pictures: 108 offscreen Metal pictures (1280x720) cover 12 districts, 9 times of day including golden hour, night and night rain, cars, crowds, shoreline, props and collisions, storefronts and signs. The zip includes the 108 PNGs, a contact sheet and a manifest.
-            - Changelog and release: CHANGELOG.md backfills v1.0.0 to v1.12.0 and logs every v1.13.0 CI run and fix. Tools/check_changelog.py gates the workflow. Version 1.13.0 build 25, Info.plist checked by CI, IPA named Vice_v1.13.0.ipa, screenshots named Vice_v1.13.0_screenshots.zip. README and engine map updated (72 Swift files: 12 App, 41 Core, 19 Renderer).
-
-            All earlier milestones remain through M23: M22 update stepping, culling, LOD, pooling and city life props; M21 lighting, Marisol art and street materials; M20 crowd states and steering; M19 reflections and HUD; and every earlier feature.
-
-            Self-test: M1 to M23 checks including the M13.1 layout source-order check, M23 PBR/ACES/environment/snapshot/changelog checks and the 72 Swift file map.
-
-            Not checked without a real iPhone: on-device PBR material look, ACES exposure and bloom feel, golden-hour and night fog, environment reflections, SSAO contact quality, frame pacing and thermal behaviour, and every earlier on-device visual, touch, EDR and thermal check.
-
-            Install with Sideloadly or AltStore using your own Apple ID. The app is unsigned and must be re-signed every 7 days with a free Apple ID.
+          tag_name: v1.14.0
+          name: "Vice 1.14.0 (build 26, unsigned) — M24 update: 73 Swift files, 154 shots"
+          body_path: .github/release_body.md
           files: |
-            dist/Vice_v1.13.0.ipa
-            dist/Vice_v1.13.0_screenshots.zip
+            dist/Vice_v1.14.0.ipa
+            dist/Vice_v1.14.0_screenshots.zip
           make_latest: true
           fail_on_unmatched_files: true
