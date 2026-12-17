@@ -114,6 +114,18 @@ struct ReflectionUniforms {
     var params2: SIMD4<Float> = SIMD4<Float>(2.5, 0, 1.35, 0)
 }
 
+/// M23 PBR, environment and contact-shadow uniforms (64 bytes).
+struct M23Uniforms {
+    /// x = environment intensity, y = environment mip count, z = rotation, w = enabled.
+    var envParams: SIMD4<Float> = SIMD4<Float>(1.0, 6.0, 0.0, 1.0)
+    /// x = world atlas columns, y = world atlas rows, z = world atlas scale, w = character atlas columns.
+    var materialParams: SIMD4<Float> = SIMD4<Float>(4.0, 4.0, 0.35, 2.0)
+    /// x = road normal strength, y = sidewalk normal strength, z = props normal strength, w = character normal strength.
+    var pbrParams: SIMD4<Float> = SIMD4<Float>(0.55, 0.45, 0.70, 0.55)
+    /// x = contact shadow strength, y = radius, z = height, w = SSAO indirect strength.
+    var contactParams: SIMD4<Float> = SIMD4<Float>(0.55, 0.90, 0.12, 0.85)
+}
+
 /// Render passes that report CPU and GPU timings.
 enum PassKind: String, CaseIterable {
     case shadow = "shdw"

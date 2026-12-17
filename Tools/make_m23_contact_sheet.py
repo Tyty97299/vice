@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Builds a contact sheet from the M23 offscreen snapshots.
+
+Usage: python3 Tools/make_m23_contact_sheet.py <shots_dir> <out_png>
+"""
+import glob
+import os
+import sys
+
+try:
+    from PIL import Image, ImageDraw
+except Exception as exc:  # pragma: no cover
+    print("Pillow is required to build the M23 contact sheet:", exc)
+    sys.exit(1)
+
+
+def main():
+    if len(sys.argv) < 3:
+        print("usage: make_m23_contact_sheet.py <shots_dir> <out_png>")
+        sys.exit(2)
+    shots_dir, out_png = sys.argv[1], sys.argv[2]
+    files = sorted(glob.glob(os.path.join(shots_dir, "m23_*.png")))
+    if not files:
+        print("No m23_*.png files found in", shots_dir)
+        sys.exit(1)
+    cols = 12
+    rows = (len(files) + cols - 1) // cols
+    thumb_w, thumb_h = 320, 180
+    label_h = 18
+    sheet = Image.new("RGB", (cols * thumb_w, rows * (thumb_h + label_h)), (12, 12, 18))
+    draw = ImageDraw.Draw(sheet)
+    for index, path in enumerate(files):
+        try:
+            img = Image.open(path).convert("RGB").resize((thumb_w, thumb_h), Image.LANCZOS)
+        except Exception as exc:
+            print("Skipping unreadable", path, exc)
+            continue
+        x = (index % cols) * thumb_w
+        y = (index // cols) * (thumb_h + label_h)
+        sheet.paste(img, (x, y))
+        label = os.path.splitext(os.path.basename(path))[0]
+        draw.text((x + 4, y + thumb_h + 3), label[:44], fill=(220, 220, 230))
+    os.makedirs(os.path.dirname(os.path.abspath(out_png)), exist_ok=True)
+    sheet.save(out_png, "PNG", optimize=True)
+    print("M23 contact sheet: %d shots -> %s (%dx%d)" % (len(files), out_png, sheet.width, sheet.height))
+
+
+if __name__ == "__main__":
+    main()

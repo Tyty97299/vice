@@ -3,7 +3,9 @@
 **Working title:** Vice  
 **Platform:** iPhone, iOS 18.0 minimum, iPhone 15 Pro (A17 Pro) and newer as the reference device  
 **Stack:** Swift + Metal 3, on-device only, no server and no runtime network  
-**Status:** M1 "Renderer Quality" showcase (this pass). The full game is not built yet.
+**Status:** v1.13.0 (build 25), M23 full PBR, ACES and golden-hour polish. The M1–M23 milestones are implemented and checked by the headless self-test.
+
+**Changelog rule:** every CI run and every fix must add a dated line under the current version's `### CI run` section in `CHANGELOG.md`. `Tools/check_changelog.py` gates the workflow, and `M23ChangelogRules` validates the same requirements in the self-test. Backfill older releases as far as history allows; never delete a recorded CI run.
 
 ## 1. Vision
 

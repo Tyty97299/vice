@@ -8,16 +8,64 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.12.0 (build 24) — M22 Thermal and Performance Smarts and City Life
+## Status: v1.13.0 (build 25) — M23 Full PBR, ACES and Golden-Hour Polish
 
-Vice 1.12.0 is the current release. It builds on v1.11.0 (M21 lighting,
-Marisol art and street materials), v1.10.0 (M20 realistic pedestrians and
-crowd behavior), v1.9.0 (M19 Phase 1 engine, reflections and HUD), v1.8.0
-(M18 final review sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16
-animation and street life), v1.5.0 (M15 HUD, art polish and slower wanted),
-v1.4.0 (M14 look pass), v1.3.1 (launch crash hotfix, LayoutSafety) and
-v1.3.0 (M13 combat, firearms and consequences), and keeps every earlier
-feature.
+Vice 1.13.0 is the current release. It builds on v1.12.0 (M22 thermal and
+performance smarts and city life), v1.11.0 (M21 lighting, Marisol art and
+street materials), v1.10.0 (M20 realistic pedestrians and crowd behavior),
+v1.9.0 (M19 Phase 1 engine, reflections and HUD), v1.8.0 (M18 final review
+sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16 animation and
+street life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14
+look pass), v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13
+combat, firearms and consequences), and keeps every earlier feature.
+
+### M23 update
+
+- **Full PBR materials**: `M23Core.swift` adds `M23MaterialRules` and
+  `M23AssetCatalog`. ORM packing is AO in R, roughness in G and metallic in B.
+  A 16-cell world material atlas (stucco, painted and rough concrete, stone,
+  terrazzo, wood, painted and corrugated metal, roof tile, asphalt patch,
+  sand, palm bark, palm frond, fabric, leather, painted trim) covers world
+  surfaces; road, sidewalk, car paint and atlas surfaces get dedicated ORM
+  maps; props get normal and ORM maps; characters get a 4-cell skin/cloth/
+  hair/leather albedo, normal and ORM atlas.
+- **Original M23 source maps**: `Tools/generate_m23_assets.py` builds 21
+  original PNG maps (world albedo/normal/ORM at 2048 High/Ultra, 1024 Medium
+  and 512 Low; road, sidewalk, atlas, prop and character maps at 1024/512).
+  `Tools/cook_m23_assets.py` cooks ASTC 4x4 KTX/PVR in CI with source PNG
+  fallback. `Vice/M23Assets/manifest.json` and `provenance.json` record the
+  maps and originality rules. Total world texture bytes stay inside the
+  existing 24/40/64/80 MB Low/Medium/High/Ultra budgets.
+- **ACES, bloom, SSAO and fog**: `Shaders.metal` splits direct and indirect
+  light into separate HDR attachments. SSAO is multi-scale (24 samples High/
+  Ultra, 16 Medium, 12 Low) and darkens indirect light only. ACES Filmic tone
+  mapping replaces the stacked M21 curve, with a controlled grade and
+  highlight rolloff. Bloom threshold and intensity, height fog density and
+  colour, and a warm sun-scatter lobe follow the M23 lighting rules for day,
+  golden hour, night and rain.
+- **Runtime sky environment and split-sum IBL**: `M23Environment.swift`
+  captures the current sky into a mipmapped cubemap (128 High/Ultra, 64
+  Medium, 32 Low) before the scene pass. The mesh shader uses it for diffuse
+  irradiance and prefiltered specular IBL; glass, clearcoat and the reflection
+  kernels use the same cubemap instead of the old analytic gradient.
+- **Offscreen test pictures**: `Tools/M23Snapshots` renders 108 offscreen
+  Metal pictures (1280x720) covering 12 districts, 9 times of day including
+  golden hour, night and night rain, cars, crowds, shoreline, props and
+  collisions, storefronts and signs. `M23SnapshotCatalog` validates the
+  catalog in the self-test; CI builds a contact sheet and publishes
+  `Vice_v1.13.0_screenshots.zip`.
+- **Changelog and release**: `CHANGELOG.md` backfills v1.0.0 to v1.12.0 and
+  logs every v1.13.0 CI run and fix. `Tools/check_changelog.py` gates the
+  workflow. `M23Version` defines version 1.13.0 build 25; the workflow checks
+  Info.plist, packages `Vice_v1.13.0.ipa` and
+  `Vice_v1.13.0_screenshots.zip`, and publishes both under tag `v1.13.0`.
+- **Self-test and CI**: new M23 checks cover version and release rules,
+  `M23Uniforms` stride 64, ORM packing, sRGB/linear rules, atlas cells,
+  texture budgets, material routing, golden-hour and fog rules, ACES tone
+  mapping, AO on indirect light, split-sum BRDF, environment sizes, SSAO
+  samples, the 108-shot catalog, changelog validation, the asset manifest,
+  shader and renderer hooks, and the snapshot harness, plus every earlier
+  check (72 Swift files).
 
 ### M22 update
 
@@ -63,7 +111,7 @@ feature.
   hysteresis and vertex counts, the fixed-slot pool, prop placement counts,
   clear lanes, sea wall and furniture collision, parked-spot count and
   spacing, atlas cells, budgets, asset manifest and provenance, source hooks,
-  shader slot 12 and release metadata, plus every earlier check (69 Swift
+  shader slot 12 and release metadata, plus every earlier check (72 Swift
   files).
 
 ### M21 update
@@ -105,7 +153,7 @@ bounce, asset names, manifest and provenance, PNG headers, sRGB and mipmap
 rules, texture budgets, loader source hooks, shader and renderer wiring,
 vehicle clearcoat, wheel spin and steer, brake and headlight glow, street
 materials, project and workflow metadata and the README release names, plus
-every earlier check and the M13.1 layout source-order check (69 Swift files).
+every earlier check and the M13.1 layout source-order check (72 Swift files).
 
 ### M20 update (kept)
 
@@ -136,8 +184,8 @@ every earlier check and the M13.1 layout source-order check (69 Swift files).
 
 ### M19 update (kept)
 
-- **Engine map and hook locks**: `docs/ARCHITECTURE_MAP.md` maps all 69 Swift files,
-  23 shader functions, 9 passes, uniform strides, material flags and 29
+- **Engine map and hook locks**: `docs/ARCHITECTURE_MAP.md` maps all 72 Swift files,
+  25 shader functions, 9 passes, uniform strides, material flags and 29
   UIView classes. `M19Core.swift` locks six gameplay hooks (driving, enter and
   exit, on-foot, combat, minimap, wanted) with real Core rules.
 - **Masked quarter-res reflections**: the scene pass writes a second R8 mask

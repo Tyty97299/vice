@@ -1,0 +1,43 @@
+{
+  "version": "1.13.0",
+  "build": 25,
+  "generator": "Tools/generate_m23_assets.py",
+  "prompt": "Original Marisol PBR material maps: neutral world material atlas (stucco, concrete, stone, terrazzo, wood, painted and corrugated metal, roof tile, asphalt, sand, palm bark and frond, fabric, leather, trim), road and sidewalk ORM, car paint ORM, prop normal/ORM and character atlas. ORM packing is AO in R, roughness in G, metallic in B. No real brands, logos or characters.",
+  "originalNames": [
+    "Marisol",
+    "Marisol Beach",
+    "Marisol Cab Co.",
+    "Marisol Island"
+  ],
+  "forbiddenBrands": [
+    "Nike",
+    "Adidas",
+    "Coca-Cola",
+    "Pepsi",
+    "McDonald's",
+    "Starbucks",
+    "Ferrari",
+    "Lamborghini",
+    "Porsche",
+    "BMW",
+    "Mercedes",
+    "Apple",
+    "Samsung",
+    "Sony",
+    "Netflix",
+    "Disney",
+    "Miami Vice"
+  ],
+  "sourceInputs": [
+    "Vice/M21Assets/source/M21WorldAtlasHigh.png",
+    "Vice/M21Assets/source/M21AtlasNormalRough.png",
+    "Vice/M21Assets/source/M21RoadAlbedo.png",
+    "Vice/M21Assets/source/M21RoadNormalRough.png",
+    "Vice/M21Assets/source/M21SidewalkAlbedo.png",
+    "Vice/M21Assets/source/M21SidewalkNormalRough.png",
+    "Vice/M21Assets/source/M21CarPaintNormalRough.png",
+    "Vice/M22Assets/source/M22PropsAtlasHigh.png"
+  ],
+  "note": "Original procedural PBR maps generated for Vice. No external images, fonts, brands or characters. ORM packing is AO=R, roughness=G, metallic=B.",
+  "date": "2026-12-17"
+}

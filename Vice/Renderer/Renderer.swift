@@ -256,6 +256,9 @@ final class Renderer {
     private let detailTexture: MTLTexture
     private let m21Library: M21TextureLibrary
     private var m21Textures: M21TextureSet
+    private let m23Library: M23TextureLibrary
+    private var m23Textures: M23TextureSet
+    private var m23Environment: M23EnvironmentCapture
     private var m22PropsAtlasTexture: MTLTexture
     private var worldAtlasTexture: MTLTexture
     private let skinnedMeshes: [SkinnedPrototypeMesh?]
@@ -417,6 +420,7 @@ final class Renderer {
     private var lastRTLogTime: CFTimeInterval = 0.0
     private var sceneTexture: MTLTexture?
     private var sceneMaskTexture: MTLTexture?
+    private var indirectTexture: MTLTexture?
     private var depthTexture: MTLTexture?
     private var reflectionRawTexture: MTLTexture?
     private var reflectionBlurTexture: MTLTexture?
@@ -439,6 +443,7 @@ final class Renderer {
         let scene: MTLTexture
         let depth: MTLTexture
         let mask: MTLTexture
+        let indirect: MTLTexture
         let reflectionRaw: MTLTexture
         let reflectionBlur: MTLTexture
         let ssaoRaw: MTLTexture
@@ -490,6 +495,13 @@ final class Renderer {
             quality: initialSettings.quality,
             assetFolder: "M22Assets"
         )
+        // M23: full PBR maps (albedo, normal, ORM) and runtime sky capture.
+        let m23Library = M23TextureLibrary(device: device)
+        self.m23Library = m23Library
+        self.m23Textures = m23Library.loadSet(quality: initialSettings.quality)
+        self.m23Environment = try M23EnvironmentCapture(
+            device: device, library: library, quality: initialSettings.quality
+        )
         // M19: cache the M15 atlas for every tier at init so a quality switch
         // swaps a texture instead of decoding the PNG again.
         var atlasCache: [GraphicsQuality: MTLTexture] = [:]
@@ -508,19 +520,22 @@ final class Renderer {
             device: device, library: library, label: "Sky",
             vertexFunction: "skyVertex", fragmentFunction: "skyFragment",
             colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
-            maskPixelFormat: Renderer.sceneMaskPixelFormat
+            maskPixelFormat: Renderer.sceneMaskPixelFormat,
+            indirectPixelFormat: Renderer.scenePixelFormat
         )
         let meshPipeline = try Renderer.makeRenderPipeline(
             device: device, library: library, label: "City Instanced PBR",
             vertexFunction: "cityVertex", fragmentFunction: "meshFragment",
             colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
-            maskPixelFormat: Renderer.sceneMaskPixelFormat
+            maskPixelFormat: Renderer.sceneMaskPixelFormat,
+            indirectPixelFormat: Renderer.scenePixelFormat
         )
         let skinnedMeshPipeline = try Renderer.makeRenderPipeline(
             device: device, library: library, label: "Skinned Character PBR",
             vertexFunction: "skinnedVertex", fragmentFunction: "meshFragment",
             colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
-            maskPixelFormat: Renderer.sceneMaskPixelFormat
+            maskPixelFormat: Renderer.sceneMaskPixelFormat,
+            indirectPixelFormat: Renderer.scenePixelFormat
         )
         let skinnedShadow = try Renderer.makeDepthOnlyPipeline(
             device: device, library: library, label: "Skinned Character Shadow",
@@ -530,13 +545,15 @@ final class Renderer {
             device: device, library: library, label: "Tyre Spray",
             vertexFunction: "cityVertex", fragmentFunction: "sprayFragment",
             colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
-            blending: true, maskPixelFormat: Renderer.sceneMaskPixelFormat
+            blending: true, maskPixelFormat: Renderer.sceneMaskPixelFormat,
+            indirectPixelFormat: Renderer.scenePixelFormat
         )
         let rainPipeline = try Renderer.makeRenderPipeline(
             device: device, library: library, label: "Rain",
             vertexFunction: "rainVertex", fragmentFunction: "rainFragment",
             colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
-            blending: true, maskPixelFormat: Renderer.sceneMaskPixelFormat
+            blending: true, maskPixelFormat: Renderer.sceneMaskPixelFormat,
+            indirectPixelFormat: Renderer.scenePixelFormat
         )
         // M19: precompile both tone-map variants at init. Switching SDR/EDR
         // only swaps the pipeline, so the graphics menu never stalls.
@@ -918,7 +935,8 @@ final class Renderer {
         colorPixelFormat: MTLPixelFormat,
         depthPixelFormat: MTLPixelFormat?,
         blending: Bool = false,
-        maskPixelFormat: MTLPixelFormat? = nil
+        maskPixelFormat: MTLPixelFormat? = nil,
+        indirectPixelFormat: MTLPixelFormat? = nil
     ) throws -> MTLRenderPipelineState {
         guard let vertex = library.makeFunction(name: vertexFunction) else {
             throw RendererError.functionMissing(vertexFunction)
@@ -933,6 +951,9 @@ final class Renderer {
         descriptor.colorAttachments[0].pixelFormat = colorPixelFormat
         if let maskPixelFormat = maskPixelFormat {
             descriptor.colorAttachments[1].pixelFormat = maskPixelFormat
+        }
+        if let indirectPixelFormat = indirectPixelFormat {
+            descriptor.colorAttachments[2].pixelFormat = indirectPixelFormat
         }
         if blending {
             // Additive RGB for rain streaks; keep the destination alpha so the
@@ -953,6 +974,16 @@ final class Renderer {
                 descriptor.colorAttachments[1].destinationRGBBlendFactor = .one
                 descriptor.colorAttachments[1].sourceAlphaBlendFactor = .zero
                 descriptor.colorAttachments[1].destinationAlphaBlendFactor = .one
+            }
+            if indirectPixelFormat != nil {
+                // M23: rain and spray never overwrite the indirect light buffer.
+                descriptor.colorAttachments[2].isBlendingEnabled = true
+                descriptor.colorAttachments[2].rgbBlendOperation = .add
+                descriptor.colorAttachments[2].alphaBlendOperation = .add
+                descriptor.colorAttachments[2].sourceRGBBlendFactor = .zero
+                descriptor.colorAttachments[2].destinationRGBBlendFactor = .one
+                descriptor.colorAttachments[2].sourceAlphaBlendFactor = .zero
+                descriptor.colorAttachments[2].destinationAlphaBlendFactor = .one
             }
         }
         if let depthPixelFormat = depthPixelFormat {
@@ -1122,6 +1153,9 @@ final class Renderer {
                 quality: clamped.quality,
                 assetFolder: "M22Assets"
             )
+            // M23: swap the PBR maps and rebuild the sky cubemap for the tier.
+            m23Textures = m23Library.loadSet(quality: clamped.quality)
+            m23Environment.updateQuality(clamped.quality)
             cascadeResolutions = Array(clamped.quality.shadowResolutions.prefix(clamped.quality.shadowCascadeCount))
             targetsDirty = true
         }
@@ -1171,6 +1205,7 @@ final class Renderer {
         shadowTextureCache = shadowTextureCache.filter { $0.key == activeQuality }
         atlasTextureCache = atlasTextureCache.filter { $0.key == activeQuality }
         m21Library.dropCache()
+        m23Library.dropCache()
         targetCacheWarmed = true
     }
 
@@ -4719,6 +4754,7 @@ final class Renderer {
 
         guard let sceneTexture = sceneTexture,
               let sceneMaskTexture = sceneMaskTexture,
+              let indirectTexture = indirectTexture,
               let depthTexture = depthTexture,
               let reflectionRawTexture = reflectionRawTexture,
               let reflectionBlurTexture = reflectionBlurTexture,
@@ -5301,6 +5337,13 @@ final class Renderer {
         let groundAmbLit: SIMD3<Float>
         let fogLit: SIMD3<Float>
         let fogDensity: Float
+        let m23Light = M23LightingRules.lighting(
+            timeOfDay: timeOfDay,
+            nightFactor: nightFactor,
+            sunElevation: m17SunElevation,
+            rain: ws.rainIntensity,
+            quality: settings.quality
+        )
         if let def = interiorWorld.activeDefinition {
             // M12: each room lights itself from its own ceiling lamp colour.
             keyLit = def.lightColor * def.lightStrength
@@ -5314,8 +5357,10 @@ final class Renderer {
             rimLit = sky.rimColor * dim
             skyAmbLit = sky.skyAmbient * (1.0 - 0.26 * overcast) + SIMD3<Float>(0.08, 0.10, 0.16) * flash
             groundAmbLit = sky.groundAmbient * (1.0 - 0.20 * overcast)
-            fogLit = sky.fogColor + (fogOvercast - sky.fogColor) * (overcast * 0.65)
-            fogDensity = sky.fogDensity * (1.0 + ws.fogBoost * 1.25) * m17Sky.hazeScale
+            // M23 golden-hour and night fog: warm low-sun haze, cool night
+            // mist, thicker in rain, with a small overcast tint.
+            fogLit = mix(m23Light.fogColor, fogOvercast, overcast * 0.22)
+            fogDensity = m23Light.fogDensity * (1.0 + ws.fogBoost * 0.45) * m17Sky.hazeScale
         }
 
         let m14SunElevation = m17SunElevation
@@ -5368,7 +5413,7 @@ final class Renderer {
             sky.fogHeightFalloff,
             settings.quality.tier == .high ? m14Grade.reflectionBoost : 0.0,
             Float(settings.debugView.rawValue),
-            0.9
+            M23LightingRules.ssaoIndirectStrength
         )
         let m15MiddleTint = SIMD3<Float>(repeating: 1.0) + (m15Tint.horizonTint - SIMD3<Float>(repeating: 1.0)) * 0.35
         frameUniforms.skyHorizonColor = SIMD4<Float>(sky.horizonColor * m15Tint.horizonTint, 1.0)
@@ -5388,7 +5433,7 @@ final class Renderer {
         )
         frameUniforms.bloomParams = SIMD4<Float>(
             sky.bloomIntensity * m15Tint.bloomBoost * bloomScale * m21Light.bloomScale,
-            settings.bloomThreshold,
+            m23Light.bloomThreshold,
             m14Grade.warmth,
             m14Grade.filmic
         )
@@ -5428,6 +5473,34 @@ final class Renderer {
         )
 
         let uniformStride = MemoryLayout<FrameUniforms>.stride
+        var m23Uniforms = M23Uniforms()
+        m23Uniforms.envParams = SIMD4<Float>(
+            m23Light.environmentIntensity,
+            Float(m23Environment.mipCount),
+            M23LightingRules.environmentRotation,
+            1.0
+        )
+        m23Uniforms.materialParams = SIMD4<Float>(
+            Float(M23MaterialRules.worldAtlasColumns),
+            Float(M23MaterialRules.worldAtlasRows),
+            M23MaterialRules.worldAtlasScale,
+            Float(M23MaterialRules.characterAtlasColumns)
+        )
+        m23Uniforms.pbrParams = SIMD4<Float>(
+            M23MaterialRules.roadNormalStrength,
+            M23MaterialRules.sidewalkNormalStrength,
+            M23MaterialRules.propsNormalStrength,
+            M23MaterialRules.characterNormalStrength
+        )
+        m23Uniforms.contactParams = SIMD4<Float>(
+            m23Light.contactShadowStrength,
+            M23LightingRules.contactShadowRadius,
+            M23LightingRules.contactShadowHeight,
+            M23LightingRules.ssaoIndirectStrength
+        )
+        // M23: capture the current sky before the scene pass so IBL and
+        // reflections sample this frame's golden-hour or night environment.
+        m23Environment.capture(commandBuffer: commandBuffer, frameUniforms: &frameUniforms)
         var cpuTimes: [PassKind: Double] = [:]
 
         // 1. Shadow cascades.
@@ -5517,6 +5590,10 @@ final class Renderer {
         scenePass.colorAttachments[1].loadAction = .clear
         scenePass.colorAttachments[1].storeAction = .store
         scenePass.colorAttachments[1].clearColor = MTLClearColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0)
+        scenePass.colorAttachments[2].texture = indirectTexture
+        scenePass.colorAttachments[2].loadAction = .clear
+        scenePass.colorAttachments[2].storeAction = .store
+        scenePass.colorAttachments[2].clearColor = MTLClearColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1.0)
         scenePass.depthAttachment.texture = depthTexture
         scenePass.depthAttachment.loadAction = .clear
         scenePass.depthAttachment.storeAction = .store
@@ -5548,6 +5625,7 @@ final class Renderer {
         sceneEncoder.setRenderPipelineState(cityPipeline)
         sceneEncoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 2)
         sceneEncoder.setFragmentBytes(&frameUniforms, length: uniformStride, index: 0)
+        sceneEncoder.setFragmentBytes(&m23Uniforms, length: MemoryLayout<M23Uniforms>.stride, index: 1)
         let fallbackShadow = shadowTextures[cascadeCount - 1]
         for index in 0..<Renderer.maxCascades {
             let texture = index < cascadeCount ? shadowTextures[index] : fallbackShadow
@@ -5565,6 +5643,20 @@ final class Renderer {
         sceneEncoder.setFragmentTexture(m21Textures.carPaintNormalRough, index: 11)
         // M22 original city life prop atlas.
         sceneEncoder.setFragmentTexture(m22PropsAtlasTexture, index: 12)
+        // M23 environment cubemap and full PBR maps (26 fragment textures total).
+        sceneEncoder.setFragmentTexture(m23Environment.cubemap, index: 13)
+        sceneEncoder.setFragmentTexture(m23Textures.worldAlbedo, index: 14)
+        sceneEncoder.setFragmentTexture(m23Textures.worldNormal, index: 15)
+        sceneEncoder.setFragmentTexture(m23Textures.worldORM, index: 16)
+        sceneEncoder.setFragmentTexture(m23Textures.roadORM, index: 17)
+        sceneEncoder.setFragmentTexture(m23Textures.sidewalkORM, index: 18)
+        sceneEncoder.setFragmentTexture(m23Textures.carPaintORM, index: 19)
+        sceneEncoder.setFragmentTexture(m23Textures.propsNormal, index: 20)
+        sceneEncoder.setFragmentTexture(m23Textures.propsORM, index: 21)
+        sceneEncoder.setFragmentTexture(m23Textures.characterAlbedo, index: 22)
+        sceneEncoder.setFragmentTexture(m23Textures.characterNormal, index: 23)
+        sceneEncoder.setFragmentTexture(m23Textures.characterORM, index: 24)
+        sceneEncoder.setFragmentTexture(m23Textures.atlasORM, index: 25)
         for draw in instanceDrawsBuffer {
             guard draw.prototype >= 0, draw.prototype < prototypeMeshes.count,
                   let mesh = prototypeMeshes[draw.prototype] else { continue }
@@ -5673,6 +5765,8 @@ final class Renderer {
                 blur: reflectionBlurTexture,
                 reflectionUniforms: &reflectionUniforms,
                 frameUniforms: &frameUniforms,
+                m23Environment: m23Environment.cubemap,
+                m23Uniforms: &m23Uniforms,
                 uniformStride: uniformStride
             )
             pipelinesWarmed = true
@@ -5708,6 +5802,7 @@ final class Renderer {
         traceEncoder.setTexture(depthTexture, index: 1)
         traceEncoder.setTexture(reflectionRawTexture, index: 2)
         traceEncoder.setTexture(sceneMaskTexture, index: 3)
+        traceEncoder.setTexture(m23Environment.cubemap, index: 4)
         traceEncoder.setBytes(&reflectionUniforms, length: MemoryLayout<ReflectionUniforms>.stride, index: 0)
         if usesRT,
            let rtPipeline = reflectionRTPipeline,
@@ -5722,15 +5817,18 @@ final class Renderer {
             traceEncoder.setBuffer(proxyIndexBuffer, offset: 0, index: 3)
             traceEncoder.setBytes(&frameUniforms, length: uniformStride, index: 4)
             traceEncoder.setBuffer(counterBuffer, offset: 0, index: 5)
+            traceEncoder.setBytes(&m23Uniforms, length: MemoryLayout<M23Uniforms>.stride, index: 6)
         } else if reflectionBackend == .cubemap {
             traceEncoder.label = "Reflections Cubemap"
             traceEncoder.setComputePipelineState(reflectionCubemapPipeline)
             traceEncoder.setBytes(&frameUniforms, length: uniformStride, index: 1)
+            traceEncoder.setBytes(&m23Uniforms, length: MemoryLayout<M23Uniforms>.stride, index: 2)
         } else {
             // Medium, or High/Ultra without a ready ray-tracing setup.
             traceEncoder.label = "Reflections SSR"
             traceEncoder.setComputePipelineState(reflectionSSRPipeline)
             traceEncoder.setBytes(&frameUniforms, length: uniformStride, index: 1)
+            traceEncoder.setBytes(&m23Uniforms, length: MemoryLayout<M23Uniforms>.stride, index: 2)
             reflectionBackend = .screenSpace
         }
         traceEncoder.dispatchThreadgroups(
@@ -5783,7 +5881,10 @@ final class Renderer {
         ssaoUniforms.projection = projectionMatrix
         ssaoUniforms.invProjection = invProjection
         ssaoUniforms.params0 = SIMD4<Float>(
-            settings.ssaoRadius, 0.025, settings.ssaoIntensity, Float(settings.quality.ssaoSamples)
+            M23LightingRules.ssaoRadius,
+            M23LightingRules.ssaoBias,
+            max(settings.ssaoIntensity, M23LightingRules.ssaoIntensity),
+            Float(M23LightingRules.ssaoSamples(for: settings.quality))
         )
         ssaoUniforms.params1 = SIMD4<Float>(
             Float(renderWidth), Float(renderHeight), Float(halfWidth), Float(halfHeight)
@@ -5954,6 +6055,7 @@ final class Renderer {
         presentEncoder.setFragmentTexture(reflectionBlurTexture, index: 4)
         presentEncoder.setFragmentTexture(depthTexture, index: 5)
         presentEncoder.setFragmentTexture(sceneMaskTexture, index: 6)
+        presentEncoder.setFragmentTexture(indirectTexture, index: 7)
         presentEncoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         presentEncoder.endEncoding()
         cpuTimes[.toneMap] = (CACurrentMediaTime() - toneCPUStart) * 1000.0
@@ -6074,6 +6176,8 @@ final class Renderer {
         blur: MTLTexture,
         reflectionUniforms: inout ReflectionUniforms,
         frameUniforms: inout FrameUniforms,
+        m23Environment: MTLTexture,
+        m23Uniforms: inout M23Uniforms,
         uniformStride: Int
     ) {
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { return }
@@ -6094,6 +6198,8 @@ final class Renderer {
         encoder.setTexture(mask, index: 3)
         encoder.setBytes(&reflectionUniforms, length: reflectionStride, index: 0)
         encoder.setBytes(&frameUniforms, length: uniformStride, index: 1)
+        encoder.setTexture(m23Environment, index: 4)
+        encoder.setBytes(&m23Uniforms, length: MemoryLayout<M23Uniforms>.stride, index: 2)
         encoder.dispatchThreadgroups(groups, threadsPerThreadgroup: threads)
 
         // Cubemap variant (Low fallback).
@@ -6104,6 +6210,8 @@ final class Renderer {
         encoder.setTexture(mask, index: 3)
         encoder.setBytes(&reflectionUniforms, length: reflectionStride, index: 0)
         encoder.setBytes(&frameUniforms, length: uniformStride, index: 1)
+        encoder.setTexture(m23Environment, index: 4)
+        encoder.setBytes(&m23Uniforms, length: MemoryLayout<M23Uniforms>.stride, index: 2)
         encoder.dispatchThreadgroups(groups, threadsPerThreadgroup: threads)
 
         // Ray-traced variant when the device has it.
@@ -6123,6 +6231,8 @@ final class Renderer {
             encoder.setBuffer(proxyIndexBuffer, offset: 0, index: 3)
             encoder.setBytes(&frameUniforms, length: uniformStride, index: 4)
             encoder.setBuffer(counterBuffer, offset: 0, index: 5)
+            encoder.setTexture(m23Environment, index: 4)
+            encoder.setBytes(&m23Uniforms, length: MemoryLayout<M23Uniforms>.stride, index: 6)
             encoder.dispatchThreadgroups(groups, threadsPerThreadgroup: threads)
         }
 
@@ -6158,6 +6268,12 @@ final class Renderer {
         maskDescriptor.usage = [.renderTarget, .shaderRead]
         maskDescriptor.storageMode = .private
 
+        let indirectDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: Renderer.scenePixelFormat, width: width, height: height, mipmapped: false
+        )
+        indirectDescriptor.usage = [.renderTarget, .shaderRead]
+        indirectDescriptor.storageMode = .private
+
         let depthDescriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: Renderer.depthPixelFormat, width: width, height: height, mipmapped: false
         )
@@ -6185,6 +6301,7 @@ final class Renderer {
 
         guard let newScene = device.makeTexture(descriptor: colorDescriptor),
               let newMask = device.makeTexture(descriptor: maskDescriptor),
+              let newIndirect = device.makeTexture(descriptor: indirectDescriptor),
               let newDepth = device.makeTexture(descriptor: depthDescriptor),
               let newRawAO = device.makeTexture(descriptor: aoDescriptor),
               let newBlurAO = device.makeTexture(descriptor: aoDescriptor),
@@ -6193,8 +6310,9 @@ final class Renderer {
             logger.error("Could not allocate scene, mask, depth, AO, or reflection targets at \(width)x\(height).")
             return nil
         }
-        newScene.label = "Scene HDR RGBA16F"
+        newScene.label = "Scene Direct HDR RGBA16F"
         newMask.label = "Scene Reflection Mask R8"
+        newIndirect.label = "Scene Indirect HDR RGBA16F"
         newDepth.label = "Scene Depth32F"
         newRawAO.label = "SSAO Raw Half-Res"
         newBlurAO.label = "SSAO Blurred Half-Res"
@@ -6236,6 +6354,7 @@ final class Renderer {
             scene: newScene,
             depth: newDepth,
             mask: newMask,
+            indirect: newIndirect,
             reflectionRaw: newRawReflection,
             reflectionBlur: newBlurReflection,
             ssaoRaw: newRawAO,
@@ -6250,6 +6369,7 @@ final class Renderer {
         sceneTexture = set.scene
         depthTexture = set.depth
         sceneMaskTexture = set.mask
+        indirectTexture = set.indirect
         reflectionRawTexture = set.reflectionRaw
         reflectionBlurTexture = set.reflectionBlur
         ssaoRawTexture = set.ssaoRaw
@@ -6288,7 +6408,7 @@ final class Renderer {
         if !targetsDirty,
            width == targetWidth, height == targetHeight,
            key == activeTargetKey,
-           sceneTexture != nil, sceneMaskTexture != nil, depthTexture != nil,
+           sceneTexture != nil, sceneMaskTexture != nil, indirectTexture != nil, depthTexture != nil,
            reflectionRawTexture != nil, reflectionBlurTexture != nil,
            ssaoRawTexture != nil, ssaoBlurTexture != nil, bloomResultTexture != nil {
             return true

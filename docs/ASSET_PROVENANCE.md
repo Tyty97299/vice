@@ -73,3 +73,11 @@ Generator: Freebuff generate_image (original art) + Tools/generate_m21_assets.py
 ## M22 city life prop atlas (v1.12.0, build 24)
 
 - **M22PropsAtlasHigh.png / M22PropsAtlasLow.png**: original procedural Pillow art built by `Tools/generate_m22_assets.py`, 1024x1024 for High/Ultra and 512x512 for Low/Medium, 4x2 cells: palm bark, palm frond, bench wood, bin metal, bollard reflective stripe, lamp metal, shore foam and a MARISOL BEACH lifeguard sign. Manifest: `Vice/M22Assets/manifest.json`; ledger: `Vice/M22Assets/provenance.json`. GPU format: ASTC 4x4 with mipmaps, sRGB, cooked by `Tools/cook_m22_assets.py` with source PNG fallback. All names are original Marisol names; no real brands, logos or copyrighted characters are used.
+
+## M23 PBR source maps (v1.13.0, build 25)
+
+- **Generator**: `Tools/generate_m23_assets.py` builds 21 original PNG maps with Pillow from procedural patterns and the committed M21/M22 source art. No external images, fonts, brands or characters are used. `Tools/cook_m23_assets.py` cooks ASTC 4x4 KTX/PVR in CI with source PNG fallback. Manifest: `Vice/M23Assets/manifest.json`; ledger: `Vice/M23Assets/provenance.json`.
+- **ORM packing**: AO in R, roughness in G, metallic in B. Albedo maps are sRGB; normal and ORM maps are linear. Every map uses mipmaps.
+- **World atlas**: `M23WorldAlbedoHigh` (2048), `M23WorldAlbedoMedium` (1024), `M23WorldAlbedoLow` (512), `M23WorldNormal`/`M23WorldORM` (2048, High/Ultra/Medium) and `M23WorldNormalLow`/`M23WorldORMLow` (512). 4x4 cells: stucco, painted concrete, rough concrete, stone, terrazzo, wood, painted metal, corrugated metal, roof tile, asphalt patch, sand, palm bark, palm frond, fabric, leather, painted trim.
+- **Dedicated maps**: `M23RoadORM`, `M23SidewalkORM`, `M23AtlasORM`, `M23PropsNormal`, `M23PropsORM` (1024 High/Ultra/Medium, 512 Low), `M23CarPaintORM` (512), `M23CharacterAlbedo`, `M23CharacterNormal`, `M23CharacterORM` (512, 2x2 skin/cloth/hair/leather cells).
+- **Originality**: all names are original Marisol names; no real brands, logos, copyrighted characters or external art are used.

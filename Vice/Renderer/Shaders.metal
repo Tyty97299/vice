@@ -87,6 +87,14 @@ struct ReflectionUniforms {
     float4 params2; // denoise sigma, debug view, reflection strength, unused
 };
 
+// M23 PBR, environment and contact-shadow uniforms (64 bytes).
+struct M23Uniforms {
+    float4 envParams;      // x intensity, y mip count, z rotation, w enabled
+    float4 materialParams; // x world cols, y world rows, z world scale, w character cols
+    float4 pbrParams;      // x road normal, y sidewalk normal, z props normal, w character normal
+    float4 contactParams;  // x contact strength, y radius, z height, w SSAO indirect strength
+};
+
 // Keep in lockstep with MeshVertex in ProceduralMesh.swift (80 bytes).
 struct MeshVertex {
     float3 position;
@@ -126,6 +134,7 @@ struct MeshOut {
 struct SceneOut {
     float4 color [[color(0)]];
     float4 mask [[color(1)]];
+    float4 indirect [[color(2)]];
 };
 
 struct ShadowOut {
@@ -367,6 +376,7 @@ fragment SceneOut skyFragment(FullScreenOut in [[stage_in]],
     // Shadow debug view uses a flat dark backdrop so cascade colours read clearly.
     if (debugView > 0.5 && debugView < 1.5) {
         out.color = float4(0.012, 0.014, 0.022, 0.0);
+        out.indirect = float4(0.0);
         return out;
     }
 
@@ -376,9 +386,47 @@ fragment SceneOut skyFragment(FullScreenOut in [[stage_in]],
                            + frame.cameraRight.xyz * (in.ndc.x * aspect * tanHalfFov)
                            + frame.cameraUp.xyz * (in.ndc.y * tanHalfFov));
     float3 color = evaluateSky(dir, frame.misc.x, frame);
-    // Alpha 0 = not reflective (no puddles on the sky).
-    out.color = float4(color, 0.0);
+    // M23: sky is indirect light, so SSAO never darkens it.
+    out.color = float4(0.0, 0.0, 0.0, 0.0);
+    out.indirect = float4(color, 1.0);
     return out;
+}
+
+// M23 runtime sky capture: renders the current sky into the six cubemap faces.
+vertex FullScreenOut envCaptureVertex(uint vertexID [[vertex_id]]) {
+    FullScreenOut out;
+    out.ndc = fullScreenNDC(vertexID);
+    out.position = float4(out.ndc, 0.0, 1.0);
+    return out;
+}
+
+fragment float4 envCaptureFragment(FullScreenOut in [[stage_in]],
+                                   constant FrameUniforms &frame [[buffer(0)]],
+                                   constant uint &face [[buffer(1)]]) {
+    float u = in.ndc.x;
+    float v = in.ndc.y;
+    float3 dir;
+    if (face == 0u) {
+        dir = float3(1.0, -v, -u);
+    } else if (face == 1u) {
+        dir = float3(-1.0, -v, u);
+    } else if (face == 2u) {
+        dir = float3(u, 1.0, v);
+    } else if (face == 3u) {
+        dir = float3(u, -1.0, -v);
+    } else if (face == 4u) {
+        dir = float3(u, -v, 1.0);
+    } else {
+        dir = float3(-u, -v, -1.0);
+    }
+    dir = normalize(dir);
+    float3 color = evaluateSky(dir, frame.misc.x, frame);
+    if (dir.y < 0.0) {
+        float ground = smoothstep(0.0, -0.25, dir.y);
+        float3 groundCol = mix(frame.skyHorizonColor.rgb * 0.55, frame.groundAmbient.rgb * 1.6, ground);
+        color = mix(color, groundCol, ground);
+    }
+    return float4(max(color, float3(0.0)), 1.0);
 }
 
 // MARK: - Geometry
@@ -678,8 +726,43 @@ static float3 evaluateDirectLight(float3 normal,
     return (diffuse + specular) * radiance * NdotL;
 }
 
+// M23 split-sum environment BRDF approximation (Karis mobile fit).
+static float2 m23EnvBRDF(float3 f0, float roughness, float nDotV) {
+    float r = saturate(roughness);
+    float v = saturate(nDotV);
+    float4 c0 = float4(-1.0, -0.0275, -0.572, 0.022);
+    float4 c1 = float4(1.0, 0.0425, 1.04, -0.04);
+    float4 r0 = c0 * r + c1;
+    float a004 = min(r0.x * r0.x, exp2(-9.28 * v)) * r0.x + r0.y;
+    float a = -1.04 * a004 + r0.z;
+    float b = 1.04 * a004 + r0.w;
+    return float2(a, b);
+}
+
+struct M23Frame {
+    float3 t;
+    float3 b;
+};
+
+static M23Frame m23CotangentFrame(float3 normal, float3 worldPos, float2 uv) {
+    float3 dp1 = dfdx(worldPos);
+    float3 dp2 = dfdy(worldPos);
+    float2 duv1 = dfdx(uv);
+    float2 duv2 = dfdy(uv);
+    float3 dp2perp = cross(dp2, normal);
+    float3 dp1perp = cross(normal, dp1);
+    float3 t = dp2perp * duv1.x + dp1perp * duv2.x;
+    float3 b = dp2perp * duv1.y + dp1perp * duv2.y;
+    float invmax = rsqrt(max(dot(t, t), dot(b, b)) + 1.0e-8);
+    M23Frame f;
+    f.t = t * invmax;
+    f.b = b * invmax;
+    return f;
+}
+
 fragment SceneOut meshFragment(MeshOut in [[stage_in]],
                                constant FrameUniforms &frame [[buffer(0)]],
+                               constant M23Uniforms &m23 [[buffer(1)]],
                              depth2d<float, access::sample> shadow0 [[texture(0)]],
                              depth2d<float, access::sample> shadow1 [[texture(1)]],
                              depth2d<float, access::sample> shadow2 [[texture(2)]],
@@ -692,7 +775,20 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
                              texture2d<float, access::sample> m21AtlasNormalRough [[texture(9)]],
                              texture2d<float, access::sample> m21AtlasEmissive [[texture(10)]],
                              texture2d<float, access::sample> m21CarPaintNormalRough [[texture(11)]],
-                             texture2d<float, access::sample> m22PropsAtlas [[texture(12)]]) {
+                             texture2d<float, access::sample> m22PropsAtlas [[texture(12)]],
+                             texturecube<float, access::sample> m23Environment [[texture(13)]],
+                             texture2d<float, access::sample> m23WorldAlbedo [[texture(14)]],
+                             texture2d<float, access::sample> m23WorldNormal [[texture(15)]],
+                             texture2d<float, access::sample> m23WorldORM [[texture(16)]],
+                             texture2d<float, access::sample> m23RoadORM [[texture(17)]],
+                             texture2d<float, access::sample> m23SidewalkORM [[texture(18)]],
+                             texture2d<float, access::sample> m23CarPaintORM [[texture(19)]],
+                             texture2d<float, access::sample> m23PropsNormal [[texture(20)]],
+                             texture2d<float, access::sample> m23PropsORM [[texture(21)]],
+                             texture2d<float, access::sample> m23CharacterAlbedo [[texture(22)]],
+                             texture2d<float, access::sample> m23CharacterNormal [[texture(23)]],
+                             texture2d<float, access::sample> m23CharacterORM [[texture(24)]],
+                             texture2d<float, access::sample> m23AtlasORM [[texture(25)]]) {
     float3 normal = normalize(in.worldNormal);
     float3 toCamera = frame.cameraPosition.xyz - in.worldPosition;
     float3 viewDir = toCamera / max(length(toCamera), 1.0e-5);
@@ -727,6 +823,11 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float detailDirt = detail.a;
     float glassAmount = 0.0;
     float clearcoat = 0.0;
+    float ao = 1.0;
+    float roadRough = 0.68;
+    constexpr sampler m23RepeatSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat);
+    constexpr sampler m23ClampSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
+    constexpr sampler m23EnvSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
     bool detailAllowed = !(materialFlag > 2.5 && materialFlag < 4.5)
         && !(materialFlag > 7.5 && materialFlag < 8.5)
         && !(materialFlag > 8.5 && materialFlag < 9.5)
@@ -753,10 +854,13 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float3 roadAlbedo = m21RoadAlbedo.sample(m21RoadSampler, roadUV).rgb;
             float4 roadNR = m21RoadNormalRough.sample(m21RoadSampler, roadUV);
             float3 roadN = roadNR.xyz * 2.0 - 1.0;
+            float3 roadORM = m23RoadORM.sample(m21RoadSampler, roadUV).rgb;
+            roadRough = clamp(roadORM.g, 0.05, 1.0);
+            ao = roadORM.r;
             baseColor = mix(baseColor, roadAlbedo * 1.35, 0.72);
             baseColor *= 0.90 + 0.20 * roadNR.a;
-            normal = normalize(normal + float3(roadN.x, 0.0, roadN.y) * 0.38);
-            roughness = clamp(mix(roughness, roadNR.b, 0.55), 0.05, 1.0);
+            normal = normalize(normal + float3(roadN.x, 0.0, roadN.y) * m23.pbrParams.x);
+            roughness = clamp(mix(roughness, roadRough, 0.85), 0.05, 1.0);
         }
         float baseMask = isWater ? 1.0 : puddleMask(in.worldPosition.xz);
         float puddle = isWater ? 1.0 : saturate(baseMask * smoothstep(0.08, 0.72, weatherWet) + weatherWet * 0.10);
@@ -767,8 +871,8 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
                            + float3(ripple.x, 0.0, ripple.y));
 
         wetness = isWater ? 1.0 : saturate(puddle + weatherWet * 0.16) * postReflect;
-        metallic = 0.0;
-        roughness = isWater ? 0.035 : clamp(mix(0.68, 0.035, puddle) + (detailRough - 0.5) * 0.22 * (1.0 - puddle), 0.03, 1.0);
+        metallic = isWater ? 0.0 : 0.0;
+        roughness = isWater ? 0.035 : clamp(mix(roadRough, 0.035, puddle) + (detailRough - 0.5) * 0.22 * (1.0 - puddle), 0.03, 1.0);
         if (isWater) {
             float shore = saturate((in.worldPosition.z + 652.0) / 100.0);
             baseColor = mix(float3(0.010, 0.040, 0.070), float3(0.020, 0.075, 0.105), shore);
@@ -824,6 +928,41 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         NdotVClamped = max(NdotV, 1.0e-4);
     }
 
+    // M23 character PBR atlas: skin, cloth, hair and leather cells with
+    // triplanar albedo, normal and ORM maps.
+    if (materialFlag > 12.5 && materialFlag < 16.5) {
+        int cell = min(max(int(floor(materialFlag + 0.5)) - 13, 0), 3);
+        float2 cellOrigin = float2(float(cell % 2), float(cell / 2)) * 0.5;
+        float3 an = abs(normal);
+        float2 cuv;
+        float3 T;
+        float3 B;
+        if (an.y >= an.x && an.y >= an.z) {
+            cuv = in.worldPosition.xz;
+            T = float3(1.0, 0.0, 0.0);
+            B = float3(0.0, 0.0, 1.0);
+        } else if (an.x >= an.z) {
+            cuv = in.worldPosition.zy;
+            T = float3(0.0, 0.0, 1.0);
+            B = float3(0.0, 1.0, 0.0);
+        } else {
+            cuv = in.worldPosition.xy;
+            T = float3(1.0, 0.0, 0.0);
+            B = float3(0.0, 1.0, 0.0);
+        }
+        float2 cuv2 = fract(cuv * 0.55) * 0.5 + cellOrigin;
+        float3 cAlb = m23CharacterAlbedo.sample(m23ClampSampler, cuv2).rgb;
+        float3 cN = m23CharacterNormal.sample(m23ClampSampler, cuv2).rgb * 2.0 - 1.0;
+        float3 cORM = m23CharacterORM.sample(m23ClampSampler, cuv2).rgb;
+        baseColor = mix(baseColor, cAlb * in.color * 1.25, 0.55);
+        normal = normalize(normal + T * cN.x * m23.pbrParams.w + B * cN.y * m23.pbrParams.w);
+        ao = cORM.r;
+        roughness = clamp(mix(roughness, cORM.g, 0.65), 0.08, 1.0);
+        metallic = cORM.b;
+        NdotV = saturate(dot(normal, viewDir));
+        NdotVClamped = max(NdotV, 1.0e-4);
+    }
+
     // M15 atlas PNG surfaces (flag 20): shop signs, billboards, posters,
     // street signs, road markings, plates, vending and ATM fronts. UVs are
     // already inside the cell rect; wear and dirt break up repetition.
@@ -841,8 +980,11 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         float4 atlasNR = m21AtlasNormalRough.sample(atlasSampler, in.uv);
         float3 atlasN = atlasNR.xyz * 2.0 - 1.0;
         float3 atlasGlow = m21AtlasEmissive.sample(atlasSampler, in.uv).rgb;
-        normal = normalize(normal + float3(atlasN.x, 0.0, atlasN.y) * 0.28);
-        roughness = clamp(mix(roughness, atlasNR.b, 0.55) + 0.10 * grime, 0.12, 0.95);
+        float3 atlasORM = m23AtlasORM.sample(atlasSampler, in.uv).rgb;
+        normal = normalize(normal + float3(atlasN.x, 0.0, atlasN.y) * 0.50);
+        ao = atlasORM.r;
+        metallic = mix(0.04, atlasORM.b, 0.50);
+        roughness = clamp(mix(roughness, atlasORM.g, 0.60) + 0.10 * grime, 0.12, 0.95);
         float signEmissive = max(in.params.z, 0.0);
         if (signEmissive > 0.02) {
             float gate = smoothstep(0.08, 0.42, night);
@@ -860,10 +1002,15 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         constexpr sampler m22Sampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
         float4 sprite = m22PropsAtlas.sample(m22Sampler, in.uv);
         float wear = fbmNoise(in.worldPosition.xz * 1.9 + float2(in.worldPosition.y * 0.8, 5.3));
+        float3 pN = m23PropsNormal.sample(m22Sampler, in.uv).rgb * 2.0 - 1.0;
+        float3 pORM = m23PropsORM.sample(m22Sampler, in.uv).rgb;
+        M23Frame pf = m23CotangentFrame(normal, in.worldPosition, in.uv);
         baseColor = sprite.rgb * in.color;
         baseColor *= 0.86 + 0.24 * wear;
-        metallic = 0.04;
-        roughness = clamp(roughness * 0.90 + (wear - 0.5) * 0.12, 0.18, 0.95);
+        normal = normalize(normal + pf.t * pN.x * m23.pbrParams.z + pf.b * pN.y * m23.pbrParams.z);
+        ao = pORM.r;
+        metallic = pORM.b;
+        roughness = clamp(pORM.g + (wear - 0.5) * 0.10, 0.08, 1.0);
         float propGlow = max(in.params.z, 0.0);
         if (propGlow > 0.02) {
             float gate = smoothstep(0.08, 0.42, night);
@@ -911,10 +1058,13 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float3 walkAlbedo = m21SidewalkAlbedo.sample(m21WalkSampler, walkUV).rgb;
             float4 walkNR = m21SidewalkNormalRough.sample(m21WalkSampler, walkUV);
             float3 walkN = walkNR.xyz * 2.0 - 1.0;
+            float3 walkORM = m23SidewalkORM.sample(m21WalkSampler, walkUV).rgb;
             baseColor = mix(baseColor, walkAlbedo * 1.05, 0.72);
             baseColor *= (0.86 + 0.22 * tone) * (0.70 + 0.30 * joint);
-            normal = normalize(normal + float3(walkN.x, 0.0, walkN.y) * 0.30);
-            roughness = clamp(mix(roughness, walkNR.b, 0.55) + (tone - 0.5) * 0.10, 0.20, 1.0);
+            normal = normalize(normal + float3(walkN.x, 0.0, walkN.y) * m23.pbrParams.y);
+            ao = walkORM.r;
+            metallic = walkORM.b;
+            roughness = clamp(mix(walkORM.g, walkNR.b, 0.25) + (tone - 0.5) * 0.10, 0.20, 1.0);
         } else if (materialFlag > 10.5 && materialFlag < 11.5) {
             float ripplePhase = wp.x * 0.85 + wp.z * 0.45 + fbmNoise(wp.xz * 0.22) * 5.0;
             float ripple = sin(ripplePhase);
@@ -935,12 +1085,66 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float3 promAlbedo = m21SidewalkAlbedo.sample(m21PromSampler, promUV).rgb;
             float4 promNR = m21SidewalkNormalRough.sample(m21PromSampler, promUV);
             float3 promN = promNR.xyz * 2.0 - 1.0;
+            float3 promORM = m23SidewalkORM.sample(m21PromSampler, promUV).rgb;
             baseColor = mix(baseColor, promAlbedo * float3(1.02, 0.98, 0.94), 0.62);
             baseColor *= (0.86 + 0.20 * tone) * (0.68 + 0.32 * joint);
             baseColor *= 0.92 + 0.12 * fbmNoise(wp.xz * 0.9);
-            normal = normalize(normal + float3(promN.x, 0.0, promN.y) * 0.26);
-            roughness = clamp(mix(roughness, promNR.b, 0.50) + (tone - 0.5) * 0.12, 0.22, 0.95);
+            normal = normalize(normal + float3(promN.x, 0.0, promN.y) * m23.pbrParams.y);
+            ao = promORM.r;
+            metallic = promORM.b;
+            roughness = clamp(mix(promORM.g, promNR.b, 0.25) + (tone - 0.5) * 0.12, 0.22, 0.95);
         }
+        NdotV = saturate(dot(normal, viewDir));
+        NdotVClamped = max(NdotV, 1.0e-4);
+    }
+
+    // M23 world material atlas: neutral stucco, concrete, stone, wood, metal,
+    // roof tile, asphalt, sand, palm bark/frond, fabric, leather and trim.
+    // Triplanar projection keeps UVs stable on every building and prop.
+    int wcell = -1;
+    if (materialFlag > 4.5 && materialFlag < 5.5) {
+        wcell = 0;
+    } else if (materialFlag > 5.5 && materialFlag < 6.5) {
+        wcell = 2;
+    } else if (materialFlag > 6.5 && materialFlag < 7.5) {
+        wcell = 3;
+    } else if (materialFlag > 8.5 && materialFlag < 9.5) {
+        wcell = 12;
+    } else if (materialFlag > 10.5 && materialFlag < 11.5) {
+        wcell = 10;
+    } else if (materialFlag > 18.5 && materialFlag < 19.5) {
+        wcell = 6;
+    } else if (materialFlag < 0.5 && metallic <= 0.25 && !(metallic < 0.12 && roughness > 0.55)) {
+        wcell = 15;
+    }
+    if (wcell >= 0) {
+        float3 an = abs(normal);
+        float2 wuv;
+        float3 T;
+        float3 B;
+        if (an.y >= an.x && an.y >= an.z) {
+            wuv = in.worldPosition.xz;
+            T = float3(1.0, 0.0, 0.0);
+            B = float3(0.0, 0.0, 1.0);
+        } else if (an.x >= an.z) {
+            wuv = in.worldPosition.zy;
+            T = float3(0.0, 0.0, 1.0);
+            B = float3(0.0, 1.0, 0.0);
+        } else {
+            wuv = in.worldPosition.xy;
+            T = float3(1.0, 0.0, 0.0);
+            B = float3(0.0, 1.0, 0.0);
+        }
+        float2 cellOrigin = float2(float(wcell % 4), float(wcell / 4)) * 0.25;
+        float2 wuv2 = fract(wuv * m23.materialParams.z) * 0.25 + cellOrigin;
+        float3 wAlb = m23WorldAlbedo.sample(m23RepeatSampler, wuv2).rgb;
+        float3 wN = m23WorldNormal.sample(m23RepeatSampler, wuv2).rgb * 2.0 - 1.0;
+        float3 wORM = m23WorldORM.sample(m23RepeatSampler, wuv2).rgb;
+        baseColor = mix(baseColor, wAlb * (0.55 + 0.65 * in.color), 0.62);
+        normal = normalize(normal + T * wN.x * 0.75 + B * wN.y * 0.75);
+        ao = wORM.r;
+        roughness = clamp(mix(roughness, wORM.g, 0.70), 0.08, 1.0);
+        metallic = wORM.b;
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
     }
@@ -974,9 +1178,11 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         // and lane markings so they read as worn paint, not flat decals.
         constexpr sampler m21PaintWearSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat);
         float4 paintWear = m21RoadNormalRough.sample(m21PaintWearSampler, in.worldPosition.xz * 0.16);
+        float3 paintORM = m23RoadORM.sample(m21PaintWearSampler, in.worldPosition.xz * 0.12).rgb;
         float paintMask = saturate(0.55 + 0.45 * paintWear.a);
+        ao = paintORM.r;
         wetness = postReflect * saturate(weatherWet * 0.50 + 0.05);
-        roughness = clamp(mix(roughness, 0.26, saturate(weatherWet * 0.75)) + (detailRough - 0.5) * 0.25 + (paintWear.b - 0.5) * 0.18, 0.08, 1.0);
+        roughness = clamp(mix(paintORM.g, 0.26, saturate(weatherWet * 0.75)) + (detailRough - 0.5) * 0.25 + (paintWear.b - 0.5) * 0.18, 0.08, 1.0);
         baseColor *= mix(1.0, 0.64, weatherWet);
         baseColor *= 0.84 + 0.26 * detailDirt;
         baseColor *= mix(0.58, 1.0, paintMask);
@@ -1011,8 +1217,11 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
                                 in.worldPosition.y * 0.65 + in.worldPosition.z * 0.21) * 0.35;
         float4 paintNR = m21CarPaintNormalRough.sample(m21PaintSampler, paintUV);
         float3 paintN = paintNR.xyz * 2.0 - 1.0;
-        normal = normalize(normal + float3(paintN.x, 0.0, paintN.y) * 0.16 * metallic);
-        roughness = clamp(mix(roughness, paintNR.b, 0.35), 0.045, 1.0);
+        float3 carORM = m23CarPaintORM.sample(m21PaintSampler, paintUV).rgb;
+        normal = normalize(normal + float3(paintN.x, 0.0, paintN.y) * 0.35 * metallic);
+        ao = carORM.r;
+        metallic = carORM.b;
+        roughness = clamp(mix(roughness, carORM.g, 0.45), 0.045, 1.0);
         clearcoat = min(clearcoat * 1.28 + 0.10 + 0.18 * metallic, 1.0);
         baseColor *= 1.035;
     }
@@ -1044,6 +1253,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         float shade = 0.22 + 0.78 * shadow.visibility;
         SceneOut debugOut;
         debugOut.color = float4(tint * shade, 0.0);
+        debugOut.indirect = float4(0.0);
         debugOut.mask = float4(0.0);
         return debugOut;
     }
@@ -1065,7 +1275,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         normal, viewDir, F0, diffuseColor, roughness, NdotVClamped,
         sunDir, frame.rimLightColor.rgb
     );
-    float3 color = direct * shadow.visibility * m21ShadowContrast;
+    direct *= shadow.visibility * m21ShadowContrast;
     if (clearcoat > 0.001) {
         float ccRough = 0.075;
         float3 ccF0 = float3(0.04);
@@ -1075,37 +1285,35 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         ccDirect += evaluateDirectLight(
             normal, viewDir, ccF0, float3(0.0), ccRough, NdotVClamped, sunDir, frame.rimLightColor.rgb
         );
-        color += ccDirect * shadow.visibility * clearcoat * m21ShadowContrast;
+        direct += ccDirect * shadow.visibility * clearcoat * m21ShadowContrast;
     }
 
-    // Hemisphere ambient.
-    float hemisphere = normal.y * 0.5 + 0.5;
-    float3 ambient = mix(frame.groundAmbient.rgb, frame.skyAmbient.rgb, hemisphere);
+    // M23 split-sum image-based lighting from the runtime sky cubemap.
+    float envEnabled = saturate(m23.envParams.w);
+    float envMip = max(m23.envParams.y - 1.0, 0.0);
+    float3 N = normal;
+    float3 R = reflect(-viewDir, N);
+    float3 irradiance = m23Environment.sample(m23EnvSampler, N, level(envMip)).rgb;
+    float3 prefiltered = m23Environment.sample(m23EnvSampler, R, level(roughness * envMip)).rgb;
+    float2 envBRDF = m23EnvBRDF(F0, roughness, NdotV);
+    float3 specularIBL = prefiltered * (F0 * envBRDF.x + envBRDF.y);
+    float3 diffuseIBL = irradiance * diffuseColor;
+    float3 indirect = (diffuseIBL + specularIBL) * m23.envParams.x * envEnabled;
 
-    // Roughness-aware Fresnel for ambient specular.
-    float3 fresnel = F0 + (max(float3(1.0 - roughness), F0) - F0) * pow(1.0 - NdotV, 5.0);
-    float3 diffuseAmbient = (float3(1.0) - fresnel) * diffuseColor;
-    color += diffuseAmbient * ambient;
-    // M21 fill and bounce: cool sky fill on upward faces, warm ground bounce
-    // on downward faces, so shadowed sides are neither black nor flat.
-    float3 m21FillColor = frame.skyAmbient.rgb * m21FillStrength * hemisphere
-                        + frame.groundAmbient.rgb * m21BounceStrength * (1.0 - hemisphere) * float3(1.22, 1.04, 0.84)
-                        + float3(0.055, 0.032, 0.018) * m21Golden * (1.0 - hemisphere);
-    color += diffuseAmbient * m21FillColor * 0.85;
+    // Small hemisphere fill keeps shadowed sides readable if capture is off.
+    float hemisphere = N.y * 0.5 + 0.5;
+    float3 fill = mix(frame.groundAmbient.rgb, frame.skyAmbient.rgb, hemisphere) * diffuseColor * 0.30;
+    indirect += fill * (1.0 - 0.65 * envEnabled);
 
-    // Compact analytic environment reflection for non-street surfaces.
-    float3 reflectionDir = reflect(-viewDir, normal);
-    float envBlend = saturate(reflectionDir.y * 0.5 + 0.5);
-    float3 envColor = mix(frame.groundAmbient.rgb, frame.skyAmbient.rgb, envBlend) * 1.35;
-    envColor += frame.hazeColor.rgb * pow(1.0 - abs(reflectionDir.y), 5.0) * 0.40;
-    color += envColor * fresnel * (1.0 - roughness * 0.75);
     if (glassAmount > 0.001) {
         float glassFresnel = 0.06 + 0.94 * pow(1.0 - NdotV, 5.0);
-        color += envColor * glassFresnel * glassAmount * 1.45 * (0.55 + 0.65 * wetness) * (1.0 + 0.22 * rainAmt);
+        float3 glassEnv = m23Environment.sample(m23EnvSampler, R, level(0.04 * envMip)).rgb;
+        indirect += glassEnv * glassFresnel * glassAmount * 1.45 * (0.55 + 0.65 * wetness) * (1.0 + 0.22 * rainAmt);
     }
     if (clearcoat > 0.001) {
         float coatFresnel = 0.04 + 0.96 * pow(1.0 - NdotV, 5.0);
-        color += envColor * coatFresnel * clearcoat * 1.9;
+        float3 coatEnv = m23Environment.sample(m23EnvSampler, R, level(0.02 * envMip)).rgb;
+        indirect += coatEnv * coatFresnel * clearcoat * 1.9;
     }
 
     // Neon belts, lamp lanterns, lit windows, and other emissive surfaces.
@@ -1115,21 +1323,22 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         : ((materialFlag > 16.5 && materialFlag < 17.5)
             ? smoothstep(0.06, 0.36, frame.cycleParams.x)
             : smoothstep(0.12, 0.55, frame.cycleParams.x));
-    // M17 rain boosts lamps, neon and lit windows, strongest at night.
     float m17EmissiveBoost = 1.0 + max(m17Glow - 1.0, 0.0) * (0.25 + 0.75 * night);
-    // M21 night glow: neon, shop windows, headlights and brake lights punch
-    // through the dark and feed the bloom chain.
     float m21Glow = 1.0 + 0.35 * m21Night + 0.15 * m21Golden;
     float m21LampBoost = (materialFlag > 2.5 && materialFlag < 3.5) ? (1.0 + 0.45 * m21Night) : 1.0;
     float m21HeadlightBoost = (materialFlag < 0.5 && emissiveStrength > 5.0) ? (1.0 + 0.55 * m21Night) : 1.0;
     emissiveStrength *= m21Glow * m21LampBoost * m21HeadlightBoost;
-    color += baseColor * emissiveStrength * emissiveGate * m17EmissiveBoost;
+    direct += baseColor * emissiveStrength * emissiveGate * m17EmissiveBoost;
 
-    // Exponential height fog. Colours and density come from the sky preset.
+    // M23 height fog with a warm sun-scatter lobe toward the low sun.
     float fogDistance = length(toCamera);
     float heightAtten = exp(-max(in.worldPosition.y, 0.0) * frame.fogParams.x);
     float fogFactor = saturate(1.0 - exp(-fogDistance * frame.fogColor.a * heightAtten));
-    color = mix(color, frame.fogColor.rgb, fogFactor);
+    float3 fogCol = frame.fogColor.rgb;
+    float sunScatter = pow(saturate(dot(-viewDir, sunDir)), 8.0) * 0.35;
+    fogCol = mix(fogCol, frame.sunLowColor.rgb * 0.35, sunScatter * (1.0 - m21Night * 0.5));
+    direct = mix(direct, fogCol, fogFactor);
+    indirect = mix(indirect, fogCol, fogFactor);
 
     // M19: the second colour attachment carries the reflection mask bits.
     // Bit 1 wet road/puddle, bit 2 ocean, bit 4 car clearcoat, bit 8 glass,
@@ -1152,7 +1361,8 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         }
     }
     SceneOut out;
-    out.color = float4(max(color, float3(0.0)), saturate(wetness));
+    out.color = float4(max(direct, float3(0.0)), saturate(wetness));
+    out.indirect = float4(max(indirect, float3(0.0)), 1.0);
     out.mask = float4(float(maskBits) / 255.0, 0.0, 0.0, 0.0);
     return out;
 }
@@ -1208,6 +1418,7 @@ fragment SceneOut rainFragment(RainOut in [[stage_in]],
     // zero/one so the scene wetness and reflection mask stay unchanged.
     SceneOut out;
     out.color = float4(float3(0.55, 0.68, 0.88) * a, 0.0);
+    out.indirect = float4(0.0);
     out.mask = float4(0.0);
     return out;
 }
@@ -1224,6 +1435,7 @@ fragment SceneOut sprayFragment(MeshOut in [[stage_in]],
     float a = facing * facing * (0.06 + 0.12 * wet) * (0.25 + 0.75 * rainAmt);
     SceneOut out;
     out.color = float4(in.color * a, 0.0);
+    out.indirect = float4(0.0);
     out.mask = float4(0.0);
     return out;
 }
@@ -1305,7 +1517,9 @@ kernel void ssaoKernel(texture2d<float, access::sample> depthTex [[texture(0)]],
             tangent.z * hemisphere.x + bitangent.z * hemisphere.y + normal.z * hemisphere.z
         );
 
-        float3 sampleView = viewPos + tbn * radius;
+        // M23 multi-scale: alternate a tight contact radius and the full radius.
+        float sampleRadius = radius * (((i & 1) == 0) ? 0.45 : 1.0);
+        float3 sampleView = viewPos + tbn * sampleRadius;
         float4 clip = u.projection * float4(sampleView, 1.0);
         if (clip.w <= 0.0001) {
             continue;
@@ -1321,7 +1535,7 @@ kernel void ssaoKernel(texture2d<float, access::sample> depthTex [[texture(0)]],
         float3 occluder = unprojectView(sampleUV, sampleRaw, u.invProjection);
         // View space looks down -Z: a larger z is closer to the camera.
         float occluded = (occluder.z >= sampleView.z + bias) ? 1.0 : 0.0;
-        float range = smoothstep(0.0, 1.0, radius / max(abs(viewPos.z - occluder.z), 0.0001));
+        float range = smoothstep(0.0, 1.0, sampleRadius / max(abs(viewPos.z - occluder.z), 0.0001));
         occlusion += occluded * range;
     }
 
@@ -1508,6 +1722,8 @@ kernel void reflectionRTKernel(texture2d<float, access::sample> sceneTex [[textu
                                device const uint *indices [[buffer(3)]],
                                constant FrameUniforms &frame [[buffer(4)]],
                                device atomic_uint *counters [[buffer(5)]],
+                               texturecube<float, access::sample> m23Environment [[texture(4)]],
+                               constant M23Uniforms &m23 [[buffer(6)]],
                                uint2 gid [[thread_position_in_grid]]) {
     uint width = outTex.get_width();
     uint height = outTex.get_height();
@@ -1567,7 +1783,9 @@ kernel void reflectionRTKernel(texture2d<float, access::sample> sceneTex [[textu
         float fogFactor = saturate(1.0 - exp(-hit.distance * frame.fogColor.a));
         color = mix(color, frame.fogColor.rgb, fogFactor * 0.5);
     } else {
-        color = evaluateReflectionEnvironment(s.reflectDir, frame);
+        constexpr sampler m23EnvSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
+        float envMip = max(m23.envParams.y - 1.0, 0.0);
+        color = m23Environment.sample(m23EnvSampler, s.reflectDir, level(saturate(1.0 - s.wetness) * envMip)).rgb;
     }
 
     // Damp asphalt roughs the mirror; puddles stay sharp.
@@ -1587,6 +1805,8 @@ kernel void reflectionSSRKernel(texture2d<float, access::sample> sceneTex [[text
                                 texture2d<float, access::sample> maskTex [[texture(3)]],
                                 constant ReflectionUniforms &u [[buffer(0)]],
                                 constant FrameUniforms &frame [[buffer(1)]],
+                                texturecube<float, access::sample> m23Environment [[texture(4)]],
+                                constant M23Uniforms &m23 [[buffer(2)]],
                                 uint2 gid [[thread_position_in_grid]]) {
     uint width = outTex.get_width();
     uint height = outTex.get_height();
@@ -1601,7 +1821,9 @@ kernel void reflectionSSRKernel(texture2d<float, access::sample> sceneTex [[text
 
     constexpr sampler depthSampler(coord::normalized, filter::nearest, address::clamp_to_edge);
     constexpr sampler colorSampler(coord::normalized, filter::linear, address::clamp_to_edge);
-    float3 skyColor = evaluateSky(s.reflectDir, frame.misc.x, frame);
+    constexpr sampler m23EnvSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
+    float envMip = max(m23.envParams.y - 1.0, 0.0);
+    float3 skyColor = m23Environment.sample(m23EnvSampler, s.reflectDir, level(saturate(1.0 - s.wetness) * envMip)).rgb;
     float3 color = skyColor;
     float maxDistance = max(u.params1.z, 1.0);
     float t = 0.25;
@@ -1656,6 +1878,8 @@ kernel void reflectionCubemapKernel(texture2d<float, access::sample> sceneTex [[
                                     texture2d<float, access::sample> maskTex [[texture(3)]],
                                     constant ReflectionUniforms &u [[buffer(0)]],
                                     constant FrameUniforms &frame [[buffer(1)]],
+                                    texturecube<float, access::sample> m23Environment [[texture(4)]],
+                                    constant M23Uniforms &m23 [[buffer(2)]],
                                     uint2 gid [[thread_position_in_grid]]) {
     uint width = outTex.get_width();
     uint height = outTex.get_height();
@@ -1668,8 +1892,10 @@ kernel void reflectionCubemapKernel(texture2d<float, access::sample> sceneTex [[
         return;
     }
 
+    constexpr sampler m23EnvSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
+    float envMip = max(m23.envParams.y - 1.0, 0.0);
     float3 d = safeNormalize(s.reflectDir, float3(0.0, 1.0, 0.0));
-    float3 color = evaluateReflectionEnvironment(d, frame);
+    float3 color = m23Environment.sample(m23EnvSampler, d, level(saturate(1.0 - s.wetness) * envMip)).rgb;
     outTex.write(float4(max(color, float3(0.0)), s.wetness), gid);
 }
 
@@ -1926,6 +2152,20 @@ static float3 m21ToneMap(float3 x) {
     return min(saturated / (1.0 + 0.92 * over), float3(1.0));
 }
 
+// M23 ACES Filmic tone map with a controlled grade. Mirrors
+// M23LightingRules.toneMap in M23Core.swift.
+static float3 m23ToneMap(float3 x) {
+    x = max(x, float3(0.0));
+    float3 base = acesToneMap(x);
+    float bp = 0.004;
+    float3 lifted = max(base - float3(bp), float3(0.0)) / (1.0 - bp);
+    float3 contrasted = pow(min(lifted, float3(1.0)), float3(1.06));
+    float luma = dot(contrasted, float3(0.2126, 0.7152, 0.0722));
+    float3 saturated = max(float3(luma) + (contrasted - float3(luma)) * 1.08, float3(0.0));
+    float3 over = max(saturated - float3(0.85), float3(0.0));
+    return min(saturated / (1.0 + 0.90 * over), float3(1.0));
+}
+
 static float readExposure(constant FrameUniforms &frame,
                           texture2d<float, access::sample> exposureTexture) {
     constexpr sampler exposureSampler(coord::normalized,
@@ -1947,14 +2187,16 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
                                 texture2d<float, access::sample> exposureTexture [[texture(3)]],
                                 texture2d<float, access::sample> reflectionTexture [[texture(4)]],
                                 texture2d<float, access::sample> depthTexture [[texture(5)]],
-                                texture2d<float, access::sample> maskTexture [[texture(6)]]) {
+                                texture2d<float, access::sample> maskTexture [[texture(6)]],
+                                texture2d<float, access::sample> indirectTexture [[texture(7)]]) {
     constexpr sampler linearSampler(coord::normalized, filter::linear, address::clamp_to_edge);
     constexpr sampler nearestSampler(coord::normalized, filter::nearest, address::clamp_to_edge);
 
     // NDC y is up, while Metal texture v is down. Flip v to read the scene
     // texture upright.
     float2 uv = float2(in.ndc.x * 0.5 + 0.5, 0.5 - in.ndc.y * 0.5);
-    float3 hdr = sceneTexture.sample(linearSampler, uv).rgb;
+    float3 direct = sceneTexture.sample(linearSampler, uv).rgb;
+    float3 indirect = indirectTexture.sample(linearSampler, uv).rgb;
     float wetMask = sceneTexture.sample(linearSampler, uv).a;
     // M19: weight reflections only on masked high-value surfaces. Wet road
     // and ocean use their wetness; car clearcoat, glass and key storefronts
@@ -1968,6 +2210,8 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
         reflectMask = max(reflectMask, max(wetMask, 0.65));
     }
     float ao = aoTexture.sample(linearSampler, uv).r;
+    float aoStrength = saturate(frame.fogParams.w);
+    float3 hdr = direct + indirect * mix(1.0, saturate(ao), aoStrength);
     float3 bloom = bloomTexture.sample(linearSampler, uv).rgb;
     float3 reflection = reflectionTexture.sample(linearSampler, uv).rgb;
     float debugView = frame.fogParams.z;
@@ -2042,16 +2286,14 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     // HDR bloom, then apply auto exposure. AO never touches the sky because
     // sky pixels write 1.0. Neon bloom grows at night and in rain so signs
     // light the whole street.
-    float aoStrength = saturate(frame.fogParams.w);
     float night = saturate(frame.cycleParams.x);
     float rainAmt = saturate(frame.weatherParams.x);
-    hdr *= mix(1.0, saturate(ao), aoStrength);
     hdr += reflection * reflectionWeight;
     hdr += bloom * max(frame.bloomParams.x, 0.0) * (0.86 + 0.62 * night + 0.14 * night * night + 0.22 * rainAmt);
     hdr += float3(0.52, 0.58, 0.78) * frame.weatherParams.w * 0.10;
     hdr *= exposure;
 
-    float3 mapped = m21ToneMap(hdr);
+    float3 mapped = m23ToneMap(hdr);
 
     // M9 sunset colour grade: a gentle warm lift when the sun is low.
     float sunset = saturate(1.0 - abs(frame.cycleParams.z) * 2.2) * (1.0 - night * 0.45);
