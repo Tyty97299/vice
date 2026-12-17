@@ -116,9 +116,36 @@ final class M23SnapshotRenderer {
             tex.label = label
             return tex
         }
-        var depthOne = Float(1.0)
-        let depthData = withUnsafeBytes(of: &depthOne) { Array($0) }
-        self.dummyShadow = try makeDummy(.depth32Float, bytes: depthData, label: "Dummy Shadow")
+        func makeDummyDepth(_ format: MTLPixelFormat, label: String) throws -> MTLTexture {
+            // Depth textures cannot use shared or managed storage on Apple and
+            // paravirtual Metal devices, so clear the dummy map in a tiny private pass.
+            let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: 1, height: 1, mipmapped: false)
+            desc.usage = [.shaderRead, .renderTarget]
+            desc.storageMode = .private
+            guard let tex = device.makeTexture(descriptor: desc) else {
+                throw RendererError.targetAllocationFailed(label)
+            }
+            tex.label = label
+            guard let cb = queue.makeCommandBuffer() else {
+                throw RendererError.targetAllocationFailed("Dummy Shadow command buffer")
+            }
+            let pass = MTLRenderPassDescriptor()
+            pass.depthAttachment.texture = tex
+            pass.depthAttachment.loadAction = .clear
+            pass.depthAttachment.storeAction = .store
+            pass.depthAttachment.clearDepth = 1.0
+            guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else {
+                throw RendererError.targetAllocationFailed("Dummy Shadow encoder")
+            }
+            enc.endEncoding()
+            cb.commit()
+            cb.waitUntilCompleted()
+            if let error = cb.error {
+                throw RendererError.pipelineFailed("Dummy Shadow clear: \(error.localizedDescription)")
+            }
+            return tex
+        }
+        self.dummyShadow = try makeDummyDepth(.depth32Float, label: "Dummy Shadow")
         self.dummyDetail = try makeDummy(.rgba8Unorm, bytes: [128, 128, 255, 255], label: "Dummy Detail")
         self.dummyBloom = try makeDummy(.rgba16Float, bytes: [0, 0, 0, 0, 0, 0, 0, 0], label: "Dummy Bloom")
         self.dummyExposure = try makeDummy(.rgba16Float, bytes: [0x00, 0x3C, 0x00, 0x00, 0, 0, 0, 0], label: "Dummy Exposure")

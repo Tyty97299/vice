@@ -806,12 +806,10 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float weatherWet = saturate(frame.weatherParams.y);
     float postReflect = saturate(frame.postParams.w);
     float m17Glow = max(frame.skyParams.w, 1.0);
-    // M21: golden-hour band, fill/bounce strengths and night glow weights.
+    // M21: golden-hour band and night glow weights (fill and bounce now come
+    // from the M23 PBR environment plus the hemisphere fill below).
     float m21Golden = exp(-pow((frame.cycleParams.z - 0.16) / 0.20, 2.0));
     float m21Night = saturate(frame.cycleParams.x);
-    float m21Day = 1.0 - m21Night;
-    float m21FillStrength = 0.20 + 0.10 * m21Golden + 0.06 * m21Day;
-    float m21BounceStrength = 0.16 + 0.14 * m21Golden + 0.05 * m21Day;
 
     // M9 load-time detail map: RG normal XY, B roughness variation, A grime.
     constexpr sampler detailSampler(coord::normalized, filter::linear, address::repeat);

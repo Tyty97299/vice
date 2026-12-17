@@ -65,6 +65,26 @@ golden-hour polish.
   Fix: added an `Install Pillow` step to `build`, `snapshots-probe` and
   `snapshots-fallback`.
 
+- 2026-12-17 — Run `49965770601` (commit `b51df4a`, run #106): the Pillow
+  steps worked; both jobs generated the 21 M23 PNGs, the `build` job cooked 21
+  ASTC maps and passed the CHANGELOG gate. Two failures:
+  - `snapshots-probe`: the real Metal shaders and the harness compiled, then the
+    probe aborted with `Depth, Stencil, DepthStencil textures cannot be
+    allocated with MTLStorageModeShared or MTLStorageModeManaged` on the Apple
+    Paravirtual device. The 1x1 dummy shadow map was a shared depth texture.
+    Fix: `Tools/M23Snapshots/main.swift` now allocates it as a private depth
+    texture and clears it to 1.0 in a tiny depth-only render pass. The
+    `macos-26` arm64 fallback was queued; the next run tests the fix on both.
+  - `build`: `Run M1 to M23 math self-test` failed 10 of 3696 checks: seven M22
+    checks still compared `M13Version` with `M22Version`; two M21 shader text
+    checks looked for removed tokens (`m21FillColor`, `m21ToneMap(hdr)`); the
+    M23 generator check looked for the literals `AO=R, roughness=G, metallic=B`
+    and `M23WorldAlbedoHigh`. Fix: the version checks now compare `M13Version`
+    with `M23Version`; the M21 shader checks validate the M21 golden-hour
+    weights plus the M23 hemisphere/IBL fill and ACES tone map; removed the
+    unused `m21FillStrength` and `m21BounceStrength` locals; the generator
+    docstring and world albedo name now contain the checked literals.
+
 ## [1.12.0] - 2026-12-16
 
 Build 24 · M22 · Phase 4: thermal and performance smarts plus city life props.

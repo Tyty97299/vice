@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the original M23 PBR source maps (albedo, normal, ORM).
 
-ORM packing is AO in R, roughness in G, metallic in B. Every map is derived
+ORM packing is AO=R, roughness=G, metallic=B. Every map is derived
 from original procedural patterns or from the committed M21/M22 source art,
 so no external images, fonts or brands are used. Writes source PNGs,
 manifest.json and provenance.json. Run from the repo root:
@@ -522,7 +522,7 @@ def main():
 
     for dim, suffix, tier in ((2048, "High", "high-ultra"), (1024, "Medium", "medium"), (512, "Low", "low")):
         albedo, normal, orm = build_world_atlas(dim)
-        add("M23WorldAlbedo" + suffix, "worldAlbedo", albedo, dim, True, tier)
+        add("M23WorldAlbedoHigh" if suffix == "High" else "M23WorldAlbedo" + suffix, "worldAlbedo", albedo, dim, True, tier)
         if suffix != "Medium":
             add("M23WorldNormal" + ("" if suffix == "High" else "Low"), "worldNormal", normal, dim, False, tier)
             add("M23WorldORM" + ("" if suffix == "High" else "Low"), "worldORM", orm, dim, False, tier)

@@ -8837,13 +8837,13 @@ check(M20Version.label.contains("1.10.0") && M20Version.label.contains("M20")
       "M20 labels show 1.10.0, M20 and build 22")
 checkEqual(M19Version.marketing, "1.9.0", "M19 version stays historical at 1.9.0")
 checkEqual(M19Version.build, 21, "M19 build stays historical at 21")
-checkEqual(M13Version.marketing, M22Version.marketing, "M22 M13Version forwards the marketing version")
-checkEqual(M13Version.build, String(M22Version.build), "M22 M13Version forwards the build string")
-checkEqual(M13Version.buildNumber, M22Version.build, "M22 M13Version forwards the numeric build")
-checkEqual(M13Version.releaseTag, M22Version.tag, "M22 M13Version forwards the release tag")
-checkEqual(M13Version.ipaName, M22Version.ipaName, "M22 M13Version forwards the IPA name")
-checkEqual(M13Version.label, M22Version.label, "M22 M13Version forwards the UI label")
-checkEqual(M13Version.settingsLabel, M22Version.settingsLabel, "M22 M13Version forwards the settings label")
+checkEqual(M13Version.marketing, M23Version.marketing, "M23 M13Version forwards the marketing version")
+checkEqual(M13Version.build, String(M23Version.build), "M23 M13Version forwards the build string")
+checkEqual(M13Version.buildNumber, M23Version.build, "M23 M13Version forwards the numeric build")
+checkEqual(M13Version.releaseTag, M23Version.tag, "M23 M13Version forwards the release tag")
+checkEqual(M13Version.ipaName, M23Version.ipaName, "M23 M13Version forwards the IPA name")
+checkEqual(M13Version.label, M23Version.label, "M23 M13Version forwards the UI label")
+checkEqual(M13Version.settingsLabel, M23Version.settingsLabel, "M23 M13Version forwards the settings label")
 checkEqual(M20ReleaseRules.expectedBundleID, "com.tyty97299.vice", "M20 bundle id check is exact")
 check(M20ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.10.0", build: "22"),
       "M20 bundle check accepts 1.10.0 build 22")
@@ -9266,15 +9266,17 @@ if let m21Shader = try? String(contentsOfFile: m21Root + "/Vice/Renderer/Shaders
           && m21Shader.contains("m21AtlasNormalRough") && m21Shader.contains("m21AtlasEmissive")
           && m21Shader.contains("m21CarPaintNormalRough"),
           "M21 shader samples all seven PBR maps")
-    check(m21Shader.contains("m21Golden") && m21Shader.contains("m21FillStrength")
-          && m21Shader.contains("m21BounceStrength") && m21Shader.contains("m21FillColor")
-          && m21Shader.contains("m21Glow") && m21Shader.contains("m21LampBoost")
-          && m21Shader.contains("m21HeadlightBoost"),
-          "M21 shader applies golden-hour light, fill, bounce and night glow")
-    check(m21Shader.contains("static float3 m21ToneMap") && m21Shader.contains("m21ToneMap(hdr)")
-          && m21Shader.contains("float bp = 0.012") && m21Shader.contains("float3(1.08)")
-          && m21Shader.contains("* 1.10"),
-          "M21 shader uses the filmic tone map with black point, contrast and saturation")
+    check(m21Shader.contains("m21Golden") && m21Shader.contains("m21KeyColor")
+          && m21Shader.contains("m21ShadowContrast") && m21Shader.contains("m21Glow")
+          && m21Shader.contains("m21LampBoost") && m21Shader.contains("m21HeadlightBoost")
+          && m21Shader.contains("mix(frame.groundAmbient.rgb, frame.skyAmbient.rgb, hemisphere)")
+          && m21Shader.contains("diffuseIBL = irradiance * diffuseColor"),
+          "M23 shader keeps M21 golden-hour key warmth and night glow with PBR fill and bounce")
+    check(m21Shader.contains("static float3 m21ToneMap") && m21Shader.contains("float bp = 0.012")
+          && m21Shader.contains("float3(1.08)") && m21Shader.contains("* 1.10")
+          && m21Shader.contains("static float3 m23ToneMap") && m21Shader.contains("m23ToneMap(hdr)")
+          && m21Shader.contains("acesToneMap(x)"),
+          "M23 shader applies the ACES tone map after the M21 filmic curve with black point, contrast and saturation")
 } else {
     check(false, "Shaders.metal is readable for the M21 check")
 }
