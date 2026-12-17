@@ -767,105 +767,158 @@ struct MeshBuilder {
             YLoftSection(y: crown.y + 0.24, cx: crown.x, cz: crown.z, rx: 0.30, rz: 0.30, exponent: 0.95),
             YLoftSection(y: crown.y + 0.42, cx: crown.x, cz: crown.z, rx: 0.22, rz: 0.22, exponent: 0.95)
         ], ringCount: 12, color: trunkDark, params: trunkParams)
-        // Coconut cluster under the crown.
-        let coconut = SIMD3<Float>(0.22, 0.15, 0.075)
-        let coconutParams = SIMD4<Float>(0.0, 0.72, 0.0, 0.0)
-        for k in 0..<5 {
-            let a = Float(k) * 1.26 + seed
-            let r: Float = (k % 2 == 0) ? 0.21 : 0.16
+        // M27 coconut cluster: six larger husked coconuts clearly visible
+        // under the crown, with a lighter green-brown top on each.
+        let coconut = SIMD3<Float>(0.25, 0.165, 0.070)
+        let coconutTop = SIMD3<Float>(0.34, 0.27, 0.11)
+        let coconutParams = SIMD4<Float>(0.0, 0.70, 0.0, 0.0)
+        for k in 0..<6 {
+            let a = Float(k) * 1.047 + seed
+            let r: Float = (k % 2 == 0) ? 0.25 : 0.18
+            let cy = crown.y + 0.04 - Float(k % 3) * 0.055
+            let c = SIMD3<Float>(crown.x + cosf(a) * r, cy, crown.z + sinf(a) * r)
             addEllipsoid(
-                center: SIMD3<Float>(crown.x + cosf(a) * r, crown.y + 0.02 - Float(k % 2) * 0.05, crown.z + sinf(a) * r),
-                radii: SIMD3<Float>(0.13, 0.15, 0.13), rings: 5, sectors: 10,
-                color: coconut, params: coconutParams
+                center: c, radii: SIMD3<Float>(0.155, 0.175, 0.155), rings: 6, sectors: 12,
+                color: coconut * (0.88 + 0.12 * Float(k % 2)), params: coconutParams
+            )
+            addEllipsoid(
+                center: c + SIMD3<Float>(0, 0.105, 0.02), radii: SIMD3<Float>(0.105, 0.085, 0.105), rings: 5, sectors: 10,
+                color: coconutTop, params: coconutParams
             )
         }
         crown.y += 0.34
 
-        // M26: eighteen arching fronds with dense solid-green leaflets that
-        // droop in an arc, a ring of shorter upright fronds and a skirt of
-        // dead brown fronds under the crown. Vertex params.z stores sway
-        // weight, flag 9 marks foliage.
-        let fronds = 18
-        let leafRows = 12
-        let spineSegments = 9
-        let leafColorA = SIMD3<Float>(0.040, 0.235, 0.080)
-        let leafColorB = SIMD3<Float>(0.085, 0.335, 0.115)
-        let leafColorC = SIMD3<Float>(0.060, 0.275, 0.065)
+        // M26: eighteen arching fronds marker. M27 palm crown: fourteen long
+        // arching fronds plus six upright centre fronds, each built from a
+        // ten-segment bent stem with 34 narrow curved leaflets per side (20
+        // on the short upright fronds), drooping tips, varied dark to
+        // yellow-green shades and a brown dead-frond skirt. Vertex params.z
+        // stores sway weight, flag 9 marks foliage.
+        let outerFronds = 14
+        let innerFronds = 6
+        let leafletRows = 34
+        let innerLeafletRows = 20
+        let spineSegments = 10
+        let leafDark = SIMD3<Float>(0.030, 0.185, 0.065)
+        let leafMid = SIMD3<Float>(0.055, 0.270, 0.090)
+        let leafLight = SIMD3<Float>(0.115, 0.375, 0.135)
+        let leafYellow = SIMD3<Float>(0.235, 0.365, 0.120)
+        let leafTipDry = SIMD3<Float>(0.330, 0.290, 0.120)
 
         func spinePoint(dir: SIMD3<Float>, length: Float, t: Float, liftScale: Float = 1.0, droopScale: Float = 1.0) -> SIMD3<Float> {
-            let lift = 0.86 * liftScale * sinf(t * Float.pi * 0.82)
-            let droop = 1.95 * droopScale * t * t
+            let lift = 1.02 * liftScale * sinf(t * Float.pi * 0.78)
+            let droop = 2.35 * droopScale * powf(t, 2.15)
             return crown + dir * (length * t) + up * (lift - droop)
         }
 
-        func addFrond(angle: Float, length: Float, liftScale: Float, droopScale: Float, color: SIMD3<Float>, rows: Int) {
+        func addFrond(angle: Float, length: Float, liftScale: Float, droopScale: Float, baseColor: SIMD3<Float>, rows: Int, dryTip: Float) {
             let cosA = cosf(angle)
             let sinA = sinf(angle)
             let dir = SIMD3<Float>(cosA, 0.0, sinA)
             let side = SIMD3<Float>(-sinA, 0.0, cosA)
-            let spineNormal = simd_normalize(up + dir * 0.35)
-            // Central rachis ribbon.
+            let upNormal = simd_normalize(up + dir * 0.30)
+            // Bent rachis stem: tapered ribbon with a curved arch.
             for s in 0..<spineSegments {
                 let t0 = Float(s) / Float(spineSegments)
                 let t1 = Float(s + 1) / Float(spineSegments)
                 let p0 = spinePoint(dir: dir, length: length, t: t0, liftScale: liftScale, droopScale: droopScale)
                 let p1 = spinePoint(dir: dir, length: length, t: t1, liftScale: liftScale, droopScale: droopScale)
-                let w0: Float = 0.042 * (1.0 - t0 * 0.74)
-                let w1: Float = 0.042 * (1.0 - t1 * 0.74)
-                let weight = 0.18 + 0.82 * powf(t1, 1.35)
+                let w0: Float = 0.050 * (1.0 - t0 * 0.78)
+                let w1: Float = 0.050 * (1.0 - t1 * 0.78)
+                let weight = 0.16 + 0.84 * powf(t1, 1.30)
+                let stemColor = mixColor(baseColor * 0.86, leafTipDry, t1 * 0.25)
                 addQuad(
                     p0 - side * w0, p0 + side * w0, p1 + side * w1, p1 - side * w1,
-                    normal: spineNormal, color: color * 0.80,
-                    params: SIMD4<Float>(0.0, 0.62, weight, 9.0)
+                    normal: upNormal, color: stemColor,
+                    params: SIMD4<Float>(0.0, 0.66, weight, 9.0)
                 )
             }
-            // Narrow leaflets on both sides of the spine.
+            // Narrow curved leaflets on both sides of the rachis. Each leaflet
+            // has a base and an outer segment that bends down with the arch.
             for row in 0..<rows {
-                let t = (Float(row) + 0.5) / Float(rows) * 0.94 + 0.04
+                let tf = (Float(row) + 0.5) / Float(rows)
+                let t = tf * 0.94 + 0.035
                 let p = spinePoint(dir: dir, length: length, t: t, liftScale: liftScale, droopScale: droopScale)
-                let pBefore = spinePoint(dir: dir, length: length, t: max(t - 0.035, 0.0), liftScale: liftScale, droopScale: droopScale)
-                let pAfter = spinePoint(dir: dir, length: length, t: min(t + 0.035, 1.0), liftScale: liftScale, droopScale: droopScale)
+                let pBefore = spinePoint(dir: dir, length: length, t: max(t - 0.025, 0.0), liftScale: liftScale, droopScale: droopScale)
+                let pAfter = spinePoint(dir: dir, length: length, t: min(t + 0.025, 1.0), liftScale: liftScale, droopScale: droopScale)
                 var tangent = pAfter - pBefore
                 tangent = simd_length_squared(tangent) > 1.0e-8 ? simd_normalize(tangent) : dir
-                let leafLength = (0.86 - 0.38 * t) * (0.88 + 0.20 * sinf(seed + Float(row) * 2.3 + angle * 1.7))
-                let swayWeight = min(max(0.20 + 0.80 * powf(t, 1.30), 0.0), 1.0)
+                // Leaf profile: shortest near the crown, longest mid-frond,
+                // tapering toward a fine drooping tip.
+                let profile = sinf(min(max(tf * 1.05, 0.0), 1.0) * Float.pi * 0.92 + 0.16)
+                let leafLength = (0.30 + 0.66 * profile) * (0.88 + 0.18 * sinf(seed + Float(row) * 1.7 + angle * 1.3))
+                let swayWeight = min(max(0.18 + 0.82 * powf(t, 1.25), 0.0), 1.0)
+                let tipMix = min(max((tf - 0.80) * 4.2, 0.0), 1.0) * dryTip
+                let bendTip = (0.45 + 0.55 * tf)
                 for sideSign in [Float(-1.0), Float(1.0)] {
                     let outward = side * sideSign
-                    let droopVec = up * (-0.56 * leafLength) + tangent * (0.18 * leafLength)
-                    let innerA = p - tangent * 0.060 + up * 0.012
-                    let innerB = p + tangent * 0.060 + up * 0.012
-                    let outerCenter = p + outward * leafLength + droopVec
-                    let outerA = outerCenter - tangent * 0.010
-                    let outerB = outerCenter + tangent * 0.016
-                    let leafNormal = simd_normalize(up * 0.86 + outward * 0.30 + tangent * 0.20)
-                    let tone = 0.88 + 0.16 * sinf(Float(row) * 1.9 + sideSign + seed)
+                    // Colour varies per leaflet from dark to yellow-green.
+                    let shadeWave = 0.5 + 0.5 * sinf(Float(row) * 1.31 + sideSign * 2.1 + seed * 1.7 + angle)
+                    var shade = mixColor(leafDark, leafMid, shadeWave)
+                    if row % 7 == 3 { shade = mixColor(shade, leafLight, 0.60) }
+                    if row > rows - 7 || (row + (sideSign > 0 ? 0 : 2)) % 11 == 0 {
+                        shade = mixColor(shade, leafYellow, 0.52)
+                    }
+                    shade = mixColor(shade, leafTipDry, tipMix * 0.55)
+                    let baseColorVar = baseColor * 0.35 + shade * 0.65
+                    // Leaflet direction: mostly outward, angled forward along
+                    // the rachis, drooping more toward the tip.
+                    let outDir = simd_normalize(outward + tangent * 0.42 + up * 0.10)
+                    let widthDir = simd_normalize(tangent - outDir * simd_dot(tangent, outDir))
+                    let wBase: Float = 0.024 * (0.75 + 0.25 * profile)
+                    let wMid: Float = 0.021 * (0.75 + 0.25 * profile)
+                    let midPoint = p + outDir * (leafLength * 0.52) + up * (leafLength * 0.06 * (1.0 - tf)) + up * (-0.10 * leafLength * bendTip)
+                    let tipPoint = p + outDir * leafLength + up * (-0.40 * leafLength * bendTip - 0.10 * leafLength)
+                    let innerA = p - widthDir * wBase
+                    let innerB = p + widthDir * wBase
+                    let midA = midPoint - widthDir * wMid
+                    let midB = midPoint + widthDir * wMid
+                    let tipA = tipPoint - widthDir * 0.004
+                    let tipB = tipPoint + widthDir * 0.004
+                    let leafNormal = simd_normalize(up * 0.88 + outward * 0.28 + tangent * 0.22)
+                    let tone = 0.90 + 0.14 * sinf(Float(row) * 1.9 + sideSign + seed)
+                    let col = baseColorVar * tone
                     addQuad(
-                        innerA, innerB, outerB, outerA,
-                        normal: leafNormal, color: color * tone,
-                        params: SIMD4<Float>(0.0, 0.66, swayWeight, 9.0)
+                        innerA, innerB, midB, midA,
+                        normal: leafNormal, color: col,
+                        params: SIMD4<Float>(0.0, 0.68, swayWeight, 9.0)
+                    )
+                    addQuad(
+                        midA, midB, tipB, tipA,
+                        normal: leafNormal, color: mixColor(col, leafTipDry, tipMix * 0.30 + 0.06),
+                        params: SIMD4<Float>(0.0, 0.70, min(swayWeight + 0.08, 1.0), 9.0)
                     )
                 }
             }
         }
 
-        for frond in 0..<fronds {
-            let angle = Float(frond) * (2.0 * Float.pi / Float(fronds)) + seed
-            let length: Float = 3.15 + 0.38 * sinf(seed * 3.0 + Float(frond) * 1.7)
-            let frondColor = frond % 3 == 0 ? leafColorB : (frond % 3 == 1 ? leafColorA : leafColorC)
-            addFrond(angle: angle, length: length, liftScale: 1.0, droopScale: 1.0, color: frondColor, rows: leafRows)
+        func mixColor(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ t: Float) -> SIMD3<Float> {
+            let k = min(max(t, 0.0), 1.0)
+            return a * (1.0 - k) + b * k
         }
-        // Shorter upright fronds fill the centre of the crown.
-        for frond in 0..<7 {
-            let angle = Float(frond) * (2.0 * Float.pi / 7.0) + seed * 1.7 + 0.4
-            let length: Float = 1.85 + 0.22 * sinf(seed + Float(frond) * 2.1)
-            addFrond(angle: angle, length: length, liftScale: 1.45, droopScale: 0.55, color: leafColorB * 1.05, rows: 8)
+
+        for frond in 0..<outerFronds {
+            let angle = Float(frond) * (2.0 * Float.pi / Float(outerFronds)) + seed
+            let length: Float = 3.35 + 0.42 * sinf(seed * 3.0 + Float(frond) * 1.7)
+            let lift: Float = 0.95 + 0.12 * sinf(Float(frond) * 2.3 + seed)
+            let droop: Float = 0.96 + 0.12 * cosf(Float(frond) * 1.9 + seed)
+            let base: SIMD3<Float> = (frond % 3 == 0) ? leafLight : ((frond % 3 == 1) ? leafMid : leafDark)
+            addFrond(angle: angle, length: length, liftScale: lift, droopScale: droop, baseColor: base, rows: leafletRows, dryTip: 0.55)
         }
-        // Dead brown skirt fronds hang below the crown.
-        let deadColor = SIMD3<Float>(0.30, 0.19, 0.075)
+        // Shorter upright fronds fill the centre of the crown with lighter
+        // yellow-green new growth.
+        for frond in 0..<innerFronds {
+            let angle = Float(frond) * (2.0 * Float.pi / Float(innerFronds)) + seed * 1.7 + 0.4
+            let length: Float = 1.95 + 0.26 * sinf(seed + Float(frond) * 2.1)
+            addFrond(angle: angle, length: length, liftScale: 1.42, droopScale: 0.48, baseColor: leafYellow * 0.55 + leafLight * 0.45, rows: innerLeafletRows, dryTip: 0.22)
+        }
+        // Dead brown skirt fronds hang below the crown with narrow leaflets.
+        let deadColor = SIMD3<Float>(0.32, 0.195, 0.075)
+        let deadDark = SIMD3<Float>(0.22, 0.13, 0.055)
         for frond in 0..<6 {
             let angle = Float(frond) * (2.0 * Float.pi / 6.0) + seed * 0.7 + 0.9
-            let length: Float = 1.45 + 0.20 * sinf(seed * 1.3 + Float(frond) * 1.9)
-            addFrond(angle: angle, length: length, liftScale: 0.10, droopScale: 1.55, color: deadColor * (0.86 + 0.10 * Float(frond % 2)), rows: 5)
+            let length: Float = 1.55 + 0.22 * sinf(seed * 1.3 + Float(frond) * 1.9)
+            addFrond(angle: angle, length: length, liftScale: 0.08, droopScale: 1.62, baseColor: frond % 2 == 0 ? deadColor : deadDark, rows: 10, dryTip: 0.0)
         }
     }
 

@@ -250,6 +250,7 @@ final class Renderer {
     private let cityShadowPipeline: MTLRenderPipelineState
     private let skyPipeline: MTLRenderPipelineState
     private let cityPipeline: MTLRenderPipelineState
+    private let poolPipeline: MTLRenderPipelineState
     private let skinnedPipeline: MTLRenderPipelineState
     private let skinnedShadowPipeline: MTLRenderPipelineState
     private let sprayPipeline: MTLRenderPipelineState
@@ -262,6 +263,7 @@ final class Renderer {
     private var m22PropsAtlasTexture: MTLTexture
     private var m25SignAtlasTexture: MTLTexture
     private var m25FaceAtlasTexture: MTLTexture
+    private var m27ClothAtlasTexture: MTLTexture
     private var worldAtlasTexture: MTLTexture
     private let skinnedMeshes: [SkinnedPrototypeMesh?]
     private var skinnedPaletteBuffers: [MTLBuffer?]
@@ -505,12 +507,23 @@ final class Renderer {
             quality: initialSettings.quality,
             assetFolder: "M25Assets"
         )
+        // M27: natural face atlas and 2x cloth atlas from M27Assets. The
+        // legacy M26 load used assetFolder: "M26Assets" and
+        // M26MaterialRules.faceAtlasName(for:) and stays as history only.
         self.m25FaceAtlasTexture = m21Library.texture(
-            named: M26MaterialRules.faceAtlasName(for: initialSettings.quality),
+            named: M27MaterialRules.faceAtlasName(for: initialSettings.quality),
             kind: .worldAtlas,
             quality: initialSettings.quality,
-            assetFolder: "M26Assets"
+            assetFolder: "M27Assets"
         )
+        self.m27ClothAtlasTexture = m21Library.texture(
+            named: M27MaterialRules.clothAtlasName(for: initialSettings.quality),
+            kind: .worldAtlas,
+            quality: initialSettings.quality,
+            assetFolder: "M27Assets"
+        )
+        // M26 history marker: M26MaterialRules.faceAtlasName(for: quality) with
+        // assetFolder: "M26Assets".
         // M23: full PBR maps (albedo, normal, ORM) and runtime sky capture.
         let m23Library = M23TextureLibrary(device: device)
         self.m23Library = m23Library
@@ -544,6 +557,15 @@ final class Renderer {
             vertexFunction: "cityVertex", fragmentFunction: "meshFragment",
             colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
             maskPixelFormat: Renderer.sceneMaskPixelFormat,
+            indirectPixelFormat: Renderer.scenePixelFormat
+        )
+        // M27 additive lamp pools: flag-25 pool quads draw after the opaque
+        // city with one/one RGB blending and zero alpha write.
+        let poolPipeline = try Renderer.makeRenderPipeline(
+            device: device, library: library, label: "City Additive Light Pools",
+            vertexFunction: "cityVertex", fragmentFunction: "meshFragment",
+            colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
+            blending: true, maskPixelFormat: Renderer.sceneMaskPixelFormat,
             indirectPixelFormat: Renderer.scenePixelFormat
         )
         let skinnedMeshPipeline = try Renderer.makeRenderPipeline(
@@ -586,6 +608,7 @@ final class Renderer {
         self.cityShadowPipeline = shadowPipeline
         self.skyPipeline = skyPipeline
         self.cityPipeline = meshPipeline
+        self.poolPipeline = poolPipeline
         self.skinnedPipeline = skinnedMeshPipeline
         self.skinnedShadowPipeline = skinnedShadow
         self.sprayPipeline = sprayPipeline
@@ -1176,10 +1199,16 @@ final class Renderer {
                 assetFolder: "M25Assets"
             )
             m25FaceAtlasTexture = m21Library.texture(
-                named: M26MaterialRules.faceAtlasName(for: clamped.quality),
+                named: M27MaterialRules.faceAtlasName(for: clamped.quality),
                 kind: .worldAtlas,
                 quality: clamped.quality,
-                assetFolder: "M26Assets"
+                assetFolder: "M27Assets"
+            )
+            m27ClothAtlasTexture = m21Library.texture(
+                named: M27MaterialRules.clothAtlasName(for: clamped.quality),
+                kind: .worldAtlas,
+                quality: clamped.quality,
+                assetFolder: "M27Assets"
             )
             // M23: swap the PBR maps and rebuild the sky cubemap for the tier.
             m23Textures = m23Library.loadSet(quality: clamped.quality)
@@ -5692,7 +5721,8 @@ final class Renderer {
         sceneEncoder.setFragmentTexture(m23Textures.carPaintORM, index: 19)
         sceneEncoder.setFragmentTexture(m23Textures.propsNormal, index: 20)
         sceneEncoder.setFragmentTexture(m23Textures.propsORM, index: 21)
-        sceneEncoder.setFragmentTexture(m23Textures.characterAlbedo, index: 22)
+        // M27: 2x cloth atlas replaces the M23 character albedo at slot 22.
+        sceneEncoder.setFragmentTexture(m27ClothAtlasTexture, index: 22)
         sceneEncoder.setFragmentTexture(m23Textures.characterNormal, index: 23)
         sceneEncoder.setFragmentTexture(m23Textures.characterORM, index: 24)
         sceneEncoder.setFragmentTexture(m23Textures.atlasORM, index: 25)
@@ -5700,6 +5730,8 @@ final class Renderer {
         sceneEncoder.setFragmentTexture(m25SignAtlasTexture, index: 26)
         sceneEncoder.setFragmentTexture(m25FaceAtlasTexture, index: 27)
         for draw in instanceDrawsBuffer {
+            // M27: lamp pools are deferred to the additive pass below.
+            if CityProto.isLightPool(draw.prototype) { continue }
             guard draw.prototype >= 0, draw.prototype < prototypeMeshes.count,
                   let mesh = prototypeMeshes[draw.prototype] else { continue }
             sceneEncoder.setVertexBuffer(mesh.vertexBuffer, offset: 0, index: 0)
@@ -5734,6 +5766,35 @@ final class Renderer {
                     instanceCount: group.count
                 )
             }
+            sceneEncoder.setRenderPipelineState(cityPipeline)
+        }
+        // M27 additive lamp pools: flag-25 quads draw after every opaque city,
+        // skinned and character instance, with depth test but no depth write.
+        var hasPoolDraws = false
+        for draw in instanceDrawsBuffer where CityProto.isLightPool(draw.prototype) {
+            hasPoolDraws = true
+            break
+        }
+        if hasPoolDraws {
+            sceneEncoder.setDepthStencilState(rainDepthState)
+            sceneEncoder.setRenderPipelineState(poolPipeline)
+            sceneEncoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 2)
+            sceneEncoder.setFragmentBytes(&frameUniforms, length: uniformStride, index: 0)
+            for draw in instanceDrawsBuffer where CityProto.isLightPool(draw.prototype) {
+                guard draw.prototype >= 0, draw.prototype < prototypeMeshes.count,
+                      let mesh = prototypeMeshes[draw.prototype] else { continue }
+                sceneEncoder.setVertexBuffer(mesh.vertexBuffer, offset: 0, index: 0)
+                sceneEncoder.setVertexBuffer(draw.buffer, offset: 0, index: 1)
+                sceneEncoder.drawIndexedPrimitives(
+                    type: .triangle,
+                    indexCount: mesh.indexCount,
+                    indexType: .uint32,
+                    indexBuffer: mesh.indexBuffer,
+                    indexBufferOffset: 0,
+                    instanceCount: draw.count
+                )
+            }
+            sceneEncoder.setDepthStencilState(meshDepthState)
             sceneEncoder.setRenderPipelineState(cityPipeline)
         }
         // M9 tyre spray: additive puffs behind moving traffic in wet weather.

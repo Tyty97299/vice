@@ -1,0 +1,38 @@
+{
+  "assets": [
+    "M27FaceAtlasHigh",
+    "M27FaceAtlasLow",
+    "M27ClothAtlasHigh",
+    "M27ClothAtlasLow"
+  ],
+  "containsForbiddenBrand": false,
+  "forbiddenBrands": [
+    "Nike",
+    "Adidas",
+    "Coca-Cola",
+    "Pepsi",
+    "McDonald's",
+    "Starbucks",
+    "Ferrari",
+    "Lamborghini",
+    "Porsche",
+    "BMW",
+    "Mercedes",
+    "Apple",
+    "Samsung",
+    "Sony",
+    "Netflix",
+    "Disney",
+    "Miami Vice"
+  ],
+  "originalNames": [
+    "Marisol",
+    "Vice",
+    "Luna Boutique",
+    "Tide Mart",
+    "Palms Hardware",
+    "Marisol Garage"
+  ],
+  "prompt": "Original M27 natural face and cloth atlases (8 natural human faces for the Marisol pedestrians) with small almond eyes, iris and catchlight, soft brows, subtle nose shading, thin skin-tone lips, no cheek circles, subtle skin variation and layered hairline shading. No real brands, logos or characters.",
+  "source": "Procedural Pillow drawing in Tools/generate_m27_assets.py"
+}

@@ -8,9 +8,10 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.16.0 (build 28) — M26 Realism Pass
+## Status: v1.17.0 (build 29) — M27 Realism Pass
 
-Vice 1.16.0 is the current release. It builds on v1.15.0 (M25 visual polish
+Vice 1.17.0 is the current release. It builds on v1.16.0 (M26 realism pass),
+v1.15.0 (M25 visual polish
 pass), v1.14.0 (M24 visual
 fidelity pass), v1.13.0 (M23 full PBR,
 ACES and golden-hour polish), v1.12.0 (M22 thermal and performance smarts and
@@ -20,6 +21,59 @@ sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16 animation and
 street life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14
 look pass), v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13
 combat, firearms and consequences), and keeps every earlier feature.
+
+### M27 update
+
+- **Realism pass**: `M27Core.swift` adds `M27Version` (1.17.0, build 29),
+  `M27ReleaseRules`, `M27MaterialRules`, `M27LightingRules`, `M27IdleRules`,
+  `M27SnapshotCatalog` (172 shots) and `M27ChangelogRules`. Every fix lives
+  in the shared shaders, renderer, character builder, city meshes and M27
+  assets the iPhone app uses; the snapshot harness renders the same passes.
+- **Characters**: natural proportions with tapered torso, sloped trapezius,
+  tucked shoulders, fitted sleeves, real fingers and thumb, layered hair with
+  hairline and fringe, neutral face geometry, and a relaxed natural idle
+  stance in `CharacterRig.swift`. `Vice/M27Assets` holds a redrawn 4x2 face
+  atlas (High 2048x1024, Low 1024x512) with almond eyes, iris, pupil and
+  catchlight, soft brows, soft nose and thin skin-tone lips, plus a 2x2 cloth
+  atlas (High 1024x1024, Low 512x512) for skin, cloth, hair and leather.
+  Pedestrians in the harness use real skin palettes and idle poses.
+- **Cars**: rebuilt sedan, coupe and pickup/SUV bodies with straighter sides,
+  boxy sections, flat roof panels, upright A/B/C pillars, raked flat glass,
+  dark rubber trim, chrome beltline, door lines and a cargo bed. Wheel arches
+  are flush dark liners only: no paint flare or wedge geometry.
+- **Palms**: bent ten-segment rachises, 14 long arching fronds and 6 upright
+  centre fronds, 34 narrow curved leaflets per side, drooping tips, varied
+  dark-to-yellow-green colour, six larger coconuts and a dead-frond skirt.
+- **Night lighting**: flag-25 pools draw in a separate additive pass after
+  opaque city, skinned and character draws, with smooth `pow(1 - r, 2.8)`
+  falloff reaching zero at the edge and a warm tint; slight ambient and
+  character fill lift.
+- **Storefronts**: Tide Mart is a real 3D interior behind the window frame:
+  tiled floor, lit walls, ceiling panels, five shelf rows with goods, centre
+  gondola, drinks fridge, checkout counter, promo bin, interior OPEN sign and
+  a glass door swung inward. Hydrant and ribbed bin stay.
+- **Facades and skyline**: recessed window reveals, double mullions, sills,
+  grime drips, floor bands, rain streaks and curtains; a 14-tower distant
+  skyline with varied setbacks, crowns, spires, twin fins, beacons, window
+  grids and distance haze.
+- **Shoreline and ground**: wavy waterline, eased foam bands, calmer water
+  normals, smooth band-free sand with a glossy wet-sand band, and warm grey
+  concrete sidewalks and promenade.
+- **Snapshot catalog**: 172 offscreen Metal pictures (1280x720): the first
+  167 M26 shots unchanged under `m27_` ids, 3 new close-ups (natural crowd
+  3 m, Tide Mart interior 2 m, night sidewalk pool check) and a separate
+  daytime downtown Low/High pair. CI builds a contact sheet and publishes
+  `Vice_v1.17.0_screenshots.zip`.
+- **Changelog and release**: `CHANGELOG.md` logs every v1.17.0 CI run and fix.
+  `Tools/check_changelog.py` gates the workflow. `M27Version` defines version
+  1.17.0 build 29; the workflow checks Info.plist, packages
+  `Vice_v1.17.0.ipa` and `Vice_v1.17.0_screenshots.zip`, and publishes both
+  under tag `v1.17.0`.
+- **Self-test and CI**: new M27 checks cover version and release rules, M27
+  assets and hashes, material, lighting and idle rules, the 172-shot catalog,
+  shared character, shader, mesh, renderer and harness hooks, project,
+  workflow, README, engine map and changelog, plus every earlier check
+  (76 Swift files).
 
 ### M26 update
 

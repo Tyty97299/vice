@@ -53,6 +53,11 @@ Generator: Freebuff generate_image (original art) + Tools/generate_m21_assets.py
 | `M21IconPhoneAudio` | icon | 256x256 | yes | icon_sheet | `a3c6263a1f7e4217` |
 | `M21IconPhoneSettings` | icon | 256x256 | yes | icon_sheet | `02e1a845491d96ae` |
 
+| `M27FaceAtlasHigh` | faceAtlas | 2048x1024 | yes | m27_face_natural | generated |
+| `M27FaceAtlasLow` | faceAtlas | 1024x512 | yes | m27_face_natural | generated |
+| `M27ClothAtlasHigh` | clothAtlas | 1024x1024 | yes | m27_cloth_weave | generated |
+| `M27ClothAtlasLow` | clothAtlas | 512x512 | yes | m27_cloth_weave | generated |
+
 ## Source prompts
 
 - **storefront_day**: Wide 1980s Miami Beach storefront row at golden hour, original retro art deco architecture, pastel coral and teal facades, awnings, large shop windows, palm trees, warm low sun, long shadows, no readable text, no logos, no brands, no people.

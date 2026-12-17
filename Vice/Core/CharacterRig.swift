@@ -50,6 +50,10 @@ struct CharacterAnimationState: Equatable {
     var sitLeanBlend: Float = 0.0
     /// M20: notice a car or threat before stepping away.
     var noticeBlend: Float = 0.0
+    /// M27: seeded natural idle stance (weight shift, bent arms, one foot
+    /// forward and a relaxed head turn). Shared by the app and the harness.
+    var m27IdleSeed: Float = 0.0
+    var m27IdleWeight: Float = 0.0
 }
 
 struct CharacterPartInstance {
@@ -378,6 +382,13 @@ enum CharacterRig {
         let performer = clamp01(animation.performerBlend) * (1.0 - enter) * (1.0 - sit)
         let notice = clamp01(animation.noticeBlend) * (1.0 - enter) * (1.0 - sit)
         let sitLean = clamp01(animation.sitLeanBlend) * sit
+        // M27: natural standing pose for idle pedestrians. Only applies while
+        // grounded and not moving, sitting, entering a car or falling.
+        let m27Idle = clamp01(animation.m27IdleWeight) * (1.0 - move) * (1.0 - enter) * (1.0 - sit) * (1.0 - fall) * (1.0 - air)
+        let m27Seed = animation.m27IdleSeed.isFinite ? animation.m27IdleSeed : 0.0
+        let m27Stance = sinf(m27Seed * 1.93 + 0.4)
+        let m27WeightSide = cosf(m27Seed * 2.31 + 0.7)
+        let m27ArmAsym = sinf(m27Seed * 3.17 + 1.2)
 
         let breath = sinf(idleTime * 1.65)
         let shift = sinf(idleTime * 0.55)
@@ -427,16 +438,32 @@ enum CharacterRig {
         let liftR = max(0.0, -sinf(phase + Float.pi))
         var kneeBendL = 0.105 + 0.03 * move + kneeLift * powf(liftL, 1.15)
         var kneeBendR = 0.105 + 0.03 * move + kneeLift * powf(liftR, 1.15)
+        // M27 relaxed stance: one foot forward, soft knees and a weight shift
+        // onto one hip. Seeded per NPC so rows do not stand in the same pose.
+        thighForwardL += 0.070 * m27Idle * m27Stance
+        thighForwardR -= 0.060 * m27Idle * m27Stance
+        kneeBendL += 0.055 * m27Idle * max(0.0, m27Stance)
+        kneeBendR += 0.055 * m27Idle * max(0.0, -m27Stance)
+        hipShiftX += 0.026 * m27Idle * m27WeightSide
+        hipsRoll += 0.026 * m27Idle * m27WeightSide
+        torsoRoll -= 0.020 * m27Idle * m27WeightSide
+        torsoYaw += 0.035 * m27Idle * sinf(m27Seed * 1.37 + 0.5)
+        headYaw += 0.10 * m27Idle * sinf(m27Seed * 2.07 + 0.9)
+        headPitch += 0.025 * m27Idle * sinf(m27Seed * 1.57 + 0.2)
         let toeL = -0.22 * liftL + 0.16 * max(0.0, -cosf(phase)) * move
         let toeR = -0.22 * liftR + 0.16 * max(0.0, cosf(phase)) * move
 
         // Arms swing opposite the legs.
-        let armBase = 0.055 * breathWeight
+        // M27: arms hang closer to the body with a relaxed elbow bend instead
+        // of the old straight A-pose, with a small seeded asymmetry.
+        let armBase = 0.055 * breathWeight + 0.045 * m27Idle * m27ArmAsym
         var armForwardL = armBase - armSwing * cosf(phase)
         var armForwardR = armBase + armSwing * cosf(phase)
-        var elbowBendL = 0.22 + 0.025 * breath * breathWeight + elbowLift * (0.90 + 0.10 * sinf(phase))
-        var elbowBendR = 0.22 + 0.025 * breath * breathWeight + elbowLift * (0.90 - 0.10 * sinf(phase))
+        let m27ElbowBase = 0.22 + 0.115 * m27Idle
+        var elbowBendL = m27ElbowBase + 0.025 * breath * breathWeight + elbowLift * (0.90 + 0.10 * sinf(phase)) + 0.06 * m27Idle * m27ArmAsym
+        var elbowBendR = m27ElbowBase + 0.025 * breath * breathWeight + elbowLift * (0.90 - 0.10 * sinf(phase)) - 0.06 * m27Idle * m27ArmAsym
         var armOut = mix(0.105, 0.075, clamp01(jog * 0.6 + sprint * 0.4))
+        armOut = mix(armOut, 0.062, m27Idle)
         armOut = mix(armOut, 0.055, clamp01(animation.phoneBlend) * 0.8)
 
         // Jump pose: legs tuck, arms lift for balance.

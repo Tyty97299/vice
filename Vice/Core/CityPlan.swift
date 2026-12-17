@@ -97,6 +97,12 @@ enum CityProto {
     static let heliBody = poolBlue + 1
     static let heliRotor = heliBody + 1
     static let searchlight = heliRotor + 1
+    /// M27: true for every flag-25 lamp pool prototype. Pool prototypes are
+    /// drawn in a separate additive pass after all opaque city geometry.
+    static func isLightPool(_ proto: Int) -> Bool {
+        (proto >= poolBase && proto < poolBase + poolCount)
+            || proto == poolRed || proto == poolBlue || proto == searchlight
+    }
     static let spikeStrip = searchlight + 1
     static let roadblockBarrier = spikeStrip + 1
 

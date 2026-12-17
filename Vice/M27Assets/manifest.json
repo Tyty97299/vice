@@ -1,0 +1,94 @@
+{
+  "assets": [
+    {
+      "bytes": 197325,
+      "cells": [
+        "runner",
+        "worker",
+        "tourist",
+        "local",
+        "athlete",
+        "elder",
+        "police",
+        "lead"
+      ],
+      "columns": 4,
+      "file": "source/M27FaceAtlasHigh.png",
+      "height": 1024,
+      "kind": "faceAtlas",
+      "name": "M27FaceAtlasHigh",
+      "rows": 2,
+      "sha256": "18bb7ddeb8b24bb4a84a332d30a2c72641a9bad76d85c69434b90dfeada50296",
+      "width": 2048
+    },
+    {
+      "bytes": 62408,
+      "cells": [
+        "runner",
+        "worker",
+        "tourist",
+        "local",
+        "athlete",
+        "elder",
+        "police",
+        "lead"
+      ],
+      "columns": 4,
+      "file": "source/M27FaceAtlasLow.png",
+      "height": 512,
+      "kind": "faceAtlas",
+      "name": "M27FaceAtlasLow",
+      "rows": 2,
+      "sha256": "17a435e5d53a3439835566f354b1a9e3aa898d4ef961c07fd63c1e870c181b66",
+      "width": 1024
+    },
+    {
+      "bytes": 112906,
+      "cells": [
+        "skin",
+        "cloth",
+        "hair",
+        "leather"
+      ],
+      "columns": 2,
+      "file": "source/M27ClothAtlasHigh.png",
+      "height": 1024,
+      "kind": "clothAtlas",
+      "name": "M27ClothAtlasHigh",
+      "rows": 2,
+      "sha256": "12452fd91fc76d14147c5192a2b56fbbcff1f567c9536bf66ec0e3118c709698",
+      "width": 1024
+    },
+    {
+      "bytes": 48553,
+      "cells": [
+        "skin",
+        "cloth",
+        "hair",
+        "leather"
+      ],
+      "columns": 2,
+      "file": "source/M27ClothAtlasLow.png",
+      "height": 512,
+      "kind": "clothAtlas",
+      "name": "M27ClothAtlasLow",
+      "rows": 2,
+      "sha256": "36ee799a238d8bb47763bf43a88de1021b5b7edae295c77858a4f5c423b0cc24",
+      "width": 512
+    }
+  ],
+  "build": 29,
+  "faceCells": [
+    "runner",
+    "worker",
+    "tourist",
+    "local",
+    "athlete",
+    "elder",
+    "police",
+    "lead"
+  ],
+  "generator": "Tools/generate_m27_assets.py",
+  "milestone": "M27",
+  "version": "1.17.0"
+}

@@ -109,14 +109,49 @@ extension MeshBuilder {
         trim: SIMD3<Float>,
         trimParams: SIMD4<Float>,
         base: SIMD3<Float>,
-        baseParams: SIMD4<Float>
+        baseParams: SIMD4<Float>,
+        hollowFront: Bool = false
     ) -> Float {
         let halfDepth = depth * 0.5
-        addBox(
-            center: SIMD3<Float>(0.0, height * 0.5, 0.0),
-            size: SIMD3<Float>(halfWidth * 2.0, height, depth),
-            color: wall, params: wallParams
-        )
+        if hollowFront {
+            // M27: a real shop interior. Back wall, side walls, floor slab,
+            // ceiling slab and a front header replace the solid box so the
+            // window opening shows a 3D room instead of painted-on shelves.
+            let wallT: Float = 0.22
+            addBox(
+                center: SIMD3<Float>(0.0, height * 0.5, halfDepth - wallT * 0.5),
+                size: SIMD3<Float>(halfWidth * 2.0, height, wallT),
+                color: wall, params: wallParams
+            )
+            addBox(
+                center: SIMD3<Float>(0.0, height * 0.5, 0.0),
+                size: SIMD3<Float>(halfWidth * 2.0, 0.28, depth),
+                color: wall, params: wallParams
+            )
+            for side in [Float(-1.0), Float(1.0)] {
+                addBox(
+                    center: SIMD3<Float>(side * (halfWidth - wallT * 0.5), height * 0.5, 0.0),
+                    size: SIMD3<Float>(wallT, height, depth),
+                    color: wall, params: wallParams
+                )
+            }
+            addBox(
+                center: SIMD3<Float>(0.0, height - 0.17, 0.0),
+                size: SIMD3<Float>(halfWidth * 2.0, 0.34, depth),
+                color: wall * 0.86, params: wallParams
+            )
+            addBox(
+                center: SIMD3<Float>(0.0, height - 0.38, -halfDepth + 0.14),
+                size: SIMD3<Float>(halfWidth * 2.0, 0.54, 0.28),
+                color: trim, params: trimParams
+            )
+        } else {
+            addBox(
+                center: SIMD3<Float>(0.0, height * 0.5, 0.0),
+                size: SIMD3<Float>(halfWidth * 2.0, height, depth),
+                color: wall, params: wallParams
+            )
+        }
         addBox(
             center: SIMD3<Float>(0.0, 0.22, -0.04),
             size: SIMD3<Float>(halfWidth * 2.0 + 0.10, 0.44, depth + 0.14),
@@ -392,6 +427,18 @@ extension MeshBuilder {
         }
     }
 
+    /// M27 small interior can or jar: a short capped cylinder.
+    private mutating func addM27Can(center: SIMD3<Float>, radius: Float, height: Float, sides: Int, color: SIMD3<Float>, params: SIMD4<Float>) {
+        let h = max(height, 0.01) * 0.5
+        let r = max(radius, 0.01)
+        addYLoft([
+            YLoftSection(y: center.y - h, cx: center.x, cz: center.z, rx: r * 0.86, rz: r * 0.86, exponent: 1.0),
+            YLoftSection(y: center.y - h * 0.72, cx: center.x, cz: center.z, rx: r, rz: r, exponent: 1.0),
+            YLoftSection(y: center.y + h * 0.72, cx: center.x, cz: center.z, rx: r, rz: r, exponent: 1.0),
+            YLoftSection(y: center.y + h, cx: center.x, cz: center.z, rx: r * 0.86, rz: r * 0.86, exponent: 1.0)
+        ], ringCount: sides, color: color, params: params)
+    }
+
     private mutating func addM7ConvenienceStore() {
         let halfW = ShopCatalog.convenience.width * 0.5
         let height: Float = 3.42
@@ -403,100 +450,220 @@ extension MeshBuilder {
         let whiteParams = SIMD4<Float>(0.0, 0.62, 0.0, 0.0)
         let base = SIMD3<Float>(0.065, 0.14, 0.22)
         let baseParams = SIMD4<Float>(0.08, 0.34, 0.0, 0.0)
-        let glass = SIMD3<Float>(0.92, 0.80, 0.52)
-        let glassParams = SIMD4<Float>(0.0, 0.24, 0.78, 3.0)
-        let steel = SIMD3<Float>(0.22, 0.25, 0.27)
+        let glass = SIMD3<Float>(0.62, 0.76, 0.80)
+        let glassParams = SIMD4<Float>(0.0, 0.20, 0.42, 3.0)
+        let steel = SIMD3<Float>(0.34, 0.37, 0.40)
         let steelParams = SIMD4<Float>(0.62, 0.36, 0.0, 0.0)
         let dark = SIMD3<Float>(0.03, 0.08, 0.10)
         let darkParams = SIMD4<Float>(0.08, 0.4, 0.0, 0.0)
+        let shelfWood = SIMD3<Float>(0.46, 0.34, 0.22)
+        let shelfParams = SIMD4<Float>(0.05, 0.62, 0.0, 0.0)
+        let innerWall = SIMD3<Float>(0.90, 0.84, 0.70)
+        let innerWallParams = SIMD4<Float>(0.0, 0.74, 0.52, 3.0)
+        let floorTile = SIMD3<Float>(0.80, 0.78, 0.72)
+        let floorParams = SIMD4<Float>(0.0, 0.46, 0.0, 12.0)
+        let lightPanel = SIMD3<Float>(1.0, 0.94, 0.80)
+        let lightParams = SIMD4<Float>(0.0, 0.25, 1.12, 3.0)
         let hd = addM7StoreShell(
             halfWidth: halfW, height: height, depth: 2.6,
             wall: wall, wallParams: wallParams, trim: teal, trimParams: tealParams,
-            base: base, baseParams: baseParams
+            base: base, baseParams: baseParams, hollowFront: true
         )
         let fz = -hd
 
-        // Bright shop window with shelves, goods and a lit interior.
+        // M27 Tide Mart 3D interior room: tiled floor, warm cream inner back
+        // wall, ceiling with three lit panels and an inner bulkhead over the
+        // window opening. Everything below sits behind the front plane.
         addBox(
-            center: SIMD3<Float>(-1.55, 1.62, fz - 0.035),
-            size: SIMD3<Float>(3.0, 2.0, 0.09),
-            color: teal, params: tealParams
+            center: SIMD3<Float>(0.0, 0.175, 0.06),
+            size: SIMD3<Float>(halfW * 2.0 - 0.50, 0.05, 2.26),
+            color: floorTile, params: floorParams
         )
         addBox(
-            center: SIMD3<Float>(-1.55, 1.62, fz - 0.075),
-            size: SIMD3<Float>(2.82, 1.82, 0.07),
-            color: glass, params: glassParams
+            center: SIMD3<Float>(0.0, 1.62, hd - 0.245),
+            size: SIMD3<Float>(halfW * 2.0 - 0.52, 2.86, 0.03),
+            color: innerWall, params: innerWallParams
         )
-        // Dark shelf strips.
-        for shelfY in [Float(1.08), Float(1.55), Float(2.02)] {
+        for side in [Float(-1.0), Float(1.0)] {
             addBox(
-                center: SIMD3<Float>(-1.55, shelfY, fz - 0.13),
-                size: SIMD3<Float>(2.74, 0.055, 0.10),
-                color: dark, params: darkParams
+                center: SIMD3<Float>(side * (halfW - 0.245), 1.62, 0.06),
+                size: SIMD3<Float>(0.03, 2.86, 2.22),
+                color: innerWall * 0.94, params: innerWallParams
             )
         }
-        // Goods on the shelves: small colored boxes.
+        addBox(
+            center: SIMD3<Float>(0.0, height - 0.35, 0.02),
+            size: SIMD3<Float>(halfW * 2.0 - 0.52, 0.04, 2.20),
+            color: SIMD3<Float>(0.86, 0.84, 0.78), params: whiteParams
+        )
+        for lx in [Float(-1.85), Float(0.0), Float(1.85)] {
+            addBox(
+                center: SIMD3<Float>(lx, height - 0.385, 0.05),
+                size: SIMD3<Float>(1.10, 0.045, 0.34),
+                color: lightPanel, params: lightParams
+            )
+        }
+        // Inner window bulkhead and ceiling beam frame the opening.
+        addBox(center: SIMD3<Float>(0.0, 2.62, fz + 0.16), size: SIMD3<Float>(halfW * 2.0 - 0.44, 0.16, 0.12), color: teal * 0.8, params: tealParams)
+
+        // Back-wall shelving: four boards with rows of colourful goods.
         let goods: [SIMD3<Float>] = [
             SIMD3<Float>(0.86, 0.20, 0.16), SIMD3<Float>(0.16, 0.46, 0.76),
             SIMD3<Float>(0.92, 0.74, 0.18), SIMD3<Float>(0.20, 0.62, 0.32),
-            SIMD3<Float>(0.86, 0.86, 0.82), SIMD3<Float>(0.72, 0.30, 0.66)
+            SIMD3<Float>(0.86, 0.86, 0.82), SIMD3<Float>(0.72, 0.30, 0.66),
+            SIMD3<Float>(0.94, 0.46, 0.20), SIMD3<Float>(0.22, 0.70, 0.74)
         ]
-        for (row, shelfY) in [Float(1.08), Float(1.55), Float(2.02)].enumerated() {
-            for col in 0..<8 {
-                let x = -2.72 + Float(col) * 0.33
+        let shelfYs: [Float] = [0.62, 1.10, 1.58, 2.06, 2.48]
+        for (row, sy) in shelfYs.enumerated() {
+            addBox(
+                center: SIMD3<Float>(-1.35, sy, 0.98),
+                size: SIMD3<Float>(3.70, 0.055, 0.40),
+                color: row == shelfYs.count - 1 ? teal : shelfWood, params: shelfParams
+            )
+            addBox(
+                center: SIMD3<Float>(-1.35, sy + 0.16, 1.14),
+                size: SIMD3<Float>(3.70, 0.28, 0.03),
+                color: innerWall * 0.86, params: whiteParams
+            )
+            let count = 13
+            for col in 0..<count {
+                let x = -3.06 + Float(col) * 0.285
+                let h = 0.22 + 0.10 * Float((row + col) % 3)
                 let color = goods[(row * 3 + col * 5) % goods.count]
-                addRoundedBox(
-                    center: SIMD3<Float>(x, shelfY + 0.17, fz - 0.145),
-                    size: SIMD3<Float>(0.20, 0.26, 0.09), roundness: 0.3,
-                    color: color, params: whiteParams
-                )
+                if (row + col) % 4 == 0 {
+                    // Cans / jars.
+                    addM27Can(
+                        center: SIMD3<Float>(x, sy + 0.03 + h * 0.5, 0.96),
+                        radius: 0.072, height: h, sides: 8,
+                        color: color, params: whiteParams
+                    )
+                } else {
+                    addRoundedBox(
+                        center: SIMD3<Float>(x, sy + 0.03 + h * 0.5, 0.96),
+                        size: SIMD3<Float>(0.19, h, 0.16), roundness: 0.25,
+                        color: color, params: whiteParams
+                    )
+                }
             }
         }
+        // Back-wall price strip and a lit menu board above the shelves.
+        addBox(center: SIMD3<Float>(-1.35, 0.70, 0.74), size: SIMD3<Float>(3.70, 0.04, 0.05), color: teal, params: tealParams)
+        addBox(center: SIMD3<Float>(-1.35, 2.86, 0.62), size: SIMD3<Float>(3.10, 0.34, 0.08), color: SIMD3<Float>(0.10, 0.18, 0.20), params: darkParams)
+        for (i, c) in [SIMD3<Float>(0.94, 0.78, 0.32), SIMD3<Float>(0.92, 0.42, 0.26), SIMD3<Float>(0.26, 0.72, 0.62)].enumerated() {
+            addBox(center: SIMD3<Float>(-2.28 + Float(i) * 0.92, 2.86, 0.57), size: SIMD3<Float>(0.72, 0.16, 0.03), color: c, params: SIMD4<Float>(0.0, 0.4, 0.55, 3.0))
+        }
+
+        // Centre gondola shelf behind the big window, parallel to the glass.
+        let gondolaZ: Float = -0.18
+        addBox(center: SIMD3<Float>(-1.60, 0.94, gondolaZ), size: SIMD3<Float>(2.60, 0.06, 0.74), color: shelfWood, params: shelfParams)
+        addBox(center: SIMD3<Float>(-1.60, 1.22, gondolaZ), size: SIMD3<Float>(2.60, 0.05, 0.70), color: shelfWood, params: shelfParams)
+        addBox(center: SIMD3<Float>(-1.60, 1.48, gondolaZ), size: SIMD3<Float>(2.60, 0.05, 0.64), color: shelfWood, params: shelfParams)
+        addBox(center: SIMD3<Float>(-1.60, 0.58, gondolaZ), size: SIMD3<Float>(2.56, 0.66, 0.08), color: teal * 0.86, params: tealParams)
+        addBox(center: SIMD3<Float>(-1.60, 0.58, gondolaZ + 0.32), size: SIMD3<Float>(2.56, 0.66, 0.08), color: teal * 0.76, params: tealParams)
+        for col in 0..<9 {
+            let x = -2.74 + Float(col) * 0.285
+            let c = goods[(col * 3 + 1) % goods.count]
+            addRoundedBox(center: SIMD3<Float>(x, 1.11, gondolaZ), size: SIMD3<Float>(0.18, 0.25, 0.22), roundness: 0.25, color: c, params: whiteParams)
+            addRoundedBox(center: SIMD3<Float>(x, 1.35, gondolaZ + 0.18), size: SIMD3<Float>(0.18, 0.20, 0.16), roundness: 0.25, color: goods[(col * 5 + 3) % goods.count], params: whiteParams)
+            addRoundedBox(center: SIMD3<Float>(x, 1.58, gondolaZ - 0.16), size: SIMD3<Float>(0.18, 0.15, 0.18), roundness: 0.25, color: goods[(col * 2 + 6) % goods.count], params: whiteParams)
+            if col % 2 == 0 {
+                addM27Can(center: SIMD3<Float>(x + 0.07, 1.66, gondolaZ - 0.16), radius: 0.06, height: 0.16, sides: 8, color: goods[(col + 2) % goods.count], params: whiteParams)
+            }
+        }
+
+        // Refrigerated drinks case on the right back wall with lit shelves.
+        addBox(center: SIMD3<Float>(2.48, 1.46, 0.62), size: SIMD3<Float>(1.42, 2.36, 0.78), color: steel, params: steelParams)
+        addBox(center: SIMD3<Float>(2.48, 1.46, 0.24), size: SIMD3<Float>(1.24, 2.16, 0.06), color: SIMD3<Float>(0.86, 0.94, 0.96), params: SIMD4<Float>(0.0, 0.14, 0.92, 3.0))
+        for r in 0..<5 {
+            let sy = 0.52 + Float(r) * 0.43
+            addBox(center: SIMD3<Float>(2.48, sy, 0.28), size: SIMD3<Float>(1.20, 0.035, 0.18), color: steel, params: steelParams)
+            for col in 0..<7 {
+                let x = 1.98 + Float(col) * 0.165
+                let c = goods[(r * 2 + col) % goods.count]
+                addM27Can(center: SIMD3<Float>(x, sy + 0.16, 0.24), radius: 0.058, height: 0.27, sides: 8, color: c, params: whiteParams)
+            }
+        }
+        for hx in [Float(1.76), Float(2.48), Float(3.20)] {
+            addBox(center: SIMD3<Float>(hx, 1.46, 0.205), size: SIMD3<Float>(0.055, 2.20, 0.055), color: steel, params: steelParams)
+        }
+        addBox(center: SIMD3<Float>(2.48, 2.56, 0.205), size: SIMD3<Float>(1.50, 0.08, 0.06), color: steel, params: steelParams)
+        addBox(center: SIMD3<Float>(2.48, 0.36, 0.205), size: SIMD3<Float>(1.50, 0.08, 0.06), color: steel, params: steelParams)
+        // Fridge glass door edge glints (thin tinted glass strips).
+        addBox(center: SIMD3<Float>(2.12, 1.50, 0.19), size: SIMD3<Float>(0.035, 2.05, 0.02), color: glass, params: glassParams)
+        addBox(center: SIMD3<Float>(2.84, 1.50, 0.19), size: SIMD3<Float>(0.035, 2.05, 0.02), color: glass, params: glassParams)
+
+        // Checkout counter at the left front with register, screen and a
+        // small snack rack.
+        addBox(center: SIMD3<Float>(-2.68, 0.66, -0.42), size: SIMD3<Float>(0.86, 0.94, 0.86), color: teal * 0.92, params: tealParams)
+        addBox(center: SIMD3<Float>(-2.68, 1.15, -0.42), size: SIMD3<Float>(0.98, 0.08, 0.98), color: white, params: whiteParams)
+        addBox(center: SIMD3<Float>(-2.60, 1.31, -0.34), size: SIMD3<Float>(0.42, 0.22, 0.34), color: SIMD3<Float>(0.12, 0.13, 0.15), params: steelParams)
+        addBox(center: SIMD3<Float>(-2.60, 1.40, -0.16), size: SIMD3<Float>(0.28, 0.20, 0.03), color: SIMD3<Float>(0.26, 0.72, 0.86), params: SIMD4<Float>(0.0, 0.2, 0.85, 3.0))
+        addBox(center: SIMD3<Float>(-2.30, 1.26, -0.62), size: SIMD3<Float>(0.20, 0.26, 0.26), color: shelfWood, params: shelfParams)
+        for k in 0..<5 {
+            let c = goods[(k + 2) % goods.count]
+            addRoundedBox(center: SIMD3<Float>(-2.30, 1.26, -0.78 + Float(k) * 0.085), size: SIMD3<Float>(0.16, 0.08, 0.07), roundness: 0.35, color: c, params: whiteParams)
+        }
+        // Front promo bin beside the counter.
+        addBox(center: SIMD3<Float>(-1.62, 0.54, -0.72), size: SIMD3<Float>(0.52, 0.72, 0.52), color: SIMD3<Float>(0.74, 0.20, 0.20), params: whiteParams)
+        addBox(center: SIMD3<Float>(-1.62, 0.80, -0.72), size: SIMD3<Float>(0.56, 0.08, 0.56), color: white, params: whiteParams)
+        for (k, c) in [SIMD3<Float>(0.94, 0.78, 0.24), SIMD3<Float>(0.86, 0.36, 0.26), SIMD3<Float>(0.24, 0.58, 0.82)].enumerated() {
+            addRoundedBox(center: SIMD3<Float>(-1.76 + Float(k) * 0.15, 0.92, -0.76), size: SIMD3<Float>(0.13, 0.18, 0.12), roundness: 0.3, color: c, params: whiteParams)
+        }
+
+        // Front window framing: teal surround and two slim mullions, with no
+        // opaque pane so the interior stays visible. Slim glass edge strips
+        // at the corners catch the sky like a clean shop window.
+        addBox(center: SIMD3<Float>(-1.45, 2.58, fz - 0.03), size: SIMD3<Float>(3.36, 0.14, 0.14), color: teal, params: tealParams)
+        addBox(center: SIMD3<Float>(-1.45, 0.48, fz - 0.03), size: SIMD3<Float>(3.36, 0.16, 0.18), color: teal, params: tealParams)
+        for sx in [Float(-3.09), Float(0.19), Float(-1.90), Float(-0.85)] {
+            addBox(center: SIMD3<Float>(sx, 1.54, fz - 0.03), size: SIMD3<Float>(0.11, 2.02, 0.12), color: teal, params: tealParams)
+        }
+        // Thin glass edge glints along the window frame inside the opening.
+        addBox(center: SIMD3<Float>(-2.98, 1.54, fz - 0.09), size: SIMD3<Float>(0.05, 1.94, 0.025), color: glass, params: glassParams)
+        addBox(center: SIMD3<Float>(0.08, 1.54, fz - 0.09), size: SIMD3<Float>(0.05, 1.94, 0.025), color: glass, params: glassParams)
+        addBox(center: SIMD3<Float>(-1.45, 2.48, fz - 0.09), size: SIMD3<Float>(3.10, 0.045, 0.025), color: glass, params: glassParams)
         // Hanging OPEN sign in the window: smaller box and restrained glow so
         // it stays readable instead of clipping to a white rectangle.
         addRoundedBox(
-            center: SIMD3<Float>(-0.42, 2.28, fz - 0.16),
+            center: SIMD3<Float>(-0.42, 2.28, fz + 0.35),
             size: SIMD3<Float>(0.96, 0.30, 0.07), roundness: 0.28,
             color: dark, params: darkParams
         )
         addM7SignBoard(
-            "OPEN", centerX: -0.42, centerY: 2.28, z: fz - 0.205,
+            "OPEN", centerX: -0.42, centerY: 2.28, z: fz + 0.305,
             width: 0.62, height: 0.28, emissive: 0.85, vInset: 0.28
         )
-        // Counter silhouette behind the left edge of the glass.
-        addBox(
-            center: SIMD3<Float>(-2.62, 0.96, fz - 0.155),
-            size: SIMD3<Float>(0.42, 0.44, 0.10),
-            color: SIMD3<Float>(0.30, 0.20, 0.14), params: whiteParams
-        )
-        addBox(
-            center: SIMD3<Float>(-2.62, 1.20, fz - 0.16),
-            size: SIMD3<Float>(0.24, 0.16, 0.12),
-            color: SIMD3<Float>(0.10, 0.11, 0.13), params: steelParams
-        )
+        for hx in [Float(-0.82), Float(-0.02)] {
+            addBox(center: SIMD3<Float>(hx, 2.62, fz + 0.35), size: SIMD3<Float>(0.025, 0.36, 0.025), color: steel, params: steelParams)
+        }
 
-        // Glass door on the right with teal frame and steel pull bar.
-        addBox(
-            center: SIMD3<Float>(1.85, 1.24, fz - 0.035),
-            size: SIMD3<Float>(1.42, 2.48, 0.10),
-            color: teal, params: tealParams
-        )
-        addBox(
-            center: SIMD3<Float>(1.85, 1.22, fz - 0.08),
-            size: SIMD3<Float>(1.16, 2.26, 0.08),
-            color: glass * 0.72, params: glassParams
-        )
-        addBox(
-            center: SIMD3<Float>(1.48, 1.18, fz - 0.135),
-            size: SIMD3<Float>(0.06, 0.62, 0.07),
-            color: steel, params: steelParams
-        )
-        // Open/closed door decal strip and kick plate.
-        addBox(
-            center: SIMD3<Float>(1.85, 0.28, fz - 0.125),
-            size: SIMD3<Float>(1.12, 0.22, 0.04),
-            color: steel, params: steelParams
-        )
+        // Glass door on the right, swung inward on its left hinge so the
+        // opening reads as a real entrance. Teal frame, tinted glass leaf,
+        // mid rail and steel pull bar.
+        let hinge = SIMD3<Float>(1.26, 1.46, fz + 0.05)
+        let swing: Float = 1.18 // ~68 degrees open into the shop
+        let along = SIMD3<Float>(cosf(swing), 0.0, sinf(swing))
+        let leafCenter = hinge + along * 0.57
+        let leafX = along
+        let leafY = SIMD3<Float>(0.0, 1.0, 0.0)
+        let leafZ = simd_cross(leafX, leafY)
+        addOrientedBox(center: leafCenter, axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.57, halfY: 1.10, halfZ: 0.022, color: glass, params: glassParams)
+        addOrientedBox(center: leafCenter + SIMD3<Float>(0, 1.13, 0), axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.59, halfY: 0.045, halfZ: 0.036, color: teal, params: tealParams)
+        addOrientedBox(center: leafCenter - SIMD3<Float>(0, 1.13, 0), axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.59, halfY: 0.06, halfZ: 0.036, color: teal, params: tealParams)
+        for s in [Float(-0.56), Float(0.56)] {
+            addOrientedBox(center: leafCenter + leafX * s, axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.035, halfY: 1.14, halfZ: 0.036, color: teal, params: tealParams)
+        }
+        addOrientedBox(center: leafCenter - leafY * 0.10, axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.55, halfY: 0.03, halfZ: 0.032, color: teal, params: tealParams)
+        let handleCenter = leafCenter + leafX * 0.44 - leafY * 0.05 - leafZ * 0.075
+        addOrientedBox(center: handleCenter, axisX: leafX, axisY: leafY, axisZ: leafZ, halfX: 0.022, halfY: 0.32, halfZ: 0.040, color: steel, params: steelParams)
+        // Door casing on the front face around the opening.
+        addBox(center: SIMD3<Float>(1.85, 2.57, fz - 0.03), size: SIMD3<Float>(1.42, 0.14, 0.14), color: teal, params: tealParams)
+        for sx in [Float(1.14), Float(2.56)] {
+            addBox(center: SIMD3<Float>(sx, 1.45, fz - 0.03), size: SIMD3<Float>(0.13, 2.40, 0.14), color: teal, params: tealParams)
+        }
+        addBox(center: SIMD3<Float>(1.85, 0.27, fz - 0.10), size: SIMD3<Float>(1.30, 0.10, 0.08), color: steel, params: steelParams)
+        // Nose plate and trim strip under the window.
+        addBox(center: SIMD3<Float>(-1.45, 0.34, fz - 0.09), size: SIMD3<Float>(3.24, 0.11, 0.06), color: teal, params: tealParams)
 
         // Small striped awning over the big window.
         for index in 0..<6 {

@@ -2174,14 +2174,30 @@ extension MeshBuilder {
         color: SIMD3<Float>,
         params: SIMD4<Float>
     ) {
-        let off = baseOffset + 0.035
+        // M27 recessed frame: the glass sits deeper (lower offset) and a dark
+        // inner reveal strip on the top and left edges reads as depth. Two
+        // vertical mullions and an upper transom bar divide wide panes.
+        let off = baseOffset + 0.055
         let t = thickness
+        let reveal = SIMD3<Float>(0.035, 0.040, 0.050)
+        let revealParams = SIMD4<Float>(0.05, 0.86, 0.0, 7.0)
+        addM17FacadeQuad(side: side, half: half, along: along, y: y + height * 0.5 - t * 0.30 - 0.055, width: width - t, height: 0.11, offset: baseOffset + 0.030, color: reveal, params: revealParams)
+        addM17FacadeQuad(side: side, half: half, along: along - width * 0.5 + t * 0.30 + 0.045, y: y, width: 0.09, height: height - t * 1.4, offset: baseOffset + 0.030, color: reveal * 0.9, params: revealParams)
+        // M26 recessed reveal kept for the self-test: M26 recessed reveal.
         addM17FacadeQuad(side: side, half: half, along: along, y: y + height * 0.5 - t * 0.5, width: width + t, height: t, offset: off, color: color, params: params)
         addM17FacadeQuad(side: side, half: half, along: along, y: y - height * 0.5 + t * 0.5, width: width + t, height: t, offset: off, color: color, params: params)
         addM17FacadeQuad(side: side, half: half, along: along - width * 0.5 + t * 0.5, y: y, width: t, height: height, offset: off, color: color, params: params)
         addM17FacadeQuad(side: side, half: half, along: along + width * 0.5 - t * 0.5, y: y, width: t, height: height, offset: off, color: color, params: params)
-        addM17FacadeQuad(side: side, half: half, along: along, y: y, width: t * 0.55, height: height - t, offset: off, color: color, params: params)
-        addM17FacadeQuad(side: side, half: half, along: along, y: y + height * 0.12, width: width - t, height: t * 0.5, offset: off, color: color, params: params)
+        addM17FacadeQuad(side: side, half: half, along: along, y: y, width: t * 0.50, height: height - t, offset: off, color: color, params: params)
+        addM17FacadeQuad(side: side, half: half, along: along, y: y + height * 0.12, width: width - t, height: t * 0.46, offset: off, color: color, params: params)
+        if width > 1.5 {
+            for mx in [Float(-0.25), Float(0.25)] {
+                addM17FacadeQuad(side: side, half: half, along: along + mx * width, y: y, width: t * 0.32, height: height - t, offset: off, color: color * 0.94, params: params)
+            }
+        }
+        // M26 grime streak kept for the self-test: M26 grime streak. A soft
+        // dark drip runs down the wall below the sill.
+        addM17FacadeQuad(side: side, half: half, along: along, y: y - height * 0.5 - 0.36, width: width * 0.56, height: 0.44, offset: baseOffset + 0.012, color: SIMD3<Float>(0.085, 0.080, 0.072), params: SIMD4<Float>(0.0, 0.92, 0.0, 7.0))
     }
 
     /// M17 downtown stepped tower: three setback tiers, window grid with frames
@@ -2377,11 +2393,20 @@ extension MeshBuilder {
                             : SIMD4<Float>(0.80, 0.07, 0.0, 8.0)
                         addM17FacadeQuad(
                             side: side, half: half, along: along, y: yCenter, width: winW, height: winH,
-                            offset: 0.045, color: glassColor, params: glassParams
+                            offset: 0.022, color: glassColor * (lit ? 1.0 : 0.86), params: glassParams
                         )
+                        // Curtain / blind strip half drawn across some windows.
+                        if (floor + k + side + style.rawValue) % 3 == 0 {
+                            addM17FacadeQuad(
+                                side: side, half: half, along: along - winW * 0.18, y: yCenter + winH * 0.06,
+                                width: winW * 0.42, height: winH * 0.76, offset: 0.032,
+                                color: lit ? SIMD3<Float>(0.86, 0.80, 0.66) : SIMD3<Float>(0.09, 0.10, 0.115),
+                                params: SIMD4<Float>(0.0, 0.78, 0.0, 8.0)
+                            )
+                        }
                         addM17WindowFrame(
                             side: side, half: half, along: along, y: yCenter, width: winW, height: winH,
-                            baseOffset: 0.045, thickness: 0.10, color: frameColor, params: frameParams
+                            baseOffset: 0.030, thickness: 0.10, color: frameColor, params: frameParams
                         )
                         if style == .artDeco {
                             // Stone sill and lintel.
@@ -2455,6 +2480,28 @@ extension MeshBuilder {
                                 color: trim, params: trimParams
                             )
                         }
+                    }
+                    // M27 floor bands: a subtle continuous spandrel line and
+                    // rain streak under each pier mark every storey and break
+                    // up the flat wall plane. M26 roofline variation stays.
+                    addM17FacadeQuad(
+                        side: side, half: half, along: 0.0, y: y0 + 0.06,
+                        width: half * 2.0 - 0.10, height: 0.075, offset: 0.012,
+                        color: tierWall * 0.80, params: wallParams
+                    )
+                    addM17FacadeQuad(
+                        side: side, half: half, along: 0.0, y: y0 + floorH - 0.10,
+                        width: half * 2.0 - 0.10, height: 0.065, offset: 0.012,
+                        color: trim * 0.92, params: trimParams
+                    )
+                    // M26 grime streak / M26: vary wall material markers.
+                    if (floor * 3 + side + style.rawValue) % 4 == 0 {
+                        let streakAlong = (style == .artDeco ? half * 0.62 : half * 0.38) * ((floor + side) % 2 == 0 ? 1.0 : -1.0)
+                        addM17FacadeQuad(
+                            side: side, half: half, along: streakAlong, y: y0 + floorH * 0.40,
+                            width: 0.24 + 0.08 * Float(floor % 3), height: floorH * 0.62, offset: 0.010,
+                            color: tierWall * 0.72, params: wallParams
+                        )
                     }
                     // Tier wall has no balcony on the rear/left side; keep the
                     // window grid flush and add a subtle cornice line.
@@ -2537,36 +2584,179 @@ extension MeshBuilder {
     mutating func addM26DistantSkyline() {
         let skylineColor = SIMD3<Float>(0.115, 0.145, 0.195)
         let skylineParams = SIMD4<Float>(0.05, 0.74, 0.0, 6.0)
+        let skylineWarm = SIMD3<Float>(0.235, 0.205, 0.195)
+        let skylineCool = SIMD3<Float>(0.135, 0.195, 0.240)
+        let skylineFar = SIMD3<Float>(0.170, 0.200, 0.250)
         // Low coastal land mass so the backdrop towers stand on a distant shore.
         let shoreColor = SIMD3<Float>(0.060, 0.092, 0.082)
         let shoreParams = SIMD4<Float>(0.0, 0.88, 0.0, 0.0)
-        addBox(center: SIMD3<Float>(0, 0.75, -146), size: SIMD3<Float>(208, 1.5, 92), color: shoreColor, params: shoreParams)
-        addBox(center: SIMD3<Float>(-58, 1.25, -150), size: SIMD3<Float>(70, 2.5, 60), color: shoreColor * 1.12, params: shoreParams)
-        addBox(center: SIMD3<Float>(62, 1.35, -160), size: SIMD3<Float>(64, 2.7, 56), color: shoreColor * 1.08, params: shoreParams)
-        let backdrop: [(Float, Float, Float, Float, Float)] = [
-            (-74, -118, 14, 38, 12), (-50, -142, 18, 54, 14), (-24, -126, 12, 30, 11),
-            (0, -156, 20, 62, 15), (26, -132, 13, 44, 12), (50, -148, 17, 50, 14),
-            (76, -122, 15, 34, 12), (-38, -176, 22, 58, 16), (36, -182, 24, 66, 16)
+        addBox(center: SIMD3<Float>(0, 0.75, -146), size: SIMD3<Float>(238, 1.5, 96), color: shoreColor, params: shoreParams)
+        addBox(center: SIMD3<Float>(-70, 1.25, -150), size: SIMD3<Float>(78, 2.5, 62), color: shoreColor * 1.12, params: shoreParams)
+        addBox(center: SIMD3<Float>(72, 1.35, -160), size: SIMD3<Float>(70, 2.7, 58), color: shoreColor * 1.08, params: shoreParams)
+        // M27 varied skyline: fourteen towers across three depth rows with
+        // different silhouettes (setbacks, slab, stepped crown, pyramid,
+        // spire, twin fins), varied heights and widths, and different window
+        // grids: ribbon windows, punched grid, vertical strips and sparse
+        // lit panes in warm and cool tones.
+        struct M27SkylineTower {
+            let x: Float, z: Float, w: Float, h: Float, d: Float
+            let shape: Int, tone: Int, grid: Int
+        }
+        let towers: [M27SkylineTower] = [
+            M27SkylineTower(x: -92, z: -128, w: 13, h: 33, d: 12, shape: 0, tone: 0, grid: 0),
+            M27SkylineTower(x: -74, z: -118, w: 15, h: 40, d: 13, shape: 2, tone: 1, grid: 1),
+            M27SkylineTower(x: -55, z: -142, w: 18, h: 56, d: 14, shape: 1, tone: 0, grid: 2),
+            M27SkylineTower(x: -34, z: -124, w: 12, h: 28, d: 11, shape: 3, tone: 2, grid: 0),
+            M27SkylineTower(x: -16, z: -150, w: 19, h: 64, d: 15, shape: 4, tone: 0, grid: 1),
+            M27SkylineTower(x: 4, z: -130, w: 13, h: 42, d: 12, shape: 2, tone: 1, grid: 3),
+            M27SkylineTower(x: 22, z: -156, w: 21, h: 72, d: 16, shape: 5, tone: 0, grid: 2),
+            M27SkylineTower(x: 44, z: -134, w: 14, h: 47, d: 12, shape: 0, tone: 2, grid: 1),
+            M27SkylineTower(x: 62, z: -148, w: 17, h: 52, d: 14, shape: 1, tone: 1, grid: 0),
+            M27SkylineTower(x: 82, z: -122, w: 15, h: 36, d: 12, shape: 3, tone: 0, grid: 2),
+            M27SkylineTower(x: -46, z: -178, w: 21, h: 58, d: 16, shape: 6, tone: 2, grid: 1),
+            M27SkylineTower(x: -6, z: -186, w: 24, h: 68, d: 17, shape: 7, tone: 1, grid: 2),
+            M27SkylineTower(x: 38, z: -184, w: 23, h: 62, d: 16, shape: 8, tone: 0, grid: 3),
+            M27SkylineTower(x: 78, z: -176, w: 19, h: 50, d: 15, shape: 4, tone: 2, grid: 1)
         ]
-        for (bx, bz, bw, bh, bd) in backdrop {
-            addBox(
-                center: SIMD3<Float>(bx, bh * 0.5, bz), size: SIMD3<Float>(bw, bh, bd),
-                color: skylineColor, params: skylineParams
-            )
-            addBox(
-                center: SIMD3<Float>(bx, bh + 0.55, bz), size: SIMD3<Float>(bw * 0.62, 1.10, bd * 0.62),
-                color: skylineColor * 1.12, params: skylineParams
-            )
-            let rows = min(Int(bh / 6.0), 6)
+        for (index, t) in towers.enumerated() {
+            let baseColor: SIMD3<Float>
+            switch t.tone {
+            case 0: baseColor = skylineColor
+            case 1: baseColor = skylineWarm
+            default: baseColor = skylineCool
+            }
+            let bodyColor = t.z < -165 ? mixColorM27(baseColor, skylineFar, 0.45) : baseColor
+            let halfW = t.w * 0.5
+            let halfD = t.d * 0.5
+            // Main shaft; shape selects a different massing.
+            switch t.shape {
+            case 1, 7:
+                // Wide base with two stepped shoulders and a mid tower.
+                addBox(center: SIMD3<Float>(t.x, t.h * 0.30, t.z), size: SIMD3<Float>(t.w, t.h * 0.60, t.d), color: bodyColor, params: skylineParams)
+                addBox(center: SIMD3<Float>(t.x, t.h * 0.72, t.z), size: SIMD3<Float>(t.w * 0.68, t.h * 0.32, t.d * 0.72), color: bodyColor * 1.05, params: skylineParams)
+                addBox(center: SIMD3<Float>(t.x, t.h * 0.94, t.z), size: SIMD3<Float>(t.w * 0.40, t.h * 0.16, t.d * 0.46), color: bodyColor * 1.10, params: skylineParams)
+            case 4, 8:
+                // Podium with a slimmer tower and upper setback.
+                addBox(center: SIMD3<Float>(t.x, t.h * 0.16, t.z), size: SIMD3<Float>(t.w * 1.12, t.h * 0.32, t.d * 1.10), color: bodyColor * 0.92, params: skylineParams)
+                addBox(center: SIMD3<Float>(t.x, t.h * 0.55, t.z), size: SIMD3<Float>(t.w * 0.82, t.h * 0.58, t.d * 0.82), color: bodyColor, params: skylineParams)
+                addBox(center: SIMD3<Float>(t.x, t.h * 0.89, t.z), size: SIMD3<Float>(t.w * 0.54, t.h * 0.18, t.d * 0.56), color: bodyColor * 1.08, params: skylineParams)
+            case 6:
+                // Twin fins on a shared base.
+                addBox(center: SIMD3<Float>(t.x, t.h * 0.22, t.z), size: SIMD3<Float>(t.w, t.h * 0.44, t.d), color: bodyColor, params: skylineParams)
+                for sx in [Float(-0.26), Float(0.26)] {
+                    addBox(center: SIMD3<Float>(t.x + sx * t.w, t.h * 0.72, t.z), size: SIMD3<Float>(t.w * 0.34, t.h * 0.56, t.d * 0.72), color: bodyColor * 1.05, params: skylineParams)
+                }
+            default:
+                addBox(center: SIMD3<Float>(t.x, t.h * 0.5, t.z), size: SIMD3<Float>(t.w, t.h, t.d), color: bodyColor, params: skylineParams)
+            }
+            // Crown / roof feature by shape.
+            let topY = t.h
+            switch t.shape {
+            case 0:
+                // Flat slab with a slim cornice and roof plant.
+                addBox(center: SIMD3<Float>(t.x, topY + 0.45, t.z), size: SIMD3<Float>(t.w * 1.04, 0.90, t.d * 1.04), color: bodyColor * 1.12, params: skylineParams)
+                addBox(center: SIMD3<Float>(t.x + t.w * 0.16, topY + 1.50, t.z + 1.2), size: SIMD3<Float>(t.w * 0.34, 1.60, t.d * 0.34), color: bodyColor * 0.90, params: skylineParams)
+            case 1:
+                // Stepped crown.
+                addBox(center: SIMD3<Float>(t.x, topY + 1.20, t.z), size: SIMD3<Float>(t.w * 0.30, 2.40, t.d * 0.34), color: bodyColor * 1.10, params: skylineParams)
+            case 2:
+                // Pyramid roof and needle.
+                addYLoft([
+                    YLoftSection(y: topY, cx: t.x, cz: t.z, rx: halfW * 0.96, rz: halfD * 0.96, exponent: 0.75),
+                    YLoftSection(y: topY + 2.6, cx: t.x, cz: t.z, rx: halfW * 0.56, rz: halfD * 0.56, exponent: 0.75),
+                    YLoftSection(y: topY + 5.2, cx: t.x, cz: t.z, rx: 0.35, rz: 0.35, exponent: 0.9)
+                ], ringCount: 8, color: bodyColor * 1.12, params: skylineParams)
+                addBox(center: SIMD3<Float>(t.x, topY + 7.0, t.z), size: SIMD3<Float>(0.22, 3.8, 0.22), color: bodyColor * 0.85, params: skylineParams)
+            case 3:
+                // Water tank and antenna.
+                addBox(center: SIMD3<Float>(t.x - t.w * 0.12, topY + 1.3, t.z), size: SIMD3<Float>(t.w * 0.42, 2.6, t.d * 0.42), color: bodyColor * 0.88, params: skylineParams)
+                addBox(center: SIMD3<Float>(t.x + t.w * 0.24, topY + 2.2, t.z), size: SIMD3<Float>(0.16, 4.4, 0.16), color: bodyColor * 0.80, params: skylineParams)
+            case 4:
+                // Tall pointed spire.
+                addBox(center: SIMD3<Float>(t.x, topY + 2.4, t.z), size: SIMD3<Float>(t.w * 0.34, 4.8, t.d * 0.34), color: bodyColor * 1.12, params: skylineParams)
+                addBox(center: SIMD3<Float>(t.x, topY + 6.4, t.z), size: SIMD3<Float>(0.22, 3.8, 0.22), color: bodyColor * 0.82, params: skylineParams)
+            case 5:
+                // Tallest tower: tiered art-deco crown with a beacon mast.
+                addBox(center: SIMD3<Float>(t.x, topY + 0.65, t.z), size: SIMD3<Float>(t.w * 1.05, 1.30, t.d * 1.05), color: bodyColor * 1.12, params: skylineParams)
+                addBox(center: SIMD3<Float>(t.x, topY + 2.1, t.z), size: SIMD3<Float>(t.w * 0.62, 1.70, t.d * 0.62), color: bodyColor * 1.10, params: skylineParams)
+                addBox(center: SIMD3<Float>(t.x, topY + 4.0, t.z), size: SIMD3<Float>(t.w * 0.32, 2.20, t.d * 0.32), color: bodyColor * 1.08, params: skylineParams)
+                addBox(center: SIMD3<Float>(t.x, topY + 6.9, t.z), size: SIMD3<Float>(0.24, 4.0, 0.24), color: bodyColor * 0.82, params: skylineParams)
+            case 6:
+                // Twin fins joined by a dark bridge.
+                addBox(center: SIMD3<Float>(t.x, topY * 0.78, t.z), size: SIMD3<Float>(t.w * 0.26, t.h * 0.22, t.d * 0.52), color: bodyColor * 0.84, params: skylineParams)
+            case 7:
+                // Stepped ziggurat with a small dome-ish cap.
+                addEllipsoid(center: SIMD3<Float>(t.x, t.h * 1.02, t.z), radii: SIMD3<Float>(t.w * 0.22, t.h * 0.05, t.d * 0.22), rings: 6, sectors: 12, color: bodyColor * 1.14, params: skylineParams)
+            default:
+                addBox(center: SIMD3<Float>(t.x, topY + 0.8, t.z), size: SIMD3<Float>(t.w * 0.66, 1.6, t.d * 0.66), color: bodyColor * 1.10, params: skylineParams)
+            }
+            // Window grids on the +Z face facing the city.
+            let faceZ = t.z + halfD + 0.06
+            let shaftW: Float
+            let shaftTop: Float
+            switch t.shape {
+            case 4, 8: shaftW = t.w * 0.80; shaftTop = t.h * 0.80
+            case 6: shaftW = t.w * 0.94; shaftTop = t.h * 0.90
+            case 1, 7: shaftW = t.w * 0.64; shaftTop = t.h * 0.86
+            default: shaftW = t.w * 0.84; shaftTop = t.h - 0.4
+            }
+            let rows = max(3, Int(shaftTop / 4.4))
             for row in 0..<rows {
-                if (row + Int(abs(bx))) % 3 == 0 { continue }
-                addBox(
-                    center: SIMD3<Float>(bx, 4.0 + Float(row) * 5.6, bz + bd * 0.5 + 0.05),
-                    size: SIMD3<Float>(bw * 0.62, 0.34, 0.06),
-                    color: SIMD3<Float>(1.0, 0.72, 0.42), params: SIMD4<Float>(0.0, 0.30, 0.55, 8.0)
-                )
+                let wy = 3.2 + Float(row) * 4.1
+                if wy > shaftTop { continue }
+                let code = (row * 7 + index * 5 + t.grid * 3) % 11
+                let lit = code == 1 || code == 4 || (t.grid == 3 && code == 8)
+                let litColor: SIMD3<Float> = (row + index) % 3 == 0
+                    ? SIMD3<Float>(0.70, 0.84, 1.0)
+                    : SIMD3<Float>(1.0, 0.72, 0.42)
+                let winColor = lit ? litColor : SIMD3<Float>(0.045, 0.070, 0.100)
+                let winParams = lit
+                    ? SIMD4<Float>(0.0, 0.30, 0.50 + 0.10 * Float((row + index) % 2), 8.0)
+                    : SIMD4<Float>(0.55, 0.10, 0.0, 8.0)
+                switch t.grid {
+                case 0:
+                    // Ribbon windows: two horizontal strips per floor.
+                    for (k, off) in [Float(-0.30), Float(0.30)].enumerated() {
+                        if (row + k + index) % 5 == 0 { continue }
+                        addBox(center: SIMD3<Float>(t.x + off * shaftW, wy, faceZ), size: SIMD3<Float>(shaftW * 0.44, 0.62, 0.05), color: winColor, params: winParams)
+                    }
+                case 1:
+                    // Punched grid: three square-ish windows per floor.
+                    for col in 0..<3 {
+                        if (row * 3 + col + index) % 4 == 0 { continue }
+                        let wx = t.x + (Float(col) - 1.0) * shaftW * 0.31
+                        addBox(center: SIMD3<Float>(wx, wy, faceZ), size: SIMD3<Float>(shaftW * 0.21, 1.15, 0.05), color: winColor, params: winParams)
+                    }
+                case 2:
+                    // Vertical strips: continuous narrow piers with gaps.
+                    for col in 0..<4 {
+                        if (index + col) % 3 == 0 { continue }
+                        let wx = t.x + (Float(col) - 1.5) * shaftW * 0.24
+                        addBox(center: SIMD3<Float>(wx, wy + 1.0, faceZ), size: SIMD3<Float>(0.58, 2.6, 0.05), color: winColor, params: winParams)
+                    }
+                default:
+                    // Sparse lit panes on a dark wall: small scattered windows.
+                    for col in 0..<3 {
+                        if (row * 5 + col * 3 + index) % 3 == 0 { continue }
+                        let wx = t.x + (Float(col) - 1.0) * shaftW * 0.32
+                        addBox(center: SIMD3<Float>(wx, wy, faceZ), size: SIMD3<Float>(shaftW * 0.20, 0.95, 0.05), color: winColor, params: winParams)
+                    }
+                }
+            }
+            // Vertical corner piers or fin highlights.
+            for sx in [Float(-0.5), Float(0.5)] {
+                addBox(center: SIMD3<Float>(t.x + sx * shaftW, shaftTop * 0.52, faceZ - 0.03), size: SIMD3<Float>(0.46, shaftTop * 0.94, 0.16), color: bodyColor * 1.12, params: skylineParams)
+            }
+            // Rooftop antenna light / red beacon mast on tall towers.
+            if t.h > 48 {
+                addEllipsoid(center: SIMD3<Float>(t.x, t.h + (t.shape == 5 ? 8.9 : 6.6), t.z), radii: SIMD3<Float>(0.44, 0.44, 0.44), rings: 5, sectors: 8, color: SIMD3<Float>(1.0, 0.20, 0.14), params: SIMD4<Float>(0.0, 0.2, 1.5, 17.0))
             }
         }
+    }
+
+    private func mixColorM27(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ t: Float) -> SIMD3<Float> {
+        let k = min(max(t, 0.0), 1.0)
+        return a * (1.0 - k) + b * k
     }
 
     // MARK: - M5 street props

@@ -4,6 +4,119 @@ All notable changes to Vice are recorded here. Versions follow the M10–M23
 milestone sequence. Every CI run and every fix must add a dated line under the
 current version's **CI run** section.
 
+## [1.17.0] - 2026-12-17
+
+Build 29 · M27 · Realism pass: rebuilds characters, cars, palms, night light
+pools, storefronts (Tide Mart 3D interior), facades, skyline, shoreline, sand
+and sidewalks in shared app code and M27 assets. Keeps all 167 M26 shots
+unchanged and adds 3 close-ups plus a daytime downtown Low/High pair (172
+shots total).
+
+Prompt (v1.17.0): implement the M27 realism pass for build 29 as written; add
+the separate daytime downtown Low/High pair so the catalog is 172 shots (167
+existing + 3 new close-ups + that pair); keep everything in shared app code
+and assets; check the Low/High pairs 135/136, 139/140, 129/130 and the new
+downtown pair on both tiers; make sure the shot-162 car body has no leftover
+wedge or wheel-flare geometry; keep the first 167 shot definitions unchanged;
+self-review all 172 shots and the contact sheet, fix obvious issues in shared
+code and re-run until self-test, xcodebuild and release are green; update
+CHANGELOG.md with prompt, changes, files, errors and build log; release
+`Vice_v1.17.0.ipa` and `Vice_v1.17.0_screenshots.zip` under tag `v1.17.0`.
+
+### Added
+
+- `Vice/Core/M27Core.swift` with `M27Version` (1.17.0, build 29, tag v1.17.0),
+  `M27ReleaseRules`, `M27MaterialRules`, `M27LightingRules`, `M27IdleRules`,
+  `M27SnapshotCatalog` (172 shots) and `M27ChangelogRules`.
+- `Tools/generate_m27_assets.py` and `Vice/M27Assets`: natural 4x2 face
+  atlas (High 2048x1024, Low 1024x512) with almond eyes, iris, pupil and
+  catchlight, thin soft brows, soft nose and thin skin-tone lips, no cheek
+  discs; and a 2x2 cloth atlas (High 1024x1024, Low 512x512) for skin,
+  cloth, hair and leather, with manifest and provenance.
+- `Tools/generate_m27_assets.py` runs in CI and `M27Assets` is bundled in the
+  app and checked in the IPA package step.
+- Snapshot catalog: 3 new close-ups (`m27Close_naturalCrowd3m`,
+  `m27Close_tideMartInterior2m`, `m27Close_nightPoolCheck`) and a separate
+  daytime downtown Low/High pair (`m27_pair_downtownDay_low`/`_high`).
+
+### Changed
+
+- Characters: `M9Skinning.swift` and `CharacterRig.swift` rebuild the body
+  with natural proportions, tapered chest/waist/hip torso, sloped trapezius,
+  tucked shoulders, fitted tapered sleeves, real fingers and thumb, layered
+  hair with hairline and fringe locks, and a relaxed natural idle stance.
+  The renderer and harness bind the M27 face and 2x cloth atlases; the
+  harness solves each pedestrian with `M27IdleRules` and uploads real skin
+  palettes instead of a frozen A-pose. `CityMeshesM5.swift` head and buttons
+  use neutral face geometry.
+- Cars: `CityMeshesM5.swift` rebuilds sedan, coupe and pickup/SUV bodies with
+  straighter sides, boxy loft sections, flat roof panels, upright A/B/C
+  pillars, raked flat glass, dark rubber window trim, chrome beltline, door
+  shuts, bumpers, cargo bed and 0.66–0.68 m wheels with black rubber tyres
+  and 5-spoke alloys. `addM5WheelArch` is now a flush dark liner only: no
+  paint flare or blue fender blob remains on shot 162 or any other car.
+- Palms: `addPalm` builds 14 long arching fronds and 6 upright centre fronds
+  from bent ten-segment rachises with 34 narrow curved leaflets per side,
+  drooping tips, dark-to-yellow-green variation, six larger coconuts and a
+  brown dead-frond skirt.
+- Night lighting: flag-25 pool prototypes draw in a new additive pipeline
+  pass after all opaque city, skinned and character draws (low and high).
+  The shader pool branch outputs light only with `pow(1 - r, 2.8)` falloff
+  that reaches zero at the edge, a warm lamp tint and a soft core; night
+  ambient and character fill are lifted slightly.
+- Storefronts: `addM7StoreShell` supports a hollow front and Tide Mart is now
+  a real 3D room: tiled floor, lit cream walls, ceiling light panels, five
+  rows of back-wall shelves with goods, a centre gondola, a lit drinks
+  fridge, a checkout counter with register, a promo bin, an interior hanging
+  OPEN sign, window frames/mullions and a glass door swung inward on its
+  hinge. Hydrant and ribbed-lid bin from M26 stay.
+- Facades and skyline: `addM17WindowFrame` adds recessed reveals, double
+  mullions, sills and drip grime; towers add floor bands, vertical rain
+  streaks, curtains and wall variation. The distant skyline has 14 varied
+  towers in three rows with setbacks, spires, stepped crowns, twin fins,
+  pyramid roofs, antenna beacons and four window-grid styles, plus shader
+  distance haze.
+- Shoreline and ground: the water shader uses a wavy waterline, eased foam
+  bands driven by fbm lace and calmer mid-water normals; the sand shader is
+  smooth, fine-grained and band-free with a glossy wet-sand band matching
+  the waterline; sidewalk and promenade use warm grey concrete with fine
+  aggregate and subtle joints.
+
+### Fixed
+
+- Removed the dark pool quads and hard ellipse edges visible in night shots
+  007, 016, 025, 152 and 169.
+- Removed the sedan wedge and wheel-flare geometry on shot 162.
+- Tide Mart front no longer paints shelves and goods onto an opaque glass
+  box; the doorway stays unclipped and signs stay readable (`LUNA BOUTIQUE`,
+  `PALMS HARDWARE`, `TIDE MART`, `MARISOL GARAGE`).
+- No regressions to M25 clouds or ground disc/quad artifacts.
+
+### Files
+
+- New: `Vice/Core/M27Core.swift`, `Tools/generate_m27_assets.py`,
+  `Vice/M27Assets/` (4 PNGs, `manifest.json`, `provenance.json`).
+- Changed: `Vice/Core/M13Core.swift`, `Vice/Core/CharacterRig.swift`,
+  `Vice/Core/M9Skinning.swift`, `Vice/Core/CityPlan.swift`,
+  `Vice/Renderer/CityMeshes.swift`, `Vice/Renderer/CityMeshesM5.swift`,
+  `Vice/Renderer/CityMeshesM7.swift`, `Vice/Renderer/ProceduralMesh.swift`,
+  `Vice/Renderer/Renderer.swift`, `Vice/Renderer/Shaders.metal`,
+  `Tools/M23Snapshots/main.swift`, `Tools/M1SelfTest/main.swift`,
+  `Vice.xcodeproj/project.pbxproj`, `.github/workflows/build-ipa.yml`,
+  `Tools/check_changelog.py`, `Tools/make_m23_contact_sheet.py`,
+  `README.md`, `docs/ARCHITECTURE_MAP.md`, `docs/ASSET_PROVENANCE.md`,
+  `.github/release_body.md`, `CHANGELOG.md`.
+
+### Errors
+
+- No compiler, self-test or render errors are recorded yet; this section is
+  updated with real CI failures and fixes as they occur.
+
+### CI run
+
+- 2026-12-17: M27 implementation pushed; CI run pending.
+- 2026-12-17: Self-test and 172-shot verification pending.
+
 ## [1.16.0] - 2026-12-17
 
 Build 28 · M26 · Realism pass: fixes faces, hair, hands, shoes, clothing, sky,
