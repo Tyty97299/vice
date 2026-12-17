@@ -266,6 +266,7 @@ jobs:
             Vice/Renderer/CityMeshesM14.swift \
             Vice/Renderer/CityMeshesM15.swift \
             Vice/Renderer/CityMeshesM22.swift \
+            Vice/Renderer/M21TextureLibrary.swift \
             Vice/Renderer/M23TextureLibrary.swift \
             Vice/Renderer/M23Environment.swift \
             Vice/Core/EconomyWorld.swift \
