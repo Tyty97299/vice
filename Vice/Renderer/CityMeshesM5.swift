@@ -191,7 +191,8 @@ extension MeshBuilder {
         addEllipsoid(center: SIMD3<Float>(0.0, 0.036, 0.0995), radii: SIMD3<Float>(0.019, 0.0044, 0.007), rings: 4, sectors: 10, color: lip * 1.04, params: skinParams)
         // M27 hair: layered crown, occipital volume and an irregular swept
         // hairline with fringe locks instead of a smooth helmet cap.
-        addEllipsoid(center: SIMD3<Float>(0.0, 0.136, -0.014), radii: SIMD3<Float>(0.098, 0.090, 0.104), latMin: 0.24, rings: 8, sectors: 16, color: hair, params: hairParams)
+        addEllipsoid(center: SIMD3<Float>(0.0, 0.158, -0.030), radii: SIMD3<Float>(0.101, 0.090, 0.099), rings: 9, sectors: 16, color: hair, params: hairParams)
+        addEllipsoid(center: SIMD3<Float>(0.0, 0.204, 0.030), radii: SIMD3<Float>(0.074, 0.038, 0.058), rings: 6, sectors: 14, color: hair * 1.05, params: hairParams)
         addEllipsoid(center: SIMD3<Float>(0.0, 0.088, -0.060), radii: SIMD3<Float>(0.090, 0.086, 0.050), rings: 6, sectors: 12, color: hair * 0.94, params: hairParams)
         let locks: [(Float, Float, Float)] = [(-0.060, 0.174, 0.052), (-0.026, 0.186, 0.074), (0.014, 0.188, 0.078), (0.050, 0.176, 0.056)]
         for (lx, ly, lz) in locks {
@@ -929,12 +930,12 @@ extension MeshBuilder {
         addQuad(
             SIMD3<Float>(-wB, yBelt, zFront), SIMD3<Float>(wB, yBelt, zFront),
             SIMD3<Float>(wT, yRoof, zFT), SIMD3<Float>(-wT, yRoof, zFT),
-            normal: MeshBuilder.normalizedNormal(SIMD3<Float>(0, 0.35, 1.0)), color: car.glass, params: car.glassParams
+            normal: simd_normalize(SIMD3<Float>(0, 0.35, 1.0)), color: car.glass, params: car.glassParams
         )
         addQuad(
             SIMD3<Float>(wB, yBelt, zRear), SIMD3<Float>(-wB, yBelt, zRear),
             SIMD3<Float>(-wT, yRoof, zRT), SIMD3<Float>(wT, yRoof, zRT),
-            normal: MeshBuilder.normalizedNormal(SIMD3<Float>(0, 0.35, -1.0)), color: car.glass, params: car.glassParams
+            normal: simd_normalize(SIMD3<Float>(0, 0.35, -1.0)), color: car.glass, params: car.glassParams
         )
         for side in [Float(-1.0), Float(1.0)] {
             // Side glass: flat trapezoid behind the A/B/C pillars.
@@ -957,9 +958,9 @@ extension MeshBuilder {
         // Twin cream racing stripes over hood and roof.
         let stripeParams = SIMD4<Float>(0.30, 0.24, 0.0, 0.0)
         for offset in [Float(-0.14), Float(0.14)] {
-            addRoundedBox(center: SIMD3<Float>(offset, belt + 0.022, zHull * 0.45), size: SIMD3<Float>(0.11, 0.013, zHull * 0.25), roundness: 0.5, color: car.cream, params: stripeParams)
-            addRoundedBox(center: SIMD3<Float>(offset, belt + 0.002, zHull * 0.72), size: SIMD3<Float>(0.11, 0.013, zHull * 0.25), roundness: 0.5, color: car.cream, params: stripeParams)
-            addRoundedBox(center: SIMD3<Float>(offset, belt - 0.022, zHull * 0.90), size: SIMD3<Float>(0.11, 0.013, zHull * 0.18), roundness: 0.5, color: car.cream, params: stripeParams)
+            addRoundedBox(center: SIMD3<Float>(offset, belt + 0.022, zNose * 0.45), size: SIMD3<Float>(0.11, 0.013, zNose * 0.25), roundness: 0.5, color: car.cream, params: stripeParams)
+            addRoundedBox(center: SIMD3<Float>(offset, belt + 0.002, zNose * 0.72), size: SIMD3<Float>(0.11, 0.013, zNose * 0.25), roundness: 0.5, color: car.cream, params: stripeParams)
+            addRoundedBox(center: SIMD3<Float>(offset, belt - 0.022, zNose * 0.90), size: SIMD3<Float>(0.11, 0.013, zNose * 0.18), roundness: 0.5, color: car.cream, params: stripeParams)
             addRoundedBox(center: SIMD3<Float>(offset, yRoof + 0.056, (zFT + zRT) * 0.5), size: SIMD3<Float>(0.11, 0.010, abs(zFT - zRT) * 0.88), roundness: 0.5, color: car.cream, params: stripeParams)
         }
         // Subtle trunk lip and chrome tail trim.
@@ -1003,12 +1004,12 @@ extension MeshBuilder {
         addQuad(
             SIMD3<Float>(-wB, yBelt, zFront), SIMD3<Float>(wB, yBelt, zFront),
             SIMD3<Float>(wT, yRoof, zFT), SIMD3<Float>(-wT, yRoof, zFT),
-            normal: MeshBuilder.normalizedNormal(SIMD3<Float>(0, 0.30, 1.0)), color: car.glass, params: car.glassParams
+            normal: simd_normalize(SIMD3<Float>(0, 0.30, 1.0)), color: car.glass, params: car.glassParams
         )
         addQuad(
             SIMD3<Float>(wB, yBelt, zRear), SIMD3<Float>(-wB, yBelt, zRear),
             SIMD3<Float>(-wT, yRoof, zRT), SIMD3<Float>(wT, yRoof, zRT),
-            normal: MeshBuilder.normalizedNormal(SIMD3<Float>(0, 0.40, -1.0)), color: car.glass, params: car.glassParams
+            normal: simd_normalize(SIMD3<Float>(0, 0.40, -1.0)), color: car.glass, params: car.glassParams
         )
         for side in [Float(-1.0), Float(1.0)] {
             // Side glass panes between the pillars.
@@ -1069,7 +1070,7 @@ extension MeshBuilder {
         addQuad(
             SIMD3<Float>(-wB, yBelt, zFront), SIMD3<Float>(wB, yBelt, zFront),
             SIMD3<Float>(wT, yRoof, zFT), SIMD3<Float>(-wT, yRoof, zFT),
-            normal: MeshBuilder.normalizedNormal(SIMD3<Float>(0, 0.30, 1.0)), color: car.glass, params: car.glassParams
+            normal: simd_normalize(SIMD3<Float>(0, 0.30, 1.0)), color: car.glass, params: car.glassParams
         )
         addRoundedBox(
             center: SIMD3<Float>(0, (yBelt + yRoof) * 0.5 + 0.02, zRear),
