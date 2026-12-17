@@ -77,7 +77,7 @@ enum M17FacadeCatalog {
     }
 
     static func isSteppedTowerPrototype(_ prototype: Int) -> Bool {
-        prototype >= CityProto.m17TowerBase && prototype < CityProto.prototypeCount
+        prototype >= CityProto.m17TowerBase && prototype < CityProto.m17TowerBase + CityProto.m17TowerCount
     }
 
     static func towerPrototypeFloors() -> Int {

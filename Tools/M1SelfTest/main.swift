@@ -771,7 +771,9 @@ for word in CityProto.signWords {
 
 // Collision world and ground heights.
 let collisionWorld = CityCollisionWorld()
-check(collisionWorld.colliders(inChunk: 0, row: 0).isEmpty, "beach chunk colliders are empty")
+let beachColliders = collisionWorld.colliders(inChunk: 0, row: 0)
+check(beachColliders.contains { ($0.maxX - $0.minX) > 100.0 } && !beachColliders.isEmpty,
+      "beach chunk colliders carry the solid sea wall and street furniture")
 check(collisionWorld.colliders(inChunk: -1, row: 999).isEmpty, "invalid chunk collider query returns empty")
 check(collisionWorld.colliders(inChunk: 4, row: 4).isEmpty == false, "city chunk has building colliders")
 check(collisionWorld.colliders(near: SIMD2<Float>(.nan, .infinity)).isEmpty == false, "non-finite broadphase point falls back safely")
@@ -1333,7 +1335,8 @@ check(m4KerbControlEnd.speed - m4KerbState.speed > 0.5, "kerb climb scrubs speed
 
 // Building collision: drive at the southernmost building of a block.
 let m4ChunkBoxes = m4World.colliders(inChunk: 1, row: 1)
-let m4SouthernBox = m4ChunkBoxes.min(by: { $0.minZ < $1.minZ })
+let m4SouthernBox = m4ChunkBoxes.filter { ($0.maxX - $0.minX) > 8.0 && ($0.maxY - $0.minY) > 4.0 }
+    .min(by: { $0.minZ < $1.minZ })
 check(m4SouthernBox != nil, "test chunk has a southern building box")
 if let m4Box = m4SouthernBox {
     let m4BoxMidX = (m4Box.minX + m4Box.maxX) * 0.5
@@ -7350,7 +7353,8 @@ checkEqual(CityProto.m17TowerBase, 288, "M17 stepped towers append after the M15
 checkEqual(CityProto.m17TowerCount, 2, "M17 adds two stepped tower prototypes")
 checkEqual(CityProto.m17SteppedTower(style: .artDeco), CityProto.m17TowerBase, "art-deco stepped tower prototype index")
 checkEqual(CityProto.m17SteppedTower(style: .modern), CityProto.m17TowerBase + 1, "modern stepped tower prototype index")
-checkEqual(CityProto.prototypeCount, CityProto.m17TowerBase + CityProto.m17TowerCount, "M17 prototype count is 290")
+checkEqual(CityProto.prototypeCount, 313, "M17 base 288 with M15/M17/M22 prototypes totals 313")
+checkEqual(CityProto.m17TowerBase + CityProto.m17TowerCount, 290, "M17 stepped tower range ends at 290")
 checkEqual(M17FacadeCatalog.tierCount, 3, "stepped towers have three tiers")
 checkEqual(M17FacadeCatalog.tierIndex(forFloor: 0), 0, "ground floor is the lowest tower tier")
 checkEqual(M17FacadeCatalog.tierIndex(forFloor: 8), 1, "floor 8 starts the middle tower tier")
@@ -7785,7 +7789,8 @@ if let m18Renderer = try? String(contentsOfFile: m18Root + "/Vice/Renderer/Rende
           "M18 driver physics and car collision probes both reuse the obstacle buffers")
     let groupSwaps = m18Renderer.components(separatedBy: "swap(&grouped, &instanceGroups)").count - 1
     check(groupSwaps == 2 && m18Renderer.contains("for key in instanceGroupKeys")
-          && m18Renderer.contains("instanceGroupKeys = orderedKeys")
+          && m18Renderer.contains("for proto in 0..<prototypeMeshes.count")
+          && m18Renderer.contains("instanceGroupKeys.append(proto)")
           && m18Renderer.contains("draws.removeAll(keepingCapacity: true)")
           && m18Renderer.contains("into draws: inout [InstanceDraw]")
           && m18Renderer.contains("instanceDrawsBuffer")
@@ -9228,8 +9233,9 @@ if let m21LoaderSource = try? String(contentsOfFile: m21LoaderPath, encoding: .u
           && m21LoaderSource.contains(".generateMipmaps")
           && m21LoaderSource.contains("MTLStorageMode.private")
           && m21LoaderSource.contains("MTKTextureLoader.Origin.topLeft")
-          && m21LoaderSource.contains("M21Assets/cooked")
-          && m21LoaderSource.contains("M21Assets/source")
+          && m21LoaderSource.contains("assetFolder: String = \"M21Assets\"")
+          && m21LoaderSource.contains("\\(assetFolder)/cooked")
+          && m21LoaderSource.contains("\\(assetFolder)/source")
           && m21LoaderSource.contains("withExtension: \"ktx\"")
           && m21LoaderSource.contains("withExtension: \"pvr\"")
           && m21LoaderSource.contains("dropCache"),
@@ -9613,12 +9619,16 @@ check(M22CityLifeRules.seaWallOffsetZ - 0.34 <= CityPlan.promenadeSouthZ
       && CityPlan.shoreMinZ < CityPlan.promenadeSouthZ,
       "M22 sea wall stays outside the walkable promenade band")
 let m22SeaWallBoxes = M22CityLifeRules.seaWallColliders(cx: 12.0)
-check(m22SeaWallBoxes.count == 1
-      && abs((m22SeaWallBoxes[0].minX + m22SeaWallBoxes[0].maxX) * 0.5 - 12.0) < 0.01
-      && abs((m22SeaWallBoxes[0].maxX - m22SeaWallBoxes[0].minX) - 150.0) < 0.01
-      && abs((m22SeaWallBoxes[0].maxZ - m22SeaWallBoxes[0].minZ) - 0.68) < 0.01
-      && m22SeaWallBoxes[0].minY <= 0.01 && m22SeaWallBoxes[0].maxY >= 0.9,
-      "M22 sea wall has a solid 150 m collision box with height")
+let m22SeaWallTotalWidth = m22SeaWallBoxes.reduce(Float(0)) { $0 + ($1.maxX - $1.minX) }
+let m22GapLeftX = 12.0 + M22CityLifeRules.seaWallAccessOffsetX - M22CityLifeRules.seaWallAccessGapWidth * 0.5
+let m22GapRightX = 12.0 + M22CityLifeRules.seaWallAccessOffsetX + M22CityLifeRules.seaWallAccessGapWidth * 0.5
+check(m22SeaWallBoxes.count == 2
+      && abs(m22SeaWallTotalWidth - 144.0) < 0.01
+      && m22SeaWallBoxes.contains { abs($0.maxX - m22GapLeftX) < 0.01 }
+      && m22SeaWallBoxes.contains { abs($0.minX - m22GapRightX) < 0.01 }
+      && m22SeaWallBoxes.allSatisfy { abs(($0.maxZ - $0.minZ) - 0.68) < 0.01 }
+      && m22SeaWallBoxes.allSatisfy { $0.minY <= 0.01 && $0.maxY >= 0.9 },
+      "M22 sea wall has solid collision runs with a 6 m beach access gap")
 let m22SolidBeach = M22CityLifeRules.propColliders(for: m22BeachPlacements)
 let m22SolidBlock = M22CityLifeRules.propColliders(for: m22BlockPlacements)
 check(m22SolidBeach.count == 26 && m22SolidBlock.count == 14
@@ -9656,12 +9666,14 @@ check(M22CityLifeRules.beachPlacements(cx: 0).allSatisfy { $0.x.isFinite && $0.y
       && M22CityLifeRules.blockPlacements(cx: 0, cz: 0).allSatisfy { $0.x.isFinite && $0.z.isFinite },
       "M22 placements are finite and deterministic")
 if let m22BeachSpec = CityPlan.chunk(col: 0, row: 0), let m22BlockSpec = CityPlan.chunk(col: 3, row: 3) {
-    let m22SeaBox = m22BeachSpec.propColliders.first {
+    let m22SeaBoxes = m22BeachSpec.propColliders.filter {
         abs(($0.minZ + $0.maxZ) * 0.5 - M22CityLifeRules.seaWallOffsetZ) < 0.01
-            && ($0.maxX - $0.minX) > 140.0
+            && ($0.maxX - $0.minX) > 20.0
     }
+    let m22SeaWidth = m22SeaBoxes.reduce(Float(0)) { $0 + ($1.maxX - $1.minX) }
     check(m22BeachSpec.colliders.isEmpty && m22BeachSpec.propColliders.count > 30
-          && m22SeaBox != nil && (m22SeaBox?.maxY ?? 0) >= 0.9
+          && m22SeaBoxes.count == 2 && m22SeaWidth > 143.0
+          && m22SeaBoxes.allSatisfy { $0.maxY >= 0.9 }
           && m22BlockSpec.propColliders.count > 15
           && m22BeachSpec.instances.contains { $0.prototype == CityProto.m22SeaWall }
           && m22BeachSpec.instances.contains { $0.prototype == CityProto.m22FoamStrip },
@@ -9675,7 +9687,7 @@ var m22WalkedChunks = 0
 m22Streamer.forEachLoadedChunk { _ in m22WalkedChunks += 1 }
 let m22StreamedColliders = m22Streamer.loadedColliders()
 check(m22WalkedChunks == m22Streamer.loadedCount && m22WalkedChunks > 0
-      && m22StreamedColliders.contains { ($0.maxX - $0.minX) > 140.0 && $0.maxY >= 0.9 },
+      && m22StreamedColliders.contains { ($0.maxX - $0.minX) > 100.0 && $0.maxY >= 0.9 },
       "M22 chunk walk visits loaded chunks in grid order and loaded colliders include the sea wall")
 check(CarWorld.parkedSpots.count == 60 && CarWorld.parkedKinds.count == 60
       && M22CityLifeBudget.totalParkedCars == 60
@@ -9853,7 +9865,7 @@ if let m22CookSource = try? String(contentsOfFile: m22Root + "/Tools/cook_m22_as
 if failures.isEmpty {
     print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22 self-test passed: \(totalChecks) checks")
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }

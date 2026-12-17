@@ -673,6 +673,9 @@ struct M22Placement: Equatable {
 /// and the M20 pedestrian prop footprint list.
 enum M22CityLifeRules {
     static let seaWallOffsetZ: Float = -486.45
+    static let seaWallChunkHalfWidth: Float = 75.0
+    static let seaWallAccessOffsetX: Float = 45.0
+    static let seaWallAccessGapWidth: Float = 6.0
     static let bollardZ: Float = -485.35
     static let promenadeLampZ: Float = -465.0
     static let promenadeExtraBenchZ: Float = -482.6
@@ -692,7 +695,7 @@ enum M22CityLifeRules {
     }
 
     static func promenadeLamps(cx: Float) -> [SIMD2<Float>] {
-        [-45.0, -15.0, 15.0, 45.0].map { SIMD2<Float>(cx + $0, promenadeLampZ) }
+        [-50.0, -25.0, 25.0, 50.0].map { SIMD2<Float>(cx + $0, promenadeLampZ) }
     }
 
     static func promenadeBenches(cx: Float) -> [SIMD2<Float>] {
@@ -767,8 +770,8 @@ enum M22CityLifeRules {
         for point in promenadeLamps(cx: cx) {
             out.append(M22Placement(kind: .promenadeLamp, x: point.x, y: gy, z: point.y, yaw: 0.0, scale: 1.0))
         }
-        out.append(M22Placement(kind: .palmTall, x: cx - 45.0, y: gy, z: -479.5, yaw: 0.4, scale: 1.0))
-        out.append(M22Placement(kind: .palmTall, x: cx + 45.0, y: gy, z: -479.5, yaw: 2.1, scale: 1.0))
+        out.append(M22Placement(kind: .palmTall, x: cx - 52.0, y: gy, z: -479.5, yaw: 0.4, scale: 1.0))
+        out.append(M22Placement(kind: .palmTall, x: cx + 52.0, y: gy, z: -479.5, yaw: 2.1, scale: 1.0))
         out.append(M22Placement(kind: .palmLean, x: cx + 28.0, y: gy, z: -474.8, yaw: 1.2, scale: 1.0))
         for (index, point) in promenadeBenches(cx: cx).enumerated() {
             out.append(M22Placement(kind: .bench, x: point.x, y: gy, z: point.y, yaw: Float.pi, scale: 1.0))
@@ -841,11 +844,28 @@ enum M22CityLifeRules {
         return out
     }
 
+    /// Two solid wall runs per chunk with a 6 m beach access gap at local
+    /// +45 m (the player start column), so the promenade, gap and sand stay
+    /// walkable while the wall still blocks everyone else.
     static func seaWallColliders(cx: Float) -> [CityCollisionBox] {
-        [CityCollisionBox(
-            centerX: cx, centerZ: seaWallOffsetZ, halfX: 75.0, halfZ: 0.34,
-            minY: 0.0, maxY: 0.92
-        )]
+        let gapLeft = seaWallAccessOffsetX - seaWallAccessGapWidth * 0.5
+        let gapRight = seaWallAccessOffsetX + seaWallAccessGapWidth * 0.5
+        let northEdge = -seaWallChunkHalfWidth
+        let southEdge = seaWallChunkHalfWidth
+        let leftCenter = (northEdge + gapLeft) * 0.5
+        let leftHalf = (gapLeft - northEdge) * 0.5
+        let rightCenter = (gapRight + southEdge) * 0.5
+        let rightHalf = (southEdge - gapRight) * 0.5
+        return [
+            CityCollisionBox(
+                centerX: cx + leftCenter, centerZ: seaWallOffsetZ, halfX: leftHalf, halfZ: 0.34,
+                minY: 0.0, maxY: 0.92
+            ),
+            CityCollisionBox(
+                centerX: cx + rightCenter, centerZ: seaWallOffsetZ, halfX: rightHalf, halfZ: 0.34,
+                minY: 0.0, maxY: 0.92
+            )
+        ]
     }
 
     /// True when a point is on the promenade or sand and clear of the coastal

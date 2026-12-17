@@ -307,16 +307,35 @@ extension MeshBuilder {
         let stone = SIMD3<Float>(0.43, 0.39, 0.35)
         let stoneTop = SIMD3<Float>(0.55, 0.48, 0.40)
         let params = MeshBuilder.m22Params(metallic: 0.03, roughness: 0.72)
-        addBox(center: SIMD3<Float>(0, 0.43, 0), size: SIMD3<Float>(150.0, 0.86, 0.50),
-               color: stone, params: params)
-        addBox(center: SIMD3<Float>(0, 0.88, 0), size: SIMD3<Float>(150.0, 0.10, 0.68),
-               color: stoneTop, params: params)
-        // Low pilasters break up the long sea wall.
+        let halfW = M22CityLifeRules.seaWallChunkHalfWidth
+        let gapLeft = M22CityLifeRules.seaWallAccessOffsetX - M22CityLifeRules.seaWallAccessGapWidth * 0.5
+        let gapRight = M22CityLifeRules.seaWallAccessOffsetX + M22CityLifeRules.seaWallAccessGapWidth * 0.5
+        let leftCenter = (-halfW + gapLeft) * 0.5
+        let leftWidth = gapLeft + halfW
+        let rightCenter = (gapRight + halfW) * 0.5
+        let rightWidth = halfW - gapRight
+        // Two wall runs leave a 6 m beach access gap at local x +45.
+        for (centerX, width) in [(leftCenter, leftWidth), (rightCenter, rightWidth)] {
+            addBox(center: SIMD3<Float>(centerX, 0.43, 0), size: SIMD3<Float>(width, 0.86, 0.50),
+                   color: stone, params: params)
+            addBox(center: SIMD3<Float>(centerX, 0.88, 0), size: SIMD3<Float>(width, 0.10, 0.68),
+                   color: stoneTop, params: params)
+        }
+        // Low pilasters break up the wall and frame the access gap.
         for k in 0..<11 {
             let x = -70.0 + Float(k) * 14.0
+            if x > gapLeft - 0.4 && x < gapRight + 0.4 { continue }
             addBox(center: SIMD3<Float>(x, 0.50, 0.02), size: SIMD3<Float>(0.55, 1.0, 0.66),
                    color: stone * 1.08, params: params)
         }
+        for x in [gapLeft - 0.31, gapRight + 0.31] {
+            addBox(center: SIMD3<Float>(x, 0.50, 0.02), size: SIMD3<Float>(0.52, 1.04, 0.72),
+                   color: stoneTop, params: params)
+        }
+        // A low stone step marks the sand access path, with no collision.
+        addBox(center: SIMD3<Float>(M22CityLifeRules.seaWallAccessOffsetX, 0.05, 0.35),
+               size: SIMD3<Float>(M22CityLifeRules.seaWallAccessGapWidth - 0.5, 0.10, 1.5),
+               color: stoneTop * 0.94, params: params)
     }
 
     mutating func addM22LifeguardTower() {
