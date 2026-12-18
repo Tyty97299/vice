@@ -850,7 +850,7 @@ extension MeshBuilder {
         let trim = kind == .sedan ? chrome : paintDark
         let trimParams = kind == .sedan ? chromeParams : paintDarkParams
         let cream = SIMD3<Float>(0.86, 0.82, 0.70)
-        let car = M5CarBuild(
+        var car = M5CarBuild(
             L: L, W: W, R: R, hw: hw, zHull: zHull, bottom: bottom, lowerH: lowerH,
             belt: belt, paint: paint, paintParams: paintParams,
             paintDark: paintDark, paintDarkParams: paintDarkParams,
