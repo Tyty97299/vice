@@ -2914,10 +2914,10 @@ fragment SceneOut m34GlassFragment(MeshOut in [[stage_in]],
     float3 skyCol = mix(frame.skyHorizonColor.rgb, frame.skyZenithColor.rgb, clamp(R.y, 0.0, 1.0));
     float horizon = clamp(1.0 - abs(R.y), 0.0, 1.0);
     float3 cityCol = float3(1.0, 0.62, 0.36) * (horizon * horizon) * (0.10 + 0.10 * night);
-    float3 tint = in.color * 0.22;
-    float3 color = tint + skyCol * (0.06 + 0.10 * fres) + cityCol * (0.08 + 0.10 * fres);
-    color = clamp(color, float3(0.0), float3(0.16));
-    float alpha = 0.93;
+    float3 tint = in.color * 0.12;
+    float3 color = tint + skyCol * (0.02 + 0.07 * fres) + cityCol * (0.025 + 0.06 * fres);
+    color = clamp(color, float3(0.0), float3(0.075));
+    float alpha = 0.90;
     SceneOut out;
     out.color = float4(color, alpha);
     out.mask = float4(0.0);
@@ -2973,21 +2973,15 @@ fragment SceneOut m34SmokeFragment(M34SmokeOut in [[stage_in]],
                                   constant FrameUniforms &frame [[buffer(0)]]) {
     // Drawn in the opaque scene pass after glass/rain: the hardware depth
     // test handles occlusion and soft radial alpha hides intersections.
-    float depthFade = 1.0;
     float2 q = in.uv;
     float r = length(q);
     if (r >= 1.0) {
         discard_fragment();
     }
-    // Soft radial falloff + slow wispy noise; no hard edges.
+    // Soft radial falloff + slow wispy noise from the billboard UV only.
     float radial = pow(saturate(1.0 - r), 1.35);
-    float seed = in.params.w;
-    if (!(seed >= 0.0 && seed <= 64.0)) { seed = 0.37; }
-    float lifeT = in.params.y;
-    if (!(lifeT >= 0.0 && lifeT <= 1.0)) { lifeT = 0.5; }
-    float2 noiseUV = q * 2.1 + float2(seed * 0.61, seed * 0.37 + lifeT * 0.8);
+    float2 noiseUV = q * 2.1 + float2(0.37, 0.61);
     float n = m34SmokeNoise(noiseUV) * 0.62 + m34SmokeNoise(noiseUV * 2.3 + 4.7) * 0.38;
-    if (!(n >= 0.0 && n <= 1.0)) { n = 0.7; }
     float wisp = 0.55 + 0.45 * clamp(n, 0.0, 1.0);
     // Grey-white gradient: lighter top, cooler grey underside.
     float vertical = saturate(q.y * 0.5 + 0.5);
@@ -2995,17 +2989,10 @@ fragment SceneOut m34SmokeFragment(M34SmokeOut in [[stage_in]],
     // Low emission only: linear values stay well under the bloom threshold so
     // day smoke reads as grey billows and night smoke never blows out white/red.
     float night = saturate(frame.cycleParams.x);
-    float selfLight = 0.95 + in.params.z + 0.06 * night;
-    if (!(selfLight >= 0.5 && selfLight <= 1.4)) { selfLight = 0.95 + 0.06 * night; }
-    float3 lit = grey * selfLight;
-    // Faint warm street-light tint from below at night, kept very low.
+    float3 lit = grey * (0.95 + 0.06 * night);
     lit += grey * float3(0.05, 0.04, 0.03) * night * (1.0 - vertical);
-    if (!(lit.r >= 0.0) || !(lit.g >= 0.0) || !(lit.b >= 0.0)) { lit = grey * 0.95; }
     lit = clamp(lit, float3(0.20, 0.21, 0.23), float3(0.62, 0.62, 0.60));
-    float opa = in.colorOpacity.a;
-    if (!(opa > 0.0 && opa < 1.0)) { opa = 0.20; }
-    float alpha = opa * 1.25 * radial * wisp * depthFade;
-    if (!(alpha >= 0.0 && alpha <= 1.0)) { alpha = 0.0; }
+    float alpha = 0.30 * radial * wisp;
     alpha = clamp(alpha, 0.0, 0.34);
     SceneOut out;
     out.color = float4(lit, alpha);
