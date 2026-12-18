@@ -1,4 +1,4 @@
-name: M34 apply patch v16
+name: M34 apply patch v17
 on:
   push:
     paths:
@@ -25,5 +25,5 @@ jobs:
           git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
           git pull --rebase origin freebuff/ecba618220f35a8fbd15b630
           git rm .github/workflows/m33-08-apply.yml
-          git commit -m 'Remove M34 apply workflow v16 [skip ci]'
+          git commit -m 'Remove M34 apply workflow v17 [skip ci]'
           git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
