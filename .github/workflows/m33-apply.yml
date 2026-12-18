@@ -1,0 +1,38 @@
+name: m33-apply
+
+on:
+  push:
+    paths:
+      - .github/workflows/m33-apply.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: freebuff/ecba618220f35a8fbd15b630
+      - name: Apply patch from tmpfiles
+        run: |
+          set -euo pipefail
+          curl -fL -A 'Mozilla/5.0' -o /tmp/m33.patch.gz 'https://tmpfiles.org/dl/1797610106.d68c9088ceaa973d/wsAlBdVjjglj/m33-pass6.patch.gz'
+          gzip -dc /tmp/m33.patch.gz > /tmp/m33.patch
+          git apply --whitespace=nowarn /tmp/m33.patch
+          git status --short
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add Vice/Renderer/CityMeshesM11.swift
+          git commit -m 'M33 fix pass 6: single lumpy cloud puff mesh without overlapping ball bands'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
+      - name: Remove temporary apply workflow
+        run: |
+          set -euo pipefail
+          git pull --rebase origin freebuff/ecba618220f35a8fbd15b630
+          git rm .github/workflows/m33-apply.yml
+          git commit -m 'M33: remove temporary fix pass 6 apply workflow [skip ci]'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
