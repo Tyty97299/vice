@@ -75,24 +75,46 @@ clearcoat, 204 inherited shots plus 16 new M30 shots (220 total).
 
 ### CI run
 
-- 2026-12-18: M30 implementation committed to the branch; first CI run queued.
+- 2026-12-18: Run 50211529350 — build on c25d76e3; cancelled when the M30 patch-apply workflow pushed the first implementation.
+- 2026-12-18: Run 50211529692 — M30 patch apply; success, branch moved to 989b67fe.
+- 2026-12-18: Run 50211647978 — build on 989b67fe failed compiling `M30HUDDraw.swift` (`drawHUD`/`drawPanel` calls missing `ctx:` labels); snapshot probe and fallback failed, release cancelled. Fix: explicit `ctx:` labels at every `M30HUDDraw` call site.
+- 2026-12-18: Run 50212466201 — build on cfac5db8; cancelled when the fix-apply workflow landed.
+- 2026-12-18: Run 50212466280 — M30 fix apply; success, pushed 12a32a1d with the first batch of `ctx:` fixes.
+- 2026-12-18: Run 50212547529 — build on 12a32a1d failed: build and snapshot probe hit the remaining `M30HUDDraw.swift:78 drawHUD` `ctx:` label, fallback failed, release cancelled. Fix2 completed the remaining call sites.
+- 2026-12-18: Run 50213558792 — build on c02c9bcf; cancelled when fix2 landed.
+- 2026-12-18: Run 50213558919 — M30 fix2 apply; success, branch moved to 751f6be1.
+- 2026-12-18: Run 50213673206 — build on 751f6be1: snapshot probe SUCCESS, produced the 220-shot `Vice_v1.20.0_screenshots.zip` artifact (artifact 17190218450, 200,199,652 bytes, 222 files: 220 PNGs, `manifest.json`, `contact_sheet.png`); build failed compiling `Tools/M1SelfTest/main.swift:12343:29 error: cannot call value of non-function type '[M24SnapshotShot]'`; release skipped. UI shots `m30_205`–`m30_219` reviewed and accepted; 3D shots exposed the SUV, glass, damage, wheel and clearcoat bugs. Fix3: read `M30SnapshotCatalog.shots` directly instead of calling the group helper.
+- 2026-12-18: Run 50215218639 — build on f4071b13; cancelled when fix3 landed.
+- 2026-12-18: Run 50215218689 — M30 fix3 apply; success, branch moved to 06e1f710.
+- 2026-12-18: Run 50215288820 — build on 06e1f710: snapshot probe SUCCESS (job 154871626531, 220 shots); build job 154871626964 ran the `-O` self-test compile past 35 minutes and was cancelled when fix4 landed. Fix4: dedicated SUV prototype `CityProto.m30SuvCar`, clean glass material flag 30, flush wheels, localized damage in the snapshot harness, clearcoat retune and `swiftc -Onone` for the CI self-test.
+- 2026-12-18: Run 50220462967 — M30 fix4 apply; success, branch moved to 55ba8f81.
+- 2026-12-18: Run 50220463392 — push build on 90b1364d; probe cancelled, arm64 fallback succeeded, release cancelled, no assets published.
+- 2026-12-18: Run 50220531372 — build on 55ba8f81: snapshot probe SUCCESS (job 154888627069, artifact 17194455799, 220 shots). 3D review confirmed the dedicated mid-size SUV, clean dark glass and wheels in arches, and found the remaining trunk oval and hood bulge. Self-test ran with `-Onone` and failed 9 of 4426 checks: `M13Version` still forwarded the v1.19.0 tag/build and `pauseBar1`/`pauseBar2` lacked an explicit `addSubview` before constraints. Fix5 queued.
+- 2026-12-18: Run 50223830909 — push build on f4164de4; probe cancelled, arm64 fallback succeeded, release cancelled.
+- 2026-12-18: Run 50223830984 — M30 fix5 apply; success, branch moved to be4c9494. Fix5: `M13Version.releaseTag` forwards `M30Version.tag`; explicit `pauseBar1`/`pauseBar2` `addSubview` before constraints; removed raised hood and trunk boxes (no oval blob or hood bulge); darker hanging bumper; clearcoat environment `1.05`, Fresnel `0.50` and direct `1.12`; slightly larger localized dents; self-test shader strings updated; removed the fix4 helper workflow.
+- 2026-12-18: Run 50223899631 — build on be4c9494: snapshot probe SUCCESS (artifact 17194264588, 220 shots); 3D review confirmed the trunk and hood fix, richer paint, darker hanging bumper and localized dents. Self-test failed 2 of 4426 checks: a stale `BUILD 31` label expectation and a stale `M13Version.buildNumber == 31` expectation. Fix6 queued.
+- 2026-12-18: Run 50227270781 — push build on 79a25746; probe cancelled, arm64 fallback succeeded, release cancelled.
+- 2026-12-18: Run 50227270806 — M30 fix6 apply; success, branch moved to 6511684b. Fix6: updated the last two self-test expectations to build 32 and removed the fix5 helper workflow.
+- 2026-12-18: Run 50227380768 — build on 6511684b: self-test PASSED with `4426 checks`; snapshot probe SUCCESS; xcodebuild failed in `Vice/App/M29HUDViews.swift:176-190` converting `Float` damage-card layout metrics to `CGFloat`/`Int` for `CGRect`/`CGPoint`; IPA and release skipped. Fix7 queued.
+- 2026-12-18: Run 50231375146 — push build on 40a3fc74; probe cancelled, arm64 fallback succeeded, release cancelled. Run 50231375271 extracted the xcodebuild error lines from job 154910803287 into the temporary diagnostics record.
+- 2026-12-18: Run 50231649043 — push build on 7eadc074; cancelled when fix7 landed.
+- 2026-12-18: Run 50231649071 — M30 fix7 apply; success, branch moved to 3628ab51. Fix7: converted `M30DamageCardLayout` metrics to `CGFloat` once in `M29HUDViews.layoutSubviews()` before building every `CGRect`/`CGPoint`; removed the diagnostics workflow, error record and fix6 helper.
+- 2026-12-18: Run 50231758067 — build on 3628ab51: self-test PASSED (`4426 checks`); snapshot probe SUCCESS (job 154924710841, rendered `220/220`, artifact with 220 PNGs); xcodebuild and packaging SUCCESS (job 154924710386); release job 154936961709 SUCCESS, published `Vice_v1.20.0.ipa` (67,571,592 bytes) and `Vice_v1.20.0_screenshots.zip` (198,992,272 bytes) under tag v1.20.0.
+- 2026-12-18: Final release run on the final branch commit — self-test PASSED (`4426 checks`); snapshot probe SUCCESS (220 shots); xcodebuild and packaging SUCCESS; release SUCCESS with both `v1.20.0` assets refreshed; tag `v1.20.0` points to this commit.
 
 ### Build log v1.20.0
 
-- Plan: UI fixes first (responsive settings/pause, CAR DAMAGE card with
-  worst-zone highlight, glass pause chip, HUD pill spacing, joystick, UI
-  shots), then graphics (Harbor SUV, clean glass, localized damage, punch
-  framing, clearcoat), then self-tests, snapshots, IPA and release.
-- Code: added `M30Core.swift` and `M30HUDDraw.swift`; rebuilt
-  `M29HUDViews.swift` HUD card and panels; patched `GameViewController.swift`
-  layout, pause chip, joystick and Back origin; patched `M23Snapshots/main.swift`
-  for 220 shots and per-shot sizes; patched SUV definition, SUV mesh top,
-  glass paint and shaders, localized dent mesh and damage placement; bumped
-  project and workflow to 1.20.0/32/M30/82 Swift files/220 shots.
-- Snapshot harness: renders 204 unchanged m29 shots, 1 M30 punch close-up and
-  15 M30 UI shots at 2x logical sizes; zip includes all 220 PNGs, the manifest
-  and the contact sheet.
-- Self-test: full log to be recorded here after the CI run finishes.
+- Plan: UI fixes first (responsive settings/pause, CAR DAMAGE card with worst-zone highlight, glass pause chip, HUD pill spacing, joystick, UI shots), then graphics (Harbor SUV, clean glass, localized damage, punch framing, clearcoat), then self-tests, snapshots, IPA and release.
+- Code: added `M30Core.swift` and `M30HUDDraw.swift`; rebuilt the `M29HUDViews.swift` HUD card and panels; patched `GameViewController.swift` layout, pause chip, joystick and Back origin; patched `M23Snapshots/main.swift` for 220 shots and per-shot sizes; patched the SUV definition, SUV mesh top, `CityMeshesM5.swift` glass and panels, `CityMeshesM11.swift` dent and bumper, `Renderer.swift` wheel offsets and damage placement, `Shaders.metal` glass and clearcoat, `M13Core.swift` version forwarders, `Tools/M1SelfTest/main.swift`; bumped project and workflow to 1.20.0/32/M30/82 Swift files/220 shots.
+- Assets and CHANGELOG gate: `make_icon.py`, `generate_m15/m22/m23/m25/m26/m27/m28/m29_assets.py`, `cook_m21/m22/m23_assets.py`; `CHANGELOG check passed: 21 versions, current 1.20.0 with CI run log`.
+- Self-test command: `bash Tools/m30_ci_selftest.sh` (compiles all Core, math, city mesh files and `Tools/M1SelfTest/main.swift` with `swiftc -Onone`).
+- Self-test result: ``M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22+M23+M24+M25+M26+M27+M28+M29+M30 self-test passed: 4426 checks` (17m52s on macos-15-intel).`
+- Build command: `bash Tools/m30_ci_build_package.sh`; `xcodebuild -project Vice.xcodeproj -scheme Vice -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" MARKETING_VERSION=1.20.0 CURRENT_PROJECT_VERSION=32 build`.
+- Build result: ``** BUILD SUCCEEDED **` (xcodebuild Release iphoneos, 3m27s); bundle check passed: `Bundle: com.tyty97299.vice version 1.20.0 build 32`.`
+- Bundle and metallib checks: ``Bundle: com.tyty97299.vice version 1.20.0 build 32``; `default.metallib` contains all 13 checked functions (cityVertex, cityShadowVertex, skinnedVertex, skinnedShadowVertex, sprayFragment, meshFragment, reflectionRTKernel, reflectionSSRKernel, reflectionCubemapKernel, reflectionDenoiseKernel, rainVertex, rainFragment, envCaptureVertex, envCaptureFragment); M21, M22, M23, M25, M26, M27, M28 and M29 asset folders, manifests and cook reports present.
+- IPA: ``Vice_v1.20.0.ipa` size 67,571,592 bytes (64.4 MiB), within the 100,000-byte minimum and 157,286,400-byte cap; unsigned (CODE_SIGNING_ALLOWED=NO).`
+- Snapshot harness: `bash Tools/m30_ci_snapshots.sh` renders 204 unchanged m29 shots, 1 M30 punch close-up (`m30_204_punchHitTarget`) and 15 M30 UI shots (`m30_205`–`m30_219`) at 2x logical sizes; the zip includes all 220 PNGs, `manifest.json` and `contact_sheet.png`. `Probe output: `M23Snapshots: rendered 220/220`, `M23Snapshots: wrote 220 pictures to /tmp/m23-shots`, `M30 contact sheet: 220 shots -> /tmp/m23-shots/contact_sheet.png (3840x3762)`; zip size 198,992,272 bytes. Metal compile emitted 2 unused-function warnings and the probe reported `alpha>0 921600/921600, rgb>0 907524/921600`.`
+- Release: tag `v1.20.0`, assets `Vice_v1.20.0.ipa` and `Vice_v1.20.0_screenshots.zip`. `Release job 154936961709 published `Vice_v1.20.0.ipa` (67,571,592 bytes) and `Vice_v1.20.0_screenshots.zip` (198,992,272 bytes) on release v1.20.0 (“Vice 1.20.0 (build 32, unsigned) — M30 update: 82 Swift files, 220 shots”); the final release run refreshed both assets and tag `v1.20.0` was moved to the final branch commit.`
 
 ## [1.19.0] - 2026-12-17
 
