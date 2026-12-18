@@ -2918,8 +2918,8 @@ fragment float4 m34GlassFragment(MeshOut in [[stage_in]],
     float3 neonCol = mix(float3(1.0, 0.20, 0.62), float3(0.16, 0.72, 1.0), saturate(R.z * 0.5 + 0.5));
     float3 cityCol = float3(1.0, 0.64, 0.34) * (horizon * horizon) * (0.35 + 0.45 * night)
                   + neonCol * (horizon * neonBand * (0.30 + 0.55 * night));
-    float3 refl = min(env, float3(1.4)) * (0.06 + 0.22 * fresnel) + skyCol * (0.10 * skyMix * (1.0 - 0.5 * night))
-                + cityCol * (0.22 + 0.40 * fresnel);
+    float3 refl = min(env, float3(1.2)) * (0.02 + 0.08 * fresnel) + skyCol * (0.05 * skyMix * (1.0 - 0.5 * night))
+                + cityCol * (0.10 + 0.16 * fresnel);
     // Dynamic light specular from clustered lights (street lamps, police, cars).
     float3 spec = float3(0.0);
     if (m34Lights.params.x > 0.5) {
@@ -2941,10 +2941,12 @@ fragment float4 m34GlassFragment(MeshOut in [[stage_in]],
     }
     // Dark tinted glazing: the body colour dominates, with a low bounded
     // reflection so glass reads as tinted panes instead of clear plastic.
-    float3 tint = in.color * 0.34;
-    float3 color = tint + refl * (0.045 + 0.16 * fresnel) + spec * 0.12;
-    color = min(color, float3(0.42));
-    float alpha = clamp(0.88 + 0.09 * fresnel, 0.86, 0.97);
+    float3 tint = in.color * 0.14;
+    float3 color = tint + refl * (0.045 + 0.16 * fresnel) + spec * 0.06;
+    // Scene values are linear before AgX/ACES: 0.13 linear already reads as a
+    // dark tinted pane, while 0.4+ turned the glass pale and see-through.
+    color = min(color, float3(0.13));
+    float alpha = clamp(0.90 + 0.06 * fresnel, 0.88, 0.97);
     return float4(color, alpha);
 }
 
@@ -3010,16 +3012,16 @@ fragment SceneOut m34SmokeFragment(M34SmokeOut in [[stage_in]],
     float wisp = 0.55 + 0.45 * n;
     // Grey-white gradient: lighter top, cooler grey underside.
     float vertical = saturate(q.y * 0.5 + 0.5);
-    float3 grey = mix(float3(0.68, 0.70, 0.74), float3(0.95, 0.95, 0.94), vertical);
-    // Low emission only: smoke stays bright enough to read as grey-white but
-    // stays below the bloom threshold so night smoke never blows out white/red.
+    float3 grey = mix(float3(0.38, 0.40, 0.44), float3(0.58, 0.59, 0.58), vertical);
+    // Low emission only: linear values stay well under the bloom threshold so
+    // day smoke reads as grey billows and night smoke never blows out white/red.
     float night = saturate(frame.cycleParams.x);
-    float selfLight = in.params.z + 0.55 + 0.08 * night;
+    float selfLight = 0.95 + in.params.z + 0.06 * night;
     float3 lit = grey * selfLight;
     // Faint warm street-light tint from below at night, kept very low.
-    lit += grey * float3(0.08, 0.06, 0.04) * night * (1.0 - vertical);
+    lit += grey * float3(0.05, 0.04, 0.03) * night * (1.0 - vertical);
     float alpha = in.colorOpacity.a * radial * wisp * depthFade;
-    alpha = clamp(alpha, 0.0, 0.58);
+    alpha = clamp(alpha, 0.0, 0.40);
     SceneOut out;
     out.color = float4(lit, alpha);
     out.mask = float4(0.0);

@@ -366,11 +366,11 @@ struct M34SmokePuffInstance: Equatable {
 enum M34SmokeRules {
     static let tire = M34SmokeSpec(
         kind: .tire, color: SIMD3<Float>(0.72, 0.72, 0.71), baseSize: 0.075,
-        life: 1.55, rise: 1.10, spread: 0.46, drift: SIMD3<Float>(0.26, 0.0, -0.20), puffs: 18, emission: 0.08, maxOpacity: 0.42
+        life: 1.55, rise: 1.10, spread: 0.80, drift: SIMD3<Float>(0.26, 0.0, -0.20), puffs: 18, emission: 0.08, maxOpacity: 0.42
     )
     static let crash = M34SmokeSpec(
         kind: .crash, color: SIMD3<Float>(0.66, 0.66, 0.67), baseSize: 0.085,
-        life: 1.80, rise: 1.25, spread: 0.62, drift: SIMD3<Float>(0.22, 0.0, -0.26), puffs: 22, emission: 0.08, maxOpacity: 0.40
+        life: 1.80, rise: 1.25, spread: 1.00, drift: SIMD3<Float>(0.22, 0.0, -0.26), puffs: 22, emission: 0.08, maxOpacity: 0.40
     )
     static let engine = M34SmokeSpec(
         kind: .engine, color: SIMD3<Float>(0.58, 0.59, 0.61), baseSize: 0.065,
@@ -745,13 +745,13 @@ enum M34SnapshotCatalog {
     static func smokePuffs(for shotID: String) -> [M34SmokePuffInstance] {
         switch shotID {
         case "m33_230_smoke_tire_day", "m34_254_smoke_tire_day_close":
-            return M34SmokeRules.puffs(kind: .tire, origin: SIMD3<Float>(-26.98, 0.14, -473.35), time: 1.55, seed: 3)
+            return M34SmokeRules.puffs(kind: .tire, origin: SIMD3<Float>(-26.95, 0.12, -474.65), time: 1.55, seed: 3)
         case "m33_231_smoke_tire_night", "m34_255_smoke_tire_night_close":
-            return M34SmokeRules.puffs(kind: .tire, origin: SIMD3<Float>(-26.98, 0.14, -473.35), time: 1.55, seed: 9)
+            return M34SmokeRules.puffs(kind: .tire, origin: SIMD3<Float>(-26.95, 0.12, -474.65), time: 1.55, seed: 9)
         case "m33_232_smoke_crash_impact", "m34_256_smoke_crash_close":
-            return M34SmokeRules.puffs(kind: .crash, origin: SIMD3<Float>(-30.55, 0.90, -470.05), time: 1.35, seed: 5)
+            return M34SmokeRules.puffs(kind: .crash, origin: SIMD3<Float>(-30.30, 0.92, -469.25), time: 1.35, seed: 5)
         case "m34_257_smoke_crash_night_close":
-            return M34SmokeRules.puffs(kind: .crash, origin: SIMD3<Float>(-30.55, 0.90, -470.05), time: 1.35, seed: 17)
+            return M34SmokeRules.puffs(kind: .crash, origin: SIMD3<Float>(-30.30, 0.92, -469.25), time: 1.35, seed: 17)
         case "m33_233_smoke_engine_damage":
             return M34SmokeRules.puffs(kind: .engine, origin: SIMD3<Float>(-29.70, 0.90, -470.85), time: 1.55, seed: 7)
         case "m33_234_smoke_chimney_ambient":

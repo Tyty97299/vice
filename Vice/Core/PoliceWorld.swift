@@ -834,11 +834,13 @@ struct PoliceWorld {
         let laneShift = Float((salt + attempt) % 2 == 0 ? 1.0 : -1.0) * CarWorld.trafficLaneOffset
         if horizontal {
             let x = min(max(player.position.x + pf.x * lead * baseOffset, -535.0), 535.0)
-            let yaw: Float = pf.x * lead >= 0.0 ? Float.pi * 0.5 : -Float.pi * 0.5
+            // Face the player: a unit behind (lead -1) drives along +forward,
+            // a unit ahead (lead +1) drives back along -forward.
+            let yaw: Float = pf.x * -lead >= 0.0 ? Float.pi * 0.5 : -Float.pi * 0.5
             return (SIMD2<Float>(x, zH + laneShift), yaw)
         } else {
             let z = min(max(player.position.y + pf.y * lead * baseOffset, -444.0), 535.0)
-            let yaw: Float = pf.y * lead >= 0.0 ? 0.0 : Float.pi
+            let yaw: Float = pf.y * -lead >= 0.0 ? 0.0 : Float.pi
             return (SIMD2<Float>(xV + laneShift, z), yaw)
         }
     }

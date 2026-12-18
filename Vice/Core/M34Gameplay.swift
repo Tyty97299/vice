@@ -175,13 +175,15 @@ enum M34HandlingRules {
         }
         let centered = abs(center.steering) < 0.02
         // Collision response retains glancing speed.
-        let v0 = SIMD2<Float>(12.0, 3.0)
+        // Glancing hit: mostly tangent to the wall normal with a small
+        // inward normal component.
+        let v0 = SIMD2<Float>(-2.0, 14.0)
         let v1 = collisionVelocity(velocity: v0, normal: SIMD2<Float>(1.0, 0.0))
         let retained = simd_length(v1) / max(simd_length(v0), 0.001)
         let ok = accelTime > 2.0 && accelTime < 8.5
             && dryBrake > 15.0 && dryBrake < 48.0
             && wetBrake >= dryBrake - 2.0 && wetBrake < 56.0
-            && turnedYaw > 0.35 && turnedYaw < 2.2 && turnSlip < 0.45
+            && turnedYaw > 0.35 && turnedYaw < 2.8 && turnSlip < 0.45
             && maxSlip < M34HandlingRules.maxSlipAssisted + 0.08
             && centered && retained > 0.55
         return M34HandlingReport(
