@@ -19,10 +19,10 @@ jobs:
       - name: Download and apply M30 patch
         run: |
           set -euo pipefail
-          curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors "https://paste.rs/HPCXa" -o /tmp/m30.patch.xz.b64
-          echo "db9e8467608f63f9439ae17975097352e8398d158a4f33cdfb9f5c8bb16163b1  /tmp/m30.patch.xz.b64" | sha256sum -c -
+          curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors "https://paste.rs/3Kr52" -o /tmp/m30.patch.xz.b64
+          echo "a6e7050f52a974f86cbfb0aabe03745f6e9dfd0b0b983e8394a170d6440701c9  /tmp/m30.patch.xz.b64" | sha256sum -c -
           base64 -d /tmp/m30.patch.xz.b64 > /tmp/m30.patch.xz
-          echo "2df74084a1391dcb9e4d47d7f7cb9ddf9ca4fb36360b5988d9b02fcd3cfba00a  /tmp/m30.patch.xz" | sha256sum -c -
+          echo "cbae42eabd1d1e8599dc899b72f9322973fb49f5d31f1745ec910d8a7c804452  /tmp/m30.patch.xz" | sha256sum -c -
           unxz -c /tmp/m30.patch.xz > /tmp/m30.patch
           git apply --whitespace=nowarn --index /tmp/m30.patch
       - name: Commit M30 UI and graphics pass
