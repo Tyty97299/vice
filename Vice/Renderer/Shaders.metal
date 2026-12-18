@@ -2901,6 +2901,13 @@ fragment SceneOut m34GlassFragment(MeshOut in [[stage_in]],
     if (!(in.params.w > 31.5 && in.params.w < 32.5)) {
         discard_fragment();
     }
+    if (frame.shadowParams.z > 0.5 && frame.shadowParams.z < 1.5) {
+        SceneOut dbg;
+        dbg.color = float4(1.0, 0.0, 1.0, 1.0);
+        dbg.mask = float4(0.0);
+        dbg.indirect = float4(0.0);
+        return dbg;
+    }
     float3 normal = normalize(in.worldNormal);
     float3 toCamera = frame.cameraPosition.xyz - in.worldPosition;
     float3 viewDir = toCamera / max(length(toCamera), 1.0e-5);
@@ -3010,6 +3017,13 @@ fragment SceneOut m34SmokeFragment(M34SmokeOut in [[stage_in]],
     }
     // Soft radial falloff + slow wispy noise; no hard edges.
     float radial = pow(saturate(1.0 - r), 1.65);
+    {
+        SceneOut dbg;
+        dbg.color = float4(0.0, 1.0, 0.0, 0.85);
+        dbg.mask = float4(0.0);
+        dbg.indirect = float4(0.0);
+        return dbg;
+    }
     float seed = in.params.w;
     float2 noiseUV = q * 2.1 + float2(seed * 0.61, seed * 0.37 + in.params.y * 0.8);
     float n = m34SmokeNoise(noiseUV) * 0.62 + m34SmokeNoise(noiseUV * 2.3 + 4.7) * 0.38;

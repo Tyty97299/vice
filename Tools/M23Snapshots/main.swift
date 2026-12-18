@@ -834,6 +834,16 @@ final class M23SnapshotRenderer {
 
         // M34 deterministic soft smoke billboards (tire, crash, engine, chimney).
         let smokePuffs = M34SnapshotCatalog.smokePuffs(for: shot.id)
+        let m34DiagShot = (shot.id == "m34_262_glass_reflection_close" || shot.id == "m34_254_smoke_tire_day_close")
+        if m34DiagShot {
+            let protos = ProceduralMesh.cityPrototypes()
+            let carProtoIndex = CityProto.carBase + 2
+            if carProtoIndex < protos.count {
+                let vs = protos[carProtoIndex].vertices
+                let g = vs.filter { $0.params.w > 31.5 && $0.params.w < 32.5 }.count
+                print("M34 diag \(shot.id): carProtoGlassVerts \(g)/\(vs.count), smokePuffs \(smokePuffs.count), groupedProtos \(grouped.count)")
+            }
+        }
         // M34: when a car carries a deformed body/roof variant, drop the old
         // pasted m11Dent patches so dents read from real geometry shading only.
         let shotUsesDeformedDents = shot.cars.contains { car in
@@ -1085,6 +1095,9 @@ final class M23SnapshotRenderer {
         // M34 blended glass pass (medium/high): re-draws prototypes with the
         // glass fragment discarding opaque pixels, depth test read-only.
         let m34Profile = M34QualityProfile.profile(for: quality)
+        if m34DiagShot {
+            print("M34 diag pass \(shot.id): tier=\(m34Profile.tier) clustered=\(m34Profile.clusteredLights) quality=\(quality.rawValue) smoke=\(smokePuffs.count)")
+        }
         if m34Profile.clusteredLights {
             scene.setDepthStencilState(rainDepthState)
             scene.setRenderPipelineState(glassPipeline)
