@@ -77,9 +77,14 @@ all 254 v1.23.0 shots kept with the same ids and cameras plus 24 M34 shots.
 - 2026-12-18: Run 50405024015 build job 155516871576 passed the M1–M34
   self-test at 23:15:20Z (22:52:05Z–23:15:20Z, 4550 checks) and was cancelled
   while building the IPA after the snapshots were accepted.
-- 2026-12-18: Final v1.24.0 release run on tag `v1.24.0`: self-test, 278-shot
-  snapshot probe, unsigned IPA build and release asset publication recorded in
-  `### Build log v1.24.0` below.
+- 2026-12-18: Final v1.24.0 release run 50409427141 on tag `v1.24.0`
+  (commit 09f989c9): snapshot job 155531830246 passed 23:20:40Z–23:28:01Z with
+  all 278 shots; build job 155531829943 passed 23:20:41Z–23:49:35Z
+  (assets/CHANGELOG gate 23:20:54Z–23:22:56Z, M1–M34 self-test 4550 checks
+  23:22:56Z–23:43:49Z, IPA build and bundle check 23:43:49Z–23:49:35Z);
+  release job 155544990919 passed 23:49:41Z–23:50:06Z and published refreshed
+  `Vice_v1.24.0.ipa` (67,622,897 B) and `Vice_v1.24.0_screenshots.zip`
+  (249,005,287 B) on release v1.24.0.
 
 ### Build log v1.24.0
 
@@ -108,9 +113,14 @@ all 254 v1.23.0 shots kept with the same ids and cameras plus 24 M34 shots.
   concave geometry-shaded roof/door/hood dents, attached crumpled bumper cover,
   dark broken headlight housing with shards and dark tinted glass with cabin
   visible behind.
-- Final release run: tag `v1.24.0` launched `build-ipa.yml` for self-test,
-  IPA packaging and release publication; exact run ids, timings, IPA size and
-  asset sizes are added to this log immediately after the release job finishes.
+- Final release run 50409427141 (tag `v1.24.0`, commit 09f989c9): assets,
+  texture cook and CHANGELOG gate passed; snapshot job 155531830246 succeeded
+  at 23:28:01Z; M1–M34 self-test passed at 23:43:49Z; `xcodebuild` Release
+  iphoneos build, bundle check (`com.tyty97299.vice version 1.24.0 build 36`)
+  and unsigned IPA upload succeeded at 23:49:35Z; release job 155544990919
+  published refreshed `Vice_v1.24.0.ipa` (67,622,897 B) and
+  `Vice_v1.24.0_screenshots.zip` (249,005,287 B) on release v1.24.0. Tag
+  `v1.24.0`, branch HEAD and release match after this ledger commit.
 
 ## [1.23.0] - 2026-12-18
 
