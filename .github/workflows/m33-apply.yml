@@ -1,0 +1,39 @@
+name: m33-apply
+
+on:
+  push:
+    paths:
+      - .github/workflows/m33-apply.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: freebuff/ecba618220f35a8fbd15b630
+          fetch-depth: 0
+      - name: Download and apply M33 fix pass 2
+        run: |
+          set -euo pipefail
+          curl -fL -A 'Mozilla/5.0' -o /tmp/m33.patch.gz 'https://tmpfiles.org/dl/1797606445.3cf57db0a6c7925a/wsAwB8McUaUy/m33fix2.patch.gz'
+          gunzip -c /tmp/m33.patch.gz > /tmp/m33.patch
+          git apply --check /tmp/m33.patch
+          git apply /tmp/m33.patch
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'M33 fix pass 2: soft warm smoke, lighter framed glass, curved bumper, merged roof dent and shot framing'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
+      - name: Remove temporary helper workflow
+        run: |
+          set -euo pipefail
+          git pull --rebase origin freebuff/ecba618220f35a8fbd15b630
+          git rm .github/workflows/m33-apply.yml
+          git commit -m 'M33: remove temporary fix pass 2 apply workflow [skip ci]'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
