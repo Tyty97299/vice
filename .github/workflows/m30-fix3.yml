@@ -1,0 +1,38 @@
+name: M30 fix3 apply
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/m30-fix3.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          ref: freebuff/ecba618220f35a8fbd15b630
+          fetch-depth: 0
+      - name: Download and apply M30 fix3
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors "https://paste.rs/kd9Tp" -o /tmp/m30fix3.patch.xz.b64
+          echo "b9c241a13e3c69afacca0878ed6089169c0db751c1e0e775b05c0d19ea655922  /tmp/m30fix3.patch.xz.b64" | sha256sum -c -
+          base64 -d /tmp/m30fix3.patch.xz.b64 > /tmp/m30fix3.patch.xz
+          echo "8909d63b85681b4109d43fc0e50efc1274991ec3c55ec13a9b2cc3c57594b8b6  /tmp/m30fix3.patch.xz" | sha256sum -c -
+          unxz -c /tmp/m30fix3.patch.xz > /tmp/m30fix3.patch
+          git apply --whitespace=nowarn --index /tmp/m30fix3.patch
+      - name: Commit M30 fix3
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git status --short
+          git commit -m "M30 fix3: filter close-up group directly in self-test"
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
