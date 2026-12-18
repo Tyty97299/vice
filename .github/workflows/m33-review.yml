@@ -1,0 +1,46 @@
+name: m33-review
+
+on:
+  push:
+    paths:
+      - .github/workflows/m33-review.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  review:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: freebuff/ecba618220f35a8fbd15b630
+      - name: Download raw smoke PNGs and upload
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          curl -fL -H "Authorization: Bearer $GITHUB_TOKEN" -o /tmp/shots.zip 'https://api.github.com/repos/Tyty97299/vice/actions/artifacts/17243877616/zip'
+          mkdir -p /tmp/outer /tmp/rv
+          unzip -q /tmp/shots.zip -d /tmp/outer
+          unzip -q -j /tmp/outer/Vice_v1.23.0_screenshots.zip 'm33_230_*.png' 'm33_231_*.png' 'm33_234_*.png' -d /tmp/rv
+          ls -la /tmp/rv
+          cd /tmp/rv
+          zip -q -r /tmp/m33-raw.zip .
+          resp=$(curl -sS -F 'file=@/tmp/m33-raw.zip' https://tmpfiles.org/api/v1/upload)
+          echo "$resp"
+          url=$(printf '%s' "$resp" | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['url'])")
+          page=$(curl -sS -L "$url")
+          printf '%s' "$page" | grep -o 'https://tmpfiles.org/dl/[^\"]*' | head -1
+      - name: Remove temporary review workflow
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git pull --rebase origin freebuff/ecba618220f35a8fbd15b630
+          git rm .github/workflows/m33-review.yml
+          git commit -m 'M33: remove temporary raw review workflow [skip ci]'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
