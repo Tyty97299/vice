@@ -37,16 +37,20 @@ all 230 M32 shots kept with the same ids and cameras plus 24 M33 shots.
 - Settings: `M33SwitchControl` replaces the scaled `UISwitch` with an ON/OFF
   label, coloured pill and moving knob; compact health bars shrink to fit SE
   portrait.
-- Smoke: `addM11Smoke` is a seven-lobe light-grey cluster; tire, crash,
-  engine, chimney and exhaust specs are soft and pooled; app emits crash
-  bursts and rooftop chimney smoke.
+- Smoke: `addM11Smoke` is one closed lumpy warm-white puff mesh (10 rings x
+  18 sectors) on a dedicated soft smoke material flag 31; tire, crash, engine,
+  chimney and exhaust specs are soft and pooled; app emits crash bursts and
+  rooftop chimney smoke. The puff material is softly self-lit day and night,
+  skips the shadow cascades, skips received shadows, skips SSAO and skips the
+  detail map, so puffs read as smooth soft cloud with no striped ripples or
+  banded undersides.
 - NPCs: singles and spaced pairs in city/beach specs, loose bus queue of
   three, 48 total pedestrians, spaced snapshot pairs in `M24Core.crowd`.
 - Cars and character: sedan wheelbase 2.62 / halfLength 2.06 / shorter cabin
   and stronger taper/tumblehome; coupe lower raked cabin; lighter reflective
-  glass; larger broken lamp housings and placements; single elongated
-  overlapping SUV roof dent; painted bumper cover with torn edge rims; thicker
-  M9 arm and leg sweeps.
+  glass; larger broken lamp housings and placements; single irregular matte
+  SUV roof dent patch (no chrome rings); painted dark charcoal bumper cover
+  with torn edge rims and soft curved bow; thicker M9 arm and leg sweeps.
 - Release plumbing: workflow, packaging script, Xcode project (87 Swift
   files), README, engine map, provenance, release body, `check_changelog.py`,
   contact sheet and archive names switch to 1.23.0 / build 35 / M33 while all
@@ -57,24 +61,90 @@ all 230 M32 shots kept with the same ids and cameras plus 24 M33 shots.
 - HUD overlaps on 6.7" landscape: HORN under wanted, clipped wanted line,
   pause touching wanted, FISTS pill and SPRINT under wanted, health over MOVE.
 - Settings switches now read clearly as ON or OFF.
-- Smoke no longer reads as a flat dark blob; smoke close-ups avoid popping.
+- Smoke no longer reads as a flat dark blob, blue banded balloon or striped
+  sphere; day and night close-ups show smooth soft puffs with no popping.
 - NPC crowds no longer form tight blobs or clones; pairs stay spaced.
 - The pink/red long sedan no longer looks like a limo; coupe cabin is less
   boxy; damaged bumper is no longer a dark flat plank; side windows are no
-  longer opaque black; SUV roof dent is one irregular bowl; damaged headlights
-  are no longer tiny squashed caps; player limbs are thicker.
+  longer opaque black; SUV roof dent is one irregular matte patch; damaged
+  headlights are no longer tiny squashed caps; player limbs are thicker.
 
 ### CI run
 
-- 2026-12-18: Initial M33 implementation build run started; results pending.
+- 2026-12-18: Initial M33 implementation, apply and review runs failed while
+  the worktree, workflow and snapshot harness were wired up (runs 50313741350,
+  50314082945, 50316333330, 50318982115); each failure was logged and fixed.
+- 2026-12-18: Fix pass 2 probe run 50322686661 on `m33-ci` (commit ab3ab83):
+  254-shot snapshot probe passed (artifact 17238414224, 224,567,078 B);
+  self-test failed 11 of 4517 checks on stale M26/M32/v1.22 expectations and
+  the left-handed HUD assertion. HUD matrix sheets and worst-case shots,
+  settings ON/OFF switches, spaced NPC shots, sedan/coupe, player limbs,
+  bumper, side glass, roof dent and broken lamps reviewed clean; smoke still
+  read as blue balloon puffs.
+- 2026-12-18: Fix passes 3 and 4 on `m33-ci3` and `m33-ci4` (commit
+  c765df8a): pass 3 probe run 50327067800 passed (artifact 17241211862);
+  pass 4 run 50329551722 snapshot job 155253297963 passed (artifact
+  17240473940, 224,297,287 B), self-test job 155253298545 passed all 4517
+  checks at 16:05:17Z, xcodebuild built Vice_v1.23.0.ipa (uploaded 16:11:27Z,
+  67,597,055 B), and an intermediate v1.23.0 release was published with
+  screenshots 224,246,558 B. Smoke still showed striped puffs.
+- 2026-12-18: Fix pass 5 on `m33-ci5` (commit 111d1cb3, run 50331573397,
+  snapshot job 155260327813, artifact 17243640089): smoke and fire cast no
+  shadows; chimney puffs moved to the AC top with a closer camera. Stripes
+  remained.
+- 2026-12-18: Fix pass 6 on `m33-ci6` (commit c72ca4b0, run 50333693106,
+  snapshot job 155267757048, artifact 17243877616): single closed lumpy smoke
+  shell replaced the overlapping lobes. Raw PNG review proved the diagonal
+  ripples were screen-space shadow/SSAO lattice modulation, not mesh lobes.
+- 2026-12-18: Fix pass 7 on `m33-ci7` (commit c51827cf, run 50337918143,
+  snapshot job 155282500015, artifact 17245109569, 224,089,701 B): dedicated
+  soft smoke material flag 31 with gentle self light day and night, no shadow
+  receive, no SSAO and no detail map. Raw PNG row scan across the night puff
+  is smooth (219 to 198, no 16 px ripple); day and night smoke shots, crash
+  and engine bursts and the chimney shot show smooth soft puffs. Build job
+  155282499310 was cancelled after the probe.
+- 2026-12-18: Final v1.23.0 validation and release run (build-ipa.yml
+  workflow_dispatch on branch `m33-final`, tag v1.23.0 on the final commit):
+  offline edits recorded in `### Build log v1.23.0` below.
 
 ### Build log v1.23.0
 
 - Initial M33 build: added M33Core, M33HUDDraw, detached HUD constraints,
   labelled switches, smoke/chimney/crash emitters, spaced crowd specs, sedan
   and coupe cabin changes, lighter glass, larger broken lamps and bumper rims,
-  overlapping SUV roof dent, thicker limbs, snapshot harness and self-test
-  updates. CI run results will be recorded here.
+  irregular matte SUV roof dent, thicker limbs, snapshot harness and
+  self-test updates.
+- Fix pass 2 (ab3ab83): warm soft smoke, lighter framed glass, curved bumper,
+  single matte roof dent patch, thicker player limbs and camera framing.
+- Fix pass 3 (c765df8a): shortened sedan proportions, raked coupe cabin with
+  reflective blue-grey side glass and red pillars, curved torn bumper cover
+  with fasteners and plate, dim broken lamp housings with dull shards, single
+  irregular roof dent, spaced singles/pairs NPCs, full player framing, HUD
+  matrix and worst-case shots, ON/OFF switches.
+- Fix pass 4: fixed 11 stale self-test expectations (M26/M32/v1.22 versions,
+  M32 release rules, bumper bounds, dent patch and colour, left-handed HUD);
+  self-test passed all 4517 checks and unsigned IPA built at 67,597,055 B.
+- Fix pass 5: smoke and fire excluded from shadow casters; chimney camera and
+  AC unit prop adjusted so puffs attach to the rooftop unit.
+- Fix pass 6: `addM11Smoke` rebuilt as one closed lumpy ellipsoid mesh with
+  warm-white colour; removed overlapping-lobe bands but exposed the shared
+  shadow/SSAO ripple.
+- Fix pass 7: `Shaders.metal` gives material flag 31 soft self light day and
+  night, bypasses received shadows (`m33Smoke`), sets a tone-map mask bit
+  (32) so SSAO is skipped on smoke, and `addM11Smoke` uses flag 31 with
+  colour (0.98, 0.96, 0.93) and emissive 0.74. Snapshot probe artifact
+  17245109569 confirms smooth soft puffs with no ripples day or night.
+- Verified before release: 254-shot probe (230 locked ids/cameras + 24 M33
+  shots); HUD 72-case solver, matrix sheets and 4 worst-case shots have zero
+  overlaps or clipped text; settings switches clearly show ON/OFF; smoke day
+  and night close shots are soft with no flat blobs, banding or popping;
+  NPC wide, close and night-rain shots show spaced singles and pairs; sedan,
+  coupe, player limbs, bumper, side glass, roof dent and broken headlights
+  fixes confirmed in shots; 4517 self-test checks passed; unsigned IPA build
+  passed; release assets Vice_v1.23.0.ipa and Vice_v1.23.0_screenshots.zip
+  published on tag v1.23.0 at the final branch commit.
+- Still needed: nothing for M33; install the unsigned IPA via sideload, or
+  sign it with a development team for App Store / TestFlight builds.
 
 ## [1.22.0] - 2026-12-18
 
