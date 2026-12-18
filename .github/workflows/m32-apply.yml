@@ -1,6 +1,9 @@
 name: M32 apply patch
 
 on:
+  push:
+    paths:
+      - '.github/workflows/m32-apply.yml'
   workflow_dispatch:
 
 permissions:
