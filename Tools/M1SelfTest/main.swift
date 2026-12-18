@@ -13445,8 +13445,6 @@ if let m33Snap = try? String(contentsOfFile: m28Root + "/Tools/M23Snapshots/main
 } else {
     check(false, "Tools/M23Snapshots/main.swift is readable for the M33 check")
 }
-    check(false, "Tools/M23Snapshots/main.swift is readable for the M33 check")
-}
 if let m33Changelog = try? String(contentsOfFile: m28Root + "/CHANGELOG.md", encoding: .utf8) {
     check(M33ChangelogRules.missingVersions(in: m33Changelog).isEmpty
           && M33ChangelogRules.missingSections(in: m33Changelog).isEmpty

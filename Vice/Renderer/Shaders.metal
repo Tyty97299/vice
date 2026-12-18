@@ -2936,7 +2936,7 @@ fragment float4 m34GlassFragment(MeshOut in [[stage_in]],
 // MARK: - M34 soft smoke billboards
 
 static float m34SmokeHash(float2 p) {
-    return fract(sinf(dot(p, float2(127.1, 311.7))) * 43758.5453);
+    return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
 }
 
 static float m34SmokeNoise(float2 p) {
@@ -2979,12 +2979,13 @@ vertex M34SmokeOut m34SmokeVertex(uint vertexID [[vertex_id]],
 
 fragment float4 m34SmokeFragment(M34SmokeOut in [[stage_in]],
                                  constant FrameUniforms &frame [[buffer(0)]],
-                                 float fragDepth [[depth(any)]],
                                  depth2d<float, access::sample> sceneDepth [[texture(0)]]) {
     constexpr sampler depthSampler(coord::normalized, filter::nearest, address::clamp_to_edge);
-    float2 screenUV = in.position.xy / float2(sceneDepth.get_width(), sceneDepth.get_height());
+    float2 screenSize = float2(sceneDepth.get_width(), sceneDepth.get_height());
+    float2 screenUV = in.position.xy / screenSize;
     float rawScene = sceneDepth.sample(depthSampler, screenUV);
-    float4 viewFrag = frame.invProjection * float4(in.position.xy / float2(sceneDepth.get_width(), sceneDepth.get_height()) * 2.0 - 1.0, fragDepth, 1.0);
+    float fragDepth = in.position.z;
+    float4 viewFrag = frame.invProjection * float4(screenUV * 2.0 - 1.0, fragDepth, 1.0);
     float fragZ = abs(viewFrag.w) > 1.0e-6 ? -viewFrag.z / viewFrag.w : 0.0;
     float4 viewScene = frame.invProjection * float4(0.0, 0.0, rawScene, 1.0);
     float sceneZ = abs(viewScene.w) > 1.0e-6 ? -viewScene.z / viewScene.w : 1000.0;
