@@ -17,75 +17,127 @@ jobs:
     runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
-      - name: Check out
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
       - name: Show toolchain
         run: xcodebuild -version
-
       - &install_pillow
         name: Install Pillow
         run: |
           set -euo pipefail
-          python3 -m pip install --user --break-system-packages pillow \
-            || python3 -m pip install --break-system-packages pillow \
-            || python3 -m pip install --user pillow
+          python3 -m pip install --user --break-system-packages pillow || python3 -m pip install --break-system-packages pillow || python3 -m pip install --user pillow
           python3 -c "import PIL; print('Pillow', PIL.__version__)"
-
-      - name: Draw the app icon
-        run: python3 Tools/make_icon.py
-
-      - name: Draw the M15 PNG atlas and icons
-        run: python3 Tools/generate_m15_assets.py
-
-      - name: Generate M22 prop atlas
-        run: python3 Tools/generate_m22_assets.py
-
-      - name: Generate M23 PBR source maps
-        run: python3 Tools/generate_m23_assets.py
-
-      - name: Generate M25 sign and face atlases
-        run: python3 Tools/generate_m25_assets.py
-
-      - name: Generate M26 face atlas
-        run: python3 Tools/generate_m26_assets.py
-
-      - name: Generate M27 face and cloth atlases
-        run: python3 Tools/generate_m27_assets.py
-
-      - name: Generate M28 sculpted face and cloth atlases
-        run: python3 Tools/generate_m28_assets.py
-
-      - name: Generate M29 HUD icons and buttons
-        run: python3 Tools/generate_m29_assets.py
-
-      - name: Cook M21 ASTC textures
-        run: python3 Tools/cook_m21_assets.py
-
-      - name: Cook M22 ASTC textures
-        run: python3 Tools/cook_m22_assets.py
-
-      - name: Cook M23 ASTC textures
-        run: python3 Tools/cook_m23_assets.py
-
-      - name: Check CHANGELOG.md
-        run: python3 Tools/check_changelog.py
-
+      - name: Generate assets, cook textures and check CHANGELOG
+        run: |
+          set -euo pipefail
+          python3 Tools/make_icon.py
+          python3 Tools/generate_m15_assets.py
+          python3 Tools/generate_m22_assets.py
+          python3 Tools/generate_m23_assets.py
+          python3 Tools/generate_m25_assets.py
+          python3 Tools/generate_m26_assets.py
+          python3 Tools/generate_m27_assets.py
+          python3 Tools/generate_m28_assets.py
+          python3 Tools/generate_m29_assets.py
+          python3 Tools/cook_m21_assets.py
+          python3 Tools/cook_m22_assets.py
+          python3 Tools/cook_m23_assets.py
+          python3 Tools/check_changelog.py
       - name: Run M1 to M30 math self-test
         run: |
-          set +e
-          # Vice/Core/M21Core.swift Vice/Core/M22Core.swift Vice/Core/M23Core.swift
+          # Sources: Vice/Core/M21Core.swift Vice/Core/M22Core.swift Vice/Core/M23Core.swift
           # Vice/Core/M24Core.swift Vice/Core/M25Core.swift Vice/Core/M26Core.swift
-          # Vice/Core/M27Core.swift
-          # Vice/Renderer/CityMeshesM22.swift
-          swiftc -O \
-            Vice/Renderer/Math.swift Vice/Renderer/PassTimestampRecorder.swift Vice/Renderer/ProceduralMesh.swift \
-            Vice/Renderer/CityMeshes*.swift \
-            Vice/Core/*.swift \
-            Tools/M1SelfTest/main.swift \
-            -o /tmp/vice-m11-selftest > /tmp/selftest-compile.log 2>&1
-          COMPILE=$?
-          if [ "$COMPILE" -ne 0 ]; then
-            grep -E "error:" /tmp/selftest-compile.log | head -40 | sed 's/%/%25/g' | while IFS= read -r line; do
-              echo "::error title=SelfTestCompile::$line"
-            d
+          # Vice/Renderer/CityMeshesM22.swift and all remaining Core and math files.
+          bash Tools/m30_ci_selftest.sh
+      - name: Report self-test errors
+        if: failure()
+        run: tail -n 20 /tmp/selftest-compile.log /tmp/m11-selftest.log 2>/dev/null || true
+      - name: Build and package the unsigned IPA
+        id: package
+        run: |
+          set -euo pipefail
+          export MARKETING_VERSION=1.20.0 CURRENT_PROJECT_VERSION=32
+          bash Tools/m30_ci_build_package.sh
+          APP_PATH=$(cat /tmp/vice_app_path)
+          test -d "$APP_PATH/M21Assets"
+          test -f "$APP_PATH/M21Assets/manifest.json"
+          test -f "$APP_PATH/M21Assets/source/M21WorldAtlasHigh.png"
+          test -d "$APP_PATH/M22Assets"
+          test -f "$APP_PATH/M22Assets/manifest.json"
+          test -f "$APP_PATH/M22Assets/source/M22PropsAtlasHigh.png"
+          test -f "$APP_PATH/M22Assets/cooked/cook_report.json"
+          test -d "$APP_PATH/M23Assets"
+          test -f "$APP_PATH/M23Assets/manifest.json"
+          test -f "$APP_PATH/M23Assets/source/M23WorldAlbedoHigh.png"
+          test -f "$APP_PATH/M23Assets/cooked/cook_report.json"
+          for d in M25Assets M26Assets M27Assets M28Assets M29Assets; do test -d "$APP_PATH/$d"; test -f "$APP_PATH/$d/manifest.json"; done
+          SHORT_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")
+          BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")
+          test "$SHORT_VERSION" = "1.20.0"
+          test "$BUILD_NUMBER" = "32"
+          SIZE=$(stat -f%z Vice_v1.20.0.ipa)
+          test "$SIZE" -le 157286400
+      - name: Report build errors
+        if: failure()
+        run: grep -E "error:|BUILD FAILED" /tmp/xcodebuild.log 2>/dev/null | head -20 || tail -n 20 /tmp/xcodebuild.log 2>/dev/null || true
+      - name: Upload the IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vice_v1.20.0-ipa
+          path: Vice_v1.20.0.ipa
+          if-no-files-found: error
+          retention-days: 90
+
+  snapshots-probe:
+    name: M30 offscreen snapshots (macos-15-intel probe)
+    runs-on: macos-15-intel
+    timeout-minutes: 35
+    steps: &snapshot_steps
+      - uses: actions/checkout@v4
+      - *install_pillow
+      - name: Generate M27 face and cloth atlases, compile shaders and probe
+        run: bash Tools/m30_ci_snapshots.sh
+      - name: Render the 220 M30 test pictures
+        run: /tmp/m23-snapshots --metallib /tmp/Shaders.metallib --out /tmp/m23-shots
+      - name: Build the contact sheet and zip
+        run: |
+          set -euo pipefail
+          python3 Tools/make_m23_contact_sheet.py /tmp/m23-shots /tmp/m23-shots/contact_sheet.png
+          cd /tmp/m23-shots
+          zip -r "$GITHUB_WORKSPACE/Vice_v1.20.0_screenshots.zip" . -x '*.DS_Store'
+          ls -lh "$GITHUB_WORKSPACE/Vice_v1.20.0_screenshots.zip"
+      - name: Upload the screenshots artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: m28-screenshots
+          path: Vice_v1.20.0_screenshots.zip
+          if-no-files-found: error
+          retention-days: 90
+
+  snapshots-fallback:
+    name: M30 offscreen snapshots fallback (macos-26 arm64)
+    needs: snapshots-probe
+    if: always() && needs.snapshots-probe.result != 'success'
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps: *snapshot_steps
+
+  release:
+    name: Publish v1.20.0 release assets
+    needs: [build, snapshots-probe, snapshots-fallback]
+    if: always() && needs.build.result == 'success' && (needs.snapshots-probe.result == 'success' || needs.snapshots-fallback.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: Vice_v1.20.0-ipa, path: dist}
+      - uses: actions/download-artifact@v4
+        with: {name: m28-screenshots, path: dist}
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.20.0
+          name: "Vice 1.20.0 (build 32, unsigned) — M30 update: 82 Swift files, 220 shots"
+          body_path: .github/release_body.md
+          files: |
+            dist/Vice_v1.20.0.ipa
+            dist/Vice_v1.20.0_screenshots.zip
+          make_latest: true
+          fail_on_unmatched_files: true
