@@ -1,0 +1,28 @@
+name: M34 fix11 patch v23
+on:
+  push:
+    paths:
+      - .github/workflows/m33-08-apply.yml
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: freebuff/ecba618220f35a8fbd15b630
+          fetch-depth: 0
+      - name: Apply patch
+        run: |
+          echo 'H4sICDW4JWsAA20zNGZpeDExLnBhdGNoAK1VTY/bNhC9+1fM0V5LtER92N52iwBtUwRomiBGcwmCgJYom1hK9JJyvG7R/94hJdlSbWdRtD7QFOfNm+GbGSkXRQG+vxE1sNlHkfHZj0rz2dsotv/EHERRw/qWZSSqnD/DPAmXLJ4TksQhzRiFMAjSOB75vn+bdTSdTr/B/OoV+FGaeGEI0/Yfj0yt91kNCF2V6pG/3xfFm8rUrMr4Pfz8tGc1W0sOf45gBLzalyfkh73kxp7bHzrUIgPJa6iF5vBwgq12PBuPfGh/j3i/eyAW5EGmpNL3sHrz9qfo+9dSsfqHcUDm1IPTGk48WDPDV+IPzCcgQRJ4o+n/x5Z6o44MpCjwNCRJ4oEWxu3DwAOz05zlFh8jTa5RzIswQWwDINgP0AfD7FBIgwwLD3gpjBGqchHxuWTP73YsE/XRcQZNBpMLJTPNzPZFKR3q1u3T1KbVrvN/3j69ouV/obsm5iI4i0mTvphW5htipj0x6VlMSl8SM1rcEpNXG1FdNmZ+Ma0fOE6g5nq22jLcGFLymslurq5b26ldLnJW5DEhlLIopcGVqb3h35vcGwg7vXQ5X3oUx7fb4GGh2abkVQ2rjFf83b6Gsr3g69Yy7m5sjaKCT59Qlg3/IqrPn3sFy4XJmM6/dITjyXeN8a/mbzaDlcJXl2a5QD0KJqVC7aZgpDrAQZjdESqFlcaUVAn1lsNaSLlWSAq/fwRVySNpurewhe6IHmCnDmPD6r1mNR+HJAAfNBY9JFGCOUz/jQeOXpu186BNRhj9AZ7gDihB8VoT9lk0d40cDnygQnCn4W/WfdySTJAB4RQprtpdgAitMZk32GgxYLYiIbltfUTh6CeIyiQrd+Oq7Xi8TJcNCv6L5kf/sBU1h429PJblHidrs625hlrt7JwqifsNAmFvG8eInJN+0K9c4ww42U6SPZGjy69Jw6p8rkvUkKEG4nncnFipFp57V7k1Rq1PlsRZkqVbF2jpAg5qd501pg2fW+d91tSd4VfKrtGQtVPnV+y77nXg2stqU3Gm4SuTe/w4YZ8f4cClbKRpelIq152am62SORh14ssRbWxVwb6iDDDTJG3bWB3wucqhsuK3qIpjUpYQbQpnyxVqpnk+0L/x6ImPA1Zykh0zyd8z3BvyPGjACG9hHVzsO0Axlk2dghQfHV2Ht8DpCXkSL3CytZ+kaNJ5WbJmWHpi+h3PQ9uJuO/VgbqK09Ct0aBCrnbtGkwGPQRM7rbMtXoUYNh2cO/cBLTADtJEdU/tDKBT3DXPNzJz16PuqnTYO/2vVDwZvkPOmSX0MrPpS5nFcaf96X2LpW+PcEfchxOdXbS4ydlRTHqgkpnHMyZwM/83UOLBdTgKAAA=' | base64 -d | gunzip > /tmp/p.patch
+          git apply --whitespace=nowarn /tmp/p.patch
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -u
+          git commit -m 'M34 fix 11: stronger soft smoke alpha, slightly larger puffs [skip ci]'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
+          git pull --rebase origin freebuff/ecba618220f35a8fbd15b630
+          git rm .github/workflows/m33-08-apply.yml
+          git commit -m 'Remove M34 apply workflow v23 [skip ci]'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
