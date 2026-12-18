@@ -24,7 +24,7 @@ jobs:
         name: Install Pillow
         run: |
           set -euo pipefail
-          python3 -m pip install --user --break-system-packages pillow || python3 -m pip install --break-system-packages pillow || python3 -m pip install --user pillow
+          python3 -m pip --user --break-system-packages pillow || python3 -m pip install --break-system-packages pillow || python3 -m pip install --user pillow
           python3 -c "import PIL; print('Pillow', PIL.__version__)"
       - name: Generate assets, cook textures and check CHANGELOG
         run: |
@@ -104,7 +104,7 @@ jobs:
           python3 Tools/make_m23_contact_sheet.py /tmp/m23-shots /tmp/m23-shots/contact_sheet.png
           cd /tmp/m23-shots
           zip -r "$GITHUB_WORKSPACE/Vice_v1.21.0_screenshots.zip" . -x '*.DS_Store'
-          ls -lh "$GITHUB_WORKSPACE/Vice_v1.21.0_screenshots.zip"
+          ls -kh "$GITHUB_WORKSPACE/Vice_v1.21.0_screenshots.zip"
       - name: Upload the screenshots artifact
         uses: actions/upload-artifact@v4
         with:
@@ -127,6 +127,7 @@ jobs:
     if: always() && needs.build.result == 'success' && (needs.snapshots-probe.result == 'success' || needs.snapshots-fallback.result == 'success')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {name: Vice_v1.21.0-ipa, path: dist}
       - uses: actions/download-artifact@v4
