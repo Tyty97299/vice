@@ -247,7 +247,7 @@ enum M30HUDDraw {
         _ = h
     }
 
-    private static func drawDamageCard(ctx: CGContext, card: CGRect, state: M29HUDState) {
+    private static func drawDamageCard(_ ctx: CGContext, card: CGRect, state: M29HUDState) {
         let L = M30HUDLayout.damageCard
         fillRound(ctx, card, radius: 15, color: panel, stroke: stroke)
         let x = card.minX
@@ -301,7 +301,7 @@ enum M30HUDDraw {
         }
     }
 
-    private static func drawZoneDiagram(ctx: CGContext, rect: CGRect, zones: M29DamageZones) {
+    private static func drawZoneDiagram(_ ctx: CGContext, rect: CGRect, zones: M29DamageZones) {
         let body = rect.insetBy(dx: 1, dy: 1)
         fillRound(ctx, body, radius: 10, color: CGColor(red: 0.08, green: 0.10, blue: 0.15, alpha: 0.96), stroke: CGColor(red: 1, green: 1, blue: 1, alpha: 0.32))
         let front = CGRect(x: body.minX + 14, y: body.minY + 3, width: body.width - 28, height: 8)
@@ -329,7 +329,7 @@ enum M30HUDDraw {
 
     // MARK: - Pause and settings panels
 
-    private static func drawPausePanel(ctx: CGContext, screen: M30Screen) {
+    private static func drawPausePanel(_ ctx: CGContext, screen: M30Screen) {
         let panelRect = rect(M30HUDLayout.pausePanel(screen))
         fillRound(ctx, panelRect, radius: 24, color: panelSolid, stroke: CGColor(red: 1, green: 1, blue: 1, alpha: 0.30))
         let x = panelRect.minX + 20
@@ -344,7 +344,7 @@ enum M30HUDDraw {
         }
     }
 
-    private static func drawSettingsPanel(ctx: CGContext, screen: M30Screen) {
+    private static func drawSettingsPanel(_ ctx: CGContext, screen: M30Screen) {
         let panelRect = rect(M30HUDLayout.settingsPanel(screen))
         fillRound(ctx, panelRect, radius: 24, color: panelSolid, stroke: CGColor(red: 1, green: 1, blue: 1, alpha: 0.30))
         let x = panelRect.minX + 16
@@ -384,7 +384,7 @@ enum M30HUDDraw {
         drawButton(ctx, CGRect(x: col2, y: buttonY, width: colW, height: 36), title: "RESUME", color: mint, size: 11.5)
     }
 
-    private static func drawSliderCell(ctx: CGContext, x: CGFloat, y: CGFloat, w: CGFloat, label: String, value: CGFloat) {
+    private static func drawSliderCell(_ ctx: CGContext, x: CGFloat, y: CGFloat, w: CGFloat, label: String, value: CGFloat) {
         drawText(ctx, label, x: x, y: y, size: 8.6, color: dim)
         let bar = CGRect(x: x, y: y + 14, width: w, height: 5)
         fillRound(ctx, bar, radius: 2.5, color: CGColor(red: 1, green: 1, blue: 1, alpha: 0.16))
@@ -398,7 +398,7 @@ enum M30HUDDraw {
         ctx.fillEllipse(in: CGRect(x: kx - 5, y: bar.midY - 5, width: 10, height: 10))
     }
 
-    private static func drawSwitchRow(ctx: CGContext, x: CGFloat, y: CGFloat, w: CGFloat, label: String, on: Bool) {
+    private static func drawSwitchRow(_ ctx: CGContext, x: CGFloat, y: CGFloat, w: CGFloat, label: String, on: Bool) {
         drawText(ctx, label, x: x, y: y + 6, size: 10, color: white)
         let sw = CGRect(x: x + w - 38, y: y + 3, width: 38, height: 21)
         fillRound(ctx, sw, radius: 10.5, color: on ? cyan : CGColor(red: 0.14, green: 0.17, blue: 0.24, alpha: 0.98), stroke: stroke)
