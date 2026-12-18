@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vice_v1.21.0.ipa
+    name: Build Vice_v1.22.0.ipa
     runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
@@ -42,7 +42,7 @@ jobs:
           python3 Tools/cook_m22_assets.py
           python3 Tools/cook_m23_assets.py
           python3 Tools/check_changelog.py
-      - name: Run M1 to M31 math self-test
+      - name: Run M1 to M32 math self-test
         run: |
           # Sources: Vice/Core/M21Core.swift Vice/Core/M22Core.swift Vice/Core/M23Core.swift
           # Vice/Core/M24Core.swift Vice/Core/M25Core.swift Vice/Core/M26Core.swift
@@ -55,7 +55,7 @@ jobs:
         id: package
         run: |
           set -euo pipefail
-          export MARKETING_VERSION=1.21.0 CURRENT_PROJECT_VERSION=33
+          export MARKETING_VERSION=1.22.0 CURRENT_PROJECT_VERSION=34
           bash Tools/m30_ci_build_package.sh
           APP_PATH=$(cat /tmp/vice_app_path)
           test -d "$APP_PATH/M21Assets"
@@ -72,9 +72,9 @@ jobs:
           for d in M25Assets M26Assets M27Assets M28Assets M29Assets; do test -d "$APP_PATH/$d"; test -f "$APP_PATH/$d/manifest.json"; done
           SHORT_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")
           BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")
-          test "$SHORT_VERSION" = "1.21.0"
-          test "$BUILD_NUMBER" = "33"
-          SIZE=$(stat -f%z Vice_v1.21.0.ipa)
+          test "$SHORT_VERSION" = "1.22.0"
+          test "$BUILD_NUMBER" = "34"
+          SIZE=$(stat -f%z Vice_v1.22.0.ipa)
           test "$SIZE" -le 157286400
       - name: Report build errors
         if: failure()
@@ -82,13 +82,13 @@ jobs:
       - name: Upload the IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Vice_v1.21.0-ipa
-          path: Vice_v1.21.0.ipa
+          name: Vice_v1.22.0-ipa
+          path: Vice_v1.22.0.ipa
           if-no-files-found: error
           retention-days: 90
 
   snapshots-probe:
-    name: M31 offscreen snapshots (macos-15-intel probe)
+    name: M32 offscreen snapshots (macos-15-intel probe)
     runs-on: macos-15-intel
     timeout-minutes: 35
     steps: &snapshot_steps
@@ -96,25 +96,25 @@ jobs:
       - *install_pillow
       - name: Generate M27 face and cloth atlases, compile shaders and probe
         run: bash Tools/m30_ci_snapshots.sh
-      - name: Render the 227 M31 test pictures
+      - name: Render the 230 M32 test pictures
         run: /tmp/m23-snapshots --metallib /tmp/Shaders.metallib --out /tmp/m23-shots
       - name: Build the contact sheet and zip
         run: |
           set -euo pipefail
           python3 Tools/make_m23_contact_sheet.py /tmp/m23-shots /tmp/m23-shots/contact_sheet.png
           cd /tmp/m23-shots
-          zip -r "$GITHUB_WORKSPACE/Vice_v1.21.0_screenshots.zip" . -x '*.DS_Store'
-          ls -kh "$GITHUB_WORKSPACE/Vice_v1.21.0_screenshots.zip"
+          zip -r "$GITHUB_WORKSPACE/Vice_v1.22.0_screenshots.zip" . -x '*.DS_Store'
+          ls -kh "$GITHUB_WORKSPACE/Vice_v1.22.0_screenshots.zip"
       - name: Upload the screenshots artifact
         uses: actions/upload-artifact@v4
         with:
-          name: m31-screenshots
-          path: Vice_v1.21.0_screenshots.zip
+          name: m32-screenshots
+          path: Vice_v1.22.0_screenshots.zip
           if-no-files-found: error
           retention-days: 90
 
   snapshots-fallback:
-    name: M31 offscreen snapshots fallback (macos-26 arm64)
+    name: M32 offscreen snapshots fallback (macos-26 arm64)
     needs: snapshots-probe
     if: always() && needs.snapshots-probe.result != 'success'
     runs-on: macos-26
@@ -122,23 +122,23 @@ jobs:
     steps: *snapshot_steps
 
   release:
-    name: Publish v1.21.0 release assets
+    name: Publish v1.22.0 release assets
     needs: [build, snapshots-probe, snapshots-fallback]
     if: always() && needs.build.result == 'success' && (needs.snapshots-probe.result == 'success' || needs.snapshots-fallback.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: Vice_v1.21.0-ipa, path: dist}
+        with: {name: Vice_v1.22.0-ipa, path: dist}
       - uses: actions/download-artifact@v4
-        with: {name: m31-screenshots, path: dist}
+        with: {name: m32-screenshots, path: dist}
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.21.0
-          name: "Vice 1.21.0 (build 33, unsigned) — M31 update: 83 Swift files, 227 shots"
+          tag_name: v1.22.0
+          name: "Vice 1.22.0 (build 34, unsigned) — M32 update: 85 Swift files, 230 shots"
           body_path: .github/release_body.md
           files: |
-            dist/Vice_v1.21.0.ipa
-            dist/Vice_v1.21.0_screenshots.zip
+            dist/Vice_v1.22.0.ipa
+            dist/Vice_v1.22.0_screenshots.zip
           make_latest: true
           fail_on_unmatched_files: true
