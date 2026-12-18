@@ -1,27 +1,28 @@
-# Vice 1.21.0 (build 33) — M31 vehicle craft pass
+# Vice 1.22.0 (build 34) — M32 car body shape pass
 
-Vice 1.21.0 is an unsigned iPhone build of the M31 vehicle craft pass. It keeps the UI from v1.20.0 and upgrades every car in the game.
+Vice 1.22.0 is an unsigned iPhone build of the M32 car body shape pass. It keeps the UI and gameplay from v1.21.0 and reshapes every car in the game.
 
-## What changed in M31
+## What changed in M32
 
-- **Wheels**: rounded tyres with sidewall detail, tread grooves, tread blocks and shoulder lugs around deep 14-spoke alloy rims with dish, lip, hub, five lug nuts, brake disc and red caliper. Shared `M31VehicleCraft` wheel fit rules seat wheels in the arches for sedan, coupe, SUV, police, traffic and rival cars with no clipping.
-- **Body**: flatter panels, calmer paint/clearcoat and glass shaders, no dark reflection blobs and no pale-blue glowing trim; satin arch flares, sill, shoulder line, real door seams, handles, dark window trim and mirrors; the long side bar is gone.
-- **Bumpers and lights**: wrap-shaped bumpers, grille inset, flush headlight lenses with projectors and DRL strip, flat inset rear clusters with no red eyebrow bar, diffuser fins and exhaust tips.
-- **SUV and coupe**: upright SUV tailgate with flat hatch glass, roof rails and spoiler; longer, lower coupe roof; coupe police roof panel aligned to it.
-- **Damage**: faceted folded dent mesh with sharp creases, displaced edges and primer scratches placed on the hood, trunk, doors and roof; formed hanging bumper with drooping end; broken lamp with housing and shards.
+- **Body shape**: smooth closed body loft with rounded shoulders, rounded rocker, gentle barrel, fender haunches over each axle and a raised character crease at 60% body height.
+- **Cabins and glass**: curved roofs with tumblehome and a crowned centre, sloped windshield frames, curved raked windshield and rear glass grids, flush A/B/C pillars and slim seals with no hard vertical side seam.
+- **Details**: real door seams and recessed handles that follow the curved body side, hood and trunk shut lines, curved police roof panel and door livery, curved hatch glass on the SUV.
+- **Rear end and bumpers**: wrap-around rear lamps with dark bezel, red lens ribs, reverse lamp and quarter-panel wrap; separate shaped front and rear bumpers with corner wraps, recessed rear plate pocket, diffuser fins and twin exhaust tips.
+- **Wheels**: `M32BodyCraft` tucks tyres 0.030 m inboard so they sit inside the rolled arch flare, with full-lock and compression clearance checked for every car kind.
+- **Damage**: smooth concave dent bowl with a graded dark primer centre, thin raised creased rim and minimal scratches on roof, hood, trunk and doors; bent wrap-around damaged bumper cover with visible grille cavity, crossmember, brackets, fasteners and plate, kept inside the car's collision bounds.
 
 ## Screenshots
 
-`Vice_v1.21.0_screenshots.zip` holds 227 offscreen PNGs, a manifest and a contact sheet:
+`Vice_v1.22.0_screenshots.zip` holds 230 offscreen PNGs, a manifest and a contact sheet:
 
-- all 220 M30 shots kept with the same ids, cameras and content (`m29_*` 204, `m30_204_punchHitTarget`, 15 UI shots);
-- 7 new M31 close-ups: `m31_220_wheelCloseUp`, `m31_221_damagedFrontThreeQuarter`, `m31_222_damagedRearThreeQuarter`, `m31_223_roofDent`, `m31_224_suvRear`, `m31_225_suvSide`, `m31_226_coupeSide`.
+- all 227 M31 shots kept with the same ids, cameras, targets, fov and car setup: all 220 M30 shots (the 204 `m29_*` shots, `m30_204_punchHitTarget` and 15 UI shots) plus 7 `m31_*` close-ups;
+- 3 new M32 close-ups: `m32_227_damagedBumperCorner`, `m32_228_rearLampCloseUp`, `m32_229_bodySideShoulder`.
 
 ## Build
 
-- Version 1.21.0, build 33, tag `v1.21.0`.
-- Assets: `Vice_v1.21.0.ipa` and `Vice_v1.21.0_screenshots.zip`.
+- Version 1.22.0, build 34, tag `v1.22.0`.
+- Assets: `Vice_v1.22.0.ipa` and `Vice_v1.22.0_screenshots.zip`.
 - Unsigned IPA for sideloading.
-- 83 Swift files (13 App, 51 Core, 19 Renderer), reusing the 39 @3x PNGs in `Vice/M29Assets`.
-- Self-test covers M1 to M31 (version, wheel fit, 227-shot catalog, source markers, docs, workflow, changelog).
-- `CHANGELOG.md` records every v1.21.0 CI run and fix plus the full build log.
+- 85 Swift files (13 App, 52 Core, 20 Renderer), reusing the 39 @3x PNGs in `Vice/M29Assets`.
+- Self-test covers M1 to M32 (version, body/wheel rules, damaged bumper bounds, 230-shot catalog, source markers, docs, workflow, changelog).
+- `CHANGELOG.md` records every v1.22.0 CI run and fix plus the full build log.

@@ -8,10 +8,11 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.21.0 (build 33) — M31 Vehicle Craft Pass
+## Status: v1.22.0 (build 34) — M32 Car Body Shape Pass
 
-Vice 1.21.0 is the current release. It builds on v1.20.0 (M30 UI + graphics
-pass), v1.19.0 (M29 gameplay + HUD pass), v1.18.0 (M28 quality pass),
+Vice 1.22.0 is the current release. It builds on v1.21.0 (M31 vehicle craft
+pass), v1.20.0 (M30 UI + graphics pass), v1.19.0 (M29 gameplay + HUD pass),
+v1.18.0 (M28 quality pass),
 v1.17.0 (M27 realism pass),
 v1.16.0 (M26 realism pass),
 v1.15.0 (M25 visual polish
@@ -24,6 +25,33 @@ sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16 animation and
 street life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14
 look pass), v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13
 combat, firearms and consequences), and keeps every earlier feature.
+
+### M32 update
+
+- **Car body shape pass**: `M32Core.swift` adds `M32Version` (1.22.0, build 34),
+  `M32ReleaseRules`, `M32BodyCraft`, `M32SnapshotCatalog` (230 shots) and
+  `M32ChangelogRules`. `M13Version` forwards to `M32Version`.
+  `CityMeshesM32.swift` adds the smooth closed body loft, curved grid
+  greenhouse, wrap-around rear lamp and shaped bumper helpers.
+- **Body and cabins**: rounded shoulders and fender haunches, curved roofs
+  with tumblehome, sloped windshield frames, curved raked glass grids, flush
+  pillars and seals with no hard vertical side seam; surface-following door
+  seams, recessed handles, raised character crease and panel shut lines.
+- **Bumpers, lamps and damage**: separate shaped front and rear bumpers with
+  corner wraps, recessed rear plate pocket, diffuser and exhaust tips;
+  wrap-around rear lamps with bezel, lens ribs, reverse lamp and quarter-panel
+  wrap; bent wrap-around damaged bumper cover with visible grille cavity,
+  brackets and fasteners kept inside collision bounds; smooth concave dent
+  bowl with graded primer centre and thin raised creased rim.
+- **Wheel fit**: `M32BodyCraft` tucks tyres 0.030 m inboard inside the rolled
+  arch flare and keeps full-lock and compression clearance on every car kind.
+- **Snapshots and release**: 230 offscreen pictures: all 227 M31 shots kept
+  with the same ids, cameras and car setup, plus 3 M32 close-ups
+  (`m32_227_damagedBumperCorner`, `m32_228_rearLampCloseUp`,
+  `m32_229_bodySideShoulder`), manifest and contact sheet in
+  `Vice_v1.22.0_screenshots.zip`; `Vice_v1.22.0.ipa` under tag `v1.22.0`;
+  85 Swift files (13 App, 52 Core, 20 Renderer), reusing the 39 @3x PNGs in
+  `Vice/M29Assets`.
 
 ### M31 update
 

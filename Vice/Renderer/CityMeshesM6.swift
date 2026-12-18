@@ -285,56 +285,110 @@ extension MeshBuilder {
         let textInk = SIMD3<Float>(0.025, 0.040, 0.080)
         let textParams = SIMD4<Float>(0.0, 0.48, 0.0, 0.0)
 
-        // White roof panel.
-        if kind == .coupe {
-            // M31: white roof panel sits on the longer, lower coupe roof.
-            addRoundedBox(
-                center: SIMD3<Float>(0.0, belt + 0.466, -zHull * 0.24),
-                size: SIMD3<Float>(hw * 1.28, 0.022, zHull * 0.70), roundness: 0.40,
-                color: white, params: whiteParams
-            )
-        } else {
-            addRoundedBox(
-                center: SIMD3<Float>(0.0, belt + 0.588, -zHull * 0.10),
-                size: SIMD3<Float>(hw * 1.34, 0.022, zHull * 0.44), roundness: 0.40,
-                color: white, params: whiteParams
-            )
+        // M31: white roof panel sits on the longer, lower coupe roof.
+        // M32: curved white roof patch follows the crowned roof and tumblehome.
+        let yRoof = belt + (kind == .coupe ? 0.42 : 0.52)
+        let zNose = zHull
+        let zFront = kind == .coupe ? zNose * 0.32 : zNose * 0.33
+        let zRear = kind == .coupe ? -zNose * 0.80 : -zNose * 0.66
+        let insetFront: Float = kind == .coupe ? 0.33 : 0.30
+        let insetRear: Float = kind == .coupe ? 0.34 : 0.24
+        let zFT = zFront - insetFront
+        let zRT = zRear + insetRear
+        let wT = hw * M32BodyCraft.tumblehomeRatio
+        let lo = min(zFT, zRT)
+        let hi = max(zFT, zRT)
+        var roofGrid = [[SIMD3<Float>]]()
+        for i in 0..<7 {
+            let tz = Float(i) / 6.0
+            let z = lo + (hi - lo) * (0.06 + 0.88 * tz)
+            let edge = sinf(Float.pi * tz)
+            let rx = wT * (0.93 + 0.07 * edge)
+            let cy = yRoof - 0.004 + 0.005 * edge
+            let ry: Float = 0.033 + 0.004 * edge
+            var row: [SIMD3<Float>] = []
+            for j in 0..<7 {
+                let u = (Float(j) / 6.0 * 2.0 - 1.0) * 0.66
+                let inner = max(1.0 - powf(abs(u), 2.0 / 0.62), 0.0001)
+                let y = cy + ry * powf(inner, 0.62 * 0.5) + 0.002
+                row.append(SIMD3<Float>(u * rx, y, z))
+            }
+            roofGrid.append(row)
         }
+        addM32Grid(roofGrid, color: white, params: whiteParams, hint: SIMD3<Float>(0, 1, 0))
+
         // White doors, blue belt stripe, gold shield and POLICE lettering.
+        // M32: door livery panels and stripe follow the curved body side.
         let doorTop = belt + 0.085
         let doorBottom = belt - 0.395
         let doorHeight = doorTop - doorBottom
-        let doorCenterY = (doorTop + doorBottom) * 0.5
         let doorLength = zHull * 0.84
         for side in [Float(-1.0), Float(1.0)] {
-            addRoundedBox(
-                center: SIMD3<Float>(side * (hw + 0.003), doorCenterY, 0.015),
-                size: SIMD3<Float>(0.028, doorHeight, doorLength), roundness: 0.16,
-                color: white, params: whiteParams
+            var whiteGrid = [[SIMD3<Float>]]()
+            for i in 0..<7 {
+                let v = Float(i) / 6.0
+                let y = doorTop + (doorBottom - doorTop) * v
+                var row: [SIMD3<Float>] = []
+                for j in 0..<11 {
+                    let u = (Float(j) / 10.0 - 0.5) * doorLength
+                    let z = u + 0.015
+                    let sx = M32BodyCraft.bodySideX(
+                        kind: kind, def: def, y: y, z: z, axleZ: def.wheelbase * 0.5
+                    )
+                    let panelZ = 0.004 + 0.004 * (1.0 - v)
+                    row.append(SIMD3<Float>(side * (sx + panelZ), y, z))
+                }
+                whiteGrid.append(row)
+            }
+            addM32Grid(whiteGrid, color: white, params: whiteParams, hint: SIMD3<Float>(side, 0.0, 0.0))
+            let stripeY = belt - 0.245
+            var stripeGrid = [[SIMD3<Float>]]()
+            for i in 0..<3 {
+                let y = stripeY + (0.036 - 0.072 * Float(i) / 2.0)
+                var row: [SIMD3<Float>] = []
+                for j in 0..<11 {
+                    let z = (Float(j) / 10.0 - 0.5) * doorLength * 0.96 + 0.015
+                    let sx = M32BodyCraft.bodySideX(
+                        kind: kind, def: def, y: y, z: z, axleZ: def.wheelbase * 0.5
+                    )
+                    row.append(SIMD3<Float>(side * (sx + 0.011), y, z))
+                }
+                stripeGrid.append(row)
+            }
+            addM32Grid(stripeGrid, color: blue, params: blueParams, hint: SIMD3<Float>(side, 0.0, 0.0))
+            let shieldZ = zHull * 0.25
+            let shieldY = belt - 0.030
+            let shieldX = M32BodyCraft.bodySideX(
+                kind: kind, def: def, y: shieldY, z: shieldZ, axleZ: def.wheelbase * 0.5
             )
             addRoundedBox(
-                center: SIMD3<Float>(side * (hw + 0.020), belt - 0.245, 0.015),
-                size: SIMD3<Float>(0.014, 0.072, doorLength * 0.96), roundness: 0.40,
-                color: blue, params: blueParams
-            )
-            addRoundedBox(
-                center: SIMD3<Float>(side * (hw + 0.021), belt - 0.030, zHull * 0.25),
+                center: SIMD3<Float>(side * (shieldX + 0.015), shieldY, shieldZ),
                 size: SIMD3<Float>(0.016, 0.105, 0.090), roundness: 0.36,
                 color: gold, params: goldParams
             )
             addEllipsoid(
-                center: SIMD3<Float>(side * (hw + 0.031), belt - 0.030, zHull * 0.25),
+                center: SIMD3<Float>(side * (shieldX + 0.024), shieldY, shieldZ),
                 radii: SIMD3<Float>(0.010, 0.034, 0.028), rings: 5, sectors: 9,
                 color: gold * 1.08, params: goldParams
             )
+            let textZ = -zHull * 0.22
+            let textY = belt - 0.088
+            let textX = M32BodyCraft.bodySideX(
+                kind: kind, def: def, y: textY, z: textZ, axleZ: def.wheelbase * 0.5
+            )
             addM6SideText(
-                "POLICE", x: side * (hw + 0.020), yCenter: belt - 0.088, zCenter: -zHull * 0.22,
+                "POLICE", x: side * (textX + 0.011), yCenter: textY, zCenter: textZ,
                 cell: 0.024, thickness: 0.012, color: textInk, params: textParams
             )
             // Small unit number plate on the front fender.
+            let plateZ = zHull * 0.66
+            let plateY = belt - 0.12
+            let plateX = M32BodyCraft.bodySideX(
+                kind: kind, def: def, y: plateY, z: plateZ, axleZ: def.wheelbase * 0.5
+            )
             addRoundedBox(
-                center: SIMD3<Float>(side * (hw + 0.010), belt - 0.12, zHull * 0.66),
-                size: SIMD3<Float>(0.018, 0.070, 0.16), roundness: 0.3,
+                center: SIMD3<Float>(side * (plateX + 0.008), plateY, plateZ),
+                size: SIMD3<Float>(0.014, 0.070, 0.16), roundness: 0.3,
                 color: white, params: whiteParams
             )
         }
@@ -375,15 +429,17 @@ extension MeshBuilder {
         let barY = bar.y
         let lightZ = bar.z
         let halfBar = bar.halfWidth
+        let roofTopY = yRoof + 0.038
         addRoundedBox(
             center: SIMD3<Float>(0.0, barY, lightZ),
             size: SIMD3<Float>(halfBar * 2.0 + 0.24, 0.062, 0.26), roundness: 0.36,
             color: dark, params: darkParams
         )
         for side in [Float(-1.0), Float(1.0)] {
+            let legH = max(barY - roofTopY + 0.020, 0.060)
             addRoundedBox(
-                center: SIMD3<Float>(side * halfBar * 0.72, barY - 0.052, lightZ),
-                size: SIMD3<Float>(0.11, 0.080, 0.17), roundness: 0.35,
+                center: SIMD3<Float>(side * halfBar * 0.72, (roofTopY + barY) * 0.5 - 0.004, lightZ),
+                size: SIMD3<Float>(0.090, legH, 0.140), roundness: 0.35,
                 color: steel, params: steelParams
             )
             addRoundedBox(

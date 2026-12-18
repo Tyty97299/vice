@@ -1,6 +1,6 @@
 #!/bin/bash
 set +e
-# M30/M31: compile the self-test without optimization so CI finishes fast.
+# M30/M32: compile the self-test without optimization so CI finishes fast.
 swiftc -Onone \
   Vice/Renderer/Math.swift Vice/Renderer/PassTimestampRecorder.swift Vice/Renderer/ProceduralMesh.swift \
   Vice/Renderer/CityMeshes*.swift \

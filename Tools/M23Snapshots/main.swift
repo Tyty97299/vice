@@ -14,7 +14,7 @@ import simd
 // M30 history marker: M30Version.marketing, M30Version.build, M30SnapshotCatalog.shots.
 // M31 vehicle craft harness: the 220 M30 shots keep their ids, cameras and
 // scenarios; 7 M31 close-ups join under m31_220..m31_226 for 227 pictures.
-// M31 uses M31SnapshotCatalog and M31Version while M30HUDDraw.renderUIShot
+// M31 uses M32SnapshotCatalog and M32Version while M30HUDDraw.renderUIShot
 // keeps the 15 M30 UI shots unchanged.
 // through the same passes the iPhone app runs: cascaded shadows, M23 sky
 // environment capture, HDR scene with the real M21/M22/M23 textures, SSR or
@@ -614,7 +614,7 @@ final class M23SnapshotRenderer {
             // M28 history marker: bodyHalfW - 0.02 - wheelWidth * 0.5
             // M31: shared wheel fit rules keep every tyre flush in its arch.
             let wheelWidth = M31VehicleCraft.wheelWidth(for: kind)
-            let wheelX = M31VehicleCraft.wheelTrackX(def: def, kind: kind)
+            let wheelX = M32BodyCraft.wheelTrackX(def: def, kind: kind)
             let axleZ = def.wheelbase * 0.5
             if def.isMotorcycle {
                 for sz in [Float(-1.0), Float(1.0)] {
@@ -662,69 +662,78 @@ final class M23SnapshotRenderer {
                     side: max(car.left, car.right), glass: car.damage * 0.8, engine: car.damage * 0.6,
                     left: car.left, right: car.right, roof: car.roof
                 )
-                let hoodTopY = M31VehicleCraft.hoodY(for: kind)
-                let roofY = M31VehicleCraft.roofPanelY(for: kind, def: def)
+                let hoodTopY = M32BodyCraft.hoodY(for: kind)
+                let roofY = M32BodyCraft.roofPanelY(for: kind, def: def)
+                // M32 smooth concave dent bowls hugging each panel.
                 if car.front >= 0.08 {
                     let hoodDent = VehiclePhysics.localMatrix(
-                        x: bodyHalfW * 0.26, y: hoodTopY + 0.004, z: def.halfLength * 0.78,
-                        scaleX: 0.95, scaleY: 0.085, scaleZ: 0.56
+                        x: bodyHalfW * 0.28, y: hoodTopY + 0.002, z: def.halfLength * 0.74,
+                        scaleX: 0.74, scaleY: 0.085, scaleZ: 0.66
                     )
                     grouped[CityProto.m11Dent, default: []].append(body * hoodDent)
                     let cornerDent = VehiclePhysics.localMatrix(
-                        x: bodyHalfW * 0.68, y: hoodTopY + 0.002, z: def.halfLength * 0.70,
-                        scaleX: 0.55, scaleY: 0.070, scaleZ: 0.42
+                        x: bodyHalfW * 0.66, y: hoodTopY + 0.001, z: def.halfLength * 0.55,
+                        scaleX: 0.40, scaleY: 0.065, scaleZ: 0.38
                     )
                     grouped[CityProto.m11Dent, default: []].append(body * cornerDent)
                 }
                 if car.rear >= 0.08 {
                     let deckDent = VehiclePhysics.localMatrix(
-                        x: -bodyHalfW * 0.22, y: hoodTopY + 0.004, z: -def.halfLength * 0.80,
-                        scaleX: 0.98, scaleY: 0.085, scaleZ: 0.58
+                        x: -bodyHalfW * 0.26, y: hoodTopY + 0.002, z: -def.halfLength * 0.74,
+                        scaleX: 0.78, scaleY: 0.085, scaleZ: 0.66
                     )
                     grouped[CityProto.m11Dent, default: []].append(body * deckDent)
                     let cornerDent = VehiclePhysics.localMatrix(
-                        x: bodyHalfW * 0.62, y: hoodTopY + 0.002, z: -def.halfLength * 0.72,
-                        scaleX: 0.56, scaleY: 0.070, scaleZ: 0.40
+                        x: bodyHalfW * 0.64, y: hoodTopY + 0.001, z: -def.halfLength * 0.57,
+                        scaleX: 0.40, scaleY: 0.065, scaleZ: 0.36
                     )
                     grouped[CityProto.m11Dent, default: []].append(body * cornerDent)
                 }
                 let sideDentY = def.wheelRadius * 1.20 + def.bodyHeight * 0.20
                 if car.left >= 0.08 {
                     for sz in [Float(-1.0), Float(1.0)] {
+                        let sideZ = sz * def.halfLength * 0.20
+                        let sideX = M32BodyCraft.bodySideX(
+                            kind: kind, def: def, y: sideDentY, z: sideZ, axleZ: axleZ
+                        )
                         let m = VehiclePhysics.localMatrix(
-                            x: -(bodyHalfW + 0.004), y: sideDentY, z: sz * def.halfLength * 0.20,
-                            scaleX: 0.54, scaleY: 0.060, scaleZ: 0.92
+                            x: -(sideX + 0.003), y: sideDentY, z: sideZ,
+                            scaleX: 0.085, scaleY: 0.72, scaleZ: 0.92
                         ) * m31RotationZ(Float.pi * 0.5)
                         grouped[CityProto.m11Dent, default: []].append(body * m)
                     }
                 }
                 if car.right >= 0.08 {
                     for sz in [Float(-1.0), Float(1.0)] {
+                        let sideZ = sz * def.halfLength * 0.20
+                        let sideX = M32BodyCraft.bodySideX(
+                            kind: kind, def: def, y: sideDentY, z: sideZ, axleZ: axleZ
+                        )
                         let m = VehiclePhysics.localMatrix(
-                            x: bodyHalfW + 0.004, y: sideDentY, z: sz * def.halfLength * 0.20,
-                            scaleX: 0.54, scaleY: 0.060, scaleZ: 0.92
+                            x: sideX + 0.003, y: sideDentY, z: sideZ,
+                            scaleX: 0.085, scaleY: 0.72, scaleZ: 0.92
                         ) * m31RotationZ(-Float.pi * 0.5)
                         grouped[CityProto.m11Dent, default: []].append(body * m)
                     }
                 }
                 if car.roof >= 0.25 {
                     let m = VehiclePhysics.localMatrix(
-                        x: 0.04, y: roofY + 0.004, z: -0.10,
-                        scaleX: 0.98, scaleY: 0.075, scaleZ: 1.28
+                        x: 0.02, y: roofY + 0.002, z: -0.12,
+                        scaleX: 0.82, scaleY: 0.085, scaleZ: 1.00
                     )
                     grouped[CityProto.m11Dent, default: []].append(body * m)
                 }
                 if car.roof >= 0.45 {
                     let m = VehiclePhysics.localMatrix(
-                        x: -0.10, y: roofY + 0.007, z: -0.22,
-                        scaleX: 0.72, scaleY: 0.095, scaleZ: 0.82
+                        x: 0.28, y: roofY + 0.002, z: -0.52,
+                        scaleX: 0.46, scaleY: 0.072, scaleZ: 0.54
                     )
                     grouped[CityProto.m11Dent, default: []].append(body * m)
                 }
                 if car.roof >= 0.78 {
                     let m = VehiclePhysics.localMatrix(
-                        x: 0.16, y: roofY + 0.006, z: 0.08,
-                        scaleX: 0.64, scaleY: 0.085, scaleZ: 0.74
+                        x: -0.25, y: roofY + 0.002, z: -0.55,
+                        scaleX: 0.40, scaleY: 0.068, scaleZ: 0.48
                     )
                     grouped[CityProto.m11Dent, default: []].append(body * m)
                 }
@@ -738,16 +747,22 @@ final class M23SnapshotRenderer {
                 }
                 if car.front >= 0.50 {
                     let m = VehiclePhysics.localMatrix(
-                        x: 0.0, y: def.wheelRadius * 0.90, z: def.halfLength + 0.035,
-                        scaleX: def.halfWidth * 1.80, scaleY: 0.95, scaleZ: 0.85
+                        x: 0.0, y: def.wheelRadius * 0.90,
+                        z: M32BodyCraft.damagedBumperCenterZ(def: def, front: true),
+                        scaleX: M32BodyCraft.damagedBumperScaleX(def: def),
+                        scaleY: M32BodyCraft.damagedBumperScaleY,
+                        scaleZ: M32BodyCraft.damagedBumperScaleZ
                     )
                     grouped[CityProto.m11HangingBumper, default: []].append(body * m)
                 }
                 if car.rear >= 0.50 {
                     let m = VehiclePhysics.localMatrix(
-                        x: 0.0, y: def.wheelRadius * 0.90, z: -(def.halfLength + 0.035),
-                        scaleX: def.halfWidth * 1.80, scaleY: 0.95, scaleZ: 0.85
-                    )
+                        x: 0.0, y: def.wheelRadius * 0.90,
+                        z: M32BodyCraft.damagedBumperCenterZ(def: def, front: false),
+                        scaleX: M32BodyCraft.damagedBumperScaleX(def: def),
+                        scaleY: M32BodyCraft.damagedBumperScaleY,
+                        scaleZ: M32BodyCraft.damagedBumperScaleZ
+                    ) * m32RotationY(Float.pi)
                     grouped[CityProto.m11HangingBumper, default: []].append(body * m)
                 }
                 if car.front >= 0.55 {
@@ -1266,6 +1281,17 @@ func pictureStats(_ bytes: [UInt8]) -> PictureStats {
 }
 
 /// M24 debug view 8: left half Low, right half High, with a thin divider.
+func m32RotationY(_ angle: Float) -> simd_float4x4 {
+    let c = cosf(angle)
+    let s = sinf(angle)
+    return simd_float4x4(columns: (
+        SIMD4<Float>(c, 0.0, -s, 0.0),
+        SIMD4<Float>(0.0, 1.0, 0.0, 0.0),
+        SIMD4<Float>(s, 0.0, c, 0.0),
+        SIMD4<Float>(0.0, 0.0, 0.0, 1.0)
+    ))
+}
+
 func m31RotationZ(_ angle: Float) -> simd_float4x4 {
     let c = cosf(angle)
     let s = sinf(angle)
@@ -1346,10 +1372,10 @@ func main() {
         try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
         let renderer = try M23SnapshotRenderer(
             device: device, library: library, root: root,
-            width: M31SnapshotCatalog.width3D, height: M31SnapshotCatalog.height3D
+            width: M32SnapshotCatalog.width3D, height: M32SnapshotCatalog.height3D
         )
-        var shots = M31SnapshotCatalog.shots
-        var uiShots = M31SnapshotCatalog.uiShots
+        var shots = M32SnapshotCatalog.shots
+        var uiShots = M32SnapshotCatalog.uiShots
         if let only = only {
             shots = shots.filter { $0.id.contains(only) }
             uiShots = uiShots.filter { $0.id.contains(only) }
@@ -1372,7 +1398,7 @@ func main() {
             if shot.debugView == 8 {
                 let lowBytes = try renderer.render(shot: shot, quality: .low, debugView: 0, elapsed: elapsed)
                 let highBytes = try renderer.render(shot: shot, quality: .high, debugView: 0, elapsed: elapsed)
-                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M31SnapshotCatalog.width3D, height: M31SnapshotCatalog.height3D)
+                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M32SnapshotCatalog.width3D, height: M32SnapshotCatalog.height3D)
             } else {
                 let quality = qualityOverride ?? (shot.quality == "low" ? .low : .high)
                 bytes = try renderer.render(shot: shot, quality: quality, debugView: shot.debugView, elapsed: elapsed)
@@ -1395,7 +1421,7 @@ func main() {
             }
             if let focus = hudFocus {
                 bytes = M29HUDDraw.composite(
-                    bytes: bytes, width: M31SnapshotCatalog.width3D, height: M31SnapshotCatalog.height3D,
+                    bytes: bytes, width: M32SnapshotCatalog.width3D, height: M32SnapshotCatalog.height3D,
                     state: M29HUDState.forFocus(focus)
                 )
             }
@@ -1410,7 +1436,7 @@ func main() {
                 return
             }
             let url = outURL.appendingPathComponent(shot.id + ".png")
-            try writePNG(bytes, width: M31SnapshotCatalog.width3D, height: M31SnapshotCatalog.height3D, to: url)
+            try writePNG(bytes, width: M32SnapshotCatalog.width3D, height: M32SnapshotCatalog.height3D, to: url)
             manifest.append([
                 "index": shot.index,
                 "id": shot.id,
@@ -1423,8 +1449,8 @@ func main() {
                 "rain": shot.rain,
                 "quality": shot.quality,
                 "debugView": shot.debugView,
-                "width": M31SnapshotCatalog.width3D,
-                "height": M31SnapshotCatalog.height3D,
+                "width": M32SnapshotCatalog.width3D,
+                "height": M32SnapshotCatalog.height3D,
                 "file": shot.id + ".png"
             ])
             done += 1
@@ -1465,10 +1491,10 @@ func main() {
             }
         }
         let manifestData = try JSONSerialization.data(withJSONObject: [
-            "version": M31Version.marketing,
-            "build": M31Version.build,
-            "width": M31SnapshotCatalog.width3D,
-            "height": M31SnapshotCatalog.height3D,
+            "version": M32Version.marketing,
+            "build": M32Version.build,
+            "width": M32SnapshotCatalog.width3D,
+            "height": M32SnapshotCatalog.height3D,
             "count": manifest.count,
             "shots": manifest
         ], options: [.prettyPrinted, .sortedKeys])

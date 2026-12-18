@@ -1,4 +1,4 @@
-# Vice Engine Map (v1.21.0 / M31)
+# Vice Engine Map (v1.22.0 / M32)
 
 This map is the reference for the Phase 1 engine work. It lists every source
 file, the render pass order, the shader functions, the uniform layouts, the
@@ -7,7 +7,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 
 ## 1. Source layout
 
-83 Swift files: 13 App, 51 Core, 19 Renderer. One Metal shader file
+85 Swift files: 13 App, 52 Core, 20 Renderer. One Metal shader file
 (`Vice/Renderer/Shaders.metal`, 25 functions). One self-test
 (`Tools/M1SelfTest/main.swift`).
 
@@ -28,7 +28,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/App/PhoneMenuView.swift` | Phone shell, map, missions, money, outfits, weapons, graphics and settings tabs. |
 | `Vice/App/ShopOverlayView.swift` | Shop overlay. |
 
-### Core (51)
+### Core (52)
 
 | File | Role |
 | --- | --- |
@@ -66,6 +66,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Core/M29HUDDraw.swift` | Shared CoreGraphics HUD, pause, settings and main menu renderer for snapshots and tests. |
 | `Vice/Core/M30Core.swift` | M30Version (1.20.0 build 32), M30ReleaseRules, M30Screens, M30HUDLayout, M30DamageCardLayout, M30DamageRules, M30PauseRules, M30SnapshotCatalog (220 shots), M30ChangelogRules. |
 | `Vice/Core/M31Core.swift` | M31Version (1.21.0 build 33), M31ReleaseRules, M31VehicleCraft wheel fit rules, M31SnapshotCatalog (227 shots), M31ChangelogRules. |
+| `Vice/Core/M32Core.swift` | M32Version (1.22.0 build 34), M32ReleaseRules, M32BodyCraft body/wheel/dent rules, M32SnapshotCatalog (230 shots), M32ChangelogRules. |
 | `Vice/Core/M30HUDDraw.swift` | Shared CoreGraphics M30 HUD, damage card, settings/pause panels and UI snapshot renderer. |
 | `Vice/Core/M9Core.swift` | Weather, archetypes, detail texture, quality tiers, prototype budget. |
 | `Vice/Core/M9Skinning.swift` | Skinned character meshes and palettes. |
@@ -84,7 +85,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Core/VehiclePhysics.swift` | Car catalog and vehicle physics. |
 | `Vice/Core/WetStreetMath.swift` | Puddle mask and rain ripple math. |
 
-### Renderer (19)
+### Renderer (20)
 
 | File | Role |
 | --- | --- |
@@ -95,6 +96,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Renderer/CityMeshesM15.swift` | M15 atlas signs, billboards, road markings. |
 | `Vice/Renderer/CityMeshesM22.swift` | M22 LOD variants and city life props: palms, lamps, bollards, sea wall, lifeguard tower, dunes, rocks, buoys, shower, foam and car LOD. |
 | `Vice/Renderer/CityMeshesM5.swift` | M5 surface materials and props. |
+| `Vice/Renderer/CityMeshesM32.swift` | M32 car body shape helpers: smooth body loft, curved greenhouse, character line and door seams, wrap-around tail lamps, shaped front/rear bumpers. |
 | `Vice/Renderer/CityMeshesM6.swift` | M6 traffic and city detail. |
 | `Vice/Renderer/CityMeshesM7.swift` | M7 shops, doors and mission props. |
 | `Vice/Renderer/CityMeshesM9.swift` | M9 glass, neon, decals, metal and characters. |
@@ -698,3 +700,32 @@ flag.
 - **Changelog**: `M31ChangelogRules` and `Tools/check_changelog.py` require
   every version from 1.0.0 to 1.21.0, build 33, a dated CI run log and the
   `### Build log v1.21.0` section.
+
+## 20. M32 car body shape pass
+
+- **Version and release**: `M32Version` defines 1.22.0 build 34, tag `v1.22.0`,
+  `Vice_v1.22.0.ipa` and `Vice_v1.22.0_screenshots.zip`; `M13Version`
+  forwards to it. `M32ReleaseRules` holds the release checks (230 shots,
+  39 assets, 390 MB zip cap).
+- **Body shape**: `CityMeshesM32.swift` builds the smooth closed body loft
+  with `M32BodyCraft.bodySideX` rounded rocker and shoulder, barrel, character
+  crease at 60% height and fender haunches. Curved roofs crown with
+  tumblehome, windshields and rear glass use curved grids, and A/C pillars, B
+  pillars and seals sit flush with no hard vertical side seam.
+- **Details**: surface-following door seams, recessed handles, raised
+  character line and hood/trunk shut lines; wrap-around rear lamps with
+  bezel, lens ribs, reverse lamp and quarter wrap; separate front and rear
+  bumpers with corner wraps, recessed plate pocket, diffuser and exhaust tips.
+  `CityMeshesM6.swift` police roof and door livery follow the curved body.
+- **Wheels and damage**: `M32BodyCraft` tucks wheels 0.030 m inboard inside the
+  rolled flare with full-lock and compression clearance on every car kind.
+  `CityMeshesM11.swift` builds the smooth concave dent bowl with graded
+  primer centre and raised creased rim, and the bent wrap-around damaged
+  bumper cover with grille cavity, crossmember, brackets, plate and fasteners.
+- **Snapshots**: `M32SnapshotCatalog` defines 230 shots: all 227 M31 shots
+  (`m31_*` 7 close-ups, 15 UI shots and earlier shots) unchanged, plus
+  `m32_227_damagedBumperCorner`, `m32_228_rearLampCloseUp` and
+  `m32_229_bodySideShoulder`.
+- **Changelog**: `M32ChangelogRules` and `Tools/check_changelog.py` require
+  every version from 1.0.0 to 1.22.0, build 34, a dated CI run log and the
+  `### Build log v1.22.0` section.

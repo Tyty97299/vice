@@ -4,6 +4,62 @@ All notable changes to Vice are recorded here. Versions follow the M10–M23
 milestone sequence. Every CI run and every fix must add a dated line under the
 current version's **CI run** section.
 
+## [1.22.0] - 2026-12-18
+
+Build 34 · M32 · Car body shape pass. Rounded shoulders and fenders, curved
+roofs with tumblehome, flush glass and pillars, real door seams and handles,
+character line, wrap-around rear lamps, shaped front/rear bumpers, tucked
+wheels inside flares, smooth concave dents and a bent wrap-around damaged
+bumper; all 227 M31 shots kept unchanged plus 3 M32 close-ups (230 total).
+
+### Added
+
+- `Vice/Core/M32Core.swift` with `M32Version` (1.22.0, build 34, tag v1.22.0),
+  `M32ReleaseRules`, `M32BodyCraft`, `M32SnapshotCatalog` (230 shots) and
+  `M32ChangelogRules`; `Vice/Renderer/CityMeshesM32.swift` body shape helpers.
+- 3 new M32 shots: `m32_227_damagedBumperCorner`, `m32_228_rearLampCloseUp`
+  and `m32_229_bodySideShoulder` under `m32_` ids.
+- M32 self-tests for version/build, wheel tuck and arch clearance on every
+  car kind, damaged bumper bounds, 230-shot catalog preserving all 227 M31
+  shots, source markers, docs, workflow and changelog build log.
+
+### Changed
+
+- Body and cabins: smooth closed loft with rounded shoulders, fender haunches,
+  character crease, curved roof, tumblehome, sloped windshield frame, curved
+  glass grids and flush pillars/seals with no vertical side seam.
+- Details and lighting: surface-following door seams, recessed handles, hood
+  and trunk shut lines, wrap-around taillights, separate shaped front/rear
+  bumpers, recessed plate pocket, diffuser, exhaust tips, curved police roof
+  and door livery.
+- Wheels: `M32BodyCraft.wheelTrackX` tucks wheels 0.030 m inboard and the
+  rolled flare reaches out to cover the tyre with full-lock clearance.
+- Damage: smooth concave dent bowl with graded primer and raised creased rim;
+  bent wrap-around damaged bumper cover with grille opening and brackets at
+  `M32BodyCraft.damagedBumperCenterZ` inside collision bounds.
+- Release plumbing: workflow, packaging script, Xcode project (85 Swift
+  files), README, engine map, provenance, release body, `check_changelog.py`
+  and archive names switch to 1.22.0 / build 34 / M32 while all 227 M31 shot
+  ids, cameras and car setup stay unchanged.
+
+### Fixed
+
+- Damaged bumper no longer reads as a straight plank: wrap grid bends around
+  the corner, tears open over the grille cavity and stays inside car bounds.
+- Slab-sided bodies and cabins now have rounded shoulders, tumblehome, curved
+  roofs and glass with flush pillars instead of flat boxes or seam strips.
+- Rear ends gain wrap-around lamps, recessed plates, shaped bumpers and tips.
+- Wheels sit inside the flare with no poke or arch clipping on full lock.
+- Roof, hood and trunk dents are smooth concave bowls with a creased rim.
+
+### CI run
+
+- 2026-12-18: Pending first M32 CI run.
+
+### Build log v1.22.0
+
+- Pending M32 build log.
+
 ## [1.21.0] - 2026-12-18
 
 Build 33 · M31 · Vehicle craft pass. Realistic wheels in deep alloy rims,
