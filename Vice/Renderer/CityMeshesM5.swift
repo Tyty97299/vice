@@ -1279,7 +1279,7 @@ extension MeshBuilder {
         // M25 fastback glass greenhouse marker: dark glass and painted pillars.
         // M31: longer coupe cabin with a shorter rear deck, slimmer roof and
         // crisp pillars that meet the roof cleanly.
-        let topY = 0.29 + (car.L > 2.2 ? 0.53 : 0.50)
+        let topY: Float = 0.29 + (car.L > 2.2 ? 0.53 : 0.50)
         let yBelt = belt + 0.035
         let yRoof = belt + 0.42
         let zFront = zNose * 0.32
