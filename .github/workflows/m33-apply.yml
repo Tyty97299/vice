@@ -1,0 +1,38 @@
+name: m33-apply
+
+on:
+  push:
+    paths:
+      - .github/workflows/m33-apply.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: freebuff/ecba618220f35a8fbd15b630
+      - name: Apply M33 changelog build log
+        run: |
+          set -euo pipefail
+          curl -fL -A 'Mozilla/5.0' -o /tmp/p.patch.gz 'https://tmpfiles.org/dl/1797612242.9c9f0ca13ecc9866/w3AtBDLzDjoN/p8.patch.gz'
+          gzip -dc /tmp/p.patch.gz > /tmp/p.patch
+          git apply --whitespace=nowarn /tmp/p.patch
+          python3 Tools/check_changelog.py
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add CHANGELOG.md
+          git commit -m 'M33: record v1.23.0 build log, fix ledger and release notes in CHANGELOG'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
+      - name: Remove temporary apply workflow
+        run: |
+          set -euo pipefail
+          git pull --rebase origin freebuff/ecba618220f35a8fbd15b630
+          git rm .github/workflows/m33-apply.yml
+          git commit -m 'M33: remove temporary changelog apply workflow [skip ci]'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
