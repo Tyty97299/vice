@@ -33,7 +33,8 @@ combat, firearms and consequences), and keeps every earlier feature.
   (1.24.0, build 36), `M34ReleaseRules`, the `M34FrameRing` three-slot frame
   ring, `M34ResourceTable` material/frame/light tables with argument-buffer
   fallback, `M34EngineMath` (ACES + AgX, cluster index), `M34ClusterRules` and
-  `M34QualityProfile` tiers with complete fallbacks. `M13Version` and
+  `M34QualityProfile` tiers with complete fallbacks. `M34Gameplay.swift` adds
+  the handling, pursuit, dent and crack rules. `M13Version` and
   `M33Version` forward to `M34Version`.
 - **Quality tiers**: Low stays close to the v1.23.0 workload (8 lights,
   legacy 8-lamp fill, cubemap reflections, ACES, no flake, opaque glass);
@@ -46,7 +47,7 @@ combat, firearms and consequences), and keeps every earlier feature.
   (`m34GlassFragment`), layered clearcoat reflections with city/neon glow and
   stronger wet-road reflections. `M34SmokeRules` drives soft alpha
   camera-facing billboards (`m34SmokeVertex` / `m34SmokeFragment`) with grey
-  gradient, depth fade, low emission and no bloom blowout.
+  gradient, soft radial falloff, low emission and no bloom blowout.
 - **Damage and meshes**: damaged cars select real deformed body/roof
   prototypes from `M34DentRules` (no pasted dent patches); `CityMeshesM34.swift`
   rebuilds one attached crumpled bumper cover, a dark broken headlight housing

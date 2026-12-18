@@ -1663,15 +1663,18 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float3 radiance = lc.rgb * (lc.w * att);
             m34Diff += radiance * wrap;
             float3 H = normalize(Ldir + viewDir);
-            float spec = pow(saturate(dot(normal, H)), max(roughness * 48.0, 4.0));
+            // Sharp, bounded highlight: the old broad low-exponent lobe blew
+            // out to pink/white bloom streaks on paint next to lamps.
+            float spec = pow(saturate(dot(normal, H)), max(roughness * 140.0, 24.0));
             m34Spec += radiance * spec * (1.0 - roughness * 0.7) * NdotL;
         }
-        // Medium keeps the light diffuse; High adds specular glints on wet
-        // paint, glass and metal.
-        direct += baseColor * m34Diff * (0.35 + 0.30 * m34High);
-        indirect += baseColor * m34Diff * 0.42;
+        m34Spec = min(m34Spec, float3(0.9));
+        // Medium keeps the light diffuse; High adds a restrained specular
+        // glint on wet paint, glass and metal.
+        direct += baseColor * m34Diff * (0.30 + 0.18 * m34High);
+        indirect += baseColor * m34Diff * 0.28;
         if (m34High > 0.5) {
-            indirect += F0 * m34Spec * 1.20;
+            indirect += F0 * m34Spec * 0.30;
         }
     }
 
@@ -2915,8 +2918,8 @@ fragment float4 m34GlassFragment(MeshOut in [[stage_in]],
     float3 neonCol = mix(float3(1.0, 0.20, 0.62), float3(0.16, 0.72, 1.0), saturate(R.z * 0.5 + 0.5));
     float3 cityCol = float3(1.0, 0.64, 0.34) * (horizon * horizon) * (0.35 + 0.45 * night)
                   + neonCol * (horizon * neonBand * (0.30 + 0.55 * night));
-    float3 refl = env * (0.30 + 0.55 * fresnel) + skyCol * (0.16 * skyMix * (1.0 - 0.5 * night))
-                + cityCol * (0.38 + 0.55 * fresnel);
+    float3 refl = min(env, float3(1.4)) * (0.06 + 0.22 * fresnel) + skyCol * (0.10 * skyMix * (1.0 - 0.5 * night))
+                + cityCol * (0.22 + 0.40 * fresnel);
     // Dynamic light specular from clustered lights (street lamps, police, cars).
     float3 spec = float3(0.0);
     if (m34Lights.params.x > 0.5) {
@@ -2931,15 +2934,17 @@ fragment float4 m34GlassFragment(MeshOut in [[stage_in]],
             float att = 1.0 - dist / radius;
             att = att * att;
             float3 H = normalize(delta / max(dist, 0.05) + viewDir);
-            float s = pow(saturate(dot(normal, H)), 96.0);
+            float s = pow(saturate(dot(normal, H)), 128.0);
             spec += lc.rgb * (lc.w * att * s);
         }
+        spec = min(spec, float3(1.0));
     }
-    float3 tint = in.color * 0.55;
-    float3 color = tint + refl * (0.10 + 0.28 * fresnel) + spec * 0.22;
-    // Cap reflection energy so glass stays dark tinted glass, not a mirror.
-    color = min(color, float3(0.95));
-    float alpha = clamp(0.82 + 0.14 * fresnel, 0.78, 0.96);
+    // Dark tinted glazing: the body colour dominates, with a low bounded
+    // reflection so glass reads as tinted panes instead of clear plastic.
+    float3 tint = in.color * 0.34;
+    float3 color = tint + refl * (0.045 + 0.16 * fresnel) + spec * 0.12;
+    color = min(color, float3(0.42));
+    float alpha = clamp(0.88 + 0.09 * fresnel, 0.86, 0.97);
     return float4(color, alpha);
 }
 
@@ -2973,7 +2978,7 @@ vertex M34SmokeOut m34SmokeVertex(uint vertexID [[vertex_id]],
     float seed = p.params.w;
     float rot = p.params.x + seed * 0.7;
     float2 rc = float2(corner.x * cos(rot) - corner.y * sin(rot), corner.x * sin(rot) + corner.y * cos(rot));
-    float size = p.centerSize.w * 1.90;
+    float size = p.centerSize.w * 2.05;
     // Slight camera-facing squash so puffs feel volumetric, not flat cards.
     float3 right = normalize(frame.cameraRight.xyz);
     float3 up = normalize(frame.cameraUp.xyz);
@@ -2987,13 +2992,10 @@ vertex M34SmokeOut m34SmokeVertex(uint vertexID [[vertex_id]],
     return out;
 }
 
-fragment float4 m34SmokeFragment(M34SmokeOut in [[stage_in]],
-                                 constant FrameUniforms &frame [[buffer(0)]],
-                                 depth2d<float, access::sample> sceneDepth [[texture(0)]]) {
-    constexpr sampler depthSampler(coord::normalized, filter::nearest, address::clamp_to_edge);
-    // Depth test against the scene handles occlusion; keeping the fade at one
-    // avoids a reverse-Z mismatch that would cull every puff. Soft radial
-    // alpha edges hide the intersection with cars and ground.
+fragment SceneOut m34SmokeFragment(M34SmokeOut in [[stage_in]],
+                                  constant FrameUniforms &frame [[buffer(0)]]) {
+    // Drawn in the opaque scene pass after glass/rain: the hardware depth
+    // test handles occlusion and soft radial alpha hides intersections.
     float depthFade = 1.0;
     float2 q = in.uv;
     float r = length(q);
@@ -3008,15 +3010,19 @@ fragment float4 m34SmokeFragment(M34SmokeOut in [[stage_in]],
     float wisp = 0.55 + 0.45 * n;
     // Grey-white gradient: lighter top, cooler grey underside.
     float vertical = saturate(q.y * 0.5 + 0.5);
-    float3 grey = mix(float3(0.62, 0.64, 0.68), float3(0.90, 0.90, 0.89), vertical);
+    float3 grey = mix(float3(0.68, 0.70, 0.74), float3(0.95, 0.95, 0.94), vertical);
     // Low emission only: smoke stays bright enough to read as grey-white but
-    // never clips or feeds the bloom pass.
+    // stays below the bloom threshold so night smoke never blows out white/red.
     float night = saturate(frame.cycleParams.x);
-    float selfLight = in.params.z + 0.42 + 0.10 * night;
+    float selfLight = in.params.z + 0.55 + 0.08 * night;
     float3 lit = grey * selfLight;
     // Faint warm street-light tint from below at night, kept very low.
-    lit += grey * float3(0.10, 0.075, 0.05) * night * (1.0 - vertical);
+    lit += grey * float3(0.08, 0.06, 0.04) * night * (1.0 - vertical);
     float alpha = in.colorOpacity.a * radial * wisp * depthFade;
-    alpha = clamp(alpha, 0.0, 0.46);
-    return float4(lit, alpha);
+    alpha = clamp(alpha, 0.0, 0.58);
+    SceneOut out;
+    out.color = float4(lit, alpha);
+    out.mask = float4(0.0);
+    out.indirect = float4(0.0);
+    return out;
 }

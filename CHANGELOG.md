@@ -50,8 +50,8 @@ all 254 v1.23.0 shots kept with the same ids and cameras plus 24 M34 shots.
 
 ### Fixed
 
-- Smoke is now soft alpha-faded billboards with grey-white gradient, depth fade
-  and low emission; night smoke no longer blooms out to white or red.
+- Smoke is now soft alpha-faded billboards with grey-white gradient, soft
+  radial falloff and low emission; night smoke no longer blooms out to white or red.
 - Dents deform real body and roof geometry with smooth concave shading instead
   of pasted colour patches.
 - Damaged bumper is one attached crumpled cover with a torn edge; broken

@@ -745,13 +745,13 @@ enum M34SnapshotCatalog {
     static func smokePuffs(for shotID: String) -> [M34SmokePuffInstance] {
         switch shotID {
         case "m33_230_smoke_tire_day", "m34_254_smoke_tire_day_close":
-            return M34SmokeRules.puffs(kind: .tire, origin: SIMD3<Float>(-27.25, 0.14, -473.72), time: 1.55, seed: 3)
+            return M34SmokeRules.puffs(kind: .tire, origin: SIMD3<Float>(-26.98, 0.14, -473.35), time: 1.55, seed: 3)
         case "m33_231_smoke_tire_night", "m34_255_smoke_tire_night_close":
-            return M34SmokeRules.puffs(kind: .tire, origin: SIMD3<Float>(-27.25, 0.14, -473.72), time: 1.55, seed: 9)
+            return M34SmokeRules.puffs(kind: .tire, origin: SIMD3<Float>(-26.98, 0.14, -473.35), time: 1.55, seed: 9)
         case "m33_232_smoke_crash_impact", "m34_256_smoke_crash_close":
-            return M34SmokeRules.puffs(kind: .crash, origin: SIMD3<Float>(-30.35, 0.92, -470.45), time: 1.35, seed: 5)
+            return M34SmokeRules.puffs(kind: .crash, origin: SIMD3<Float>(-30.55, 0.90, -470.05), time: 1.35, seed: 5)
         case "m34_257_smoke_crash_night_close":
-            return M34SmokeRules.puffs(kind: .crash, origin: SIMD3<Float>(-30.35, 0.92, -470.45), time: 1.35, seed: 17)
+            return M34SmokeRules.puffs(kind: .crash, origin: SIMD3<Float>(-30.55, 0.90, -470.05), time: 1.35, seed: 17)
         case "m33_233_smoke_engine_damage":
             return M34SmokeRules.puffs(kind: .engine, origin: SIMD3<Float>(-29.70, 0.90, -470.85), time: 1.55, seed: 7)
         case "m33_234_smoke_chimney_ambient":

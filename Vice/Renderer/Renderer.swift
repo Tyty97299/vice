@@ -586,7 +586,8 @@ final class Renderer {
             device: device, library: library, label: "M34 Soft Smoke",
             vertexFunction: "m34SmokeVertex", fragmentFunction: "m34SmokeFragment",
             colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
-            alphaBlend: true
+            alphaBlend: true, maskPixelFormat: Renderer.sceneMaskPixelFormat,
+            indirectPixelFormat: Renderer.scenePixelFormat
         )
         let skinnedMeshPipeline = try Renderer.makeRenderPipeline(
             device: device, library: library, label: "Skinned Character PBR",
@@ -1027,6 +1028,24 @@ final class Renderer {
             descriptor.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
             descriptor.colorAttachments[0].sourceAlphaBlendFactor = .zero
             descriptor.colorAttachments[0].destinationAlphaBlendFactor = .one
+            if maskPixelFormat != nil {
+                descriptor.colorAttachments[1].isBlendingEnabled = true
+                descriptor.colorAttachments[1].rgbBlendOperation = .add
+                descriptor.colorAttachments[1].alphaBlendOperation = .add
+                descriptor.colorAttachments[1].sourceRGBBlendFactor = .zero
+                descriptor.colorAttachments[1].destinationRGBBlendFactor = .one
+                descriptor.colorAttachments[1].sourceAlphaBlendFactor = .zero
+                descriptor.colorAttachments[1].destinationAlphaBlendFactor = .one
+            }
+            if indirectPixelFormat != nil {
+                descriptor.colorAttachments[2].isBlendingEnabled = true
+                descriptor.colorAttachments[2].rgbBlendOperation = .add
+                descriptor.colorAttachments[2].alphaBlendOperation = .add
+                descriptor.colorAttachments[2].sourceRGBBlendFactor = .zero
+                descriptor.colorAttachments[2].destinationRGBBlendFactor = .one
+                descriptor.colorAttachments[2].sourceAlphaBlendFactor = .zero
+                descriptor.colorAttachments[2].destinationAlphaBlendFactor = .one
+            }
         }
         if blending {
             // Additive RGB for rain streaks; keep the destination alpha so the
@@ -6206,41 +6225,24 @@ final class Renderer {
                 vertexCount: rainStreaks * 6
             )
         }
-        sceneEncoder.endEncoding()
-
-        // M34 soft smoke pass: alpha-blended billboards with depth fade. Runs
-        // after opaque/glass/rain and before reflections and bloom so smoke
-        // never feeds the bloom pass.
-        if !m34SmokePuffs.isEmpty {
-            let smokePass = MTLRenderPassDescriptor()
-            smokePass.colorAttachments[0].texture = sceneTexture
-            smokePass.colorAttachments[0].loadAction = .load
-            smokePass.colorAttachments[0].storeAction = .store
-            smokePass.depthAttachment.texture = depthTexture
-            smokePass.depthAttachment.loadAction = .load
-            smokePass.depthAttachment.storeAction = .dontCare
-            if let smokeEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: smokePass) {
-                smokeEncoder.label = "M34 Soft Smoke"
-                smokeEncoder.setViewport(MTLViewport(
-                    originX: 0.0, originY: 0.0,
-                    width: Double(renderWidth), height: Double(renderHeight),
-                    znear: 0.0, zfar: 1.0
-                ))
-                smokeEncoder.setScissorRect(MTLScissorRect(x: 0, y: 0, width: renderWidth, height: renderHeight))
-                smokeEncoder.setDepthStencilState(rainDepthState)
-                smokeEncoder.setRenderPipelineState(smokePipeline)
-                smokeEncoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 0)
-                m34SmokePuffs.withUnsafeBytes { raw in
-                    if let base = raw.baseAddress, raw.count > 0 {
-                        smokeEncoder.setVertexBytes(base, length: raw.count, index: 1)
-                    }
-                }
-                smokeEncoder.setFragmentBytes(&frameUniforms, length: uniformStride, index: 0)
-                smokeEncoder.setFragmentTexture(depthTexture, index: 0)
-                smokeEncoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: m34SmokePuffs.count)
-                smokeEncoder.endEncoding()
-            }
+        // M34 soft smoke: alpha-blended billboards drawn inside the opaque
+        // scene pass after glass and rain. Depth test handles occlusion, and
+        // the puffs stay out of the bloom pass so night smoke never blows out.
+        if !m34SmokePuffs.isEmpty,
+           let smokeBuffer = device.makeBuffer(
+               bytes: m34SmokePuffs,
+               length: MemoryLayout<M34SmokePuffInstance>.stride * m34SmokePuffs.count,
+               options: .storageModeShared
+           ) {
+            sceneEncoder.setDepthStencilState(rainDepthState)
+            sceneEncoder.setRenderPipelineState(smokePipeline)
+            sceneEncoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 0)
+            sceneEncoder.setVertexBuffer(smokeBuffer, offset: 0, index: 1)
+            sceneEncoder.setFragmentBytes(&frameUniforms, length: uniformStride, index: 0)
+            sceneEncoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: m34SmokePuffs.count)
+            sceneEncoder.setDepthStencilState(meshDepthState)
         }
+        sceneEncoder.endEncoding()
         cpuTimes[.scene] = (CACurrentMediaTime() - sceneCPUStart) * 1000.0
 
         // 3. Reflections: trace (RT, SSR, or cubemap) then denoise. M19 runs

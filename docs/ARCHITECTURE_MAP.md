@@ -782,7 +782,7 @@ flag.
   `m34AgxToneMap`, wider soft PCF on medium/high, procedural city/neon
   clearcoat glow, SSR composite on paint/glass, boosted wet-road reflections,
   blended flag-32 glass (`m34GlassFragment`) and soft alpha smoke billboards
-  (`m34SmokeVertex` / `m34SmokeFragment`) with depth fade and low emission.
+  (`m34SmokeVertex` / `m34SmokeFragment`) with soft radial falloff and low emission.
   `Renderer.swift` adds `glassPipeline`, `smokePipeline`, `m34SmokePuffs`,
   damaged body prototype selection and the `M34LightRig.build` light table;
   Low skips the glass and clustered light paths.

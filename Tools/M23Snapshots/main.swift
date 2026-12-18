@@ -243,6 +243,24 @@ final class M23SnapshotRenderer {
                 desc.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
                 desc.colorAttachments[0].sourceAlphaBlendFactor = .zero
                 desc.colorAttachments[0].destinationAlphaBlendFactor = .one
+                if mask != nil {
+                    desc.colorAttachments[1].isBlendingEnabled = true
+                    desc.colorAttachments[1].rgbBlendOperation = .add
+                    desc.colorAttachments[1].alphaBlendOperation = .add
+                    desc.colorAttachments[1].sourceRGBBlendFactor = .zero
+                    desc.colorAttachments[1].destinationRGBBlendFactor = .one
+                    desc.colorAttachments[1].sourceAlphaBlendFactor = .zero
+                    desc.colorAttachments[1].destinationAlphaBlendFactor = .one
+                }
+                if indirect != nil {
+                    desc.colorAttachments[2].isBlendingEnabled = true
+                    desc.colorAttachments[2].rgbBlendOperation = .add
+                    desc.colorAttachments[2].alphaBlendOperation = .add
+                    desc.colorAttachments[2].sourceRGBBlendFactor = .zero
+                    desc.colorAttachments[2].destinationRGBBlendFactor = .one
+                    desc.colorAttachments[2].sourceAlphaBlendFactor = .zero
+                    desc.colorAttachments[2].destinationAlphaBlendFactor = .one
+                }
             }
             if additive {
                 desc.colorAttachments[0].isBlendingEnabled = true
@@ -303,7 +321,7 @@ final class M23SnapshotRenderer {
         self.poolPipeline = try makeRenderPipeline("M27 Additive Light Pools", "cityVertex", "meshFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float, additive: true)
         // M34 blended glass pass and soft smoke billboard pass.
         self.glassPipeline = try makeRenderPipeline("M34 Glass", "cityVertex", "m34GlassFragment", color: .rgba16Float, depth: .depth32Float, mask: nil, indirect: nil, alphaBlend: true)
-        self.smokePipeline = try makeRenderPipeline("M34 Soft Smoke", "m34SmokeVertex", "m34SmokeFragment", color: .rgba16Float, depth: .depth32Float, mask: nil, indirect: nil, alphaBlend: true)
+        self.smokePipeline = try makeRenderPipeline("M34 Soft Smoke", "m34SmokeVertex", "m34SmokeFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float, alphaBlend: true)
 
         func makeCompute(_ name: String) throws -> MTLComputePipelineState {
             guard let fn = library.makeFunction(name: name) else { throw RendererError.functionMissing(name) }
@@ -1092,36 +1110,25 @@ final class M23SnapshotRenderer {
             scene.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
             scene.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: rainStreaks * 6)
         }
-        scene.endEncoding()
 
-        // M34 soft smoke billboard pass: alpha-blended camera-facing puffs,
-        // depth-tested against the scene with soft depth fade, no bloom feed.
-        if !smokePuffs.isEmpty {
-            let smokePass = MTLRenderPassDescriptor()
-            smokePass.colorAttachments[0].texture = sceneDirect
-            smokePass.colorAttachments[0].loadAction = .load
-            smokePass.colorAttachments[0].storeAction = .store
-            smokePass.depthAttachment.texture = depthTexture
-            smokePass.depthAttachment.loadAction = .load
-            smokePass.depthAttachment.storeAction = .dontCare
-            if let smoke = commandBuffer.makeRenderCommandEncoder(descriptor: smokePass) {
-                smoke.label = "M34 Soft Smoke"
-                smoke.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(width), height: Double(height), znear: 0, zfar: 1))
-                smoke.setScissorRect(MTLScissorRect(x: 0, y: 0, width: width, height: height))
-                smoke.setDepthStencilState(rainDepthState)
-                smoke.setRenderPipelineState(smokePipeline)
-                smoke.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
-                smokePuffs.withUnsafeBytes { raw in
-                    if let base = raw.baseAddress, raw.count > 0 {
-                        smoke.setVertexBytes(base, length: raw.count, index: 1)
-                    }
-                }
-                smoke.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
-                smoke.setFragmentTexture(depthTexture, index: 0)
-                smoke.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: smokePuffs.count)
-                smoke.endEncoding()
-            }
+        // M34 soft smoke billboards: drawn inside the opaque scene pass after
+        // glass and rain so the hardware depth test handles occlusion and the
+        // smoke never feeds the bloom pass.
+        if !smokePuffs.isEmpty,
+           let puffBuffer = device.makeBuffer(
+               bytes: smokePuffs,
+               length: MemoryLayout<M34SmokePuffInstance>.stride * smokePuffs.count,
+               options: .storageModeShared
+           ) {
+            scene.setDepthStencilState(rainDepthState)
+            scene.setRenderPipelineState(smokePipeline)
+            scene.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
+            scene.setVertexBuffer(puffBuffer, offset: 0, index: 1)
+            scene.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
+            scene.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: smokePuffs.count)
+            scene.setDepthStencilState(meshDepthState)
         }
+        scene.endEncoding()
 
         // 3. Reflections: High SSR half res, Low cubemap quarter res.
         let useCubemap = quality == .low
