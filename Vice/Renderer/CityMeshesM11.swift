@@ -775,12 +775,13 @@ extension MeshBuilder {
 
     mutating func addM11Smoke() {
         // M33: soft billowing puff cluster instead of one dark opaque ellipsoid.
-        // Pass 6: one closed lumpy puff mesh (broad angular bulges on a smooth
-        // ellipsoid) with warm-white colour and strong self light (0.90).
-        // One shell removes the stacked blue undersides and diagonal bands that
-        // overlapping balls made, so puffs read as soft cloud day and night.
-        let color = SIMD3<Float>(0.97, 0.95, 0.91)
-        let params = SIMD4<Float>(0.0, 1.0, 0.90, 0.0)
+        // Pass 7: one closed lumpy puff mesh (broad angular bulges on a smooth
+        // ellipsoid) with warm-white colour and material flag 31. Flag 31 is
+        // the M33 soft smoke material: gentle self light day and night, no
+        // detail map, no cast shadow, no received shadow and no SSAO, so the
+        // puffs read as smooth cloud instead of rippled, striped spheres.
+        let color = SIMD3<Float>(0.98, 0.96, 0.93)
+        let params = SIMD4<Float>(0.0, 1.0, 0.74, 31.0)
         let rx: Float = 0.35
         let ry: Float = 0.30
         let rz: Float = 0.33

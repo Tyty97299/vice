@@ -811,6 +811,10 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float metallic = saturate(in.params.x);
     float roughness = clamp(in.params.y, 0.045, 1.0);
     float materialFlag = in.params.w;
+    // M33 pass 7: soft smoke material (flag 31). Smoke gets gentle self light
+    // day and night and bypasses shadow, AO and detail modulation so the puffs
+    // stay smooth and soft without shadow-map ripples or banded undersides.
+    float m33Smoke = (materialFlag > 30.5 && materialFlag < 31.5) ? 1.0 : 0.0;
     float emissiveStrength = (materialFlag > 8.5 && materialFlag < 9.5) ? 0.0 : max(in.params.z, 0.0);
     float wetness = 0.0;
     float night = saturate(frame.cycleParams.x);
@@ -1486,6 +1490,8 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float3 sunDir = normalize(frame.sunDirection.xyz);
 
     ShadowSample shadow = sampleShadowCascades(frame, in.worldPosition, normal, keyDir, shadow0, shadow1, shadow2);
+    // M33 pass 7: soft smoke never receives shadow-map ripples.
+    shadow.visibility = mix(shadow.visibility, 1.0, m33Smoke);
     // M28: soft night shadows. Floor the visibility so shadows become gentle
     // tonal falloff instead of hard diagonal wedges at night.
     float m28NightMask = smoothstep(0.10, 0.45, night);
@@ -1627,7 +1633,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         ? 1.0
         : ((materialFlag > 16.5 && materialFlag < 17.5)
             ? smoothstep(0.06, 0.36, frame.cycleParams.x)
-            : smoothstep(0.12, 0.55, frame.cycleParams.x));
+            : ((materialFlag > 30.5 && materialFlag < 31.5)
+                ? mix(0.80, 1.0, night)
+                : smoothstep(0.12, 0.55, frame.cycleParams.x)));
     float m17EmissiveBoost = 1.0 + max(m17Glow - 1.0, 0.0) * (0.25 + 0.75 * night);
     float m21Glow = 1.0 + 0.35 * m21Night + 0.15 * m21Golden;
     float m21LampBoost = (materialFlag > 2.5 && materialFlag < 3.5) ? (1.0 + 0.45 * m21Night) : 1.0;
@@ -1734,6 +1742,10 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         if (in.worldPosition.y < 4.6) {
             maskBits |= 16u;
         }
+    }
+    // M33 pass 7: flag the soft smoke material so tone mapping skips SSAO on it.
+    if (materialFlag > 30.5 && materialFlag < 31.5) {
+        maskBits |= 32u;
     }
     SceneOut out;
     out.color = float4(max(direct, float3(0.0)), saturate(wetness));
@@ -2596,6 +2608,11 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
         reflectMask = max(reflectMask, max(wetMask, 0.55));
     }
     float ao = aoTexture.sample(linearSampler, uv).r;
+    // M33 pass 7: soft smoke bypasses SSAO so the rotated kernel leaves no
+    // diagonal ripples on the bright puffs.
+    if ((maskBits & 32u) != 0u) {
+        ao = 1.0;
+    }
     float aoStrength = saturate(frame.fogParams.w);
     // M24: SSAO darkens indirect light fully and direct light softly so
     // contact creases read clearly without crushing sunlit faces.
