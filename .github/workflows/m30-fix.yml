@@ -1,0 +1,38 @@
+name: M30 fix apply
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/m30-fix.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          ref: freebuff/ecba618220f35a8fbd15b630
+          fetch-depth: 0
+      - name: Download and apply M30 fix
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors "https://paste.rs/Jozku" -o /tmp/m30fix.patch.xz.b64
+          echo "9b55b467d416e6cde26d8fdc7176daa48de1f4f142dc8a0d585dc90775901f69  /tmp/m30fix.patch.xz.b64" | sha256sum -c -
+          base64 -d /tmp/m30fix.patch.xz.b64 > /tmp/m30fix.patch.xz
+          echo "a39045d10dc6f1df1145792543a7a76ba42c028baf7c3f16789ff019a9aaa241  /tmp/m30fix.patch.xz" | sha256sum -c -
+          unxz -c /tmp/m30fix.patch.xz > /tmp/m30fix.patch
+          git apply --whitespace=nowarn --index /tmp/m30fix.patch
+      - name: Commit M30 fix
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git status --short
+          git commit -m "M30 fix: drop labeled ctx parameters in shared HUD renderer"
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
