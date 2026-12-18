@@ -1,0 +1,38 @@
+name: M30 fix6 apply
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/m30-fix6.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          ref: freebuff/ecba618220f35a8fbd15b630
+          fetch-depth: 0
+      - name: Apply M30 fix6
+        run: |
+          set -euo pipefail
+          printf '%s' '/Td6WFoAAATm1rRGAgAhARwAAAAQz1jM4A4CBXVdADIaSQnC/BF9UN4KT0fM8VPxtdoVr9QRZQRCiA5B6e5v7wYsaQVlONsVyrdVA/mn6G/nV4faQj/xT6fou6Dk9zip78U3fL/yw8alrvtPHkzXFfLKiCLTvFUrthrUeYdhNfX1yHAzkAJmjnaPQhxX2NuzLTXtUloMV974x8d8yRro1axjSVbu7pIIIyr0To4/guq7JBqTFuY6jAlbxtFQwDqD5V64VpmHQivypsjTQmAklmLnimsqJTx2ayswvGfx0an/6mpd33whtkDnDqg0Z64Ph4VgRrgk3xO6qcbqAPZ3+zQs1uQrJ/ZaYJAsyaUYU4/mkq3tEcUy7ItvqYezXrM2Gvz08Aep/ZHkfnDCO4Vl17+/ontivuUxlVHvFzuTj7l+co84OMfoU97O09e1C7UN8jf+oO1gSnXqcfPKDeOIrPTxbl/dU2cgZtYMgbSsk8XFgmBM2311fCj+OM8Hye0c7NrBN2usroq8NmdKBhkaiHhANG0tGabFZh+1J3s/a+fTu0wHa5aXegomDCTS6Yjh+Oh0r0Low7K5Pf3+BEn0MaVfjOsnh5uGMicJzguTQ6otLcQZEEb03H7hl9iVVRQBxt2Rn1O1j2S2twENyMi0OMpbhLYvt6xK0uSb04fNjKdnCq2WVzpzo/63zI2R7i3thGDL1DY+AZneOpeAx6fUq/DsYZ3AGt1o9iU9dDv7tFzawlc/cGOdDOOAOECYt5Yl8LOKhxQNdte6WlEqFGHV8DIVUashK1bbR+RL2p7nqq6SebrS3hmirBBGaIS0X/yXxzuztvPXxbUswXiQjTJzRViyAvR/SF1ZnoNhhYjB8rkiiXFf0Y/sHuE5g/Q0tcl27fB/GFNuhJhR4YQpI2zdHZl3yzhWHjGVU6s0sWZU8vVyQnF2NDNiwXWwOFYdenZ8GG1cA4uSqIWHOVM8JY92yNa6LaS7U0dvzZyHdGsP2ziqFASTfwFr50wJrugiJKYtuUrxpuWsapQJjJDfTZEoleyqFGbjmJV0xhC1ePYrotGuEtLzu5ZbkI/ekENW+BLw5EMx4xz2UlfF6VaqC2gj+pGY7VEHeOCLo5l8G/ARJ7pWquHnhOjgIymr/3KTZVQmoUsoPbMSV6LgrLrLf4hWO6vJ38v3WH8IhzJs53bkFUagvMbs2E5pYzOeE7XNpMk/9KW8C3eUyYK1lm4K8iCJVbT1LBFxF9aJiJltoVW8o+SrxJR6IXoNqkP6+xmd0bxyEJ/03JHHWrflIauS9zUOBjslw8JZuwjRuzVg9AuN6oGSNWE+zg+ulAlYxnjF63WRzLYLeWkil/l4h5X32/ysZpUU9UW71/0nUsINwL3mX+pPSRl2yT1a5H+TBqpErtYCdRuE34bwosrDkDvpgO02zk9+Qtu6RF9tYtKMURUDJHVdql03BhW2hxQYKRiU/uVwt9Jp4us1St7cI/KVG0VpW92tF2GtdSj8vuc077C/C3P2ws4d4/Zvsx9cNyVRUer8l3l6g6BPbpL5tFZysQMLuuJJJ2rZi/nDiFw97ibW4LW39qIMf+3WywjLnp9KUp/UdijstzHqivkuXlOSmOcN/pzRHWkt1hHBHLegCAEffoRyQt+zMlEbkaZNdEsb9gEa3o535s6e7IZKK54D6Trde80+jcBoDR+GwQy0x0ufaCxfxUn99sLDWyAYXFGu4b5dzgkYC+o5AhdpwAA5TfLadcrN9jDRhq9uGZOTYB4IOw/4GDICsFN0o3HGHv5kb44LbGVnPPEek4tX9eBtCBzgjD/8p6s+cJDPqYjcX/MscYAKaineyxXmobgbdvy3fbnyXg6/fqt4crwJ3UhkxWOHletWpSBxNYVg8Sxxy9JnrW2B8WUAAAAAACBkG3FyOt38AAGRC4McAADrY2+IscRn+wIAAAAABFla' > /tmp/m30fix6.patch.xz.b64
+          echo "5314167ac29fccd01cbe39d83008895180159895f2eb7da19250b9999234d46d  /tmp/m30fix6.patch.xz.b64" | sha256sum -c -
+          base64 -d /tmp/m30fix6.patch.xz.b64 > /tmp/m30fix6.patch.xz
+          echo "90da1537c006ecb5339b50f95563a4b229f79b529893a9604a6490d040d6e225  /tmp/m30fix6.patch.xz" | sha256sum -c -
+          unxz -c /tmp/m30fix6.patch.xz > /tmp/m30fix6.patch
+          git apply --whitespace=nowarn --index /tmp/m30fix6.patch
+      - name: Commit M30 fix6
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git status --short
+          git commit -m "M30 fix6: update last two self-test expectations to build 32 and remove fix5 helper"
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
