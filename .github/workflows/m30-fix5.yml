@@ -1,0 +1,38 @@
+name: M30 fix5 apply
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/m30-fix5.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          ref: freebuff/ecba618220f35a8fbd15b630
+          fetch-depth: 0
+      - name: Download and apply M30 fix5
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors "https://paste.rs/m8HFV" -o /tmp/m30fix5.patch.xz.b64
+          echo "effc090b7e3f66ace3c563cd8746e7462e03dd1e26439187fafcc167aa0cd34a  /tmp/m30fix5.patch.xz.b64" | sha256sum -c -
+          base64 -d /tmp/m30fix5.patch.xz.b64 > /tmp/m30fix5.patch.xz
+          echo "5c13e635d21980497997922a6dbde61a1ec9920b686dc85b1ba8063639c767aa  /tmp/m30fix5.patch.xz" | sha256sum -c -
+          unxz -c /tmp/m30fix5.patch.xz > /tmp/m30fix5.patch
+          git apply --whitespace=nowarn --index /tmp/m30fix5.patch
+      - name: Commit M30 fix5
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git status --short
+          git commit -m "M30 fix5: forward v1.20.0 tag, fix pause chip addSubview order, smooth hood/trunk, retune clearcoat, darker bumper, larger dents"
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
