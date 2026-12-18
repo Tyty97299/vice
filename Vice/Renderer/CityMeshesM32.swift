@@ -6,7 +6,7 @@ import simd
 // character line, wrap-around rear lamps and shaped front/rear bumpers.
 extension MeshBuilder {
     func m32EndScale(_ z: Float, L: Float, zHull: Float) -> Float {
-        let rear = -L + 0.016
+        let rear = -L + 0.024
         let rearOuter = -L + 0.10
         let rearInner = -zHull * 0.94
         if z <= rearOuter {
@@ -18,7 +18,7 @@ extension MeshBuilder {
             return 0.985 + (1.0 - 0.985) * t
         }
         let frontInner = zHull * 0.94
-        let front = L - 0.02
+        let front = L - 0.036
         if z >= frontInner {
             let t = min(max((z - frontInner) / max(front - frontInner, 0.001), 0.0), 1.0)
             return 1.0 + (0.93 - 1.0) * t
@@ -162,8 +162,8 @@ extension MeshBuilder {
         let bodyRy = lowerH * 0.50
         let archCutR = R * 1.115
         var sectionZ: [Float] = [
-            -L + 0.016, -L + 0.10, -zHull * 0.94, -zHull * 0.55, 0.0,
-            zHull * 0.55, zHull * 0.94, L - 0.02
+            -L + 0.024, -L + 0.10, -zHull * 0.94, -zHull * 0.55, 0.0,
+            zHull * 0.55, zHull * 0.94, L - 0.036
         ]
         for sz in [Float(-1.0), Float(1.0)] {
             for off in [Float(-1.08), Float(-0.55), 0.0, Float(0.55), Float(1.08)] {
@@ -184,12 +184,12 @@ extension MeshBuilder {
         points.reserveCapacity(mergedZ.count)
         for z in mergedZ {
             let endTaper: Float
-            if abs(z - (-L + 0.016)) < 0.001 { endTaper = 0.92 }
-            else if abs(z - (L - 0.02)) < 0.001 { endTaper = 0.93 }
+            if abs(z - (-L + 0.024)) < 0.001 { endTaper = 0.92 }
+            else if abs(z - (L - 0.036)) < 0.001 { endTaper = 0.93 }
             else if abs(z + L - 0.10) < 0.001 { endTaper = 0.985 }
             else if abs(z - zHull * 0.94) < 0.001 || abs(z + zHull * 0.94) < 0.001 { endTaper = 0.985 }
             else { endTaper = 1.0 }
-            let cy = (abs(z - (-L + 0.016)) < 0.001 || abs(z - (L - 0.02)) < 0.001) ? bodyMidY - 0.007 : bodyMidY
+            let cy = (abs(z - (-L + 0.024)) < 0.001 || abs(z - (L - 0.036)) < 0.001) ? bodyMidY - 0.007 : bodyMidY
             let ry = bodyRy * (endTaper < 0.999 ? min(1.0, endTaper + 0.005) : 1.0)
             var ring: [SIMD3<Float>] = []
             ring.reserveCapacity(rings)
@@ -466,27 +466,27 @@ extension MeshBuilder {
         let cx = side * hw * 0.62
         // Dark bezel on the rear face.
         addRoundedBox(
-            center: SIMD3<Float>(cx, y, -(L - 0.012)),
+            center: SIMD3<Float>(cx, y, -(L - 0.018)),
             size: SIMD3<Float>(hw * 0.46, 0.165, 0.012), roundness: 0.32,
             color: dark, params: darkParams
         )
         // Red lens sits just proud of the bezel, inside the tail bound.
         addRoundedBox(
-            center: SIMD3<Float>(cx, y, -(L - 0.007)),
+            center: SIMD3<Float>(cx, y, -(L - 0.013)),
             size: SIMD3<Float>(hw * 0.40, 0.120, 0.008), roundness: 0.34,
             color: red, params: redParams
         )
         // Lens detail: horizontal ribs and a reverse lamp segment.
         for dy in [Float(-0.030), Float(0.0), Float(0.030)] {
             addRoundedBox(
-                center: SIMD3<Float>(cx + side * hw * 0.035, y + dy, -(L - 0.005)),
+                center: SIMD3<Float>(cx + side * hw * 0.035, y + dy, -(L - 0.011)),
                 size: SIMD3<Float>(hw * 0.24, 0.012, 0.005), roundness: 0.45,
                 color: redHot, params: redHotParams
             )
         }
         let reverseX = cx - side * hw * 0.155
         addRoundedBox(
-            center: SIMD3<Float>(reverseX, y - 0.004, -(L - 0.005)),
+            center: SIMD3<Float>(reverseX, y - 0.004, -(L - 0.011)),
             size: SIMD3<Float>(0.078, 0.072, 0.006), roundness: 0.28,
             color: SIMD3<Float>(0.74, 0.72, 0.64), params: SIMD4<Float>(0.05, 0.32, 0.06, 0.0)
         )
@@ -501,7 +501,7 @@ extension MeshBuilder {
             var lRow: [SIMD3<Float>] = []
             for j in 0..<lampCols {
                 let u = Float(j) / Float(lampCols - 1)
-                let z = -L + 0.016 + 0.150 * u
+                let z = -L + 0.024 + 0.150 * u
                 let taper = 1.0 - 0.60 * u
                 let endScale = m32EndScale(z, L: L, zHull: car.zHull)
                 let xBase = M32BodyCraft.bodySideX(
@@ -527,34 +527,34 @@ extension MeshBuilder {
         let bottom = car.bottom
         let y = bottom + 0.080
         addRoundedBox(
-            center: SIMD3<Float>(0, y, L - 0.067),
+            center: SIMD3<Float>(0, y, L - 0.078),
             size: SIMD3<Float>(hw * 1.58, 0.150, 0.100), roundness: 0.52,
             color: car.paint, params: car.paintParams
         )
         for side in [Float(-1.0), Float(1.0)] {
             addRoundedBox(
-                center: SIMD3<Float>(side * hw * 0.82, y, L - 0.090),
+                center: SIMD3<Float>(side * hw * 0.82, y, L - 0.105),
                 size: SIMD3<Float>(0.16, 0.150, 0.150), roundness: 0.58,
                 color: car.paint, params: car.paintParams
             )
             addRoundedBox(
-                center: SIMD3<Float>(side * hw * 0.66, y + 0.008, L - 0.022),
+                center: SIMD3<Float>(side * hw * 0.66, y + 0.008, L - 0.035),
                 size: SIMD3<Float>(0.18, 0.060, 0.014), roundness: 0.45,
                 color: car.dark, params: car.darkParams
             )
         }
         addRoundedBox(
-            center: SIMD3<Float>(0, bottom + 0.022, L - 0.050),
+            center: SIMD3<Float>(0, bottom + 0.022, L - 0.063),
             size: SIMD3<Float>(hw * 1.45, 0.050, 0.070), roundness: 0.50,
             color: car.dark, params: car.darkParams
         )
         addRoundedBox(
-            center: SIMD3<Float>(0, y, L - 0.010),
+            center: SIMD3<Float>(0, y, L - 0.019),
             size: SIMD3<Float>(0.38, 0.135, 0.014), roundness: 0.35,
             color: car.dark, params: car.darkParams
         )
         addRoundedBox(
-            center: SIMD3<Float>(0, y, L - 0.008),
+            center: SIMD3<Float>(0, y, L - 0.015),
             size: SIMD3<Float>(0.31, 0.100, 0.008), roundness: 0.28,
             color: car.cream, params: SIMD4<Float>(0.05, 0.52, 0.0, 0.0)
         )
@@ -568,52 +568,52 @@ extension MeshBuilder {
         let bottom = car.bottom
         let y = bottom + 0.080
         addRoundedBox(
-            center: SIMD3<Float>(0, y, -(L - 0.062)),
+            center: SIMD3<Float>(0, y, -(L - 0.068)),
             size: SIMD3<Float>(hw * 1.58, 0.150, 0.100), roundness: 0.52,
             color: car.paint, params: car.paintParams
         )
         for side in [Float(-1.0), Float(1.0)] {
             addRoundedBox(
-                center: SIMD3<Float>(side * hw * 0.82, y, -(L - 0.083)),
+                center: SIMD3<Float>(side * hw * 0.82, y, -(L - 0.090)),
                 size: SIMD3<Float>(0.16, 0.150, 0.140), roundness: 0.58,
                 color: car.paint, params: car.paintParams
             )
             addRoundedBox(
-                center: SIMD3<Float>(side * hw * 0.48, bottom + 0.040, -(L - 0.024)),
+                center: SIMD3<Float>(side * hw * 0.48, bottom + 0.040, -(L - 0.028)),
                 size: SIMD3<Float>(0.18, 0.095, 0.020), roundness: 0.35,
                 color: car.dark, params: car.darkParams
             )
         }
         addRoundedBox(
-            center: SIMD3<Float>(0, bottom + 0.018, -(L - 0.049)),
+            center: SIMD3<Float>(0, bottom + 0.018, -(L - 0.058)),
             size: SIMD3<Float>(hw * 1.42, 0.056, 0.078), roundness: 0.45,
             color: car.dark, params: car.darkParams
         )
         for i in -2...2 {
             addRoundedBox(
-                center: SIMD3<Float>(Float(i) * hw * 0.22, bottom + 0.004, -(L - 0.020)),
+                center: SIMD3<Float>(Float(i) * hw * 0.22, bottom + 0.004, -(L - 0.026)),
                 size: SIMD3<Float>(0.028, 0.034, 0.014), roundness: 0.40,
                 color: car.dark, params: car.darkParams
             )
         }
         // M32 recessed plate pocket with dark backing, frame and cream plate.
         addRoundedBox(
-            center: SIMD3<Float>(0, bottom + 0.155, -(L - 0.021)),
+            center: SIMD3<Float>(0, bottom + 0.155, -(L - 0.026)),
             size: SIMD3<Float>(0.48, 0.170, 0.012), roundness: 0.30,
             color: car.dark, params: car.darkParams
         )
         addRoundedBox(
-            center: SIMD3<Float>(0, bottom + 0.155, -(L - 0.019)),
+            center: SIMD3<Float>(0, bottom + 0.155, -(L - 0.024)),
             size: SIMD3<Float>(0.402, 0.120, 0.010), roundness: 0.25,
             color: car.paintDark, params: car.paintDarkParams
         )
         addRoundedBox(
-            center: SIMD3<Float>(0, bottom + 0.155, -(L - 0.015)),
+            center: SIMD3<Float>(0, bottom + 0.155, -(L - 0.020)),
             size: SIMD3<Float>(0.310, 0.098, 0.008), roundness: 0.24,
             color: car.cream, params: SIMD4<Float>(0.05, 0.52, 0.0, 0.0)
         )
         addRoundedBox(
-            center: SIMD3<Float>(0, bottom + 0.244, -(L - 0.027)),
+            center: SIMD3<Float>(0, bottom + 0.244, -(L - 0.034)),
             size: SIMD3<Float>(0.26, 0.014, 0.026), roundness: 0.50,
             color: car.dark, params: car.darkParams
         )
@@ -621,12 +621,12 @@ extension MeshBuilder {
         for side in [Float(-1.0), Float(1.0)] {
             let ex = side * hw * 0.48
             addZLoft([
-                ZLoftSection(z: -(L - 0.012), cx: ex, cy: bottom + 0.042, rx: 0.046, ry: 0.046, exponent: 1.0),
-                ZLoftSection(z: -(L - 0.088), cx: ex, cy: bottom + 0.042, rx: 0.050, ry: 0.050, exponent: 1.0)
+                ZLoftSection(z: -(L - 0.022), cx: ex, cy: bottom + 0.042, rx: 0.046, ry: 0.046, exponent: 1.0),
+                ZLoftSection(z: -(L - 0.098), cx: ex, cy: bottom + 0.042, rx: 0.050, ry: 0.050, exponent: 1.0)
             ], ringCount: 16, color: car.chrome, params: car.chromeParams)
             addZLoft([
-                ZLoftSection(z: -(L - 0.011), cx: ex, cy: bottom + 0.042, rx: 0.032, ry: 0.032, exponent: 1.0),
-                ZLoftSection(z: -(L - 0.038), cx: ex, cy: bottom + 0.042, rx: 0.032, ry: 0.032, exponent: 1.0)
+                ZLoftSection(z: -(L - 0.021), cx: ex, cy: bottom + 0.042, rx: 0.032, ry: 0.032, exponent: 1.0),
+                ZLoftSection(z: -(L - 0.048), cx: ex, cy: bottom + 0.042, rx: 0.032, ry: 0.032, exponent: 1.0)
             ], ringCount: 14, color: SIMD3<Float>(0.012, 0.012, 0.014), params: car.darkParams)
         }
     }
