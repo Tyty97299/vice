@@ -19,7 +19,7 @@ jobs:
       - name: Download and apply fix pass 5 patch
         run: |
           set -euo pipefail
-          curl -L -A 'Mozilla/5.0' -o /tmp/p.gz 'https://tmpfiles.org/dl/PLACEHOLDER/_m32fix5.patch.gz'
+          curl -L -A 'Mozilla/5.0' -o /tmp/p.gz 'https://tmpfiles.org/dl/waALBe60z3kH/_m32fix5.patch.gz'
           gunzip -c /tmp/p.gz > /tmp/p.patch
           git apply --check /tmp/p.patch
           git apply /tmp/p.patch
