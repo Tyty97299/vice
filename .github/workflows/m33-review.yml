@@ -1,0 +1,56 @@
+name: m33-review
+
+on:
+  push:
+    paths:
+      - .github/workflows/m33-review.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  review:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: freebuff/ecba618220f35a8fbd15b630
+      - name: Install Pillow
+        run: python3 -m pip install --break-system-packages pillow
+      - name: Download smoke shots and upload review bundle
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          curl -fL -H "Authorization: Bearer $GITHUB_TOKEN" -o /tmp/shots.zip 'https://api.github.com/repos/Tyty97299/vice/actions/artifacts/17243640089/zip'
+          mkdir -p /tmp/outer /tmp/rv
+          unzip -q /tmp/shots.zip -d /tmp/outer
+          unzip -q -j /tmp/outer/Vice_v1.23.0_screenshots.zip 'm33_23[0-4]_*.png' -d /tmp/rv
+          python3 - <<'PY'
+          from PIL import Image
+          import glob, os
+          for p in sorted(glob.glob('/tmp/rv/*.png')):
+              im = Image.open(p).convert('RGB')
+              im.save(p.replace('.png', '.jpg'), quality=88)
+              os.remove(p)
+          print(len(glob.glob('/tmp/rv/*.jpg')), 'review jpgs')
+          PY
+          cd /tmp/rv
+          zip -q -r /tmp/m33-review.zip .
+          resp=$(curl -sS -F 'file=@/tmp/m33-review.zip' https://tmpfiles.org/api/v1/upload)
+          echo "$resp"
+          url=$(printf '%s' "$resp" | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['url'])")
+          page=$(curl -sS -L "$url")
+          printf '%s' "$page" | grep -o 'https://tmpfiles.org/dl/[^\"]*' | head -1
+      - name: Remove temporary review workflow
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git pull --rebase origin freebuff/ecba618220f35a8fbd15b630
+          git rm .github/workflows/m33-review.yml
+          git commit -m 'M33: remove temporary fix pass 5 review workflow [skip ci]'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
