@@ -597,6 +597,10 @@ final class M33SwitchControl: UIControl {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    override var intrinsicContentSize: CGSize {
+        CGSize(width: 68, height: 26)
+    }
+
     private func applyState() {
         let onColor = UIColor(red: 0.22, green: 0.88, blue: 0.96, alpha: 1)
         let offColor = UIColor(red: 0.12, green: 0.14, blue: 0.20, alpha: 0.98)

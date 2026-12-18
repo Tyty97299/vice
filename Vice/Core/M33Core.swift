@@ -346,7 +346,7 @@ enum M33HUDLayout {
             } else {
                 gapCenter = (joystick.maxX + gridMinX) * 0.5
             }
-            use = r(gapCenter - fitW * 0.5, joystick.y - gap - useH, fitW, useH)
+            use = r(gapCenter - fitW * 0.5, health.y - gap - useH, fitW, useH)
         } else {
             use = r(0, 0, 0, 0)
         }
@@ -637,7 +637,8 @@ enum M33CrowdRules {
         return d >= minPairCenterDistance && isSingleOrPair(memberCount: 2, isBusStop: false)
             && isSingleOrPair(memberCount: 1, isBusStop: false)
             && isSingleOrPair(memberCount: 3, isBusStop: true)
-            && formation(memberCount: 1, slot: 0, role: .stroller, isBusStop: false) == (0.0, 0.0)
+            && abs(formation(memberCount: 1, slot: 0, role: .stroller, isBusStop: false).side) < 0.0001
+            && abs(formation(memberCount: 1, slot: 0, role: .stroller, isBusStop: false).back) < 0.0001
     }
 }
 

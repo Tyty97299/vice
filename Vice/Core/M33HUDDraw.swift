@@ -377,7 +377,8 @@ enum M33HUDDraw {
         let fill = on ? cyan : CGColor(red: 0.12, green: 0.14, blue: 0.20, alpha: 0.98)
         fillRound(ctx, sw, radius: 13, color: fill, stroke: on ? cyan : CGColor(red: 1, green: 1, blue: 1, alpha: 0.28))
         let stateText = on ? "ON" : "OFF"
-        drawText(ctx, stateText, x: sw.minX + 9, y: sw.minY + 7, size: 8.6, color: on ? ink : white)
+        let stateX = on ? sw.minX + 9 : sw.minX + 25
+        drawText(ctx, stateText, x: stateX, y: sw.minY + 7, size: 8.6, color: on ? ink : white)
         let knobR: CGFloat = 10
         let knobX = on ? sw.maxX - knobR - 3 : sw.minX + 3
         ctx.setFillColor(white)
