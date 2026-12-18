@@ -404,15 +404,15 @@ extension MeshBuilder {
         // reading as a dark oval blob.
         // M30: small localized impact dent
         // M30 history marker: radii: SIMD3<Float>(0.34, 0.24, 0.34)
-        let metal = SIMD3<Float>(0.24, 0.255, 0.285)
-        let metalParams = SIMD4<Float>(0.62, 0.40, 0.0, 0.0)
-        let ridgeColor = SIMD3<Float>(0.40, 0.42, 0.45)
-        let ridgeParams = SIMD4<Float>(0.72, 0.32, 0.0, 0.0)
-        let valleyColor = SIMD3<Float>(0.085, 0.092, 0.110)
-        let valleyParams = SIMD4<Float>(0.42, 0.56, 0.0, 0.0)
+        let metal = SIMD3<Float>(0.20, 0.215, 0.245)
+        let metalParams = SIMD4<Float>(0.55, 0.48, 0.0, 0.0)
+        let ridgeColor = SIMD3<Float>(0.32, 0.34, 0.37)
+        let ridgeParams = SIMD4<Float>(0.60, 0.42, 0.0, 0.0)
+        let valleyColor = SIMD3<Float>(0.060, 0.066, 0.082)
+        let valleyParams = SIMD4<Float>(0.32, 0.60, 0.0, 0.0)
         let center = addLoftVertex(
-            SIMD3<Float>(0.03, 0.038, -0.01), normal: SIMD3<Float>(0.0, 1.0, 0.0),
-            color: ridgeColor, params: ridgeParams
+            SIMD3<Float>(0.02, -0.012, -0.01), normal: SIMD3<Float>(0.0, 1.0, 0.0),
+            color: valleyColor, params: valleyParams
         )
         let count = 10
         var ringX: [Float] = []
@@ -421,14 +421,14 @@ extension MeshBuilder {
         for i in 0..<count {
             let angle = -Float(i) * (2.0 * Float.pi / Float(count)) + 0.20
             let isRidge = i % 2 == 0
-            let radius: Float = isRidge ? (0.39 + Float(i % 4) * 0.012) : (0.31 + Float(i % 3) * 0.014)
+            let radius: Float = isRidge ? (0.29 + Float(i % 4) * 0.010) : (0.235 + Float(i % 3) * 0.010)
             let x = cosf(angle) * radius
             let z = sinf(angle) * radius
-            let y: Float = isRidge ? 0.030 + Float(i % 3) * 0.008 : -0.010
+            let y: Float = isRidge ? 0.020 + Float(i % 3) * 0.005 : -0.006
             let color = isRidge ? ridgeColor : valleyColor
             let params = isRidge ? ridgeParams : valleyParams
-            let nx = -x * (isRidge ? 0.35 : 0.55)
-            let nz = -z * (isRidge ? 0.35 : 0.55)
+            let nx = -x * (isRidge ? 0.45 : 0.70)
+            let nz = -z * (isRidge ? 0.45 : 0.70)
             ringX.append(x)
             ringZ.append(z)
             ringIdx.append(addLoftVertex(
@@ -447,7 +447,7 @@ extension MeshBuilder {
             let z = ringZ[i] * 1.20
             let n = simd_normalize(SIMD3<Float>(x * 0.5, 0.8, z * 0.5))
             outerIdx.append(addLoftVertex(
-                SIMD3<Float>(x, -0.006, z), normal: n, color: valleyColor, params: valleyParams
+                SIMD3<Float>(x, -0.002, z), normal: n, color: valleyColor, params: valleyParams
             ))
         }
         for i in 0..<count {
@@ -460,24 +460,24 @@ extension MeshBuilder {
             addTriangle(a, c, d)
         }
         // Sharp fold creases radiating from the impact centre.
-        let creaseColor = SIMD3<Float>(0.045, 0.050, 0.060)
-        let creaseParams = SIMD4<Float>(0.30, 0.50, 0.0, 0.0)
-        addBeam(SIMD3<Float>(0.03, 0.044, -0.01), SIMD3<Float>(0.33, 0.040, 0.16), width: 0.016, thickness: 0.020, color: creaseColor, params: creaseParams)
-        addBeam(SIMD3<Float>(0.03, 0.044, -0.01), SIMD3<Float>(-0.27, 0.036, 0.20), width: 0.016, thickness: 0.020, color: creaseColor, params: creaseParams)
-        addBeam(SIMD3<Float>(0.03, 0.044, -0.01), SIMD3<Float>(-0.14, 0.038, -0.32), width: 0.016, thickness: 0.020, color: creaseColor, params: creaseParams)
-        addBeam(SIMD3<Float>(0.03, 0.041, -0.01), SIMD3<Float>(0.25, 0.032, -0.29), width: 0.012, thickness: 0.016, color: ridgeColor, params: ridgeParams)
+        let creaseColor = SIMD3<Float>(0.035, 0.039, 0.048)
+        let creaseParams = SIMD4<Float>(0.28, 0.54, 0.0, 0.0)
+        addBeam(SIMD3<Float>(0.02, 0.000, -0.01), SIMD3<Float>(0.235, 0.016, 0.115), width: 0.014, thickness: 0.018, color: creaseColor, params: creaseParams)
+        addBeam(SIMD3<Float>(0.02, 0.000, -0.01), SIMD3<Float>(-0.195, 0.014, 0.140), width: 0.014, thickness: 0.018, color: creaseColor, params: creaseParams)
+        addBeam(SIMD3<Float>(0.02, 0.000, -0.01), SIMD3<Float>(-0.100, 0.015, -0.230), width: 0.014, thickness: 0.018, color: creaseColor, params: creaseParams)
+        addBeam(SIMD3<Float>(0.02, 0.002, -0.01), SIMD3<Float>(0.180, 0.012, -0.205), width: 0.011, thickness: 0.015, color: ridgeColor, params: ridgeParams)
         // Bare primer scratches catching the light across the dent.
-        let scratch = SIMD3<Float>(0.58, 0.60, 0.63)
-        let scratchParams = SIMD4<Float>(0.18, 0.34, 0.0, 0.0)
+        let scratch = SIMD3<Float>(0.50, 0.52, 0.55)
+        let scratchParams = SIMD4<Float>(0.14, 0.40, 0.0, 0.0)
         let scratches: [(SIMD3<Float>, SIMD3<Float>)] = [
-            (SIMD3<Float>(-0.30, 0.046, 0.05), SIMD3<Float>(0.26, 0.046, -0.07)),
-            (SIMD3<Float>(-0.09, 0.050, 0.17), SIMD3<Float>(0.20, 0.050, 0.08)),
-            (SIMD3<Float>(0.04, 0.046, -0.18), SIMD3<Float>(0.29, 0.046, -0.10)),
-            (SIMD3<Float>(-0.25, 0.044, -0.11), SIMD3<Float>(-0.03, 0.044, -0.19)),
-            (SIMD3<Float>(0.10, 0.047, 0.21), SIMD3<Float>(0.24, 0.047, 0.13))
+            (SIMD3<Float>(-0.21, 0.022, 0.04), SIMD3<Float>(0.18, 0.022, -0.05)),
+            (SIMD3<Float>(-0.06, 0.024, 0.12), SIMD3<Float>(0.14, 0.024, 0.06)),
+            (SIMD3<Float>(0.03, 0.022, -0.13), SIMD3<Float>(0.21, 0.022, -0.07)),
+            (SIMD3<Float>(-0.18, 0.020, -0.08), SIMD3<Float>(-0.02, 0.020, -0.14)),
+            (SIMD3<Float>(0.07, 0.022, 0.15), SIMD3<Float>(0.17, 0.022, 0.09))
         ]
         for line in scratches {
-            addBeam(line.0, line.1, width: 0.010, thickness: 0.010, color: scratch, params: scratchParams)
+            addBeam(line.0, line.1, width: 0.008, thickness: 0.008, color: scratch, params: scratchParams)
         }
     }
 

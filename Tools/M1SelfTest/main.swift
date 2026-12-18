@@ -8075,7 +8075,7 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
         }
     }
     let missingFiles = swiftFiles.filter { !m19Map.contains($0) }.sorted()
-    check(swiftFiles.count == 82 && missingFiles.isEmpty,
+    check(swiftFiles.count == 83 && missingFiles.isEmpty,
           "M24 engine map lists all 83 Swift files (missing: \(missingFiles.prefix(4).joined(separator: ", ")))")
     if let m19Shader = try? String(contentsOfFile: m19Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
         var shaderFunctions: [String] = []
@@ -12607,7 +12607,7 @@ check(M31VehicleCraft.wheelFitsArch(def: m31SedanDef, kind: .sedan)
 // Wheel prototype bounds: deep alloy rim stays inside the old track envelope.
 let m31WheelMesh = prototypes[CityProto.carWheel]
 let m31WheelMaxX = m31WheelMesh.vertices.map { abs($0.position.x) }.max() ?? 0.0
-let m31WheelMaxR = m31WheelMesh.vertices.map { sqrt($0.position.x * $0.position.x + $0.position.y * $0.position.y) }.max() ?? 0.0
+let m31WheelMaxR = m31WheelMesh.vertices.map { sqrt($0.position.y * $0.position.y + $0.position.z * $0.position.z) }.max() ?? 0.0
 check(m31WheelMesh.vertices.count > 700 && m31WheelMaxX > 0.50 && m31WheelMaxX <= 0.52
       && m31WheelMaxR > 0.98 && m31WheelMaxR <= 1.001 && CityProto.prototypeCount == 315,
       "M31 wheel prototype keeps its track envelope, reaches the arch radius and adds no prototypes")

@@ -428,18 +428,22 @@ extension MeshBuilder {
         // M29 history marker: M29: ten-spoke alloy, M29: red brake caliper
         let tyre = SIMD3<Float>(0.022, 0.025, 0.030)
         let tyreParams = SIMD4<Float>(0.02, 0.86, 0.0, 0.0)
-        let rubberRib = SIMD3<Float>(0.032, 0.034, 0.040)
+        let rubberRib = SIMD3<Float>(0.030, 0.032, 0.038)
         let rubberRibParams = SIMD4<Float>(0.02, 0.90, 0.0, 0.0)
-        let treadColor = SIMD3<Float>(0.013, 0.015, 0.019)
+        let treadColor = SIMD3<Float>(0.011, 0.013, 0.017)
         let treadParams = SIMD4<Float>(0.02, 0.94, 0.0, 0.0)
-        let alloy = SIMD3<Float>(0.40, 0.42, 0.45)
-        let alloyParams = SIMD4<Float>(0.74, 0.36, 0.0, 0.0)
-        let machined = SIMD3<Float>(0.50, 0.52, 0.55)
-        let machinedParams = SIMD4<Float>(0.80, 0.28, 0.0, 0.0)
-        let gunmetal = SIMD3<Float>(0.050, 0.054, 0.063)
-        let gunmetalParams = SIMD4<Float>(0.55, 0.46, 0.0, 0.0)
-        let discColor = SIMD3<Float>(0.24, 0.25, 0.27)
-        let discParams = SIMD4<Float>(0.70, 0.46, 0.0, 0.0)
+        let alloy = SIMD3<Float>(0.30, 0.32, 0.35)
+        let alloyParams = SIMD4<Float>(0.52, 0.44, 0.0, 0.0)
+        let machined = SIMD3<Float>(0.52, 0.54, 0.57)
+        let machinedParams = SIMD4<Float>(0.68, 0.32, 0.0, 0.0)
+        // Matte near-black barrel and dark pockets so the bright spokes and
+        // lip read as separate parts against the dish.
+        let gunmetal = SIMD3<Float>(0.016, 0.018, 0.023)
+        let gunmetalParams = SIMD4<Float>(0.05, 0.88, 0.0, 0.0)
+        let hubMetal = SIMD3<Float>(0.085, 0.095, 0.115)
+        let hubMetalParams = SIMD4<Float>(0.45, 0.50, 0.0, 0.0)
+        let discColor = SIMD3<Float>(0.30, 0.31, 0.33)
+        let discParams = SIMD4<Float>(0.58, 0.42, 0.0, 0.0)
 
         // Tyre carcass: bead, bulging sidewall, rounded shoulder, flat crown.
         addXLoft([
@@ -473,107 +477,104 @@ extension MeshBuilder {
             ], ringCount: 28, color: treadColor, params: treadParams)
         }
         // Tread blocks across the crown and shoulder lugs.
-        for k in 0..<28 {
-            let angle = Float(k) * (2.0 * Float.pi / 28.0)
+        for k in 0..<32 {
+            let angle = Float(k) * (2.0 * Float.pi / 32.0)
             let radial = SIMD3<Float>(0.0, cosf(angle), sinf(angle))
             let tangent = SIMD3<Float>(0.0, -sinf(angle), cosf(angle))
-            let center = radial * 0.966
+            let center = radial * 0.949
             addOrientedBox(
                 center: center, axisX: SIMD3<Float>(1, 0, 0), axisY: radial, axisZ: tangent,
-                halfX: 0.300, halfY: 0.018, halfZ: 0.052, color: treadColor, params: treadParams
+                halfX: 0.300, halfY: 0.034, halfZ: 0.064, color: treadColor, params: treadParams
             )
             for side in [Float(-1.0), Float(1.0)] {
                 addOrientedBox(
                     center: center + SIMD3<Float>(side * 0.390, 0.0, 0.0),
                     axisX: SIMD3<Float>(1, 0, 0), axisY: radial, axisZ: tangent,
-                    halfX: 0.055, halfY: 0.016, halfZ: 0.044, color: treadColor, params: treadParams
+                    halfX: 0.052, halfY: 0.016, halfZ: 0.040, color: treadColor, params: treadParams
                 )
             }
         }
         // Dark inner barrel gives depth behind the spokes and brake disc.
         addXLoft([
             XLoftSection(x: -0.430, cy: 0, cz: 0, ry: 0.620, rz: 0.620, exponent: 0.96),
-            XLoftSection(x: -0.300, cy: 0, cz: 0, ry: 0.592, rz: 0.592, exponent: 0.96),
-            XLoftSection(x: 0.300, cy: 0, cz: 0, ry: 0.592, rz: 0.592, exponent: 0.96),
+            XLoftSection(x: -0.300, cy: 0, cz: 0, ry: 0.600, rz: 0.600, exponent: 0.96),
+            XLoftSection(x: 0.300, cy: 0, cz: 0, ry: 0.600, rz: 0.600, exponent: 0.96),
             XLoftSection(x: 0.430, cy: 0, cz: 0, ry: 0.620, rz: 0.620, exponent: 0.96)
         ], ringCount: 28, color: gunmetal, params: gunmetalParams)
-        // Machined rim lip ring on both faces.
+        // Machined rim lip ring on both faces, proud of the spoke tips so
+        // the dish steps inward from the outer flange.
         for side in [Float(-1.0), Float(1.0)] {
-            let a = side * 0.470
+            let a = side * 0.468
             let b = side * 0.510
             let lo = min(a, b)
             let hi = max(a, b)
             addXLoft([
-                XLoftSection(x: lo, cy: 0, cz: 0, ry: 0.665, rz: 0.665, exponent: 0.98),
-                XLoftSection(x: hi, cy: 0, cz: 0, ry: 0.612, rz: 0.612, exponent: 0.98)
+                XLoftSection(x: lo, cy: 0, cz: 0, ry: 0.672, rz: 0.672, exponent: 0.98),
+                XLoftSection(x: hi, cy: 0, cz: 0, ry: 0.604, rz: 0.604, exponent: 0.98)
             ], ringCount: 28, color: machined, params: machinedParams)
         }
-        // Seven twin-spoke pairs: 14 recessed spokes stepping out to the lip.
+        // Fourteen satin spokes: inner roots sit deep in the dish, tips step
+        // out toward the lip, with open windows onto the brake disc.
         for side in [Float(-1.0), Float(1.0)] {
             for k in 0..<14 {
                 let angle = Float(k) * (2.0 * Float.pi / 14.0) + 0.11
                 let radial = SIMD3<Float>(0.0, cosf(angle), sinf(angle))
                 let tangent = SIMD3<Float>(0.0, -sinf(angle), cosf(angle))
-                let innerCenter = SIMD3<Float>(side * 0.458, 0.0, 0.0) + radial * 0.235
+                let innerCenter = SIMD3<Float>(side * 0.455, 0.0, 0.0) + radial * 0.240
                 addOrientedBox(
                     center: innerCenter, axisX: SIMD3<Float>(1, 0, 0), axisY: radial, axisZ: tangent,
-                    halfX: 0.024, halfY: 0.135, halfZ: 0.031, color: alloy, params: alloyParams
+                    halfX: 0.016, halfY: 0.165, halfZ: 0.024, color: alloy, params: alloyParams
                 )
-                let outerCenter = SIMD3<Float>(side * 0.482, 0.0, 0.0) + radial * 0.445
+                let outerCenter = SIMD3<Float>(side * 0.480, 0.0, 0.0) + radial * 0.445
                 addOrientedBox(
                     center: outerCenter, axisX: SIMD3<Float>(1, 0, 0), axisY: radial, axisZ: tangent,
-                    halfX: 0.018, halfY: 0.152, halfZ: 0.025, color: machined, params: machinedParams
-                )
-                // Dark pocket wall between twin spokes.
-                let pocketCenter = SIMD3<Float>(side * 0.438, 0.0, 0.0) + radial * 0.360
-                addOrientedBox(
-                    center: pocketCenter, axisX: SIMD3<Float>(1, 0, 0), axisY: radial, axisZ: tangent,
-                    halfX: 0.012, halfY: 0.105, halfZ: 0.040, color: gunmetal, params: gunmetalParams
+                    halfX: 0.013, halfY: 0.155, halfZ: 0.022, color: machined, params: machinedParams
                 )
             }
-            // Brake disc, hub hat and red caliper behind the spokes.
-            let da = side * 0.380
-            let db = side * 0.428
+            // Brake disc sits in front of the dark barrel cap so its face is
+            // visible between the spokes, with the red caliper behind them.
+            let da = side * 0.432
+            let db = side * 0.446
             let dlo = min(da, db)
             let dhi = max(da, db)
             addXLoft([
-                XLoftSection(x: dlo, cy: 0, cz: 0, ry: 0.455, rz: 0.455, exponent: 1.0),
-                XLoftSection(x: dhi, cy: 0, cz: 0, ry: 0.455, rz: 0.455, exponent: 1.0)
+                XLoftSection(x: dlo, cy: 0, cz: 0, ry: 0.450, rz: 0.450, exponent: 1.0),
+                XLoftSection(x: dhi, cy: 0, cz: 0, ry: 0.450, rz: 0.450, exponent: 1.0)
             ], ringCount: 24, color: discColor, params: discParams)
-            let ha = side * 0.425
-            let hb = side * 0.462
-            addXLoft([
-                XLoftSection(x: min(ha, hb), cy: 0, cz: 0, ry: 0.180, rz: 0.180, exponent: 1.0),
-                XLoftSection(x: max(ha, hb), cy: 0, cz: 0, ry: 0.160, rz: 0.160, exponent: 1.0)
-            ], ringCount: 18, color: gunmetal, params: gunmetalParams)
             let caliperAngle: Float = -0.85
             let calRadial = SIMD3<Float>(0.0, cosf(caliperAngle), sinf(caliperAngle))
             let calTangent = SIMD3<Float>(0.0, -sinf(caliperAngle), cosf(caliperAngle))
-            let caliperCenter = SIMD3<Float>(side * 0.430, 0.0, 0.0) + calRadial * 0.365
+            let caliperCenter = SIMD3<Float>(side * 0.449, 0.0, 0.0) + calRadial * 0.355
             addOrientedBox(
                 center: caliperCenter, axisX: SIMD3<Float>(1, 0, 0), axisY: calRadial, axisZ: calTangent,
-                halfX: 0.036, halfY: 0.086, halfZ: 0.060, color: SIMD3<Float>(0.62, 0.055, 0.035),
-                params: SIMD4<Float>(0.40, 0.36, 0.0, 0.0)
+                halfX: 0.017, halfY: 0.082, halfZ: 0.062, color: SIMD3<Float>(0.70, 0.045, 0.030),
+                params: SIMD4<Float>(0.25, 0.44, 0.0, 0.0)
             )
-            // Hub face, centre cap and five lug nuts.
-            let ca = side * 0.445
-            let cb = side * 0.488
+            // Hub hat, hub face, centre cap and five lug nuts.
+            let ha = side * 0.448
+            let hb = side * 0.482
+            addXLoft([
+                XLoftSection(x: min(ha, hb), cy: 0, cz: 0, ry: 0.180, rz: 0.180, exponent: 1.0),
+                XLoftSection(x: max(ha, hb), cy: 0, cz: 0, ry: 0.160, rz: 0.160, exponent: 1.0)
+            ], ringCount: 18, color: hubMetal, params: hubMetalParams)
+            let ca = side * 0.482
+            let cb = side * 0.500
             addXLoft([
                 XLoftSection(x: min(ca, cb), cy: 0, cz: 0, ry: 0.150, rz: 0.150, exponent: 1.0),
                 XLoftSection(x: max(ca, cb), cy: 0, cz: 0, ry: 0.132, rz: 0.132, exponent: 1.0)
             ], ringCount: 20, color: alloy, params: alloyParams)
-            let na = side * 0.480
-            let nb = side * 0.507
+            let na = side * 0.492
+            let nb = side * 0.509
             addXLoft([
-                XLoftSection(x: min(na, nb), cy: 0, cz: 0, ry: 0.080, rz: 0.080, exponent: 1.0),
-                XLoftSection(x: max(na, nb), cy: 0, cz: 0, ry: 0.068, rz: 0.068, exponent: 1.0)
+                XLoftSection(x: min(na, nb), cy: 0, cz: 0, ry: 0.072, rz: 0.072, exponent: 1.0),
+                XLoftSection(x: max(na, nb), cy: 0, cz: 0, ry: 0.060, rz: 0.060, exponent: 1.0)
             ], ringCount: 18, color: machined, params: machinedParams)
             for k in 0..<5 {
                 let angle = Float(k) * (2.0 * Float.pi / 5.0) + 0.30
                 addEllipsoid(
-                    center: SIMD3<Float>(side * 0.494, cosf(angle) * 0.192, sinf(angle) * 0.192),
-                    radii: SIMD3<Float>(0.012, 0.026, 0.026), rings: 5, sectors: 8,
-                    color: gunmetal, params: gunmetalParams
+                    center: SIMD3<Float>(side * 0.492, cosf(angle) * 0.190, sinf(angle) * 0.190),
+                    radii: SIMD3<Float>(0.014, 0.030, 0.030), rings: 5, sectors: 8,
+                    color: machined, params: machinedParams
                 )
             }
         }
@@ -961,55 +962,54 @@ extension MeshBuilder {
         }
 
         // M31 flush lamp clusters: dark bezel, smooth lens, projectors and a
-        // slim daytime strip. Headlights and taillights sit inside +0.008 m.
+        // slim daytime strip. Headlights and taillights sit inside +0.009 m.
         for side in [Float(-1.0), Float(1.0)] {
             let lampX = side * hw * 0.70
             // M26: flush clear lens over a dark housing.
+            // M24 history marker: color: SIMD3<Float>(0.72, 0.78, 0.86), params: SIMD4<Float>(0.06, 0.08, 0.95, 8.0)
             addRoundedBox(
                 center: SIMD3<Float>(lampX, def.headlightY, L - 0.026),
-                size: SIMD3<Float>(0.34, 0.140, 0.044), roundness: 0.42,
+                size: SIMD3<Float>(0.34, 0.140, 0.044), roundness: 0.34,
                 color: dark, params: darkParams
             )
             addRoundedBox(
                 center: SIMD3<Float>(lampX, def.headlightY, L - 0.010),
-                size: SIMD3<Float>(0.29, 0.098, 0.020), roundness: 0.50,
-                color: SIMD3<Float>(0.26, 0.32, 0.40), params: SIMD4<Float>(0.20, 0.08, 0.16, 8.0)
+                size: SIMD3<Float>(0.29, 0.098, 0.018), roundness: 0.30,
+                color: SIMD3<Float>(0.09, 0.13, 0.19), params: SIMD4<Float>(0.20, 0.18, 0.0, 8.0)
             )
             for proj in [Float(-0.062), Float(0.062)] {
                 addEllipsoid(
-                    center: SIMD3<Float>(lampX + proj, def.headlightY + 0.008, L - 0.001),
-                    radii: SIMD3<Float>(0.038, 0.038, 0.009), rings: 6, sectors: 10,
-                    color: SIMD3<Float>(0.32, 0.38, 0.45), params: SIMD4<Float>(0.45, 0.16, 0.20, 8.0)
+                    center: SIMD3<Float>(lampX + proj, def.headlightY + 0.006, L - 0.0005),
+                    radii: SIMD3<Float>(0.040, 0.040, 0.008), rings: 6, sectors: 10,
+                    color: SIMD3<Float>(0.44, 0.50, 0.58), params: SIMD4<Float>(0.60, 0.18, 0.04, 0.0)
                 )
             }
             addRoundedBox(
-                center: SIMD3<Float>(lampX, def.headlightY - 0.037, L + 0.001),
-                size: SIMD3<Float>(0.22, 0.012, 0.010), roundness: 0.5,
-                color: SIMD3<Float>(0.40, 0.48, 0.56), params: SIMD4<Float>(0.15, 0.18, 0.22, 8.0)
+                center: SIMD3<Float>(lampX, def.headlightY - 0.038, L + 0.001),
+                size: SIMD3<Float>(0.23, 0.012, 0.008), roundness: 0.5,
+                color: SIMD3<Float>(0.56, 0.62, 0.70), params: SIMD4<Float>(0.10, 0.24, 0.06, 0.0)
             )
-            // Flat inset rear cluster on the tail face.
+            // Flat inset rear cluster on the tail face: thin dark bezel with a
+            // crisp red lens and a small reverse lamp, kept inside the tail
+            // corners so nothing reads as a pod or eyebrow.
+            // M24 history marker: color: SIMD3<Float>(0.62, 0.06, 0.04), params: SIMD4<Float>(0.10, 0.14, 1.3, 8.0)
+            let clusterX = side * hw * 0.68
             addRoundedBox(
-                center: SIMD3<Float>(lampX, def.taillightY, -(L - 0.012)),
-                size: SIMD3<Float>(0.45, 0.135, 0.034), roundness: 0.38,
+                center: SIMD3<Float>(clusterX, def.taillightY, -(L + 0.002)),
+                size: SIMD3<Float>(hw * 0.42, 0.130, 0.004), roundness: 0.18,
                 color: dark, params: darkParams
             )
             addRoundedBox(
-                center: SIMD3<Float>(lampX, def.taillightY, -(L - 0.0045)),
-                size: SIMD3<Float>(0.40, 0.092, 0.022), roundness: 0.45,
-                color: SIMD3<Float>(0.55, 0.055, 0.038), params: SIMD4<Float>(0.20, 0.12, 0.42, 8.0)
+                center: SIMD3<Float>(clusterX, def.taillightY, -(L + 0.005)),
+                size: SIMD3<Float>(hw * 0.36, 0.088, 0.004), roundness: 0.20,
+                color: SIMD3<Float>(0.52, 0.040, 0.030), params: SIMD4<Float>(0.05, 0.28, 0.20, 0.0)
             )
+            let reverseX = clusterX - side * (hw * 0.18 - 0.050)
             addRoundedBox(
-                center: SIMD3<Float>(lampX, def.taillightY + 0.010, -(L - 0.001)),
-                size: SIMD3<Float>(0.31, 0.024, 0.012), roundness: 0.5,
-                color: SIMD3<Float>(0.74, 0.10, 0.06), params: SIMD4<Float>(0.10, 0.16, 0.28, 8.0)
+                center: SIMD3<Float>(reverseX, def.taillightY, -(L + 0.007)),
+                size: SIMD3<Float>(0.078, 0.062, 0.002), roundness: 0.24,
+                color: SIMD3<Float>(0.74, 0.72, 0.64), params: SIMD4<Float>(0.05, 0.32, 0.06, 0.0)
             )
-            if kind == .suv {
-                addRoundedBox(
-                    center: SIMD3<Float>(side * (hw * 0.975 + 0.012), def.taillightY, -(L - 0.075)),
-                    size: SIMD3<Float>(0.026, 0.125, 0.24), roundness: 0.40,
-                    color: SIMD3<Float>(0.50, 0.05, 0.04), params: SIMD4<Float>(0.16, 0.16, 0.30, 8.0)
-                )
-            }
         }
         // M31: no full-width rear light bar across the deck.
         if kind == .coupe || kind == .muscle || kind == .sedan || kind == .taxi || kind == .police {
