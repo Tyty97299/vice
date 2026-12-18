@@ -1,0 +1,37 @@
+name: m33-apply
+
+on:
+  push:
+    paths:
+      - .github/workflows/m33-apply.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: freebuff/ecba618220f35a8fbd15b630
+      - name: Apply fix pass 7 patch
+        run: |
+          set -euo pipefail
+          curl -fL -A 'Mozilla/5.0' -o /tmp/p.patch.gz 'https://tmpfiles.org/dl/1797611424.96309bdcd65ac318/wDA3BELYUNHH/p7.patch.gz'
+          gzip -dc /tmp/p.patch.gz > /tmp/p.patch
+          git apply --whitespace=nowarn /tmp/p.patch
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add Vice/Renderer/CityMeshesM11.swift Vice/Renderer/Shaders.metal
+          git commit -m 'M33 fix pass 7: soft smoke material with self light and no shadow or SSAO ripples'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
+      - name: Remove temporary apply workflow
+        run: |
+          set -euo pipefail
+          git pull --rebase origin freebuff/ecba618220f35a8fbd15b630
+          git rm .github/workflows/m33-apply.yml
+          git commit -m 'M33: remove temporary fix pass 7 apply workflow [skip ci]'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
