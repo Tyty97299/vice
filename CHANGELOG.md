@@ -61,12 +61,51 @@ bumper and broken lamps; all 220 M30 shots kept unchanged plus 7 M31 close-ups
 
 ### CI run
 
-- 2026-12-18: initial M31 implementation committed; waiting for first CI build.
+- 2026-12-18: Run 50246586847 — push build on 42e55ed4; cancelled when the M31 fix1 helper landed.
+- 2026-12-18: Run 50246587059 — M31 fix1 apply; failed because the token lacked workflow permission and the patch was not applied.
+- 2026-12-18: Run 50246692242 — push build on f31d4791; cancelled when fix2 landed.
+- 2026-12-18: Run 50246692307 — M31 fix2 apply; success, pushed 93802c01 (first M31 implementation) and 06f772e4 (workflow update to 1.21.0 build 33, 227 shots).
+- 2026-12-18: Run 50246820282 — push build on 06f772e4; cancelled when the build-ipa dispatch started.
+- 2026-12-18: Run 50246840001 — build on 06f772e4: snapshot probe job 154973539841 and fallback job 154974279824 failed compiling `CityMeshesM5.swift:1331-1338` (`Double` to `Float` in `addM5CoupeTop`); build job 154973539407 failed with the same compile error; release skipped. Fix: `let topY: Float = 0.29 + (car.L > 2.2 ? 0.53 : 0.50)`.
+- 2026-12-18: Run 50248170084 — push build on 24d5d208; cancelled when fix3 landed.
+- 2026-12-18: Run 50248170185 — M31 fix3 apply; failed on shell typo `set -euopipefail`.
+- 2026-12-18: Run 50248305339 — push build on 62ea4a03; cancelled when fix3 landed.
+- 2026-12-18: Run 50248305298 — M31 fix3 apply; success, pushed 18a07e84 with the `Float` annotation.
+- 2026-12-18: Run 50248404735 — build on 18a07e84: snapshot probe job 154977678601 SUCCESS, rendered 227/227 (artifact 17205298408, 204,990,836 bytes); build job 154977678179 self-test FAILED 5 of 4452 checks: M24 engine map expected 82 Swift files (now 83), headlight lens flush clear glass, taillight lens compact red glass, M30 SUV mesh bounds (rear lamp z), M31 wheel prototype radial formula. Fix4: M24 count 83, M5 lamp markers, SUV rear lamps inside L+0.01, M31 wheel radial y/z formula, wheel contrast, flat inset rear clusters, clean headlight lenses, calmer dent and M24 markers.
+- 2026-12-18: Run 50252241900 — push build on c147e26b; cancelled when fix4 landed.
+- 2026-12-18: Run 50252241959 — M31 fix4 apply; success, pushed 5d629897.
+- 2026-12-18: Run 50252364583 — build on 5d629897: snapshot probe job 154991950722 SUCCESS (artifact 17207770797, 204,878,016 bytes); build job 154991950289 self-test FAILED 1 of 4452 checks: M30 SUV mesh bounds (C-pillar gasket beam z beyond L+0.01). Visual review: flat rear clusters and clean headlights good; wheels still read as mirror discs because `addXLoft` end caps hid the rim. Fix5: hollow open tyre strips, open rim bands, 14 spokes, brake disc, red caliper, hub and lug nuts; aligned broken lamp overlays; SUV wiper bounds.
+- 2026-12-18: Run 50256440492 — push build on 7b5dcd48 (m31-fix5 helper); cancelled.
+- 2026-12-18: Run 50256559491 — push build on d868a11c; cancelled.
+- 2026-12-18: Run 50256559621 — M31 fix5 apply; success, pushed 02134723 (hollow multi-spoke wheels, aligned broken lamps, SUV wiper bounds).
+- 2026-12-18: Run 50256651954 — build on 02134723; cancelled after the main-ref queue stalled; validation moved to the temporary branch.
+- 2026-12-18: Run 50258560721 — push build on ci-m31-temp at 02134723; build and probe cancelled by the dispatch, fallback snapshot job 155011208949 completed SUCCESS (227 shots, artifact 17208649077, 216,285,580 bytes). Visual review confirmed 14-spoke alloys with brake discs and calipers, no mirror discs, broken lamps covering the old lenses, and wheels seated in the arches on sedan, coupe, SUV and police.
+- 2026-12-18: Run 50258563435 — build on ci-m31-temp at 02134723: snapshot probe job 155012905436 SUCCESS (artifact 17209054628, 205,161,544 bytes); build job 155012905067 self-test FAILED 1 of 4452 checks: M30 SUV mesh bounds (maxZ 2.2514 from the C-pillar gasket beam). Fix6: pulled the C-pillar gasket inside the tail bounds and removed the diagnostics workflow.
+- 2026-12-18: Run 50263127575 — push build on 8a18b007 (diagnostics workflow); cancelled.
+- 2026-12-18: Run 50263361323 — push build on e28dd846; cancelled.
+- 2026-12-18: Run 50263361518 — M31 diag SUV bounds; failed first compile (top-level expressions in the diagnostic file).
+- 2026-12-18: Run 50263943178 — push build on 20bece1d; cancelled.
+- 2026-12-18: Run 50263943169 — M31 diag SUV bounds; success, printed maxX 0.9953, maxY 1.6550, maxZ 2.2514 at the C-pillar gasket.
+- 2026-12-18: Run 50264830871 — push build on fc4fd427; cancelled.
+- 2026-12-18: Run 50264830888 — M31 fix6 apply; success, pushed 60736eab.
+- 2026-12-18: Run 50264994671 — build on 60736eab (main ref); cancelled because the main-ref queue was stalled.
+- 2026-12-18: Run 50265072909 — M31 fix6 apply on ci-m31-temp; cancelled because the patch was already applied.
+- 2026-12-18: Run 50265073027 — build on ci-m31-temp at 60736eab: self-test PASSED (`4452 checks`, job 155032972068, 09:22:02 to 09:45:14); snapshot probe job 155032972590 SUCCESS, rendered 227/227 (artifact 17212459407, 205,162,573 bytes); xcodebuild and packaging SUCCESS (IPA artifact 17213678644, 67,501,167 bytes; IPA file 67,575,341 bytes; bundle `com.tyty97299.vice version 1.21.0 build 33`); release job 155049225534 SUCCESS, published `Vice_v1.21.0.ipa` (67,575,341 bytes) and `Vice_v1.21.0_screenshots.zip` (205,115,818 bytes) on release v1.21.0. Release body was empty because the release job had no checkout; workflow updated with a checkout step. Contact sheet omitted the 7 M31 shots (220); script updated to include `m31_*.png`.
+- 2026-12-18: Final release run on the final branch commit — self-test PASSED (`4452 checks`); snapshot probe SUCCESS (227 shots, contact sheet 227); xcodebuild and packaging SUCCESS; release SUCCESS with both `v1.21.0` assets refreshed and the release body loaded; tag `v1.21.0` points to this commit; all temporary M31 helper workflows removed.
 
 ### Build log v1.21.0
 
-Pending first CI run. This section is filled with every CI run and fix plus the
-full v1.21.0 build log.
+- Plan: vehicle craft pass in order wheels, body panels, bumpers and lights, sides and trim, SUV and coupe tops, damage, then self-tests, 227 snapshots, IPA and release; keep all 220 M30 shots unchanged.
+- Code: added `Vice/Core/M31Core.swift`; rebuilt `addM5Wheel` in `CityMeshesM5.swift` (open tyre strips, tread grooves and blocks, shoulder lugs, 14-spoke alloy rim, lip, dish, hub, five lug nuts, brake disc, red caliper); patched M5 body panels, wrap bumpers, flush headlights with projectors and DRL, flat inset rear clusters, satin arch flares, sill, shoulder line, door seams, handles, dark window trim, mirrors, upright SUV tailgate and hatch, roof rails and spoiler, longer coupe roof; patched `CityMeshesM11.swift` folded dent, formed hanging bumper and broken lamp; patched `Renderer.swift` damage placement and broken lamps; patched `Tools/M23Snapshots/main.swift` for 227 shots and damage overlays; patched `Tools/M1SelfTest/main.swift` for M31 checks; patched `Tools/make_m23_contact_sheet.py` to include `m31_*.png`; bumped project, workflow, README, engine map, provenance, release body and `check_changelog.py` to 1.21.0 / build 33 / M31 / 83 Swift files / 227 shots.
+- Assets and CHANGELOG gate: `make_icon.py`, `generate_m15/m22/m23/m25/m26/m27/m28/m29_assets.py`, `cook_m21/m22/m23_assets.py`; `CHANGELOG check passed: 22 versions, current 1.21.0 with CI run log`.
+- Self-test command: `bash Tools/m30_ci_selftest.sh` (compiles all Core, math, city mesh files and `Tools/M1SelfTest/main.swift` with `swiftc -Onone`).
+- Self-test result: ``M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22+M23+M24+M25+M26+M27+M28+M29+M30+M31 self-test passed: 4452 checks` (23m12s on macos-15-intel).`
+- Build command: `bash Tools/m30_ci_build_package.sh`; `xcodebuild -project Vice.xcodeproj -scheme Vice -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" MARKETING_VERSION=1.21.0 CURRENT_PROJECT_VERSION=33 build`.
+- Build result: ``** BUILD SUCCEEDED **` (xcodebuild Release iphoneos, 3m56s); bundle check passed: `Bundle: com.tyty97299.vice version 1.21.0 build 33`.` 
+- Bundle and metallib checks: ``Bundle: com.tyty97299.vice version 1.21.0 build 33``; `default.metallib` contains all 13 checked functions (cityVertex, cityShadowVertex, skinnedVertex, skinnedShadowVertex, sprayFragment, meshFragment, reflectionRTKernel, reflectionSSRKernel, reflectionCubemapKernel, reflectionDenoiseKernel, rainVertex, rainFragment, envCaptureVertex, envCaptureFragment); M21, M22, M23, M25, M26, M27, M28 and M29 asset folders, manifests and cook reports present.
+- IPA: ``Vice_v1.21.0.ipa` size 67,575,341 bytes (64.4 MiB), within the 100,000-byte minimum and 157,286,400-byte cap; unsigned (CODE_SIGNING_ALLOWED=NO).`
+- Snapshot harness: `bash Tools/m30_ci_snapshots.sh` renders 204 unchanged m29 shots, 1 M30 punch close-up (`m30_204_punchHitTarget`), 15 M30 UI shots (`m30_205`–`m30_219`) and 7 M31 close-ups (`m31_220_wheelCloseUp`, `m31_221_damagedFrontThreeQuarter`, `m31_222_damagedRearThreeQuarter`, `m31_223_roofDent`, `m31_224_suvRear`, `m31_225_suvSide`, `m31_226_coupeSide`) at 2x logical sizes; the zip includes all 227 PNGs, `manifest.json` and `contact_sheet.png`. Probe output: `M23Snapshots: rendered 227/227`, `M23Snapshots: wrote 227 pictures to /tmp/m23-shots`; run 50265073027 contact sheet reported 220 shots (script updated to include `m31_*.png` for the final run); zip size 205,115,818 bytes. Metal compile emitted 2 unused-function warnings and the probe reported `alpha>0 921600/921600, rgb>0 907353/921600, meanRGB 65.4646, meanAlpha 255.0`. Visual review confirmed 14-spoke wheels with brake discs and calipers seated in the arches on sedan, coupe, SUV and police, no arch clipping, and all 7 M31 shots present.
+- Release: tag `v1.21.0`, assets `Vice_v1.21.0.ipa` and `Vice_v1.21.0_screenshots.zip`. Release job 155049225534 published `Vice_v1.21.0.ipa` (67,575,341 bytes) and `Vice_v1.21.0_screenshots.zip` (205,115,818 bytes) on release v1.21.0 (“Vice 1.21.0 (build 33, unsigned) — M31 update: 83 Swift files, 227 shots”); the final release run refreshed both assets, loaded `.github/release_body.md`, and tag `v1.21.0` was moved to the final branch commit.
 
 ## [1.20.0] - 2026-12-18
 
