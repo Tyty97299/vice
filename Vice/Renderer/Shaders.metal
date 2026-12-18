@@ -2979,21 +2979,21 @@ fragment SceneOut m34SmokeFragment(M34SmokeOut in [[stage_in]],
         discard_fragment();
     }
     // Soft radial falloff + slow wispy noise from the billboard UV only.
-    float radial = pow(saturate(1.0 - r), 1.35);
+    float radial = pow(saturate(1.0 - r), 1.10);
     float2 noiseUV = q * 2.1 + float2(0.37, 0.61);
     float n = m34SmokeNoise(noiseUV) * 0.62 + m34SmokeNoise(noiseUV * 2.3 + 4.7) * 0.38;
     float wisp = 0.55 + 0.45 * clamp(n, 0.0, 1.0);
     // Grey-white gradient: lighter top, cooler grey underside.
     float vertical = saturate(q.y * 0.5 + 0.5);
-    float3 grey = mix(float3(0.38, 0.40, 0.44), float3(0.58, 0.59, 0.58), vertical);
+    float3 grey = mix(float3(0.42, 0.44, 0.47), float3(0.64, 0.65, 0.63), vertical);
     // Low emission only: linear values stay well under the bloom threshold so
     // day smoke reads as grey billows and night smoke never blows out white/red.
     float night = saturate(frame.cycleParams.x);
     float3 lit = grey * (0.95 + 0.06 * night);
     lit += grey * float3(0.05, 0.04, 0.03) * night * (1.0 - vertical);
-    lit = clamp(lit, float3(0.20, 0.21, 0.23), float3(0.62, 0.62, 0.60));
-    float alpha = 0.30 * radial * wisp;
-    alpha = clamp(alpha, 0.0, 0.34);
+    lit = clamp(lit, float3(0.24, 0.25, 0.27), float3(0.66, 0.66, 0.64));
+    float alpha = 0.52 * radial * wisp;
+    alpha = clamp(alpha, 0.0, 0.44);
     SceneOut out;
     out.color = float4(lit, alpha);
     out.mask = float4(0.0);

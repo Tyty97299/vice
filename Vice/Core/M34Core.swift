@@ -365,11 +365,11 @@ struct M34SmokePuffInstance: Equatable {
 
 enum M34SmokeRules {
     static let tire = M34SmokeSpec(
-        kind: .tire, color: SIMD3<Float>(0.72, 0.72, 0.71), baseSize: 0.050,
+        kind: .tire, color: SIMD3<Float>(0.72, 0.72, 0.71), baseSize: 0.056,
         life: 1.55, rise: 1.10, spread: 0.42, drift: SIMD3<Float>(0.04, 0.0, -0.10), puffs: 18, emission: 0.08, maxOpacity: 0.40
     )
     static let crash = M34SmokeSpec(
-        kind: .crash, color: SIMD3<Float>(0.66, 0.66, 0.67), baseSize: 0.060,
+        kind: .crash, color: SIMD3<Float>(0.66, 0.66, 0.67), baseSize: 0.066,
         life: 1.80, rise: 1.25, spread: 0.55, drift: SIMD3<Float>(0.06, 0.0, -0.12), puffs: 22, emission: 0.08, maxOpacity: 0.38
     )
     static let engine = M34SmokeSpec(
