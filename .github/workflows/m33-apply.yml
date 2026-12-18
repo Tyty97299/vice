@@ -17,7 +17,7 @@ jobs:
       - name: Download and apply patch
         run: |
           set -euo pipefail
-          curl -sSL -A 'Mozilla/5.0' 'https://tmpfiles.org/dl/1797621184.ed9b6dd6c24fa51d/wqAUBJJ9zWNa/m34g.patch.gz' -o /tmp/m34.patch.gz
+          curl -sSL -A 'Mozilla/5.0' 'https://tmpfiles.org/dl/1797621237.7df48f626a36a30c/wCAUBOJnR6wG/m34h.patch.gz' -o /tmp/m34.patch.gz
           gzip -dc /tmp/m34.patch.gz > /tmp/m34.patch
           git apply --whitespace=nowarn /tmp/m34.patch
           git config user.name 'github-actions[bot]'
