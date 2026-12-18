@@ -7,9 +7,11 @@ import simd
 // History markers kept for the self-test: M26SnapshotCatalog.shots, M26Version.marketing,
 // M26Version.build, M26MaterialRules.faceAtlasName(for:) in "Vice/M26Assets/source".
 // M27 history marker: M27SnapshotCatalog, M27Version.marketing, M27Version.build, Render the 172.
-// M28 offscreen snapshot harness. Renders the 174-shot M29SnapshotCatalog
-// (M27 history marker: M29SnapshotCatalog, M29Version.marketing,
-// M29Version.build, Render the 172; M26: M26SnapshotCatalog).
+// M30 offscreen snapshot harness. Renders the 204 unchanged M29 shots under
+// their m29_ ids, 1 new M30 punch-target close-up and 15 M30 UI shots at real
+// phone point sizes. (M29 history marker: M29SnapshotCatalog, M29Version.marketing,
+// M29Version.build, M29SnapshotCatalog.shots, M30SnapshotCatalog, M30HUDDraw.renderUIShot).
+// M30 history marker: M30Version.marketing, M30Version.build, M30SnapshotCatalog.shots.
 // through the same passes the iPhone app runs: cascaded shadows, M23 sky
 // environment capture, HDR scene with the real M21/M22/M23 textures, SSR or
 // cubemap reflections with denoise, SSAO + blur, bloom chain, auto exposure
@@ -1242,7 +1244,7 @@ func main() {
     var metallibPath = "/tmp/Shaders.metallib"
     var outDir = "/tmp/m23-shots"
     var probe = false
-    var limit = M29SnapshotCatalog.shotCount
+    var limit: Int? = nil
     var only: String? = nil
     var qualityOverride: GraphicsQuality? = nil
     var args = CommandLine.arguments.dropFirst()
@@ -1251,7 +1253,7 @@ func main() {
         case "--metallib": if let v = args.popFirst() { metallibPath = v }
         case "--out": if let v = args.popFirst() { outDir = v }
         case "--probe": probe = true
-        case "--limit": if let v = args.popFirst(), let n = Int(v) { limit = n }
+        case "--limit": if let v = args.popFirst(), let n = Int(v) { limit = max(1, n) }
         case "--only": if let v = args.popFirst() { only = v }
         case "--quality":
             if let v = args.popFirst(), let q = GraphicsQuality(rawValue: v) { qualityOverride = q }
@@ -1276,30 +1278,45 @@ func main() {
         try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
         let renderer = try M23SnapshotRenderer(
             device: device, library: library, root: root,
-            width: M29SnapshotCatalog.width, height: M29SnapshotCatalog.height
+            width: M30SnapshotCatalog.width3D, height: M30SnapshotCatalog.height3D
         )
-        var shots = M29SnapshotCatalog.shots
+        var shots = M30SnapshotCatalog.shots
+        var uiShots = M30SnapshotCatalog.uiShots
         if let only = only {
             shots = shots.filter { $0.id.contains(only) }
+            uiShots = uiShots.filter { $0.id.contains(only) }
         }
-        shots = Array(shots.prefix(max(1, min(limit, shots.count))))
+        if let limit = limit {
+            let total = shots.count + uiShots.count
+            if total > limit {
+                let take3D = min(shots.count, limit)
+                let remain = limit - take3D
+                shots = Array(shots.prefix(take3D))
+                uiShots = Array(uiShots.prefix(max(0, remain)))
+            }
+        }
         var manifest: [[String: Any]] = []
+        let total = shots.count + uiShots.count
+        var done = 0
         for (index, shot) in shots.enumerated() {
             let elapsed = Float(index) * 0.37
             var bytes: [UInt8]
             if shot.debugView == 8 {
                 let lowBytes = try renderer.render(shot: shot, quality: .low, debugView: 0, elapsed: elapsed)
                 let highBytes = try renderer.render(shot: shot, quality: .high, debugView: 0, elapsed: elapsed)
-                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M29SnapshotCatalog.width, height: M29SnapshotCatalog.height)
+                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M30SnapshotCatalog.width3D, height: M30SnapshotCatalog.height3D)
             } else {
                 let quality = qualityOverride ?? (shot.quality == "low" ? .low : .high)
                 bytes = try renderer.render(shot: shot, quality: quality, debugView: shot.debugView, elapsed: elapsed)
             }
-            // M29: composite the shared CoreGraphics HUD on HUD, punch and chase shots.
+            // M29 HUD composite for the 18 M29 HUD shots and legacy punch/chase
+            // close-ups; the new M30 punch shot also shows the hit HUD.
             let hudFocus: String?
             if shot.group == "m29HUD" {
                 hudFocus = shot.focus
             } else if shot.focus == "punchHit" {
+                hudFocus = "hudPunchHit"
+            } else if shot.focus == "punchHitTarget" {
                 hudFocus = "hudPunchHit"
             } else if shot.focus == "policeChaseDay" {
                 hudFocus = "hudPoliceChaseDay"
@@ -1310,7 +1327,7 @@ func main() {
             }
             if let focus = hudFocus {
                 bytes = M29HUDDraw.composite(
-                    bytes: bytes, width: M29SnapshotCatalog.width, height: M29SnapshotCatalog.height,
+                    bytes: bytes, width: M30SnapshotCatalog.width3D, height: M30SnapshotCatalog.height3D,
                     state: M29HUDState.forFocus(focus)
                 )
             }
@@ -1322,9 +1339,10 @@ func main() {
             }
             if probe {
                 print("M23Snapshots: probe stats alpha>0 \(stats.alphaNonZero)/\(stats.pixels), rgb>0 \(stats.rgbNonZero)/\(stats.pixels), meanRGB \(stats.meanRGB), meanAlpha \(stats.meanAlpha)")
+                return
             }
             let url = outURL.appendingPathComponent(shot.id + ".png")
-            try writePNG(bytes, width: M29SnapshotCatalog.width, height: M29SnapshotCatalog.height, to: url)
+            try writePNG(bytes, width: M30SnapshotCatalog.width3D, height: M30SnapshotCatalog.height3D, to: url)
             manifest.append([
                 "index": shot.index,
                 "id": shot.id,
@@ -1337,21 +1355,52 @@ func main() {
                 "rain": shot.rain,
                 "quality": shot.quality,
                 "debugView": shot.debugView,
+                "width": M30SnapshotCatalog.width3D,
+                "height": M30SnapshotCatalog.height3D,
                 "file": shot.id + ".png"
             ])
+            done += 1
+            if done % 12 == 0 || done == total {
+                print("M23Snapshots: rendered \(done)/\(total)")
+            }
+        }
+        // M30 UI shots: shared CoreGraphics UI at real phone point sizes.
+        for uiShot in uiShots {
+            let bytes = M30HUDDraw.renderUIShot(uiShot)
+            let stats = pictureStats(bytes)
+            let blankThreshold = stats.pixels / 100
+            if stats.alphaNonZero < stats.pixels / 2 || stats.rgbNonZero < blankThreshold || stats.meanRGB < 0.5 {
+                print("M23Snapshots: blank or near-black UI picture \(uiShot.id): meanRGB \(stats.meanRGB)")
+                exit(1)
+            }
             if probe {
-                print("M23Snapshots: probe rendered \(shot.id) -> \(url.path)")
+                print("M23Snapshots: probe stats alpha>0 \(stats.alphaNonZero)/\(stats.pixels), rgb>0 \(stats.rgbNonZero)/\(stats.pixels), meanRGB \(stats.meanRGB), meanAlpha \(stats.meanAlpha)")
                 return
             }
-            if (index + 1) % 12 == 0 || index + 1 == shots.count {
-                print("M23Snapshots: rendered \(index + 1)/\(shots.count)")
+            let url = outURL.appendingPathComponent(uiShot.id + ".png")
+            try writePNG(bytes, width: uiShot.pixelWidth, height: uiShot.pixelHeight, to: url)
+            manifest.append([
+                "index": uiShot.index,
+                "id": uiShot.id,
+                "group": "m30UI",
+                "district": shotDistrict(for: uiShot),
+                "focus": uiShot.focus,
+                "logicalWidth": uiShot.logicalWidth,
+                "logicalHeight": uiShot.logicalHeight,
+                "width": uiShot.pixelWidth,
+                "height": uiShot.pixelHeight,
+                "file": uiShot.id + ".png"
+            ])
+            done += 1
+            if done % 12 == 0 || done == total {
+                print("M23Snapshots: rendered \(done)/\(total)")
             }
         }
         let manifestData = try JSONSerialization.data(withJSONObject: [
-            "version": M29Version.marketing,
-            "build": M29Version.build,
-            "width": M29SnapshotCatalog.width,
-            "height": M29SnapshotCatalog.height,
+            "version": M30Version.marketing,
+            "build": M30Version.build,
+            "width": M30SnapshotCatalog.width3D,
+            "height": M30SnapshotCatalog.height3D,
             "count": manifest.count,
             "shots": manifest
         ], options: [.prettyPrinted, .sortedKeys])
@@ -1361,6 +1410,10 @@ func main() {
         print("M23Snapshots: failed: \(error.localizedDescription)")
         exit(1)
     }
+}
+
+private func shotDistrict(for shot: M30UIShot) -> String {
+    shot.screen.name
 }
 
 main()

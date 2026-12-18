@@ -397,17 +397,33 @@ extension MeshBuilder {
 
     /// Crumpled dent unit. Renderer scales and places it on body panels.
     mutating func addM11Dent() {
+        // M30: small localized impact dent: shallow irregular patch, fold
+        // creases and fine paint scratches instead of one big oval blob.
         let dent = SIMD3<Float>(0.085, 0.075, 0.065)
-        let params = SIMD4<Float>(0.30, 0.58, 0.0, 0.0)
-        addEllipsoid(center: SIMD3<Float>(0, 0, 0), radii: SIMD3<Float>(0.50, 0.30, 0.42), rings: 7, sectors: 12, color: dent, params: params)
-        addEllipsoid(center: SIMD3<Float>(0.16, 0.04, 0.10), radii: SIMD3<Float>(0.26, 0.20, 0.28), rings: 6, sectors: 10, color: dent * 0.72, params: params)
-        addEllipsoid(center: SIMD3<Float>(-0.18, -0.02, -0.10), radii: SIMD3<Float>(0.24, 0.17, 0.24), rings: 6, sectors: 10, color: dent * 0.82, params: params)
-        for angle in stride(from: Float(0.0), to: M11Math.twoPi, by: 1.25) {
-            addBeam(
-                SIMD3<Float>(cosf(angle) * 0.40, 0.03, sinf(angle) * 0.30),
-                SIMD3<Float>(cosf(angle + 0.5) * 0.26, 0.08, sinf(angle + 0.5) * 0.20),
-                width: 0.035, thickness: 0.030, color: dent * 0.55, params: params
-            )
+        let params = SIMD4<Float>(0.34, 0.55, 0.0, 0.0)
+        addEllipsoid(center: SIMD3<Float>(0, 0, 0), radii: SIMD3<Float>(0.34, 0.24, 0.34), rings: 7, sectors: 12, color: dent, params: params)
+        addEllipsoid(center: SIMD3<Float>(0.20, 0.03, 0.06), radii: SIMD3<Float>(0.17, 0.13, 0.18), rings: 6, sectors: 10, color: dent * 0.78, params: params)
+        addEllipsoid(center: SIMD3<Float>(-0.16, 0.01, -0.05), radii: SIMD3<Float>(0.15, 0.12, 0.17), rings: 6, sectors: 10, color: dent * 0.86, params: params)
+        let creases: [(SIMD3<Float>, SIMD3<Float>)] = [
+            (SIMD3<Float>(-0.30, 0.05, 0.08), SIMD3<Float>(0.28, 0.02, -0.06)),
+            (SIMD3<Float>(-0.10, -0.12, 0.10), SIMD3<Float>(0.08, 0.14, -0.02)),
+            (SIMD3<Float>(0.12, -0.09, -0.12), SIMD3<Float>(0.26, -0.02, -0.04))
+        ]
+        for crease in creases {
+            addBeam(crease.0, crease.1, width: 0.030, thickness: 0.022, color: dent * 0.58, params: params)
+        }
+        // Bare primer scratches catching the light across the dent.
+        let scratch = SIMD3<Float>(0.60, 0.62, 0.64)
+        let scratchParams = SIMD4<Float>(0.18, 0.30, 0.0, 0.0)
+        let scratches: [(SIMD3<Float>, SIMD3<Float>)] = [
+            (SIMD3<Float>(-0.26, 0.10, 0.04), SIMD3<Float>(0.24, 0.06, -0.08)),
+            (SIMD3<Float>(-0.08, 0.16, 0.14), SIMD3<Float>(0.18, 0.10, 0.08)),
+            (SIMD3<Float>(0.04, -0.12, -0.16), SIMD3<Float>(0.26, -0.06, -0.10)),
+            (SIMD3<Float>(-0.22, -0.08, -0.10), SIMD3<Float>(-0.04, -0.03, -0.16)),
+            (SIMD3<Float>(0.10, 0.02, 0.18), SIMD3<Float>(0.22, 0.07, 0.12))
+        ]
+        for line in scratches {
+            addBeam(line.0, line.1, width: 0.016, thickness: 0.012, color: scratch, params: scratchParams)
         }
     }
 

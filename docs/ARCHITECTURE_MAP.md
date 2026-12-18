@@ -1,4 +1,4 @@
-# Vice Engine Map (v1.19.0 / M29)
+# Vice Engine Map (v1.20.0 / M30)
 
 This map is the reference for the Phase 1 engine work. It lists every source
 file, the render pass order, the shader functions, the uniform layouts, the
@@ -7,7 +7,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 
 ## 1. Source layout
 
-80 Swift files: 13 App, 48 Core, 19 Renderer. One Metal shader file
+82 Swift files: 13 App, 50 Core, 19 Renderer. One Metal shader file
 (`Vice/Renderer/Shaders.metal`, 25 functions). One self-test
 (`Tools/M1SelfTest/main.swift`).
 
@@ -28,7 +28,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/App/PhoneMenuView.swift` | Phone shell, map, missions, money, outfits, weapons, graphics and settings tabs. |
 | `Vice/App/ShopOverlayView.swift` | Shop overlay. |
 
-### Core (46)
+### Core (50)
 
 | File | Role |
 | --- | --- |
@@ -64,6 +64,8 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Core/M28Core.swift` | M28Version (1.18.0 build 30), M28ReleaseRules, M28MaterialRules, M28ShoreRules, M28LightingRules, M28LampRules, M28LampUniforms, M28IdleRules, M28IdleProfile, M28SnapshotCatalog (174 shots), M28ChangelogRules. |
 | `Vice/Core/M29Core.swift` | M29Version (1.19.0 build 31), M29ReleaseRules, M29WantedRules, M29DamageZones, M29HUDLayout, M29PauseRules, M29SnapshotCatalog (204 shots), M29ChangelogRules. |
 | `Vice/Core/M29HUDDraw.swift` | Shared CoreGraphics HUD, pause, settings and main menu renderer for snapshots and tests. |
+| `Vice/Core/M30Core.swift` | M30Version (1.20.0 build 32), M30ReleaseRules, M30Screens, M30HUDLayout, M30DamageCardLayout, M30DamageRules, M30PauseRules, M30SnapshotCatalog (220 shots), M30ChangelogRules. |
+| `Vice/Core/M30HUDDraw.swift` | Shared CoreGraphics M30 HUD, damage card, settings/pause panels and UI snapshot renderer. |
 | `Vice/Core/M9Core.swift` | Weather, archetypes, detail texture, quality tiers, prototype budget. |
 | `Vice/Core/M9Skinning.swift` | Skinned character meshes and palettes. |
 | `Vice/Core/MinimapMath.swift` | Minimap projection and heading arrow. |
@@ -634,3 +636,30 @@ flag.
   police close-ups. `M29HUDDraw` composites the HUD in the harness.
 - **Changelog**: `M29ChangelogRules` and `Tools/check_changelog.py` require
   1.19.0, build 31 and a dated CI run entry.
+
+## 18. M30 UI and graphics pass
+
+- **Version and release**: `M30Version` defines 1.20.0 build 32, tag `v1.20.0`,
+  `Vice_v1.20.0.ipa` and `Vice_v1.20.0_screenshots.zip`; `M13Version` forwards
+  to it. `M30ReleaseRules` holds the release checks.
+- **Responsive screens**: `M30Screen`/`M30Screens` define iPhone 15 Pro+
+  393x852 portrait and 852x393 landscape with safe areas, plus 375x667 and
+  667x375 SE screens. `M30HUDLayout` holds edge, pill, minimap, pause, health
+  and vehicle-card tokens; `M30PauseRules` drives the responsive pause and
+  settings panels, and `GameViewController` applies the shared metrics.
+- **Damage card**: `M30DamageCardLayout` and `M30DamageRules` define the
+  196x110 pt `CAR DAMAGE` card, damage percent line, single-column zone rows
+  and worst-zone highlight; `M29VehicleHUDView` and `M29ZoneDiagramView` draw
+  it in the app and `M30HUDDraw` draws the same layout in UI snapshots.
+- **HUD polish**: glass pause chip (blur plus two white bars), spaced cash,
+  wanted and HORN pills, translucent MOVE joystick; health, wanted stars,
+  punch, GET OUT and HANDBRAKE remain in place.
+- **Graphics**: Harbor SUV uses mid-size proportions and a new
+  `addM30SuvTop` cabin; glass shader uses a clean dark tint with flat normal;
+  paint shader adds a stronger, tighter clearcoat; localized dent mesh and
+  shallow damage placement remove blobs, hood bulge and raised roof slabs.
+- **Snapshots**: `M30SnapshotCatalog` defines 220 shots: the 204 M29 shots
+  unchanged under `m29_` ids, `m30_204_punchHitTarget` and 15 UI shots
+  rendered by `M30HUDDraw.renderUIShot` at 2x logical point sizes.
+- **Changelog**: `M30ChangelogRules` and `Tools/check_changelog.py` require
+  every version from 1.0.0 to 1.20.0, build 32 and a dated CI run log.

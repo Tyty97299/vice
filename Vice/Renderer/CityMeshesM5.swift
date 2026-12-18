@@ -702,9 +702,10 @@ extension MeshBuilder {
             paintDark = SIMD3<Float>(0.08, 0.095, 0.12); paintDarkParams = SIMD4<Float>(0.24, 0.42, 0.0, 0.0)
             leather = SIMD3<Float>(0.16, 0.16, 0.17); leatherParams = SIMD4<Float>(0.0, 0.58, 0.0, 0.0)
         case .suv:
-            bottom = 0.38; lowerH = 0.78; exponent = 0.46
-            paint = SIMD3<Float>(0.055, 0.16, 0.12); paintParams = SIMD4<Float>(0.58, 0.17, 0.0, 0.0)
-            paintDark = SIMD3<Float>(0.025, 0.075, 0.060); paintDarkParams = SIMD4<Float>(0.30, 0.34, 0.0, 0.0)
+            // M30: mid-size SUV stance: lower sill, deeper arches, wider wheels.
+            bottom = 0.30; lowerH = 0.70; exponent = 0.46
+            paint = SIMD3<Float>(0.045, 0.15, 0.115); paintParams = SIMD4<Float>(0.66, 0.14, 0.0, 0.0)
+            paintDark = SIMD3<Float>(0.020, 0.060, 0.050); paintDarkParams = SIMD4<Float>(0.30, 0.34, 0.0, 0.0)
             leather = SIMD3<Float>(0.22, 0.17, 0.12); leatherParams = SIMD4<Float>(0.0, 0.56, 0.0, 0.0)
         case .police:
             bottom = 0.31; lowerH = 0.55
@@ -740,6 +741,8 @@ extension MeshBuilder {
         // M24: darker, richer tinted glass.
         // M29: lighter blue-grey reflective glass with a sharper clearcoat.
         let glass = SIMD3<Float>(0.055, 0.085, 0.120)
+        // M30: clean dark reflective glass; the shader keeps glass smooth.
+        let m30Glass = SIMD3<Float>(0.018, 0.030, 0.044)
         let glassParams = SIMD4<Float>(0.94, 0.035, 0.0, 8.0)
         let trim = kind == .sedan ? chrome : paintDark
         let trimParams = kind == .sedan ? chromeParams : paintDarkParams
@@ -750,7 +753,7 @@ extension MeshBuilder {
             paintDark: paintDark, paintDarkParams: paintDarkParams,
             dark: dark, darkParams: darkParams,
             chrome: chrome, chromeParams: chromeParams,
-            glass: glass, glassParams: glassParams,
+            glass: m30Glass, glassParams: glassParams,
             trim: trim, trimParams: trimParams,
             leather: leather, leatherParams: leatherParams, cream: cream
         )
@@ -1021,7 +1024,8 @@ extension MeshBuilder {
         case .convertible: addM5ConvertibleTop(car: car)
         case .muscle: addM5CoupeTop(car: car)
         case .taxi: addM5SedanTop(car: car)
-        case .van, .suv: addM11VanTop(car: car)
+        case .van: addM11VanTop(car: car)
+        case .suv: addM30SuvTop(car: car)
         case .police: addM5SedanTop(car: car)
         case .buggy: addM11BuggyTop(car: car)
         case .motorcycle: break
@@ -1063,6 +1067,151 @@ extension MeshBuilder {
                 color: car.chrome, params: car.chromeParams
             )
         }
+    }
+
+    /// M30 Harbor SUV: compact mid-size SUV greenhouse with upright pillars,
+    /// a flat roof, roof rails, a near-vertical rear hatch and dark cladding.
+    /// The wheels sit centered in the existing round arches.
+    mutating func addM30SuvTop(car: M5CarBuild) {
+        let zNose = car.zHull
+        let hw = car.hw
+        let belt = car.belt
+        let paint = car.paint
+        let paintParams = car.paintParams
+        let glass = car.glass
+        let glassParams = car.glassParams
+        let dark = car.dark
+        let darkParams = car.darkParams
+        let chrome = car.chrome
+        let chromeParams = car.chromeParams
+        // M30 SUV proportions: 4.48 m long, 1.64 m tall, short rear overhang.
+        let yBelt = belt + 0.035
+        let yRoof = belt + 0.56
+        let zFront = zNose * 0.30
+        let zRear = -(zNose + 0.04)
+        let insetFront: Float = 0.34
+        let insetRear: Float = 0.16
+        let wB = hw * 0.90
+        let wT = hw * 0.80
+        let zFT = zFront - insetFront
+        let zRT = zRear + insetRear
+        let zMid = (zFront + zRear) * 0.5 - 0.10
+
+        // Flat roof panel with rounded edges.
+        addRoundedBox(
+            center: SIMD3<Float>(0, yRoof + 0.018, (zFT + zRT) * 0.5),
+            size: SIMD3<Float>(wT * 2.0 + 0.06, 0.072, abs(zFT - zRT) + 0.12), roundness: 0.24,
+            color: paint, params: paintParams
+        )
+        // Roof rails.
+        for side in [Float(-1.0), Float(1.0)] {
+            addBeam(
+                SIMD3<Float>(side * wT * 0.86, yRoof + 0.072, zFT - 0.02),
+                SIMD3<Float>(side * wT * 0.86, yRoof + 0.072, zRT + 0.04),
+                width: 0.042, thickness: 0.038, color: chrome, params: chromeParams
+            )
+        }
+        // Windshield and near-vertical rear hatch glass.
+        addQuad(
+            SIMD3<Float>(-wB, yBelt, zFront), SIMD3<Float>(wB, yBelt, zFront),
+            SIMD3<Float>(wT, yRoof, zFT), SIMD3<Float>(-wT, yRoof, zFT),
+            normal: simd_normalize(SIMD3<Float>(0, 0.30, 1.0)), color: glass, params: glassParams
+        )
+        addQuad(
+            SIMD3<Float>(wB, yBelt, zRear), SIMD3<Float>(-wB, yBelt, zRear),
+            SIMD3<Float>(-wT, yRoof, zRT), SIMD3<Float>(wT, yRoof, zRT),
+            normal: simd_normalize(SIMD3<Float>(0, 0.26, -1.0)), color: glass, params: glassParams
+        )
+        // Side glass: front and rear door panes with a painted B pillar.
+        for side in [Float(-1.0), Float(1.0)] {
+            let xB = side * (wB + 0.004)
+            let xT = side * (wT + 0.004)
+            let n = SIMD3<Float>(side, 0.08, 0.0)
+            // Front door glass.
+            let fB0 = SIMD3<Float>(xB, yBelt + 0.035, zFront - 0.10)
+            let fB1 = SIMD3<Float>(xB, yBelt + 0.035, zMid + 0.06)
+            let fT1 = SIMD3<Float>(xT, yRoof - 0.035, zMid + 0.16)
+            let fT0 = SIMD3<Float>(xT, yRoof - 0.035, zFT - 0.03)
+            // Rear door glass.
+            let rB0 = SIMD3<Float>(xB, yBelt + 0.035, zMid - 0.06)
+            let rB1 = SIMD3<Float>(xB, yBelt + 0.035, zRear + 0.10)
+            let rT1 = SIMD3<Float>(xT, yRoof - 0.035, zRT + 0.03)
+            let rT0 = SIMD3<Float>(xT, yRoof - 0.035, zMid - 0.16)
+            if side > 0 {
+                addQuad(fB0, fB1, fT1, fT0, normal: n, color: glass, params: glassParams)
+                addQuad(rB0, rB1, rT1, rT0, normal: n, color: glass, params: glassParams)
+            } else {
+                addQuad(fB1, fB0, fT0, fT1, normal: n, color: glass, params: glassParams)
+                addQuad(rB1, rB0, rT0, rT1, normal: n, color: glass, params: glassParams)
+            }
+            // Painted B pillar between the panes.
+            addRoundedBox(
+                center: SIMD3<Float>(side * (wT + 0.006), (yBelt + yRoof) * 0.5 + 0.01, zMid),
+                size: SIMD3<Float>(0.058, yRoof - yBelt + 0.04, 0.095), roundness: 0.35,
+                color: paint, params: paintParams
+            )
+            // Window trim and A/C gaskets.
+            addM27WindowTrim(
+                car: car, side: side, zFront: zFront, zRear: zRear, yBelt: yBelt,
+                yRoof: yRoof, insetFront: insetFront, insetRear: insetRear,
+                halfWidthBottom: wB, halfWidthTop: wT
+            )
+            // Dark lower door cladding and sill step.
+            let rocker = max(zNose * 0.34, 0.40)
+            addRoundedBox(
+                center: SIMD3<Float>(side * (hw + 0.006), belt - 0.34, zMid * 0.15),
+                size: SIMD3<Float>(0.032, 0.16, rocker * 2.0), roundness: 0.35,
+                color: dark, params: darkParams
+            )
+            // Door handles (front and rear).
+            for hz in [zMid + 0.34, zMid - 0.42] {
+                addRoundedBox(
+                    center: SIMD3<Float>(side * (wB + 0.018), yBelt - 0.075, hz),
+                    size: SIMD3<Float>(0.030, 0.036, 0.14), roundness: 0.45,
+                    color: chrome, params: chromeParams
+                )
+            }
+            // Tail lamp wrap on the rear quarter.
+            addRoundedBox(
+                center: SIMD3<Float>(side * (hw * 0.80), belt - 0.06, zRear - 0.015),
+                size: SIMD3<Float>(0.26, 0.12, 0.055), roundness: 0.45,
+                color: SIMD3<Float>(0.62, 0.06, 0.04), params: SIMD4<Float>(0.10, 0.14, 1.3, 8.0)
+            )
+        }
+        // Rear hatch frame and tailgate seam.
+        addRoundedBox(
+            center: SIMD3<Float>(0, (yBelt + yRoof) * 0.5, zRear - 0.012),
+            size: SIMD3<Float>(wB * 1.66, yRoof - yBelt + 0.12, 0.07), roundness: 0.26,
+            color: paint, params: paintParams
+        )
+        // Re-open the glass window slightly proud of the hatch frame.
+        addQuad(
+            SIMD3<Float>(wB * 0.78, yBelt + 0.08, zRear - 0.050), SIMD3<Float>(-wB * 0.78, yBelt + 0.08, zRear - 0.050),
+            SIMD3<Float>(-wT * 0.86, yRoof - 0.06, zRT - 0.030), SIMD3<Float>(wT * 0.86, yRoof - 0.06, zRT - 0.030),
+            normal: SIMD3<Float>(0, 0.20, -1.0), color: glass, params: glassParams
+        )
+        // Rear spoiler and wiper.
+        addRoundedBox(
+            center: SIMD3<Float>(0, yRoof + 0.010, zRT - 0.02),
+            size: SIMD3<Float>(wT * 1.72, 0.055, 0.20), roundness: 0.35,
+            color: paint, params: paintParams
+        )
+        addBeam(
+            SIMD3<Float>(-wT * 0.32, yBelt + 0.11, zRear - 0.058),
+            SIMD3<Float>(wT * 0.10, yBelt + 0.30, zRear - 0.058),
+            width: 0.028, thickness: 0.026, color: dark, params: darkParams
+        )
+        // Rear bumper skid plate and a short roof antenna.
+        addRoundedBox(
+            center: SIMD3<Float>(0, 0.44, -(car.zHull + 0.01)),
+            size: SIMD3<Float>(hw * 1.16, 0.11, 0.08), roundness: 0.35,
+            color: SIMD3<Float>(0.20, 0.22, 0.25), params: SIMD4<Float>(0.55, 0.34, 0.0, 0.0)
+        )
+        addRoundedBox(
+            center: SIMD3<Float>(0.0, yRoof + 0.10, zRT + 0.18),
+            size: SIMD3<Float>(0.045, 0.085, 0.20), roundness: 0.5,
+            color: paint, params: paintParams
+        )
     }
 
     mutating func addM5CoupeTop(car: M5CarBuild) {

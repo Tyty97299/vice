@@ -127,6 +127,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private var vehicleCardTrailingConstraint: NSLayoutConstraint!
     private var vehicleCardBottomConstraint: NSLayoutConstraint!
     private var pauseState: M29PauseState = .closed
+    private var settingsFromMainMenu = false
     private var lastPhoneRefresh: CFTimeInterval = 0.0
     private var lastAdaptiveTimestamp: CFTimeInterval = 0.0
     private var hasShownFirstJobHint = false
@@ -608,43 +609,45 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         let bounds = view.bounds
         guard bounds.width > 1, bounds.height > 1 else { return }
         let safe = view.safeAreaInsets
-        let metrics = M15HUDLayout.metrics(
-            screenWidth: Float(bounds.width),
-            screenHeight: Float(bounds.height),
-            safeLeft: Float(safe.left),
-            safeRight: Float(safe.right),
-            safeTop: Float(safe.top),
-            safeBottom: Float(safe.bottom),
-            leftHanded: controlSettings.leftHanded,
-            minimal: controlSettings.minimalHUD
+        let screen = M30Screen(
+            name: "live", width: Float(bounds.width), height: Float(bounds.height),
+            safeLeft: Float(safe.left), safeRight: Float(safe.right),
+            safeTop: Float(safe.top), safeBottom: Float(safe.bottom)
+        )
+        let m = M30HUDLayout.metrics(
+            screen: screen, leftHanded: controlSettings.leftHanded,
+            inCar: !vehicleCard.isHidden
         )
         let top = Float(safe.top)
-        wantedWidthConstraint.constant = CGFloat(metrics.wantedWidth)
-        wantedHeightConstraint.constant = CGFloat(metrics.wantedHeight)
-        wantedTopConstraint.constant = CGFloat(max(metrics.wantedTopInset - top, 4))
-        minimapWidthConstraint.constant = CGFloat(M29HUDLayout.minimapSize)
-        minimapHeightConstraint.constant = CGFloat(M29HUDLayout.minimapSize)
-        minimapTrailingConstraint.constant = -CGFloat(metrics.minimapTrailingInset)
-        minimapTopConstraint.constant = CGFloat(max(M29HUDLayout.minimapTop - top, 4))
-        cashWidthConstraint.constant = CGFloat(metrics.cashWidth)
-        cashHeightConstraint.constant = CGFloat(metrics.cashHeight)
-        cashTrailingConstraint.constant = -CGFloat(metrics.cashTrailingInset)
-        cashTopConstraint.constant = CGFloat(max(metrics.cashTopInset - top, 2))
-        m12BottomConstraint.constant = -CGFloat(M29HUDLayout.healthBottomLift)
-        m12WidthConstraint.constant = CGFloat(M29HUDLayout.healthWidth)
-        weaponWidthConstraint.constant = CGFloat(M29HUDLayout.weaponWidth)
-        weaponHeightConstraint.constant = CGFloat(M29HUDLayout.weaponHeight)
-        weaponTopConstraint.constant = CGFloat(M29HUDLayout.weaponGap)
-        vehicleCardWidthConstraint.constant = CGFloat(M29HUDLayout.vehicleWidth)
-        vehicleCardHeightConstraint.constant = CGFloat(M29HUDLayout.vehicleHeight)
-        vehicleCardTrailingConstraint.constant = -CGFloat(M29HUDLayout.vehicleTrailing)
-        vehicleCardBottomConstraint.constant = -CGFloat(M29HUDLayout.vehicleBottomLift)
-        pauseWidthConstraint.constant = CGFloat(M29HUDLayout.pauseSize)
-        pauseHeightConstraint.constant = CGFloat(M29HUDLayout.pauseSize)
-        pauseTopConstraint.constant = CGFloat(M29HUDLayout.pauseTop)
+        let rightEdge = Float(bounds.width) - Float(safe.right)
+        let bottomEdge = Float(bounds.height) - Float(safe.bottom)
+
+        wantedWidthConstraint.constant = CGFloat(m.wanted.w)
+        wantedHeightConstraint.constant = CGFloat(m.wanted.h)
+        wantedTopConstraint.constant = CGFloat(max(m.wanted.y - top, 2))
+        minimapWidthConstraint.constant = CGFloat(m.minimap.w)
+        minimapHeightConstraint.constant = CGFloat(m.minimap.h)
+        minimapTrailingConstraint.constant = CGFloat(m.minimap.maxX - rightEdge)
+        minimapTopConstraint.constant = CGFloat(m.minimap.y - top)
+        cashWidthConstraint.constant = CGFloat(m.cash.w)
+        cashHeightConstraint.constant = CGFloat(m.cash.h)
+        cashTrailingConstraint.constant = CGFloat(m.cash.maxX - rightEdge)
+        cashTopConstraint.constant = CGFloat(max(m.cash.y - top, 2))
+        m12BottomConstraint.constant = CGFloat(m.health.maxY - bottomEdge)
+        m12WidthConstraint.constant = CGFloat(m.health.w)
+        weaponWidthConstraint.constant = CGFloat(m.weapon.w)
+        weaponHeightConstraint.constant = CGFloat(m.weapon.h)
+        weaponTopConstraint.constant = CGFloat(max(m.weapon.y - m.wanted.maxY, 2))
+        vehicleCardWidthConstraint.constant = CGFloat(m.vehicle.w)
+        vehicleCardHeightConstraint.constant = CGFloat(m.vehicle.h)
+        vehicleCardTrailingConstraint.constant = CGFloat(m.vehicle.maxX - rightEdge)
+        vehicleCardBottomConstraint.constant = CGFloat(m.vehicle.maxY - bottomEdge)
+        pauseWidthConstraint.constant = CGFloat(M30HUDLayout.pauseSize)
+        pauseHeightConstraint.constant = CGFloat(M30HUDLayout.pauseSize)
+        pauseTopConstraint.constant = CGFloat(max(m.pause.y - top, 2))
         missionHUD.applyLayout(
-            topOffset: metrics.missionTopInset - Float(top),
-            maxWidth: metrics.compact ? 310 : 400
+            topOffset: m.weapon.maxY + 8 - top,
+            maxWidth: m.compactPortrait ? 300 : 400
         )
 
         let root = CGFloat(M15HUDPolicy.rootAlpha(
@@ -765,22 +768,66 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     }
 
     private func configureM29Controls() {
+        // M30: glass chip pause button in the same style as the HUD action
+        // buttons. The M29IconPause asset stays bundled for older snapshots.
         pauseButton.translatesAutoresizingMaskIntoConstraints = false
-        pauseButton.setImage(M29UIAssets.image("M29IconPause"), for: .normal)
-        pauseButton.imageView?.contentMode = .scaleAspectFit
+        pauseButton.setImage(nil, for: .normal)
         pauseButton.backgroundColor = .clear
+        pauseButton.layer.cornerRadius = 22
+        pauseButton.layer.cornerCurve = .continuous
+        pauseButton.clipsToBounds = true
+        pauseButton.layer.borderWidth = 1.2
+        pauseButton.layer.borderColor = UIColor.white.withAlphaComponent(0.42).cgColor
         pauseButton.accessibilityLabel = "Pause"
+        let pauseBlur = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
+        pauseBlur.translatesAutoresizingMaskIntoConstraints = false
+        pauseBlur.isUserInteractionEnabled = false
+        pauseButton.addSubview(pauseBlur)
+        let pauseBar1 = UIView()
+        let pauseBar2 = UIView()
+        for bar in [pauseBar1, pauseBar2] {
+            bar.translatesAutoresizingMaskIntoConstraints = false
+            bar.backgroundColor = .white
+            bar.layer.cornerRadius = 2.1
+            bar.isUserInteractionEnabled = false
+            pauseButton.addSubview(bar)
+        }
+        viceActivateConstraints([
+            pauseBlur.leadingAnchor.constraint(equalTo: pauseButton.leadingAnchor),
+            pauseBlur.trailingAnchor.constraint(equalTo: pauseButton.trailingAnchor),
+            pauseBlur.topAnchor.constraint(equalTo: pauseButton.topAnchor),
+            pauseBlur.bottomAnchor.constraint(equalTo: pauseButton.bottomAnchor),
+            pauseBar1.centerXAnchor.constraint(equalTo: pauseButton.centerXAnchor, constant: -5.4),
+            pauseBar1.centerYAnchor.constraint(equalTo: pauseButton.centerYAnchor),
+            pauseBar1.widthAnchor.constraint(equalToConstant: 4.2),
+            pauseBar1.heightAnchor.constraint(equalToConstant: 16),
+            pauseBar2.centerXAnchor.constraint(equalTo: pauseButton.centerXAnchor, constant: 5.4),
+            pauseBar2.centerYAnchor.constraint(equalTo: pauseButton.centerYAnchor),
+            pauseBar2.widthAnchor.constraint(equalToConstant: 4.2),
+            pauseBar2.heightAnchor.constraint(equalToConstant: 16)
+        ])
         pauseButton.addTarget(self, action: #selector(pauseTapped), for: .touchUpInside)
 
         pauseMenu.onResume = { [weak self] in self?.resumeFromPause() }
         pauseMenu.onOpenSettings = { [weak self] in
             guard let self = self else { return }
+            self.settingsFromMainMenu = false
             self.pauseState = M29PauseRules.openSettings(from: self.pauseState)
             self.pauseMenu.setState(self.pauseState)
             self.audio.playCue(.uiClick)
         }
         pauseMenu.onBack = { [weak self] in
             guard let self = self else { return }
+            if self.pauseState == .settings && self.settingsFromMainMenu {
+                self.settingsFromMainMenu = false
+                self.pauseState = .closed
+                self.pauseMenu.setState(.closed)
+                self.mainMenuView.isHidden = false
+                self.view.bringSubviewToFront(self.mainMenuView)
+                self.updatePauseState()
+                self.audio.playCue(.uiClick)
+                return
+            }
             self.pauseState = M29PauseRules.back(from: self.pauseState)
             self.pauseMenu.setState(self.pauseState)
             self.updatePauseState()
@@ -788,6 +835,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         }
         pauseMenu.onMainMenu = { [weak self] in
             guard let self = self else { return }
+            self.settingsFromMainMenu = false
             self.pauseState = M29PauseRules.openMainMenu(from: self.pauseState)
             self.pauseMenu.setState(.closed)
             self.mainMenuView.isHidden = false
@@ -824,6 +872,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         mainMenuView.onSettings = { [weak self] in
             guard let self = self else { return }
             self.mainMenuView.isHidden = true
+            self.settingsFromMainMenu = true
             self.pauseState = .settings
             self.pauseMenu.show(state: .settings, settings: self.settingsForUI(), audio: self.audioSettings, controls: self.controlSettings)
             self.view.bringSubviewToFront(self.pauseMenu)
@@ -847,6 +896,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
 
     private func resumeFromPause() {
         pauseState = M29PauseRules.resume()
+        settingsFromMainMenu = false
         pauseMenu.setState(.closed)
         mainMenuView.isHidden = true
         updatePauseState()
@@ -2325,21 +2375,26 @@ final class MoveStickView: UIView {
         accessibilityLabel = "Move stick"
 
         baseView.isUserInteractionEnabled = false
-        baseView.backgroundColor = UIColor(red: 0.05, green: 0.08, blue: 0.14, alpha: 0.50)
-        baseView.layer.borderWidth = 1.0
-        baseView.layer.borderColor = UIColor.white.withAlphaComponent(0.28).cgColor
+        // M30: more visible stick over the car, still translucent.
+        baseView.backgroundColor = UIColor(red: 0.05, green: 0.075, blue: 0.13, alpha: 0.66)
+        baseView.layer.borderWidth = 1.5
+        baseView.layer.borderColor = UIColor.white.withAlphaComponent(0.52).cgColor
         addSubview(baseView)
 
         knobView.isUserInteractionEnabled = false
-        knobView.backgroundColor = UIColor.white.withAlphaComponent(0.26)
-        knobView.layer.borderWidth = 1.0
-        knobView.layer.borderColor = UIColor.white.withAlphaComponent(0.48).cgColor
+        knobView.backgroundColor = UIColor(red: 0.22, green: 0.88, blue: 0.96, alpha: 0.84)
+        knobView.layer.borderWidth = 1.6
+        knobView.layer.borderColor = UIColor.white.withAlphaComponent(0.74).cgColor
+        knobView.layer.shadowColor = UIColor.black.cgColor
+        knobView.layer.shadowOpacity = 0.35
+        knobView.layer.shadowRadius = 4
+        knobView.layer.shadowOffset = CGSize(width: 0, height: 2)
         addSubview(knobView)
 
         titleLabel.isUserInteractionEnabled = false
         titleLabel.text = "MOVE"
         titleLabel.font = UIFont.systemFont(ofSize: 8, weight: .bold)
-        titleLabel.textColor = UIColor(white: 1.0, alpha: 0.48)
+        titleLabel.textColor = UIColor(white: 1.0, alpha: 0.78)
         titleLabel.textAlignment = .center
         addSubview(titleLabel)
     }

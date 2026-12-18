@@ -1,7 +1,8 @@
 import UIKit
 
-// M29 HUD views: new @3x PNG art, bottom-right speed/damage card with the
-// five-zone car diagram, pause menu, settings and main menu.
+// M30 HUD views: original @3x PNG access, rebuilt CAR DAMAGE card with
+// worst-zone highlight, responsive safe-area pause/settings panels and the
+// main menu. Geometry comes from M30HUDLayout so the app and snapshots agree.
 
 enum M29UIAssets {
     static func image(_ name: String) -> UIImage? {
@@ -14,6 +15,15 @@ enum M29UIAssets {
             return image
         }
         return UIImage(named: name)
+    }
+}
+
+private func m30ZoneColor(_ value: Float) -> UIColor {
+    switch M30DamageRules.band(value) {
+    case 3: return UIColor(red: 1.0, green: 0.28, blue: 0.24, alpha: 1)
+    case 2: return UIColor(red: 1.0, green: 0.62, blue: 0.18, alpha: 1)
+    case 1: return UIColor(red: 1.0, green: 0.78, blue: 0.22, alpha: 1)
+    default: return UIColor(red: 0.30, green: 0.90, blue: 0.55, alpha: 1)
     }
 }
 
@@ -31,141 +41,183 @@ final class M29ZoneDiagramView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    private func color(for value: Float) -> UIColor {
-        if value >= 0.65 { return UIColor(red: 1.0, green: 0.24, blue: 0.20, alpha: 1) }
-        if value >= 0.30 { return UIColor(red: 1.0, green: 0.72, blue: 0.18, alpha: 1) }
-        if value >= 0.08 { return UIColor(red: 1.0, green: 0.78, blue: 0.22, alpha: 1) }
-        return UIColor(red: 0.26, green: 0.88, blue: 0.50, alpha: 1)
-    }
-
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
-        let w = bounds.width
-        let h = bounds.height
-        guard w > 20, h > 20 else { return }
-        let body = UIBezierPath(roundedRect: CGRect(x: 2, y: 2, width: w - 4, height: h - 4), cornerRadius: min(w, h) * 0.22)
-        UIColor(red: 0.10, green: 0.12, blue: 0.17, alpha: 0.95).setFill()
+        let b = bounds
+        guard b.width > 10, b.height > 10 else { return }
+        let body = UIBezierPath(roundedRect: b.insetBy(dx: 1, dy: 1), cornerRadius: 10)
+        UIColor(red: 0.08, green: 0.10, blue: 0.15, alpha: 0.96).setFill()
         body.fill()
-        let parts: [(CGRect, Float)] = [
-            (CGRect(x: w * 0.16, y: 5, width: w * 0.68, height: h * 0.15), zones.front),
-            (CGRect(x: w * 0.16, y: h * 0.80, width: w * 0.68, height: h * 0.15), zones.rear),
-            (CGRect(x: 5, y: h * 0.22, width: w * 0.15, height: h * 0.56), zones.left),
-            (CGRect(x: w * 0.80, y: h * 0.22, width: w * 0.15, height: h * 0.56), zones.right),
-            (CGRect(x: w * 0.24, y: h * 0.24, width: w * 0.52, height: h * 0.52), zones.roof)
-        ]
-        for (r, v) in parts {
-            color(for: v).setFill()
-            UIBezierPath(roundedRect: r, cornerRadius: min(r.width, r.height) * 0.28).fill()
-        }
-        UIColor(white: 1.0, alpha: 0.35).setStroke()
-        body.lineWidth = 1.2
+        UIColor(white: 1.0, alpha: 0.32).setStroke()
+        body.lineWidth = 1.0
         body.stroke()
+
+        let front = CGRect(x: b.minX + 15, y: b.minY + 4, width: b.width - 30, height: 8)
+        let rear = CGRect(x: b.minX + 15, y: b.maxY - 12, width: b.width - 30, height: 8)
+        let left = CGRect(x: b.minX + 4, y: b.minY + 16, width: 8, height: b.height - 32)
+        let right = CGRect(x: b.maxX - 12, y: b.minY + 16, width: 8, height: b.height - 32)
+        let roof = CGRect(x: b.minX + 17, y: b.minY + 18, width: b.width - 34, height: b.height - 36)
+        let parts: [(CGRect, Float, Int)] = [
+            (front, zones.front, 0), (rear, zones.rear, 1), (left, zones.left, 2),
+            (right, zones.right, 3), (roof, zones.roof, 4)
+        ]
+        for (r, v, idx) in parts {
+            let path = UIBezierPath(roundedRect: r, cornerRadius: 3.2)
+            m30ZoneColor(v).setFill()
+            path.fill()
+            if M30DamageRules.isHighlighted(zones, index: idx) {
+                UIColor.white.withAlphaComponent(0.95).setStroke()
+                path.lineWidth = 1.6
+                path.stroke()
+            }
+        }
+        UIColor(red: 0.03, green: 0.05, blue: 0.08, alpha: 0.72).setFill()
+        UIBezierPath(roundedRect: CGRect(x: b.minX + 22, y: b.minY + 23, width: b.width - 44, height: 5), cornerRadius: 2).fill()
+        UIBezierPath(roundedRect: CGRect(x: b.minX + 22, y: b.maxY - 28, width: b.width - 44, height: 5), cornerRadius: 2).fill()
         _ = ctx
     }
 }
 
-final class M29VehicleHUDView: UIView {
-    private let card = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
-    private let speedLabel = UILabel()
-    private let unitLabel = UILabel()
+private final class M29ZoneRowView: UIView {
+    private let dot = UIView()
     private let nameLabel = UILabel()
-    private let damageLabel = UILabel()
-    private let diagram = M29ZoneDiagramView(frame: .zero)
-    private let zoneLabels: [UILabel] = M29DamageZones.zoneNames.map { name in
-        let label = UILabel()
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.font = UIFont.systemFont(ofSize: 8, weight: .heavy)
-        label.textColor = UIColor(white: 1.0, alpha: 0.72)
-        label.text = name
-        return label
+    private let valueLabel = UILabel()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        layer.cornerRadius = 3.5
+        layer.cornerCurve = .continuous
+        dot.isUserInteractionEnabled = false
+        nameLabel.font = UIFont.systemFont(ofSize: 8.0, weight: .heavy)
+        nameLabel.textColor = UIColor(white: 1, alpha: 0.74)
+        valueLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 8.0, weight: .heavy)
+        valueLabel.textAlignment = .right
+        addSubview(dot)
+        addSubview(nameLabel)
+        addSubview(valueLabel)
     }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func update(name: String, value: Float, highlighted: Bool, color: UIColor) {
+        nameLabel.text = name
+        valueLabel.text = "\(Int((M30DamageRules.clamp(value) * 100).rounded()))%"
+        backgroundColor = highlighted ? color.withAlphaComponent(0.26) : .clear
+        layer.borderWidth = highlighted ? 0.8 : 0
+        layer.borderColor = highlighted ? color.withAlphaComponent(0.85).cgColor : UIColor.clear.cgColor
+        dot.backgroundColor = color
+        nameLabel.textColor = highlighted ? .white : UIColor(white: 1, alpha: 0.74)
+        valueLabel.textColor = highlighted ? .white : color
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        dot.frame = CGRect(x: 4, y: (bounds.height - 4.6) * 0.5, width: 4.6, height: 4.6)
+        dot.layer.cornerRadius = 2.3
+        nameLabel.frame = CGRect(x: 11, y: 0, width: 44, height: bounds.height)
+        valueLabel.frame = CGRect(x: bounds.width - 36, y: 0, width: 33, height: bounds.height)
+    }
+}
+
+final class M29VehicleHUDView: UIView {
+    private let titleLabel = UILabel()
+    private let speedLabel = UILabel()
+    private let damageLabel = UILabel()
+    private let damageWordLabel = UILabel()
+    private let worstLabel = UILabel()
+    private let diagram = M29ZoneDiagramView(frame: .zero)
+    private let zoneRows: [M29ZoneRowView] = (0..<5).map { _ in M29ZoneRowView(frame: .zero) }
     private var lastDamage = -1
     private var lastSpeed = -1
+    private let cardLayout = M30HUDLayout.damageCard
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
         isUserInteractionEnabled = false
         isHidden = true
-        card.translatesAutoresizingMaskIntoConstraints = false
-        card.layer.cornerRadius = 18
-        card.layer.cornerCurve = .continuous
-        card.clipsToBounds = true
-        card.layer.borderWidth = 0.6
-        card.layer.borderColor = UIColor.white.withAlphaComponent(0.24).cgColor
-        addSubview(card)
+        backgroundColor = UIColor(red: 0.035, green: 0.045, blue: 0.085, alpha: 0.88)
+        layer.cornerRadius = 15
+        layer.cornerCurve = .continuous
+        layer.borderWidth = 0.8
+        layer.borderColor = UIColor.white.withAlphaComponent(0.24).cgColor
+        clipsToBounds = true
 
-        speedLabel.translatesAutoresizingMaskIntoConstraints = false
-        speedLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 30, weight: .black)
+        titleLabel.text = "CAR DAMAGE"
+        titleLabel.font = UIFont.systemFont(ofSize: 9.6, weight: .heavy)
+        titleLabel.textColor = UIColor(white: 1, alpha: 0.90)
+        speedLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 9.6, weight: .heavy)
         speedLabel.textColor = .white
-        speedLabel.text = "0"
-        unitLabel.translatesAutoresizingMaskIntoConstraints = false
-        unitLabel.font = UIFont.systemFont(ofSize: 11, weight: .bold)
-        unitLabel.textColor = UIColor(white: 1.0, alpha: 0.68)
-        unitLabel.text = "km/h"
-        nameLabel.translatesAutoresizingMaskIntoConstraints = false
-        nameLabel.font = UIFont.systemFont(ofSize: 9, weight: .heavy)
-        nameLabel.textColor = UIColor(white: 1.0, alpha: 0.72)
-        nameLabel.text = "MARISOL COUPE"
-        damageLabel.translatesAutoresizingMaskIntoConstraints = false
-        damageLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .black)
-        damageLabel.textColor = UIColor(red: 0.30, green: 0.95, blue: 0.66, alpha: 1)
-        damageLabel.text = "DMG 0%"
-        diagram.translatesAutoresizingMaskIntoConstraints = false
-
-        card.contentView.addSubview(speedLabel)
-        card.contentView.addSubview(unitLabel)
-        card.contentView.addSubview(nameLabel)
-        card.contentView.addSubview(damageLabel)
-        card.contentView.addSubview(diagram)
-        let zoneStack = UIStackView(arrangedSubviews: zoneLabels)
-        zoneStack.translatesAutoresizingMaskIntoConstraints = false
-        zoneStack.axis = .vertical
-        zoneStack.alignment = .leading
-        zoneStack.spacing = 1
-        card.contentView.addSubview(zoneStack)
-
-        viceActivateConstraints([
-            card.leadingAnchor.constraint(equalTo: leadingAnchor),
-            card.trailingAnchor.constraint(equalTo: trailingAnchor),
-            card.topAnchor.constraint(equalTo: topAnchor),
-            card.bottomAnchor.constraint(equalTo: bottomAnchor),
-            speedLabel.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor, constant: 12),
-            speedLabel.topAnchor.constraint(equalTo: card.contentView.topAnchor, constant: 6),
-            unitLabel.leadingAnchor.constraint(equalTo: speedLabel.trailingAnchor, constant: 4),
-            unitLabel.lastBaselineAnchor.constraint(equalTo: speedLabel.lastBaselineAnchor, constant: -3),
-            nameLabel.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor, constant: 12),
-            nameLabel.topAnchor.constraint(equalTo: speedLabel.bottomAnchor, constant: -2),
-            damageLabel.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor, constant: -12),
-            damageLabel.topAnchor.constraint(equalTo: card.contentView.topAnchor, constant: 10),
-            diagram.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor, constant: 12),
-            diagram.topAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 5),
-            diagram.widthAnchor.constraint(equalToConstant: 76),
-            diagram.heightAnchor.constraint(equalToConstant: 44),
-            zoneStack.leadingAnchor.constraint(equalTo: diagram.trailingAnchor, constant: 8),
-            zoneStack.centerYAnchor.constraint(equalTo: diagram.centerYAnchor),
-            zoneStack.trailingAnchor.constraint(lessThanOrEqualTo: card.contentView.trailingAnchor, constant: -8)
-        ])
+        speedLabel.textAlignment = .right
+        speedLabel.text = "0 km/h"
+        damageLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 19.5, weight: .black)
+        damageLabel.textColor = UIColor(red: 0.30, green: 0.90, blue: 0.55, alpha: 1)
+        damageLabel.text = "0%"
+        damageWordLabel.text = "DAMAGE"
+        damageWordLabel.font = UIFont.systemFont(ofSize: 7.6, weight: .heavy)
+        damageWordLabel.textColor = UIColor(white: 1, alpha: 0.72)
+        worstLabel.font = UIFont.systemFont(ofSize: 7.2, weight: .heavy)
+        worstLabel.textColor = UIColor(white: 1, alpha: 0.72)
+        worstLabel.textAlignment = .right
+        worstLabel.text = "NO DAMAGE"
+        for v in [titleLabel, speedLabel, damageLabel, damageWordLabel, worstLabel, diagram] {
+            addSubview(v)
+        }
+        for row in zoneRows { addSubview(row) }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let w = bounds.width
+        let L = cardLayout
+        titleLabel.frame = CGRect(x: L.padding, y: L.titleY, width: 96, height: 12)
+        speedLabel.frame = CGRect(x: w - L.padding - 92, y: L.titleY, width: 92, height: 12)
+        damageLabel.sizeToFit()
+        damageLabel.frame.origin = CGPoint(x: L.padding, y: L.damageY - 2)
+        damageWordLabel.sizeToFit()
+        damageWordLabel.frame.origin = CGPoint(
+            x: min(damageLabel.frame.maxX + 4, w - L.padding - 84),
+            y: L.worstY + 3
+        )
+        worstLabel.frame = CGRect(x: w - L.padding - 82, y: L.worstY, width: 82, height: 11)
+        diagram.frame = CGRect(x: L.diagramX, y: L.diagramY, width: L.diagramWidth, height: L.diagramHeight)
+        for (i, row) in zoneRows.enumerated() {
+            row.frame = CGRect(
+                x: L.labelX, y: L.labelY + CGFloat(i) * CGFloat(L.rowHeight),
+                width: L.labelWidth, height: CGFloat(L.rowHeight) - 1
+            )
+        }
+    }
 
     func update(stats: WorldStats) {
         let speed = Int(stats.carSpeedKmh.rounded())
         if speed != lastSpeed {
             lastSpeed = speed
-            speedLabel.text = "\(speed)"
+            speedLabel.text = "\(speed) km/h"
         }
-        nameLabel.text = stats.carName.uppercased()
-        let pct = Int((stats.carDamage * 100.0).rounded())
+        let pct = M30DamageRules.damagePercent(stats.carDamage)
         if pct != lastDamage {
             lastDamage = pct
-            damageLabel.text = "DMG \(pct)%"
-            damageLabel.textColor = pct >= 70 ? UIColor(red: 1.0, green: 0.24, blue: 0.20, alpha: 1)
-                : (pct >= 30 ? UIColor(red: 1.0, green: 0.72, blue: 0.18, alpha: 1)
-                    : UIColor(red: 0.30, green: 0.95, blue: 0.66, alpha: 1))
+            damageLabel.text = "\(pct)%"
+            damageLabel.textColor = m30ZoneColor(stats.carDamage)
+            setNeedsLayout()
         }
-        diagram.zones = stats.carDamageZones
+        let zones = stats.carDamageZones
+        let worstName = M30DamageRules.worstZoneName(zones)
+        worstLabel.text = worstName == "NONE" ? "NO DAMAGE" : "WORST · \(worstName)"
+        worstLabel.textColor = worstName == "NONE" ? UIColor(white: 1, alpha: 0.72) : m30ZoneColor(zones.worst)
+        diagram.zones = zones
+        for i in 0..<5 {
+            let v = zones.zoneValue(i)
+            zoneRows[i].update(
+                name: M29DamageZones.zoneNames[i], value: v,
+                highlighted: M30DamageRules.isHighlighted(zones, index: i),
+                color: m30ZoneColor(v)
+            )
+        }
     }
 }
 
@@ -179,9 +231,10 @@ final class M29PauseMenuView: UIView {
     var onControlsChanged: ((ControlSettings) -> Void)?
 
     private let dim = UIView(frame: .zero)
-    private let menuCard = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
-    private let settingsCard = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
+    private let menuCard = UIView(frame: .zero)
+    private let settingsCard = UIView(frame: .zero)
     private let titleLabel = UILabel()
+    private let subtitleLabel = UILabel()
     private let settingsTitle = UILabel()
     private let qualityControl = UISegmentedControl(items: GraphicsQuality.allCases.map { $0.title })
     private let masterSlider = UISlider()
@@ -194,6 +247,10 @@ final class M29PauseMenuView: UIView {
     private var audio = AudioSettings()
     private var controls = ControlSettings()
     private var state: M29PauseState = .closed
+    private var menuWidth: NSLayoutConstraint!
+    private var menuHeight: NSLayoutConstraint!
+    private var settingsWidth: NSLayoutConstraint!
+    private var settingsHeight: NSLayoutConstraint!
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -202,9 +259,8 @@ final class M29PauseMenuView: UIView {
         backgroundColor = .clear
 
         dim.translatesAutoresizingMaskIntoConstraints = false
-        dim.backgroundColor = UIColor(red: 0.01, green: 0.015, blue: 0.03, alpha: 0.72)
+        dim.backgroundColor = UIColor(red: 0.01, green: 0.015, blue: 0.03, alpha: 0.74)
         addSubview(dim)
-
         configureCard(menuCard)
         configureCard(settingsCard)
         addSubview(menuCard)
@@ -212,9 +268,14 @@ final class M29PauseMenuView: UIView {
 
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.text = "PAUSED"
-        titleLabel.font = UIFont.systemFont(ofSize: 30, weight: .black)
+        titleLabel.font = UIFont.systemFont(ofSize: 25, weight: .black)
         titleLabel.textColor = .white
-        menuCard.contentView.addSubview(titleLabel)
+        menuCard.addSubview(titleLabel)
+        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
+        subtitleLabel.text = "VICE · MARISOL"
+        subtitleLabel.font = UIFont.systemFont(ofSize: 10, weight: .heavy)
+        subtitleLabel.textColor = UIColor(red: 0.22, green: 0.88, blue: 0.96, alpha: 1)
+        menuCard.addSubview(subtitleLabel)
 
         let resume = makeButton("RESUME", color: UIColor(red: 0.30, green: 0.95, blue: 0.66, alpha: 1), action: #selector(resumeTapped))
         let settings = makeButton("SETTINGS", color: UIColor(red: 0.22, green: 0.88, blue: 0.96, alpha: 1), action: #selector(settingsTapped))
@@ -222,113 +283,139 @@ final class M29PauseMenuView: UIView {
         let menuStack = UIStackView(arrangedSubviews: [resume, settings, mainMenu])
         menuStack.translatesAutoresizingMaskIntoConstraints = false
         menuStack.axis = .vertical
-        menuStack.spacing = 12
+        menuStack.spacing = 10
         menuStack.distribution = .fillEqually
-        menuCard.contentView.addSubview(menuStack)
+        menuCard.addSubview(menuStack)
 
         settingsTitle.translatesAutoresizingMaskIntoConstraints = false
         settingsTitle.text = "SETTINGS"
-        settingsTitle.font = UIFont.systemFont(ofSize: 26, weight: .black)
+        settingsTitle.font = UIFont.systemFont(ofSize: 21, weight: .black)
         settingsTitle.textColor = .white
-        settingsCard.contentView.addSubview(settingsTitle)
+        settingsTitle.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        settingsCard.addSubview(settingsTitle)
 
         qualityControl.translatesAutoresizingMaskIntoConstraints = false
         qualityControl.selectedSegmentIndex = 2
         qualityControl.addTarget(self, action: #selector(qualityChanged), for: .valueChanged)
-        settingsCard.contentView.addSubview(qualityControl)
+        qualityControl.heightAnchor.constraint(equalToConstant: 24).isActive = true
 
         let audioTitle = makeSection("AUDIO")
         let controlsTitle = makeSection("CONTROLS")
-        settingsCard.contentView.addSubview(audioTitle)
-        settingsCard.contentView.addSubview(controlsTitle)
+        let qualityTitle = makeSection("GRAPHICS QUALITY")
+        audioTitle.heightAnchor.constraint(equalToConstant: 11).isActive = true
+        controlsTitle.heightAnchor.constraint(equalToConstant: 11).isActive = true
+        qualityTitle.heightAnchor.constraint(equalToConstant: 11).isActive = true
 
-        for (slider, minV, maxV) in [
-            (masterSlider, Float(0), Float(1)), (musicSlider, Float(0), Float(1)),
-            (sfxSlider, Float(0), Float(1)), (sensitivitySlider, ControlSettings.lookSensitivityRange.lowerBound, ControlSettings.lookSensitivityRange.upperBound),
-            (hudScaleSlider, ControlSettings.hudScaleRange.lowerBound, ControlSettings.hudScaleRange.upperBound)
-        ] {
-            slider.translatesAutoresizingMaskIntoConstraints = false
-            slider.minimumValue = minV
-            slider.maximumValue = maxV
-            slider.addTarget(self, action: #selector(sliderChanged), for: .valueChanged)
-            settingsCard.contentView.addSubview(slider)
-        }
-        let audioStack = UIStackView(arrangedSubviews: [
-            makeRow("Master", masterSlider), makeRow("Music", musicSlider), makeRow("SFX", sfxSlider)
-        ])
-        audioStack.translatesAutoresizingMaskIntoConstraints = false
-        audioStack.axis = .vertical
-        audioStack.spacing = 4
-        settingsCard.contentView.addSubview(audioStack)
+        configureSlider(masterSlider, minV: 0, maxV: 1, action: #selector(audioSliderChanged))
+        configureSlider(musicSlider, minV: 0, maxV: 1, action: #selector(audioSliderChanged))
+        configureSlider(sfxSlider, minV: 0, maxV: 1, action: #selector(audioSliderChanged))
+        configureSlider(sensitivitySlider, minV: ControlSettings.lookSensitivityRange.lowerBound, maxV: ControlSettings.lookSensitivityRange.upperBound, action: #selector(controlSliderChanged))
+        configureSlider(hudScaleSlider, minV: ControlSettings.hudScaleRange.lowerBound, maxV: ControlSettings.hudScaleRange.upperBound, action: #selector(controlSliderChanged))
 
-        leftHandedSwitch.translatesAutoresizingMaskIntoConstraints = false
         leftHandedSwitch.addTarget(self, action: #selector(switchChanged), for: .valueChanged)
-        invertSwitch.translatesAutoresizingMaskIntoConstraints = false
         invertSwitch.addTarget(self, action: #selector(switchChanged), for: .valueChanged)
-        let controlsStack = UIStackView(arrangedSubviews: [
-            makeRow("Look sensitivity", sensitivitySlider),
-            makeRow("HUD scale", hudScaleSlider),
-            makeSwitchRow("Left-handed layout", leftHandedSwitch),
-            makeSwitchRow("Invert look", invertSwitch)
-        ])
-        controlsStack.translatesAutoresizingMaskIntoConstraints = false
-        controlsStack.axis = .vertical
-        controlsStack.spacing = 4
-        settingsCard.contentView.addSubview(controlsStack)
+        for sw in [leftHandedSwitch, invertSwitch] {
+            sw.transform = CGAffineTransform(scaleX: 0.82, y: 0.82)
+        }
+
+        let masterCell = makeSliderCell("Master", masterSlider)
+        let musicCell = makeSliderCell("Music", musicSlider)
+        let sfxCell = makeSliderCell("SFX", sfxSlider)
+        let sensitivityCell = makeSliderCell("Look sensitivity", sensitivitySlider)
+        let hudScaleCell = makeSliderCell("HUD scale", hudScaleSlider)
+        let audioRow1 = makePairRow(masterCell, musicCell, height: 29)
+        let audioRow2 = makePairRow(sfxCell, UIView(), height: 29)
+        let controlsRow = makePairRow(sensitivityCell, hudScaleCell, height: 29)
+        let leftHandedRow = makeSwitchRow("Left-handed layout", leftHandedSwitch, height: 26)
+        let invertRow = makeSwitchRow("Invert look", invertSwitch, height: 26)
 
         let back = makeButton("BACK", color: UIColor(red: 0.22, green: 0.88, blue: 0.96, alpha: 1), action: #selector(backTapped))
         let resume2 = makeButton("RESUME", color: UIColor(red: 0.30, green: 0.95, blue: 0.66, alpha: 1), action: #selector(resumeTapped))
         let bottomStack = UIStackView(arrangedSubviews: [back, resume2])
-        bottomStack.translatesAutoresizingMaskIntoConstraints = false
         bottomStack.axis = .horizontal
-        bottomStack.spacing = 12
+        bottomStack.spacing = 8
         bottomStack.distribution = .fillEqually
-        settingsCard.contentView.addSubview(bottomStack)
+        bottomStack.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        for b in [back, resume2] { b.titleLabel?.font = UIFont.systemFont(ofSize: 11.5, weight: .heavy) }
 
+        let spacer = UIView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .vertical)
+        spacer.heightAnchor.constraint(greaterThanOrEqualToConstant: 4).isActive = true
+        let settingsStack = UIStackView(arrangedSubviews: [
+            settingsTitle, qualityTitle, qualityControl, audioTitle, audioRow1, audioRow2,
+            controlsTitle, controlsRow, leftHandedRow, invertRow, spacer, bottomStack
+        ])
+        settingsStack.translatesAutoresizingMaskIntoConstraints = false
+        settingsStack.axis = .vertical
+        settingsStack.alignment = .fill
+        settingsStack.spacing = 0
+        settingsStack.setCustomSpacing(8, after: settingsTitle)
+        settingsStack.setCustomSpacing(3, after: qualityTitle)
+        settingsStack.setCustomSpacing(7, after: qualityControl)
+        settingsStack.setCustomSpacing(3, after: audioTitle)
+        settingsStack.setCustomSpacing(2, after: audioRow1)
+        settingsStack.setCustomSpacing(7, after: audioRow2)
+        settingsStack.setCustomSpacing(3, after: controlsTitle)
+        settingsStack.setCustomSpacing(3, after: controlsRow)
+        settingsStack.setCustomSpacing(8, after: invertRow)
+        settingsCard.addSubview(settingsStack)
+
+        menuWidth = menuCard.widthAnchor.constraint(equalToConstant: CGFloat(M30HUDLayout.pausePanelWidth))
+        menuHeight = menuCard.heightAnchor.constraint(equalToConstant: CGFloat(M30HUDLayout.pausePanelHeight))
+        settingsWidth = settingsCard.widthAnchor.constraint(equalToConstant: CGFloat(M30HUDLayout.settingsWidth))
+        settingsHeight = settingsCard.heightAnchor.constraint(equalToConstant: CGFloat(M30HUDLayout.settingsHeight))
         viceActivateConstraints([
             dim.leadingAnchor.constraint(equalTo: leadingAnchor), dim.trailingAnchor.constraint(equalTo: trailingAnchor),
             dim.topAnchor.constraint(equalTo: topAnchor), dim.bottomAnchor.constraint(equalTo: bottomAnchor),
-            menuCard.centerXAnchor.constraint(equalTo: centerXAnchor), menuCard.centerYAnchor.constraint(equalTo: centerYAnchor),
-            menuCard.widthAnchor.constraint(equalToConstant: 340), menuCard.heightAnchor.constraint(equalToConstant: 320),
-            titleLabel.topAnchor.constraint(equalTo: menuCard.contentView.topAnchor, constant: 24),
-            titleLabel.leadingAnchor.constraint(equalTo: menuCard.contentView.leadingAnchor, constant: 26),
-            menuStack.leadingAnchor.constraint(equalTo: menuCard.contentView.leadingAnchor, constant: 24),
-            menuStack.trailingAnchor.constraint(equalTo: menuCard.contentView.trailingAnchor, constant: -24),
-            menuStack.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 22),
-            menuStack.bottomAnchor.constraint(equalTo: menuCard.contentView.bottomAnchor, constant: -24),
-            settingsCard.centerXAnchor.constraint(equalTo: centerXAnchor), settingsCard.centerYAnchor.constraint(equalTo: centerYAnchor),
-            settingsCard.widthAnchor.constraint(equalToConstant: 520), settingsCard.heightAnchor.constraint(equalToConstant: 560),
-            settingsTitle.topAnchor.constraint(equalTo: settingsCard.contentView.topAnchor, constant: 18),
-            settingsTitle.leadingAnchor.constraint(equalTo: settingsCard.contentView.leadingAnchor, constant: 22),
-            qualityControl.topAnchor.constraint(equalTo: settingsTitle.bottomAnchor, constant: 12),
-            qualityControl.leadingAnchor.constraint(equalTo: settingsCard.contentView.leadingAnchor, constant: 22),
-            qualityControl.trailingAnchor.constraint(equalTo: settingsCard.contentView.trailingAnchor, constant: -22),
-            audioTitle.topAnchor.constraint(equalTo: qualityControl.bottomAnchor, constant: 12),
-            audioTitle.leadingAnchor.constraint(equalTo: qualityControl.leadingAnchor),
-            audioStack.topAnchor.constraint(equalTo: audioTitle.bottomAnchor, constant: 4),
-            audioStack.leadingAnchor.constraint(equalTo: qualityControl.leadingAnchor),
-            audioStack.trailingAnchor.constraint(equalTo: qualityControl.trailingAnchor),
-            controlsTitle.topAnchor.constraint(equalTo: audioStack.bottomAnchor, constant: 10),
-            controlsTitle.leadingAnchor.constraint(equalTo: qualityControl.leadingAnchor),
-            controlsStack.topAnchor.constraint(equalTo: controlsTitle.bottomAnchor, constant: 4),
-            controlsStack.leadingAnchor.constraint(equalTo: qualityControl.leadingAnchor),
-            controlsStack.trailingAnchor.constraint(equalTo: qualityControl.trailingAnchor),
-            bottomStack.leadingAnchor.constraint(equalTo: qualityControl.leadingAnchor),
-            bottomStack.trailingAnchor.constraint(equalTo: qualityControl.trailingAnchor),
-            bottomStack.bottomAnchor.constraint(equalTo: settingsCard.contentView.bottomAnchor, constant: -16),
-            bottomStack.heightAnchor.constraint(equalToConstant: 44)
+
+            menuCard.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
+            menuCard.centerYAnchor.constraint(equalTo: safeAreaLayoutGuide.centerYAnchor),
+            menuWidth, menuHeight,
+            titleLabel.topAnchor.constraint(equalTo: menuCard.topAnchor, constant: 16),
+            titleLabel.leadingAnchor.constraint(equalTo: menuCard.leadingAnchor, constant: 20),
+            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2),
+            subtitleLabel.leadingAnchor.constraint(equalTo: menuCard.leadingAnchor, constant: 21),
+            menuStack.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 14),
+            menuStack.leadingAnchor.constraint(equalTo: menuCard.leadingAnchor, constant: 20),
+            menuStack.trailingAnchor.constraint(equalTo: menuCard.trailingAnchor, constant: -20),
+            menuStack.bottomAnchor.constraint(equalTo: menuCard.bottomAnchor, constant: -18),
+
+            settingsCard.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
+            settingsCard.centerYAnchor.constraint(equalTo: safeAreaLayoutGuide.centerYAnchor),
+            settingsWidth, settingsHeight,
+            settingsStack.topAnchor.constraint(equalTo: settingsCard.topAnchor, constant: 10),
+            settingsStack.leadingAnchor.constraint(equalTo: settingsCard.leadingAnchor, constant: 16),
+            settingsStack.trailingAnchor.constraint(equalTo: settingsCard.trailingAnchor, constant: -16),
+            settingsStack.bottomAnchor.constraint(equalTo: settingsCard.bottomAnchor, constant: -12)
         ])
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    private func configureCard(_ card: UIVisualEffectView) {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let insets = safeAreaInsets
+        let safeW = bounds.width - insets.left - insets.right
+        let safeH = bounds.height - insets.top - insets.bottom
+        guard safeW > 1, safeH > 1 else { return }
+        let mw = min(CGFloat(M30HUDLayout.pausePanelWidth), max(safeW - 24, 200))
+        let mh = min(CGFloat(M30HUDLayout.pausePanelHeight), max(safeH - 16, 160))
+        let sw = min(CGFloat(M30HUDLayout.settingsWidth), max(safeW - 24, 200))
+        let sh = min(CGFloat(M30HUDLayout.settingsHeight), max(safeH - 16, 160))
+        if abs(menuWidth.constant - mw) > 0.5 { menuWidth.constant = mw }
+        if abs(menuHeight.constant - mh) > 0.5 { menuHeight.constant = mh }
+        if abs(settingsWidth.constant - sw) > 0.5 { settingsWidth.constant = sw }
+        if abs(settingsHeight.constant - sh) > 0.5 { settingsHeight.constant = sh }
+    }
+
+    private func configureCard(_ card: UIView) {
         card.translatesAutoresizingMaskIntoConstraints = false
-        card.layer.cornerRadius = 26
+        card.backgroundColor = UIColor(red: 0.040, green: 0.052, blue: 0.095, alpha: 0.97)
+        card.layer.cornerRadius = 24
         card.layer.cornerCurve = .continuous
         card.clipsToBounds = true
         card.layer.borderWidth = 0.8
-        card.layer.borderColor = UIColor.white.withAlphaComponent(0.24).cgColor
+        card.layer.borderColor = UIColor.white.withAlphaComponent(0.28).cgColor
     }
 
     private func makeButton(_ title: String, color: UIColor, action: Selector) -> UIButton {
@@ -336,9 +423,9 @@ final class M29PauseMenuView: UIView {
         button.translatesAutoresizingMaskIntoConstraints = false
         button.setTitle(title, for: .normal)
         button.setTitleColor(.white, for: .normal)
-        button.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .heavy)
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .heavy)
         button.backgroundColor = UIColor(red: 0.06, green: 0.08, blue: 0.14, alpha: 0.86)
-        button.layer.cornerRadius = 16
+        button.layer.cornerRadius = 14
         button.layer.cornerCurve = .continuous
         button.layer.borderWidth = 1.2
         button.layer.borderColor = color.withAlphaComponent(0.85).cgColor
@@ -350,36 +437,59 @@ final class M29PauseMenuView: UIView {
         let label = UILabel()
         label.translatesAutoresizingMaskIntoConstraints = false
         label.text = text
-        label.font = UIFont.systemFont(ofSize: 11, weight: .heavy)
+        label.font = UIFont.systemFont(ofSize: 8.6, weight: .heavy)
         label.textColor = UIColor(red: 0.22, green: 0.88, blue: 0.96, alpha: 1)
         return label
     }
 
-    private func makeRow(_ title: String, _ control: UIView) -> UIStackView {
+    private func configureSlider(_ slider: UISlider, minV: Float, maxV: Float, action: Selector) {
+        slider.translatesAutoresizingMaskIntoConstraints = false
+        slider.minimumValue = minV
+        slider.maximumValue = maxV
+        slider.heightAnchor.constraint(equalToConstant: 18).isActive = true
+        slider.addTarget(self, action: action, for: .valueChanged)
+    }
+
+    private func makeSliderCell(_ title: String, _ slider: UISlider) -> UIView {
         let label = UILabel()
         label.translatesAutoresizingMaskIntoConstraints = false
         label.text = title
-        label.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
+        label.font = UIFont.systemFont(ofSize: 8.6, weight: .semibold)
         label.textColor = UIColor(white: 1.0, alpha: 0.82)
-        label.widthAnchor.constraint(equalToConstant: 104).isActive = true
-        let row = UIStackView(arrangedSubviews: [label, control])
+        label.heightAnchor.constraint(equalToConstant: 9).isActive = true
+        let stack = UIStackView(arrangedSubviews: [label, slider])
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.axis = .vertical
+        stack.alignment = .fill
+        stack.spacing = 2
+        return stack
+    }
+
+    private func makePairRow(_ left: UIView, _ right: UIView, height: CGFloat) -> UIStackView {
+        left.translatesAutoresizingMaskIntoConstraints = false
+        right.translatesAutoresizingMaskIntoConstraints = false
+        let row = UIStackView(arrangedSubviews: [left, right])
         row.axis = .horizontal
-        row.alignment = .center
-        row.spacing = 8
+        row.alignment = .fill
+        row.distribution = .fillEqually
+        row.spacing = 10
+        row.heightAnchor.constraint(equalToConstant: height).isActive = true
         return row
     }
 
-    private func makeSwitchRow(_ title: String, _ toggle: UISwitch) -> UIStackView {
+    private func makeSwitchRow(_ title: String, _ toggle: UISwitch, height: CGFloat) -> UIStackView {
         let label = UILabel()
         label.translatesAutoresizingMaskIntoConstraints = false
         label.text = title
-        label.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
-        label.textColor = UIColor(white: 1.0, alpha: 0.82)
+        label.font = UIFont.systemFont(ofSize: 10.5, weight: .semibold)
+        label.textColor = UIColor(white: 1.0, alpha: 0.88)
         let spacer = UIView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let row = UIStackView(arrangedSubviews: [label, spacer, toggle])
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = 8
+        row.heightAnchor.constraint(equalToConstant: height).isActive = true
         return row
     }
 
@@ -397,11 +507,13 @@ final class M29PauseMenuView: UIView {
         leftHandedSwitch.isOn = controls.leftHanded
         invertSwitch.isOn = controls.invertLook
         applyState()
+        setNeedsLayout()
     }
 
     func setState(_ state: M29PauseState) {
         self.state = state
         applyState()
+        setNeedsLayout()
     }
 
     private func applyState() {
@@ -422,11 +534,14 @@ final class M29PauseMenuView: UIView {
         onQualityChanged?(all[index])
     }
 
-    @objc private func sliderChanged() {
+    @objc private func audioSliderChanged() {
         audio.master = masterSlider.value
         audio.music = musicSlider.value
         audio.sfx = sfxSlider.value
         onAudioChanged?(audio.clamped())
+    }
+
+    @objc private func controlSliderChanged() {
         controls.lookSensitivity = sensitivitySlider.value
         controls.hudScale = hudScaleSlider.value
         onControlsChanged?(controls.clamped())
@@ -458,13 +573,13 @@ final class M29MainMenuView: UIView {
 
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.text = "VICE"
-        titleLabel.font = UIFont.systemFont(ofSize: 72, weight: .black)
+        titleLabel.font = UIFont.systemFont(ofSize: 68, weight: .black)
         titleLabel.textColor = UIColor(red: 0.22, green: 0.88, blue: 0.96, alpha: 1)
         titleLabel.textAlignment = .center
         addSubview(titleLabel)
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
         subtitleLabel.text = "MARISOL"
-        subtitleLabel.font = UIFont.systemFont(ofSize: 18, weight: .heavy)
+        subtitleLabel.font = UIFont.systemFont(ofSize: 17, weight: .heavy)
         subtitleLabel.textColor = UIColor(red: 1.0, green: 0.78, blue: 0.22, alpha: 1)
         subtitleLabel.textAlignment = .center
         addSubview(subtitleLabel)
@@ -474,21 +589,21 @@ final class M29MainMenuView: UIView {
         let stack = UIStackView(arrangedSubviews: [cont, settings])
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.axis = .vertical
-        stack.spacing = 14
+        stack.spacing = 12
         stack.distribution = .fillEqually
         addSubview(stack)
 
         viceActivateConstraints([
             dim.leadingAnchor.constraint(equalTo: leadingAnchor), dim.trailingAnchor.constraint(equalTo: trailingAnchor),
             dim.topAnchor.constraint(equalTo: topAnchor), dim.bottomAnchor.constraint(equalTo: bottomAnchor),
-            titleLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
-            titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -110),
-            subtitleLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
+            titleLabel.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
+            titleLabel.centerYAnchor.constraint(equalTo: safeAreaLayoutGuide.centerYAnchor, constant: -110),
+            subtitleLabel.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
             subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: -8),
-            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
-            stack.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 34),
+            stack.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
+            stack.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 30),
             stack.widthAnchor.constraint(equalToConstant: 280),
-            stack.heightAnchor.constraint(equalToConstant: 124)
+            stack.heightAnchor.constraint(equalToConstant: 116)
         ])
     }
 
@@ -499,9 +614,9 @@ final class M29MainMenuView: UIView {
         button.translatesAutoresizingMaskIntoConstraints = false
         button.setTitle(title, for: .normal)
         button.setTitleColor(.white, for: .normal)
-        button.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .heavy)
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .heavy)
         button.backgroundColor = UIColor(red: 0.06, green: 0.08, blue: 0.14, alpha: 0.88)
-        button.layer.cornerRadius = 18
+        button.layer.cornerRadius = 16
         button.layer.cornerCurve = .continuous
         button.layer.borderWidth = 1.2
         button.layer.borderColor = color.withAlphaComponent(0.85).cgColor

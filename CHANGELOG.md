@@ -4,6 +4,96 @@ All notable changes to Vice are recorded here. Versions follow the M10–M23
 milestone sequence. Every CI run and every fix must add a dated line under the
 current version's **CI run** section.
 
+## [1.20.0] - 2026-12-18
+
+Build 32 · M30 · UI pass first, then graphics pass. Responsive settings and
+pause panels, rebuilt CAR DAMAGE card with worst-zone highlight, glass pause
+chip, spaced HUD pills, readable joystick, mid-size Harbor SUV, clean dark
+reflective glass, localized car damage, visible punch target, stronger paint
+clearcoat, 204 inherited shots plus 16 new M30 shots (220 total).
+
+### Added
+
+- `Vice/Core/M30Core.swift` with `M30Version` (1.20.0, build 32, tag v1.20.0),
+  `M30ReleaseRules`, `M30Screen`/`M30Screens`, `M30HUDMetrics`,
+  `M30HUDLayout`, `M30DamageCardLayout`, `M30DamageRules`, `M30PauseRules`,
+  `M30SnapshotCatalog` (220 shots) and `M30ChangelogRules`.
+- `Vice/Core/M30HUDDraw.swift` shared CoreGraphics renderer for the HUD,
+  rebuilt CAR DAMAGE card, responsive settings and pause panels and the 15 new
+  M30 UI snapshots at real phone point sizes.
+- 16 new M30 shots: 1 punch-target 3D close-up
+  (`m30_204_punchHitTarget`) and 15 UI shots (`m30_205_ui_...` to
+  `m30_219_ui_...`) for iPhone 15 Pro+ 393 pt portrait/landscape, 375 pt SE
+  portrait/landscape, main-menu settings, damage 3/50/100%, HUD and pause.
+- M30 self-tests for responsive screens, HUD spacing, damage card layout,
+  worst-zone highlight, pause/menu rules, SUV proportions, clean glass,
+  localized damage, punch framing, clearcoat, 220-shot catalog and full build
+  log.
+
+### Changed
+
+- Settings and pause panels: centred, safe-area padded, sized to content, no
+  scroll or clipped rows, compact right-aligned toggles; works from the pause
+  menu and from the main menu, with Back returning to the right origin.
+- CAR DAMAGE card: title, damage percent on its own line, five tidy zone
+  labels in one non-overlapping column, diagram in its own area, compact
+  196x110 pt card, readable at 3/50/100%, worst zone highlighted in the
+  diagram and its label.
+- HUD: clean spacing around the minimap for money, wanted and HORN pills;
+  top-centre pause uses a glass chip with blur and two white bars; MOVE
+  joystick is visible but translucent; punch, live wanted stars, bottom-left
+  health, GET OUT and HANDBRAKE semantics stay.
+- Harbor SUV: shorter mid-size proportions (half length 2.24 m, half width
+  0.98 m, wheelbase 2.72 m, height 1.64 m, 0.37 m wheels) with a new compact
+  upright cabin, flat roof and rails, hatch glass and wheels seated in arches.
+- Glass: clean dark reflective tint with flat normal, no speckle and sharper
+  environment reflection.
+- Paint: stronger, tighter clearcoat highlight and reflection with finer
+  flake.
+- Car damage: shallow localized dents with crease and primer scratches;
+  front, rear and side dents hug panels; no hood bulge; roof crush only at
+  heavy damage and kept flat.
+- `M13Core.swift` version forwarders and the Xcode project now use M30,
+  1.20.0 build 32; workflow packages 82 Swift files, 220 shots and the
+  v1.20.0 assets. README, engine map, asset ledger and release body updated.
+
+### Fixed
+
+- Settings rows no longer clip or scroll at 393 pt and 375 pt widths in
+  portrait and landscape; panels avoid notch and home indicator.
+- Damage card zone labels no longer overlap the diagram or each other; the
+  damage percent reads clearly and the worst zone is highlighted.
+- HUD pills no longer crowd the minimap; pause button matches the glass chip
+  style; joystick is easier to see against dark streets.
+- Harbor SUV no longer looks oversized or partly buried; wheels sit in the
+  arches.
+- Car glass no longer shows grimy speckle; car paint no longer looks
+  plasticky.
+- Dents no longer appear as an oval blob or hood bulge; damage stays local
+  to the hit zone.
+- Punch shot now frames the target character next to the car.
+
+### CI run
+
+- 2026-12-18: M30 implementation committed to the branch; first CI run queued.
+
+### Build log v1.20.0
+
+- Plan: UI fixes first (responsive settings/pause, CAR DAMAGE card with
+  worst-zone highlight, glass pause chip, HUD pill spacing, joystick, UI
+  shots), then graphics (Harbor SUV, clean glass, localized damage, punch
+  framing, clearcoat), then self-tests, snapshots, IPA and release.
+- Code: added `M30Core.swift` and `M30HUDDraw.swift`; rebuilt
+  `M29HUDViews.swift` HUD card and panels; patched `GameViewController.swift`
+  layout, pause chip, joystick and Back origin; patched `M23Snapshots/main.swift`
+  for 220 shots and per-shot sizes; patched SUV definition, SUV mesh top,
+  glass paint and shaders, localized dent mesh and damage placement; bumped
+  project and workflow to 1.20.0/32/M30/82 Swift files/220 shots.
+- Snapshot harness: renders 204 unchanged m29 shots, 1 M30 punch close-up and
+  15 M30 UI shots at 2x logical sizes; zip includes all 220 PNGs, the manifest
+  and the contact sheet.
+- Self-test: full log to be recorded here after the CI run finishes.
+
 ## [1.19.0] - 2026-12-17
 
 Build 31 · M29 · Gameplay and HUD pass: live wanted stars and police pursuit,

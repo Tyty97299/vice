@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds a contact sheet from the M29 (or older M28/M27/M26) offscreen snapshots.
+"""Builds a contact sheet from the M30/M29 (or older M28/M27/M26) offscreen snapshots.
 
 Usage: python3 Tools/make_m23_contact_sheet.py <shots_dir> <out_png>
 """
@@ -20,6 +20,7 @@ def main():
         sys.exit(2)
     shots_dir, out_png = sys.argv[1], sys.argv[2]
     files = sorted(glob.glob(os.path.join(shots_dir, "m29_*.png")))
+    files += sorted(glob.glob(os.path.join(shots_dir, "m30_*.png")))
     if not files:
         files = sorted(glob.glob(os.path.join(shots_dir, "m28_*.png")))
     if not files:
@@ -28,7 +29,7 @@ def main():
     if not files:
         files = sorted(glob.glob(os.path.join(shots_dir, "m26_*.png")))
     if not files:
-        print("No m29_*.png, m28_*.png, m27_*.png or m26_*.png files found in", shots_dir)
+        print("No m30_*.png, m29_*.png, m28_*.png, m27_*.png or m26_*.png files found in", shots_dir)
         sys.exit(1)
     cols = 12
     rows = (len(files) + cols - 1) // cols
@@ -49,7 +50,7 @@ def main():
         draw.text((x + 4, y + thumb_h + 3), label[:44], fill=(220, 220, 230))
     os.makedirs(os.path.dirname(os.path.abspath(out_png)), exist_ok=True)
     sheet.save(out_png, "PNG", optimize=True)
-    print("M29 contact sheet: %d shots -> %s (%dx%d)" % (len(files), out_png, sheet.width, sheet.height))
+    print("M30 contact sheet: %d shots -> %s (%dx%d)" % (len(files), out_png, sheet.width, sheet.height))
 
 
 if __name__ == "__main__":

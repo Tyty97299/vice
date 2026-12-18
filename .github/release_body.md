@@ -1,15 +1,11 @@
-Unsigned Vice 1.19.0 (build 31), built by GitHub Actions on a macOS runner.
+Unsigned Vice 1.20.0 (build 32), built by GitHub Actions on a macOS runner.
 
-M29 gameplay and HUD pass:
-- Wanted and police: crimes raise stars at once up to six, HUD stars refresh live with the real value, and police units spawn and chase.
-- HUD redesign: 39 new @3x PNG icons and buttons in Vice/M29Assets; wanted and weapon top-left, small pause button top-center, cash and minimap top-right, compact health and armor bottom-left, speed, damage and five-zone car diagram bottom-right. The old bottom-center PHONE/GRAPHICS buttons, center health panel and top car banners are removed.
-- Pause and menus: pause button opens Resume, Settings (graphics quality, audio, controls) and Main Menu; Main Menu has Continue and Settings.
-- Punch: buffered input, punch animation, hits on people and cars, hit marker, impact effect, sound and wanted increase.
-- Car damage: front, rear, left, right and roof zones drive both the HUD diagram and visible dents, glass, lamps, bumpers and roof crush.
-- Cars: rebuilt sedan, coupe and SUV meshes with ten-spoke wheels, brake calipers, tread blocks, reflective glass, grille mesh, fog lamps, rear diffuser and shark-fin antenna.
-- Snapshot catalog: 204 offscreen Metal pictures (1280x720) - the first 174 M28 shots under m29_ ids, 18 HUD/menu states and 12 car, damage, punch and police close-ups - plus contact sheet and manifest in the zip.
-- Changelog and release: CHANGELOG.md logs every v1.19.0 CI run and fix; Tools/check_changelog.py gates it. Version 1.19.0 build 31, 80 Swift files (13 App, 48 Core, 19 Renderer).
+M30 UI and graphics pass:
+- UI first: centred, safe-area padded settings and pause panels that fit their content without clipped rows, compact right-aligned toggles, working from pause and the main menu; rebuilt CAR DAMAGE card with the damage percent on its own line, five zone labels in a tidy column, worst zone highlighted in the diagram and its label; glass chip pause button; clean spacing around the minimap for money, wanted and HORN pills; visible translucent MOVE joystick.
+- Graphics: mid-size Harbor SUV with compact upright cabin and wheels seated in the arches; clean dark reflective glass with no speckle; shallow localized dents, creases and primer scratches with no oval blob or hood bulge; punch close-up framing the target character; stronger, tighter paint clearcoat.
+- Snapshots: 220 offscreen pictures - the 204 M29 shots unchanged under m29_ ids, 1 punch-target close-up and 15 M30 UI shots at real phone point sizes (393 pt iPhone 15 Pro+ portrait/landscape and 375 pt SE portrait/landscape) - plus contact sheet and manifest in Vice_v1.20.0_screenshots.zip.
+- Changelog and release: CHANGELOG.md records every v1.20.0 CI run and fix plus the full build log; Tools/check_changelog.py gates it. Version 1.20.0 build 32, 82 Swift files (13 App, 50 Core, 19 Renderer).
 
-All earlier milestones remain through M28.
+All earlier milestones remain through M29.
 
-Self-test: M1 to M29 checks including wanted, punch, five-zone damage, pause menu, HUD layout, 204-shot catalog, M29 assets and changelog checks.
+Self-test: M1 to M30 checks including responsive screens, HUD spacing, damage card layout and worst-zone highlight, pause rules, SUV proportions, clean glass, localized damage, punch framing, clearcoat, 220-shot catalog, assets and changelog checks.
