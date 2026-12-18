@@ -890,7 +890,7 @@ extension MeshBuilder {
         }
         for side in [Float(-1.0), Float(1.0)] {
             addEllipsoid(
-                center: SIMD3<Float>(side * hw * 0.70, bumperY + 0.075, L - 0.020),
+                center: SIMD3<Float>(side * hw * 0.70, bumperY + 0.075, L - 0.025),
                 radii: SIMD3<Float>(0.060, 0.045, 0.030), rings: 6, sectors: 10,
                 color: SIMD3<Float>(0.86, 0.90, 0.96), params: SIMD4<Float>(0.10, 0.10, 0.55, 8.0)
             )
@@ -952,14 +952,14 @@ extension MeshBuilder {
         // M29: rear diffuser fins and a shark-fin antenna.
         for i in -2...2 {
             addRoundedBox(
-                center: SIMD3<Float>(Float(i) * hw * 0.20, bottom + 0.055, -(L - 0.035)),
-                size: SIMD3<Float>(0.030, 0.085, 0.10), roundness: 0.4,
+                center: SIMD3<Float>(Float(i) * hw * 0.20, bottom + 0.055, -(L - 0.065)),
+                size: SIMD3<Float>(0.030, 0.085, 0.08), roundness: 0.4,
                 color: dark, params: darkParams
             )
         }
         addRoundedBox(
-            center: SIMD3<Float>(0.0, belt + 0.50, -zHull * 0.58),
-            size: SIMD3<Float>(0.045, 0.11, 0.22), roundness: 0.5,
+            center: SIMD3<Float>(0.0, belt + 0.45, -zHull * 0.58),
+            size: SIMD3<Float>(0.045, 0.09, 0.22), roundness: 0.5,
             color: paint, params: paintParams
         )
 
@@ -1200,8 +1200,8 @@ extension MeshBuilder {
         }
         // Shark-fin antenna and chrome tail trim.
         addEllipsoid(
-            center: SIMD3<Float>(0, yRoof + 0.085, zRT + abs(zFT - zRT) * 0.22),
-            radii: SIMD3<Float>(0.026, 0.040, 0.075), rings: 5, sectors: 8,
+            center: SIMD3<Float>(0, yRoof + 0.040, zRT + abs(zFT - zRT) * 0.22),
+            radii: SIMD3<Float>(0.026, 0.030, 0.075), rings: 5, sectors: 8,
             color: car.paintDark, params: car.paintDarkParams
         )
         addRoundedBox(

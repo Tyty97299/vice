@@ -4631,9 +4631,9 @@ check(!m11RepairAnim.active && m11RepairAnim.elapsed == 0.0, "M11 repair animati
 
 // Car catalog, stats bounds, engine classes and gear logic.
 let m11Defs = CarCatalog.all
-checkEqual(m11Defs.count, 10, "M11 catalog has ten vehicles")
-checkEqual(Set(m11Defs.map { $0.name }).count, 10, "M11 every vehicle has a unique name")
-checkEqual(Set(m11Defs.map { $0.kind }).count, 10, "M11 catalog covers all ten kinds")
+checkEqual(m11Defs.count, 11, "M11 catalog has eleven vehicles")
+checkEqual(Set(m11Defs.map { $0.name }).count, 11, "M11 every vehicle has a unique name")
+checkEqual(Set(m11Defs.map { $0.kind }).count, 11, "M11 catalog covers all eleven kinds")
 let m11CarsOnly = m11Defs.filter { !$0.isMotorcycle }
 checkEqual(m11CarsOnly.count, 10, "M11 has nine cars plus the motorcycle and M29 SUV")
 check(m11CarsOnly.count >= 8, "M11 has at least eight distinct cars")
@@ -5771,12 +5771,12 @@ check(m12Soak.frames == 3600 && m12Soak.interiorArrests >= 0 && m12Soak.eventsEx
 
 // MARK: - M13 combat, firearms, consequences and pooling self-test
 
-checkEqual(M13Version.marketing, "1.18.0", "M26 marketing version is 1.18.0")
-checkEqual(M13Version.build, "30", "M26 build number is 28")
-checkEqual(M13Version.buildNumber, 30, "M26 numeric build number is 29")
-checkEqual(M13Version.releaseTag, "v1.18.0", "M26 release tag is v1.18.0")
-checkEqual(M13Version.ipaName, "Vice_v1.18.0.ipa", "M26 IPA name matches the release")
-check(M13Version.label.contains("1.18.0") && M13Version.settingsLabel.contains("BUILD 30"), "M26 UI labels show 1.18.0 and build 30")
+checkEqual(M13Version.marketing, "1.19.0", "M26 marketing version is 1.19.0")
+checkEqual(M13Version.build, "31", "M26 build number is 28")
+checkEqual(M13Version.buildNumber, 31, "M26 numeric build number is 29")
+checkEqual(M13Version.releaseTag, "v1.19.0", "M26 release tag is v1.19.0")
+checkEqual(M13Version.ipaName, "Vice_v1.19.0.ipa", "M26 IPA name matches the release")
+check(M13Version.label.contains("1.19.0") && M13Version.settingsLabel.contains("BUILD 31"), "M26 UI labels show 1.19.0 and build 31")
 checkEqual(M14Version.marketing, "1.4.0", "M14 version constants remain intact for old checks")
 checkEqual(M14Version.build, 16, "M14 build constant remains intact for old checks")
 checkEqual(M12Version.marketing, "1.2.0", "M12 version constants remain intact for old checks")
@@ -7860,39 +7860,39 @@ if let m18Plist = try? String(contentsOfFile: m18Root + "/Config/Vice-Info.plist
     check(false, "Vice-Info.plist is readable for the M18 release check")
 }
 if let m18Project = try? String(contentsOfFile: m18Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m18Project.components(separatedBy: "MARKETING_VERSION = 1.18.0;").count - 1
-    let buildCount = m18Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 30;").count - 1
+    let marketingCount = m18Project.components(separatedBy: "MARKETING_VERSION = 1.19.0;").count - 1
+    let buildCount = m18Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 31;").count - 1
     check(marketingCount == 2 && buildCount == 2
           && m18Project.contains("M21Core.swift in Sources")
           && m18Project.contains("M24Core.swift in Sources")
           && m18Project.contains("M24Core.swift */"),
-          "Xcode project compiles M21Core, M22Core, M23Core and M24Core and sets 1.18.0 build 30 for Debug and Release")
+          "Xcode project compiles M21Core, M22Core, M23Core and M24Core and sets 1.19.0 build 31 for Debug and Release")
 } else {
     check(false, "project.pbxproj is readable for the M18 release check")
 }
 if let m18Workflow = try? String(contentsOfFile: m18Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
     check(m18Workflow.contains("Vice/Core/M21Core.swift")
           && m18Workflow.contains("Vice/Core/M23Core.swift")
-          && m18Workflow.contains("Run M1 to M28 math self-test")
-          && m18Workflow.contains("MARKETING_VERSION=1.18.0")
-          && m18Workflow.contains("CURRENT_PROJECT_VERSION=30")
-          && m18Workflow.contains("test \"$SHORT_VERSION\" = \"1.18.0\"")
-          && m18Workflow.contains("test \"$BUILD_NUMBER\" = \"30\""),
-          "workflow compiles M21Core, M22Core, M23Core and M24Core, runs the self-test and checks Info.plist 1.18.0 build 30")
-    check(m18Workflow.contains("Vice_v1.18.0.ipa") && m18Workflow.contains("Vice_v1.18.0-ipa")
-          && m18Workflow.contains("Vice_v1.18.0_screenshots.zip")
-          && m18Workflow.contains("tag_name: v1.18.0") && !m18Workflow.contains("Vice_v1.8.0.ipa"),
-          "M24 workflow packages and releases Vice_v1.18.0.ipa and screenshots under tag v1.18.0")
+          && m18Workflow.contains("Run M1 to M29 math self-test")
+          && m18Workflow.contains("MARKETING_VERSION=1.19.0")
+          && m18Workflow.contains("CURRENT_PROJECT_VERSION=31")
+          && m18Workflow.contains("test \"$SHORT_VERSION\" = \"1.19.0\"")
+          && m18Workflow.contains("test \"$BUILD_NUMBER\" = \"31\""),
+          "workflow compiles M21Core, M22Core, M23Core and M24Core, runs the self-test and checks Info.plist 1.19.0 build 31")
+    check(m18Workflow.contains("Vice_v1.19.0.ipa") && m18Workflow.contains("Vice_v1.19.0-ipa")
+          && m18Workflow.contains("Vice_v1.19.0_screenshots.zip")
+          && m18Workflow.contains("tag_name: v1.19.0") && !m18Workflow.contains("Vice_v1.8.0.ipa"),
+          "M24 workflow packages and releases Vice_v1.19.0.ipa and screenshots under tag v1.19.0")
 } else {
     check(false, "build-ipa.yml is readable for the M18 release check")
 }
 if let m18Readme = try? String(contentsOfFile: m18Root + "/README.md", encoding: .utf8) {
-    check(m18Readme.contains("Status: v1.18.0 (build 30)")
+    check(m18Readme.contains("Status: v1.19.0 (build 31)")
           && m18Readme.contains("### M28 update")
-          && m18Readme.contains("Vice_v1.18.0.ipa")
-          && m18Readme.contains("77 Swift files")
+          && m18Readme.contains("Vice_v1.19.0.ipa")
+          && m18Readme.contains("80 Swift files")
           && !m18Readme.contains("0.1.1"),
-          "README names v1.18.0 build 30, the M26 update and the release IPA")
+          "README names v1.19.0 build 31, the M26 update and the release IPA")
 } else {
     check(false, "README.md is readable for the M18 release check")
 }
@@ -8014,42 +8014,42 @@ check(M19ReleaseRules.ipaNameMatches("Vice_v1.9.0.ipa", marketing: "1.9.0")
 check(M19ReleaseRules.ipaSizeIsHealthy(10_000_000) && !M19ReleaseRules.ipaSizeIsHealthy(1_000),
       "M19 healthy IPA size accepts release-sized builds and rejects tiny ones")
 checkEqual(M19ReleaseRules.maximumAppBytes, 1_000_000_000, "M19 keeps the M16 1 GB app memory cap")
-checkEqual(M13Version.marketing, "1.18.0", "M26 M13Version forwards to marketing 1.18.0")
-checkEqual(M13Version.build, "30", "M26 M13Version forwards to build 30")
+checkEqual(M13Version.marketing, "1.19.0", "M26 M13Version forwards to marketing 1.19.0")
+checkEqual(M13Version.build, "31", "M26 M13Version forwards to build 31")
 if let m19Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m19Project.components(separatedBy: "MARKETING_VERSION = 1.18.0;").count - 1
-    let buildCount = m19Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 30;").count - 1
+    let marketingCount = m19Project.components(separatedBy: "MARKETING_VERSION = 1.19.0;").count - 1
+    let buildCount = m19Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 31;").count - 1
     check(marketingCount == 2 && buildCount == 2
           && m19Project.contains("M21Core.swift in Sources")
           && m19Project.contains("M24Core.swift in Sources")
           && m19Project.contains("M24Core.swift */"),
-          "Xcode project compiles M21Core, M22Core, M23Core and M24Core and sets 1.18.0 build 30 for Debug and Release")
+          "Xcode project compiles M21Core, M22Core, M23Core and M24Core and sets 1.19.0 build 31 for Debug and Release")
 } else {
     check(false, "project.pbxproj is readable for the M19 release check")
 }
 if let m19Workflow = try? String(contentsOfFile: m19Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
     check(m19Workflow.contains("Vice/Core/M21Core.swift")
           && m19Workflow.contains("Vice/Core/M23Core.swift")
-          && m19Workflow.contains("Run M1 to M28 math self-test")
-          && m19Workflow.contains("MARKETING_VERSION=1.18.0")
-          && m19Workflow.contains("CURRENT_PROJECT_VERSION=30")
-          && m19Workflow.contains("test \"$SHORT_VERSION\" = \"1.18.0\"")
-          && m19Workflow.contains("test \"$BUILD_NUMBER\" = \"30\""),
-          "workflow compiles M21Core, M22Core, M23Core and M24Core, runs the self-test and checks Info.plist 1.18.0 build 30")
-    check(m19Workflow.contains("Vice_v1.18.0.ipa") && m19Workflow.contains("Vice_v1.18.0-ipa")
-          && m19Workflow.contains("Vice_v1.18.0_screenshots.zip")
-          && m19Workflow.contains("tag_name: v1.18.0") && !m19Workflow.contains("Vice_v1.8.0.ipa"),
-          "M24 workflow packages and releases Vice_v1.18.0.ipa and screenshots under tag v1.18.0")
+          && m19Workflow.contains("Run M1 to M29 math self-test")
+          && m19Workflow.contains("MARKETING_VERSION=1.19.0")
+          && m19Workflow.contains("CURRENT_PROJECT_VERSION=31")
+          && m19Workflow.contains("test \"$SHORT_VERSION\" = \"1.19.0\"")
+          && m19Workflow.contains("test \"$BUILD_NUMBER\" = \"31\""),
+          "workflow compiles M21Core, M22Core, M23Core and M24Core, runs the self-test and checks Info.plist 1.19.0 build 31")
+    check(m19Workflow.contains("Vice_v1.19.0.ipa") && m19Workflow.contains("Vice_v1.19.0-ipa")
+          && m19Workflow.contains("Vice_v1.19.0_screenshots.zip")
+          && m19Workflow.contains("tag_name: v1.19.0") && !m19Workflow.contains("Vice_v1.8.0.ipa"),
+          "M24 workflow packages and releases Vice_v1.19.0.ipa and screenshots under tag v1.19.0")
 } else {
     check(false, "build-ipa.yml is readable for the M19 release check")
 }
 if let m19Readme = try? String(contentsOfFile: m19Root + "/README.md", encoding: .utf8) {
-    check(m19Readme.contains("Status: v1.18.0 (build 30)")
+    check(m19Readme.contains("Status: v1.19.0 (build 31)")
           && m19Readme.contains("### M28 update")
-          && m19Readme.contains("Vice_v1.18.0.ipa")
-          && m19Readme.contains("77 Swift files")
+          && m19Readme.contains("Vice_v1.19.0.ipa")
+          && m19Readme.contains("80 Swift files")
           && !m19Readme.contains("0.1.1"),
-          "README names v1.18.0 build 30, the M26 update and the release IPA")
+          "README names v1.19.0 build 31, the M26 update and the release IPA")
 } else {
     check(false, "README.md is readable for the M19 release check")
 }
@@ -8075,8 +8075,8 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
         }
     }
     let missingFiles = swiftFiles.filter { !m19Map.contains($0) }.sorted()
-    check(swiftFiles.count == 77 && missingFiles.isEmpty,
-          "M24 engine map lists all 77 Swift files (missing: \(missingFiles.prefix(4).joined(separator: ", ")))")
+    check(swiftFiles.count == 80 && missingFiles.isEmpty,
+          "M24 engine map lists all 80 Swift files (missing: \(missingFiles.prefix(4).joined(separator: ", ")))")
     if let m19Shader = try? String(contentsOfFile: m19Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
         var shaderFunctions: [String] = []
         for line in m19Shader.components(separatedBy: "\n") {
@@ -8101,10 +8101,10 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
           && m19Map.contains("M20Core.swift") && m19Map.contains("M21Core.swift")
           && m19Map.contains("M23Core.swift") && m19Map.contains("M24Core.swift")
           && m19Map.contains("M23LightingRules") && m19Map.contains("M24LightingRules")
-          && m19Map.contains("77 Swift files") && m19Map.contains("46 Core")
+          && m19Map.contains("80 Swift files") && m19Map.contains("48 Core")
           && m19Map.contains("19 Renderer")
           && m19Map.contains("FrameUniforms") && m19Map.contains("ReflectionUniforms"),
-          "M24 engine map names M19Core, the gameplay hooks, M20Core, M21Core, M23Core, 77 Swift files and the uniform layouts")
+          "M24 engine map names M19Core, the gameplay hooks, M20Core, M21Core, M23Core, 80 Swift files and the uniform layouts")
 } else {
     check(false, "docs/ARCHITECTURE_MAP.md is readable for the M19 engine map check")
 }
@@ -8853,13 +8853,13 @@ check(M20Version.label.contains("1.10.0") && M20Version.label.contains("M20")
       "M20 labels show 1.10.0, M20 and build 22")
 checkEqual(M19Version.marketing, "1.9.0", "M19 version stays historical at 1.9.0")
 checkEqual(M19Version.build, 21, "M19 build stays historical at 21")
-checkEqual(M13Version.marketing, M28Version.marketing, "M23 M13Version forwards the marketing version")
-checkEqual(M13Version.build, String(M28Version.build), "M23 M13Version forwards the build string")
-checkEqual(M13Version.buildNumber, M28Version.build, "M23 M13Version forwards the numeric build")
-checkEqual(M13Version.releaseTag, M28Version.tag, "M23 M13Version forwards the release tag")
-checkEqual(M13Version.ipaName, M28Version.ipaName, "M23 M13Version forwards the IPA name")
-checkEqual(M13Version.label, M28Version.label, "M23 M13Version forwards the UI label")
-checkEqual(M13Version.settingsLabel, M28Version.settingsLabel, "M23 M13Version forwards the settings label")
+checkEqual(M13Version.marketing, M29Version.marketing, "M23 M13Version forwards the marketing version")
+checkEqual(M13Version.build, String(M29Version.build), "M23 M13Version forwards the build string")
+checkEqual(M13Version.buildNumber, M29Version.build, "M23 M13Version forwards the numeric build")
+checkEqual(M13Version.releaseTag, M29Version.tag, "M23 M13Version forwards the release tag")
+checkEqual(M13Version.ipaName, M29Version.ipaName, "M23 M13Version forwards the IPA name")
+checkEqual(M13Version.label, M29Version.label, "M23 M13Version forwards the UI label")
+checkEqual(M13Version.settingsLabel, M29Version.settingsLabel, "M23 M13Version forwards the settings label")
 checkEqual(M20ReleaseRules.expectedBundleID, "com.tyty97299.vice", "M20 bundle id check is exact")
 check(M20ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.10.0", build: "22"),
       "M20 bundle check accepts 1.10.0 build 22")
@@ -8873,8 +8873,8 @@ check(M20ReleaseRules.ipaSizeIsHealthy(10_000_000) && !M20ReleaseRules.ipaSizeIs
       "M20 healthy IPA size accepts release-sized builds and rejects tiny ones")
 checkEqual(M20ReleaseRules.maximumAppBytes, 1_000_000_000, "M20 keeps the M16 1 GB app memory cap")
 if let m20Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m20Project.components(separatedBy: "MARKETING_VERSION = 1.18.0;").count - 1
-    let buildCount = m20Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 30;").count - 1
+    let marketingCount = m20Project.components(separatedBy: "MARKETING_VERSION = 1.19.0;").count - 1
+    let buildCount = m20Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 31;").count - 1
     check(marketingCount == 2 && buildCount == 2
           && m20Project.contains("M21Core.swift in Sources")
           && m20Project.contains("B1C0DE00000000000000004B /* M21Core.swift */")
@@ -8885,7 +8885,7 @@ if let m20Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/proje
           && m20Project.contains("M23Environment.swift in Sources")
           && m20Project.contains("M21Assets in Resources")
           && m20Project.contains("M23Assets in Resources"),
-          "Xcode project compiles M21Core, M22Core, M23Core, M24Core and M23 renderer files, bundles M21/M22/M23 assets and sets 1.18.0 build 30 for Debug and Release")
+          "Xcode project compiles M21Core, M22Core, M23Core, M24Core and M23 renderer files, bundles M21/M22/M23 assets and sets 1.19.0 build 31 for Debug and Release")
     check(!m20Project.contains("MARKETING_VERSION = 1.9.0;")
           && !m20Project.contains("CURRENT_PROJECT_VERSION = 21;"),
           "M20 project no longer carries the old 1.9.0 build 21 settings")
@@ -8895,37 +8895,37 @@ if let m20Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/proje
 if let m20Workflow = try? String(contentsOfFile: m19Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
     check(m20Workflow.contains("Vice/Core/M21Core.swift")
           && m20Workflow.contains("Vice/Core/M23Core.swift")
-          && m20Workflow.contains("Run M1 to M28 math self-test")
-          && m20Workflow.contains("MARKETING_VERSION=1.18.0")
-          && m20Workflow.contains("CURRENT_PROJECT_VERSION=30")
-          && m20Workflow.contains("test \"$SHORT_VERSION\" = \"1.18.0\"")
-          && m20Workflow.contains("test \"$BUILD_NUMBER\" = \"30\"")
+          && m20Workflow.contains("Run M1 to M29 math self-test")
+          && m20Workflow.contains("MARKETING_VERSION=1.19.0")
+          && m20Workflow.contains("CURRENT_PROJECT_VERSION=31")
+          && m20Workflow.contains("test \"$SHORT_VERSION\" = \"1.19.0\"")
+          && m20Workflow.contains("test \"$BUILD_NUMBER\" = \"31\"")
           && m20Workflow.contains("Tools/cook_m21_assets.py")
           && m20Workflow.contains("Tools/cook_m23_assets.py"),
-          "workflow compiles M21Core, M22Core, M23Core and M24Core, cooks M21/M23 assets, runs the self-test and checks Info.plist 1.18.0 build 30")
-    check(m20Workflow.contains("Vice_v1.18.0.ipa") && m20Workflow.contains("Vice_v1.18.0-ipa")
-          && m20Workflow.contains("Vice_v1.18.0_screenshots.zip")
-          && m20Workflow.contains("tag_name: v1.18.0")
-          && m20Workflow.contains("M28 update:")
-          && m20Workflow.contains("77 Swift files")
+          "workflow compiles M21Core, M22Core, M23Core and M24Core, cooks M21/M23 assets, runs the self-test and checks Info.plist 1.19.0 build 31")
+    check(m20Workflow.contains("Vice_v1.19.0.ipa") && m20Workflow.contains("Vice_v1.19.0-ipa")
+          && m20Workflow.contains("Vice_v1.19.0_screenshots.zip")
+          && m20Workflow.contains("tag_name: v1.19.0")
+          && m20Workflow.contains("M29 update:")
+          && m20Workflow.contains("80 Swift files")
           && !m20Workflow.contains("Vice_v1.9.0.ipa"),
-          "M24 workflow packages and releases Vice_v1.18.0.ipa and screenshots under tag v1.18.0 with M26 notes")
+          "M24 workflow packages and releases Vice_v1.19.0.ipa and screenshots under tag v1.19.0 with M26 notes")
 } else {
     check(false, "build-ipa.yml is readable for the M20 release check")
 }
 if let m20Readme = try? String(contentsOfFile: m19Root + "/README.md", encoding: .utf8) {
-    check(m20Readme.contains("Status: v1.18.0 (build 30)")
+    check(m20Readme.contains("Status: v1.19.0 (build 31)")
           && m20Readme.contains("### M28 update")
-          && m20Readme.contains("Vice_v1.18.0.ipa")
-          && m20Readme.contains("77 Swift files")
+          && m20Readme.contains("Vice_v1.19.0.ipa")
+          && m20Readme.contains("80 Swift files")
           && !m20Readme.contains("0.1.1"),
-          "README names v1.18.0 build 30, the M26 update and the release IPA")
+          "README names v1.19.0 build 31, the M26 update and the release IPA")
 } else {
     check(false, "README.md is readable for the M20 release check")
 }
 if let m20Map = try? String(contentsOfFile: m19Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m20Map.contains("v1.18.0 / M28")
-          && m20Map.contains("77 Swift files: 12 App, 46 Core, 19 Renderer")
+    check(m20Map.contains("v1.19.0 / M29")
+          && m20Map.contains("80 Swift files: 13 App, 48 Core, 19 Renderer")
           && m20Map.contains("Vice/Core/M21Core.swift")
           && m20Map.contains("Vice/Renderer/M21TextureLibrary.swift")
           && m20Map.contains("Vice/Core/M23Core.swift")
@@ -8933,7 +8933,7 @@ if let m20Map = try? String(contentsOfFile: m19Root + "/docs/ARCHITECTURE_MAP.md
           && m20Map.contains("Vice/Renderer/M23Environment.swift")
           && m20Map.contains("M21LightingRules") && m20Map.contains("M23LightingRules")
           && m20Map.contains("M24Core.swift") && m20Map.contains("M24LightingRules"),
-          "M24 engine map names v1.18.0, 77 Swift files and the M21Core/M23Core/M24Core rules")
+          "M24 engine map names v1.19.0, 80 Swift files and the M21Core/M23Core/M24Core rules")
 } else {
     check(false, "docs/ARCHITECTURE_MAP.md is readable for the M20 release check")
 }
@@ -9812,9 +9812,9 @@ if let m22Project = try? String(contentsOfFile: m22Root + "/Vice.xcodeproj/proje
           && m22Project.contains("M23TextureLibrary.swift in Sources")
           && m22Project.contains("M23Environment.swift in Sources")
           && m22Project.contains("M23Assets in Resources")
-          && m22Project.contains("MARKETING_VERSION = 1.18.0;")
-          && m22Project.contains("CURRENT_PROJECT_VERSION = 30;"),
-          "M24 Xcode project compiles M22Core, CityMeshesM22, M23 files and M24Core, bundles M22Assets and M23Assets and sets 1.18.0 build 30")
+          && m22Project.contains("MARKETING_VERSION = 1.19.0;")
+          && m22Project.contains("CURRENT_PROJECT_VERSION = 31;"),
+          "M24 Xcode project compiles M22Core, CityMeshesM22, M23 files and M24Core, bundles M22Assets and M23Assets and sets 1.19.0 build 31")
 } else {
     check(false, "project.pbxproj is readable for the M22 check")
 }
@@ -9832,34 +9832,34 @@ if let m22Workflow = try? String(contentsOfFile: m22Root + "/.github/workflows/b
           && m22Workflow.contains("test -f \"$APP_PATH/M23Assets/manifest.json\"")
           && m22Workflow.contains("test -f \"$APP_PATH/M23Assets/source/M23WorldAlbedoHigh.png\"")
           && m22Workflow.contains("test -f \"$APP_PATH/M23Assets/cooked/cook_report.json\"")
-          && m22Workflow.contains("MARKETING_VERSION=1.18.0")
-          && m22Workflow.contains("CURRENT_PROJECT_VERSION=30")
-          && m22Workflow.contains("test \"$SHORT_VERSION\" = \"1.18.0\"")
-          && m22Workflow.contains("test \"$BUILD_NUMBER\" = \"30\"")
-          && m22Workflow.contains("Vice_v1.18.0.ipa")
-          && m22Workflow.contains("Vice_v1.18.0-ipa")
-          && m22Workflow.contains("Vice_v1.18.0_screenshots.zip")
-          && m22Workflow.contains("tag_name: v1.18.0")
-          && m22Workflow.contains("M28 update:")
-          && m22Workflow.contains("77 Swift files"),
-          "M24 workflow compiles M22Core, CityMeshesM22 and M23 files, cooks assets, checks the bundle and releases Vice_v1.18.0.ipa and screenshots")
+          && m22Workflow.contains("MARKETING_VERSION=1.19.0")
+          && m22Workflow.contains("CURRENT_PROJECT_VERSION=31")
+          && m22Workflow.contains("test \"$SHORT_VERSION\" = \"1.19.0\"")
+          && m22Workflow.contains("test \"$BUILD_NUMBER\" = \"31\"")
+          && m22Workflow.contains("Vice_v1.19.0.ipa")
+          && m22Workflow.contains("Vice_v1.19.0-ipa")
+          && m22Workflow.contains("Vice_v1.19.0_screenshots.zip")
+          && m22Workflow.contains("tag_name: v1.19.0")
+          && m22Workflow.contains("M29 update:")
+          && m22Workflow.contains("80 Swift files"),
+          "M24 workflow compiles M22Core, CityMeshesM22 and M23 files, cooks assets, checks the bundle and releases Vice_v1.19.0.ipa and screenshots")
 } else {
     check(false, "build-ipa.yml is readable for the M22 check")
 }
 if let m22Readme = try? String(contentsOfFile: m22Root + "/README.md", encoding: .utf8) {
-    check(m22Readme.contains("Status: v1.18.0 (build 30)")
+    check(m22Readme.contains("Status: v1.19.0 (build 31)")
           && m22Readme.contains("### M28 update")
-          && m22Readme.contains("Vice_v1.18.0.ipa")
-          && m22Readme.contains("Vice_v1.18.0_screenshots.zip")
-          && m22Readme.contains("77 Swift files")
-          && m22Readme.contains("v1.18.0"),
-          "M24 README names v1.18.0 build 30, the M26 update, 77 Swift files and both release assets")
+          && m22Readme.contains("Vice_v1.19.0.ipa")
+          && m22Readme.contains("Vice_v1.19.0_screenshots.zip")
+          && m22Readme.contains("80 Swift files")
+          && m22Readme.contains("v1.19.0"),
+          "M24 README names v1.19.0 build 31, the M26 update, 80 Swift files and both release assets")
 } else {
     check(false, "README.md is readable for the M22 check")
 }
 if let m22Map = try? String(contentsOfFile: m22Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m22Map.contains("v1.18.0 / M28")
-          && m22Map.contains("77 Swift files: 12 App, 46 Core, 19 Renderer")
+    check(m22Map.contains("v1.19.0 / M29")
+          && m22Map.contains("80 Swift files: 13 App, 48 Core, 19 Renderer")
           && m22Map.contains("Vice/Core/M22Core.swift")
           && m22Map.contains("Vice/Renderer/CityMeshesM22.swift")
           && m22Map.contains("Vice/Core/M23Core.swift")
@@ -10157,13 +10157,13 @@ checkEqual(M24Version.screenshotsName, "Vice_v1.14.0_screenshots.zip", "M24 scre
 check(M24Version.label.contains("1.14.0") && M24Version.label.contains("M24")
       && M24Version.settingsLabel == "VICE 1.14.0 · BUILD 26",
       "M24 labels show 1.14.0, M24 and build 26")
-checkEqual(M13Version.marketing, M28Version.marketing, "M24 M13Version forwards the marketing version")
-checkEqual(M13Version.build, String(M28Version.build), "M24 M13Version forwards the build string")
-checkEqual(M13Version.buildNumber, M28Version.build, "M24 M13Version forwards the numeric build")
-checkEqual(M13Version.releaseTag, M28Version.tag, "M24 M13Version forwards the release tag")
-checkEqual(M13Version.ipaName, M28Version.ipaName, "M24 M13Version forwards the IPA name")
-checkEqual(M13Version.label, M28Version.label, "M24 M13Version forwards the UI label")
-checkEqual(M13Version.settingsLabel, M28Version.settingsLabel, "M24 M13Version forwards the settings label")
+checkEqual(M13Version.marketing, M29Version.marketing, "M24 M13Version forwards the marketing version")
+checkEqual(M13Version.build, String(M29Version.build), "M24 M13Version forwards the build string")
+checkEqual(M13Version.buildNumber, M29Version.build, "M24 M13Version forwards the numeric build")
+checkEqual(M13Version.releaseTag, M29Version.tag, "M24 M13Version forwards the release tag")
+checkEqual(M13Version.ipaName, M29Version.ipaName, "M24 M13Version forwards the IPA name")
+checkEqual(M13Version.label, M29Version.label, "M24 M13Version forwards the UI label")
+checkEqual(M13Version.settingsLabel, M29Version.settingsLabel, "M24 M13Version forwards the settings label")
 check(M24ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.14.0", build: "26")
       && !M24ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.13.0", build: "25")
       && !M24ReleaseRules.bundleIsCurrent(identifier: "com.other", marketing: "1.14.0", build: "26"),
@@ -10490,7 +10490,7 @@ if let m24M5 = try? String(contentsOfFile: m24Root + "/Vice/Renderer/CityMeshesM
     check(m24M5.contains("paint = SIMD3<Float>(0.78, 0.22, 0.025)"), "M24 muscle car uses deep orange paint")
     check(m24M5.contains("paint = SIMD3<Float>(0.82, 0.52, 0.04)"), "M24 taxi uses amber paint")
     check(m24M5.contains("paint = SIMD3<Float>(0.16, 0.19, 0.24)"), "M24 van uses dark slate paint")
-    check(m24M5.contains("let glass = SIMD3<Float>(0.012, 0.020, 0.030)"), "M24 cars use darker glass")
+    check(m24M5.contains("let glass = SIMD3<Float>(0.055, 0.085, 0.120)"), "M24/M29 cars use reflective blue-grey glass")
     check(m24M5.contains("color: SIMD3<Float>(0.72, 0.78, 0.86), params: SIMD4<Float>(0.06, 0.08, 0.95, 8.0)"),
           "headlight lens is flush clear glass")
     check(m24M5.contains("color: SIMD3<Float>(0.62, 0.06, 0.04), params: SIMD4<Float>(0.10, 0.14, 1.3, 8.0)"),
@@ -10499,7 +10499,7 @@ if let m24M5 = try? String(contentsOfFile: m24Root + "/Vice/Renderer/CityMeshesM
     check(false, "CityMeshesM5.swift is readable for the M24 check")
 }
 if let m24Snap = try? String(contentsOfFile: m24Root + "/Tools/M23Snapshots/main.swift", encoding: .utf8) {
-    check(m24Snap.contains("M28SnapshotCatalog") && m24Snap.contains("M28SnapshotCatalog.shots"),
+    check(m24Snap.contains("M29SnapshotCatalog") && m24Snap.contains("M29SnapshotCatalog.shots"),
           "M24 harness renders the M28 catalog")
     check(m24Snap.contains("cityShadowVertex") && m24Snap.contains("skinnedShadowVertex"),
           "M24 harness runs the real shadow cascades")
@@ -10522,51 +10522,51 @@ if let m24Snap = try? String(contentsOfFile: m24Root + "/Tools/M23Snapshots/main
     check(false, "Tools/M23Snapshots/main.swift is readable for the M24 check")
 }
 if let m24Project = try? String(contentsOfFile: m24Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m24Project.components(separatedBy: "MARKETING_VERSION = 1.18.0;").count - 1
-    let buildCount = m24Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 30;").count - 1
+    let marketingCount = m24Project.components(separatedBy: "MARKETING_VERSION = 1.19.0;").count - 1
+    let buildCount = m24Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 31;").count - 1
     check(marketingCount == 2 && buildCount == 2
           && m24Project.contains("M24Core.swift in Sources")
           && m24Project.contains("M24Core.swift */")
           && m24Project.contains("M23Core.swift in Sources"),
-          "M24 Xcode project compiles M24Core and sets 1.18.0 build 30 for Debug and Release")
+          "M24 Xcode project compiles M24Core and sets 1.19.0 build 31 for Debug and Release")
 } else {
     check(false, "project.pbxproj is readable for the M24 check")
 }
 if let m24Workflow = try? String(contentsOfFile: m24Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
     check(m24Workflow.contains("Vice/Core/M24Core.swift")
-          && m24Workflow.contains("Run M1 to M28 math self-test")
-          && m24Workflow.contains("MARKETING_VERSION=1.18.0")
-          && m24Workflow.contains("CURRENT_PROJECT_VERSION=30")
-          && m24Workflow.contains("test \"$SHORT_VERSION\" = \"1.18.0\"")
-          && m24Workflow.contains("test \"$BUILD_NUMBER\" = \"30\""),
-          "M24 workflow compiles M24Core, runs the self-test and checks Info.plist 1.18.0 build 30")
-    check(m24Workflow.contains("Vice_v1.18.0.ipa") && m24Workflow.contains("Vice_v1.18.0-ipa")
-          && m24Workflow.contains("Vice_v1.18.0_screenshots.zip")
-          && m24Workflow.contains("tag_name: v1.18.0")
-          && m24Workflow.contains("M28 update:")
-          && m24Workflow.contains("77 Swift files")
+          && m24Workflow.contains("Run M1 to M29 math self-test")
+          && m24Workflow.contains("MARKETING_VERSION=1.19.0")
+          && m24Workflow.contains("CURRENT_PROJECT_VERSION=31")
+          && m24Workflow.contains("test \"$SHORT_VERSION\" = \"1.19.0\"")
+          && m24Workflow.contains("test \"$BUILD_NUMBER\" = \"31\""),
+          "M24 workflow compiles M24Core, runs the self-test and checks Info.plist 1.19.0 build 31")
+    check(m24Workflow.contains("Vice_v1.19.0.ipa") && m24Workflow.contains("Vice_v1.19.0-ipa")
+          && m24Workflow.contains("Vice_v1.19.0_screenshots.zip")
+          && m24Workflow.contains("tag_name: v1.19.0")
+          && m24Workflow.contains("M29 update:")
+          && m24Workflow.contains("80 Swift files")
           && !m24Workflow.contains("Vice_v1.14.0.ipa"),
-          "M24 workflow packages and releases Vice_v1.18.0.ipa and screenshots under tag v1.18.0")
-    check(m24Workflow.contains("Render the 174 M28 test pictures")
-          && m24Workflow.contains("M28 offscreen snapshots"),
+          "M24 workflow packages and releases Vice_v1.19.0.ipa and screenshots under tag v1.19.0")
+    check(m24Workflow.contains("Render the 204 M29 test pictures")
+          && m24Workflow.contains("M29 offscreen snapshots"),
           "M24 workflow renders the 167-shot M26 catalog")
 } else {
     check(false, "build-ipa.yml is readable for the M24 check")
 }
 if let m24Readme = try? String(contentsOfFile: m24Root + "/README.md", encoding: .utf8) {
-    check(m24Readme.contains("Status: v1.18.0 (build 30)")
+    check(m24Readme.contains("Status: v1.19.0 (build 31)")
           && m24Readme.contains("### M28 update")
-          && m24Readme.contains("Vice_v1.18.0.ipa")
-          && m24Readme.contains("Vice_v1.18.0_screenshots.zip")
-          && m24Readme.contains("77 Swift files")
-          && m24Readme.contains("v1.18.0"),
-          "M24 README names v1.18.0 build 30, the M26 update, 77 Swift files and both release assets")
+          && m24Readme.contains("Vice_v1.19.0.ipa")
+          && m24Readme.contains("Vice_v1.19.0_screenshots.zip")
+          && m24Readme.contains("80 Swift files")
+          && m24Readme.contains("v1.19.0"),
+          "M24 README names v1.19.0 build 31, the M26 update, 80 Swift files and both release assets")
 } else {
     check(false, "README.md is readable for the M24 check")
 }
 if let m24Map = try? String(contentsOfFile: m24Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m24Map.contains("v1.18.0 / M28")
-          && m24Map.contains("77 Swift files: 12 App, 46 Core, 19 Renderer")
+    check(m24Map.contains("v1.19.0 / M29")
+          && m24Map.contains("80 Swift files: 13 App, 48 Core, 19 Renderer")
           && m24Map.contains("Vice/Core/M24Core.swift")
           && m24Map.contains("M24FogRules") && m24Map.contains("M24CloudRules")
           && m24Map.contains("M24MaterialRules") && m24Map.contains("M24LightingRules")
@@ -10588,9 +10588,9 @@ if let m24Changelog = try? String(contentsOfFile: m24Root + "/CHANGELOG.md", enc
     check(false, "CHANGELOG.md is readable for the M24 check")
 }
 if let m24Check = try? String(contentsOfFile: m24Root + "/Tools/check_changelog.py", encoding: .utf8) {
-    check(m24Check.contains("\"1.18.0\"") && m24Check.contains("CURRENT = \"1.18.0\"")
-          && m24Check.contains("build 30"),
-          "check_changelog.py gates 1.18.0 and build 30")
+    check(m24Check.contains("\"1.19.0\"") && m24Check.contains("CURRENT = \"1.19.0\"")
+          && m24Check.contains("build 31"),
+          "check_changelog.py gates 1.19.0 and build 31")
 } else {
     check(false, "Tools/check_changelog.py is readable for the M24 check")
 }
@@ -10612,13 +10612,13 @@ checkEqual(M25Version.screenshotsName, "Vice_v1.15.0_screenshots.zip", "M25 scre
 check(M25Version.label.contains("1.15.0") && M25Version.label.contains("M25")
       && M25Version.settingsLabel == "VICE 1.15.0 · BUILD 27",
       "M25 labels show 1.15.0, M25 and build 27")
-checkEqual(M13Version.marketing, M28Version.marketing, "M25 M13Version forwards the marketing version")
-checkEqual(M13Version.build, String(M28Version.build), "M25 M13Version forwards the build string")
-checkEqual(M13Version.buildNumber, M28Version.build, "M25 M13Version forwards the numeric build")
-checkEqual(M13Version.releaseTag, M28Version.tag, "M25 M13Version forwards the release tag")
-checkEqual(M13Version.ipaName, M28Version.ipaName, "M25 M13Version forwards the IPA name")
-checkEqual(M13Version.label, M28Version.label, "M25 M13Version forwards the UI label")
-checkEqual(M13Version.settingsLabel, M28Version.settingsLabel, "M25 M13Version forwards the settings label")
+checkEqual(M13Version.marketing, M29Version.marketing, "M25 M13Version forwards the marketing version")
+checkEqual(M13Version.build, String(M29Version.build), "M25 M13Version forwards the build string")
+checkEqual(M13Version.buildNumber, M29Version.build, "M25 M13Version forwards the numeric build")
+checkEqual(M13Version.releaseTag, M29Version.tag, "M25 M13Version forwards the release tag")
+checkEqual(M13Version.ipaName, M29Version.ipaName, "M25 M13Version forwards the IPA name")
+checkEqual(M13Version.label, M29Version.label, "M25 M13Version forwards the UI label")
+checkEqual(M13Version.settingsLabel, M29Version.settingsLabel, "M25 M13Version forwards the settings label")
 check(M25ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.15.0", build: "27")
       && !M25ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.14.0", build: "26")
       && !M25ReleaseRules.bundleIsCurrent(identifier: "com.other", marketing: "1.15.0", build: "27"),
@@ -10827,7 +10827,7 @@ if let m25M22 = try? String(contentsOfFile: m25Root + "/Vice/Renderer/CityMeshes
     check(false, "CityMeshesM22.swift is readable for the M25 check")
 }
 if let m25Snap = try? String(contentsOfFile: m25Root + "/Tools/M23Snapshots/main.swift", encoding: .utf8) {
-    check(m25Snap.contains("M28SnapshotCatalog") && m25Snap.contains("M28SnapshotCatalog.shots"),
+    check(m25Snap.contains("M29SnapshotCatalog") && m25Snap.contains("M29SnapshotCatalog.shots"),
           "M25 harness renders the M26 catalog")
     check(m25Snap.contains("M26LightingRules.lighting("), "M25 harness uses the M26 lighting rules")
     check(m25Snap.contains("M25MaterialRules.signAtlasName(for:") && m25Snap.contains("M26MaterialRules.faceAtlasName(for:"),
@@ -10836,7 +10836,7 @@ if let m25Snap = try? String(contentsOfFile: m25Root + "/Tools/M23Snapshots/main
           && m25Snap.contains("scene.setFragmentTexture(m25FaceAtlas, index: 27)"),
           "M25 harness binds the M25 atlases to slots 26 and 27")
     check(m25Snap.contains("M26LightingRules.bloomMipCount(for: quality)"), "M25 harness uses the M26 bloom mip count")
-    check(m25Snap.contains("M28Version.marketing") && m25Snap.contains("M28Version.build"),
+    check(m25Snap.contains("M29Version.marketing") && m25Snap.contains("M29Version.build"),
           "M25 harness manifest records the M26 version")
 } else {
     check(false, "Tools/M23Snapshots/main.swift is readable for the M25 check")
@@ -10848,13 +10848,13 @@ if let m25Gen = try? String(contentsOfFile: m25Root + "/Tools/generate_m25_asset
     check(false, "Tools/generate_m25_assets.py is readable for the M25 check")
 }
 if let m25Project = try? String(contentsOfFile: m25Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m25Project.components(separatedBy: "MARKETING_VERSION = 1.18.0;").count - 1
-    let buildCount = m25Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 30;").count - 1
+    let marketingCount = m25Project.components(separatedBy: "MARKETING_VERSION = 1.19.0;").count - 1
+    let buildCount = m25Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 31;").count - 1
     check(marketingCount == 2 && buildCount == 2
           && m25Project.contains("M25Core.swift in Sources")
           && m25Project.contains("M25Core.swift */")
           && m25Project.contains("M25Assets in Resources"),
-          "Xcode project compiles M25Core, bundles M25Assets and sets 1.18.0 build 30 for Debug and Release")
+          "Xcode project compiles M25Core, bundles M25Assets and sets 1.19.0 build 31 for Debug and Release")
 } else {
     check(false, "Vice.xcodeproj/project.pbxproj is readable for the M25 check")
 }
@@ -10862,32 +10862,32 @@ if let m25Workflow = try? String(contentsOfFile: m25Root + "/.github/workflows/b
     check(m25Workflow.contains("M25Core.swift") && m25Workflow.contains("generate_m25_assets.py")
           && m25Workflow.contains("M25Assets"),
           "M25 workflow compiles M25Core, cooks M25 assets and checks the bundle")
-    check(m25Workflow.contains("MARKETING_VERSION=1.18.0")
-          && m25Workflow.contains("CURRENT_PROJECT_VERSION=30")
-          && m25Workflow.contains("test \"$SHORT_VERSION\" = \"1.18.0\"")
-          && m25Workflow.contains("test \"$BUILD_NUMBER\" = \"30\""),
-          "M25 workflow checks Info.plist 1.18.0 build 30")
-    check(m25Workflow.contains("Vice_v1.18.0.ipa") && m25Workflow.contains("Vice_v1.18.0-ipa")
-          && m25Workflow.contains("Vice_v1.18.0_screenshots.zip")
-          && m25Workflow.contains("tag_name: v1.18.0") && !m25Workflow.contains("Vice_v1.8.0.ipa"),
-          "M25 workflow packages and releases Vice_v1.18.0.ipa and screenshots under tag v1.18.0")
+    check(m25Workflow.contains("MARKETING_VERSION=1.19.0")
+          && m25Workflow.contains("CURRENT_PROJECT_VERSION=31")
+          && m25Workflow.contains("test \"$SHORT_VERSION\" = \"1.19.0\"")
+          && m25Workflow.contains("test \"$BUILD_NUMBER\" = \"31\""),
+          "M25 workflow checks Info.plist 1.19.0 build 31")
+    check(m25Workflow.contains("Vice_v1.19.0.ipa") && m25Workflow.contains("Vice_v1.19.0-ipa")
+          && m25Workflow.contains("Vice_v1.19.0_screenshots.zip")
+          && m25Workflow.contains("tag_name: v1.19.0") && !m25Workflow.contains("Vice_v1.8.0.ipa"),
+          "M25 workflow packages and releases Vice_v1.19.0.ipa and screenshots under tag v1.19.0")
 } else {
     check(false, ".github/workflows/build-ipa.yml is readable for the M25 check")
 }
 if let m25Readme = try? String(contentsOfFile: m25Root + "/README.md", encoding: .utf8) {
-    check(m25Readme.contains("Status: v1.18.0 (build 30)")
+    check(m25Readme.contains("Status: v1.19.0 (build 31)")
           && m25Readme.contains("### M28 update")
-          && m25Readme.contains("Vice_v1.18.0.ipa")
-          && m25Readme.contains("Vice_v1.18.0_screenshots.zip")
-          && m25Readme.contains("77 Swift files")
-          && m25Readme.contains("v1.18.0"),
-          "M25 README names v1.18.0 build 30, the M26 update, 77 Swift files and both release assets")
+          && m25Readme.contains("Vice_v1.19.0.ipa")
+          && m25Readme.contains("Vice_v1.19.0_screenshots.zip")
+          && m25Readme.contains("80 Swift files")
+          && m25Readme.contains("v1.19.0"),
+          "M25 README names v1.19.0 build 31, the M26 update, 80 Swift files and both release assets")
 } else {
     check(false, "README.md is readable for the M25 check")
 }
 if let m25Map = try? String(contentsOfFile: m25Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m25Map.contains("v1.18.0 / M28")
-          && m25Map.contains("77 Swift files: 12 App, 46 Core, 19 Renderer")
+    check(m25Map.contains("v1.19.0 / M29")
+          && m25Map.contains("80 Swift files: 13 App, 48 Core, 19 Renderer")
           && m25Map.contains("Vice/Core/M25Core.swift")
           && m25Map.contains("M25CloudRules") && m25Map.contains("M25MaterialRules")
           && m25Map.contains("M25LightingRules") && m25Map.contains("M25SnapshotCatalog")
@@ -10908,9 +10908,9 @@ if let m25Changelog = try? String(contentsOfFile: m25Root + "/CHANGELOG.md", enc
     check(false, "CHANGELOG.md is readable for the M25 check")
 }
 if let m25Check = try? String(contentsOfFile: m25Root + "/Tools/check_changelog.py", encoding: .utf8) {
-    check(m25Check.contains("\"1.18.0\"") && m25Check.contains("CURRENT = \"1.18.0\"")
-          && m25Check.contains("build 30"),
-          "check_changelog.py gates 1.18.0 and build 30")
+    check(m25Check.contains("\"1.19.0\"") && m25Check.contains("CURRENT = \"1.19.0\"")
+          && m25Check.contains("build 31"),
+          "check_changelog.py gates 1.19.0 and build 31")
 } else {
     check(false, "Tools/check_changelog.py is readable for the M25 check")
 }
@@ -10931,13 +10931,13 @@ checkEqual(M26Version.screenshotsName, "Vice_v1.16.0_screenshots.zip", "M26 scre
 check(M26Version.label.contains("1.16.0") && M26Version.label.contains("M26")
       && M26Version.settingsLabel == "VICE 1.16.0 · BUILD 28",
       "M26 labels show 1.16.0, M26 and build 28")
-checkEqual(M13Version.marketing, M28Version.marketing, "M26 M13Version forwards the current marketing version")
-checkEqual(M13Version.build, String(M28Version.build), "M26 M13Version forwards the current build string")
-checkEqual(M13Version.buildNumber, M28Version.build, "M26 M13Version forwards the current numeric build")
-checkEqual(M13Version.releaseTag, M28Version.tag, "M26 M13Version forwards the current release tag")
-checkEqual(M13Version.ipaName, M28Version.ipaName, "M26 M13Version forwards the current IPA name")
-checkEqual(M13Version.label, M28Version.label, "M26 M13Version forwards the current UI label")
-checkEqual(M13Version.settingsLabel, M28Version.settingsLabel, "M26 M13Version forwards the current settings label")
+checkEqual(M13Version.marketing, M29Version.marketing, "M26 M13Version forwards the current marketing version")
+checkEqual(M13Version.build, String(M29Version.build), "M26 M13Version forwards the current build string")
+checkEqual(M13Version.buildNumber, M29Version.build, "M26 M13Version forwards the current numeric build")
+checkEqual(M13Version.releaseTag, M29Version.tag, "M26 M13Version forwards the current release tag")
+checkEqual(M13Version.ipaName, M29Version.ipaName, "M26 M13Version forwards the current IPA name")
+checkEqual(M13Version.label, M29Version.label, "M26 M13Version forwards the current UI label")
+checkEqual(M13Version.settingsLabel, M29Version.settingsLabel, "M26 M13Version forwards the current settings label")
 check(M26ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.16.0", build: "28")
       && !M26ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.15.0", build: "27")
       && !M26ReleaseRules.bundleIsCurrent(identifier: "com.other", marketing: "1.16.0", build: "28"),
@@ -11158,8 +11158,8 @@ if let m26Shader = try? String(contentsOfFile: m26Root + "/Vice/Renderer/Shaders
     check(false, "Shaders.metal is readable for the M26 check")
 }
 if let m26M5 = try? String(contentsOfFile: m26Root + "/Vice/Renderer/CityMeshesM5.swift", encoding: .utf8) {
-    check(m26M5.contains("M26: black rubber tyre") && m26M5.contains("M26: machined five-spoke alloy"),
-          "M26 cars use black rubber tyres and machined five-spoke alloys")
+    check(m26M5.contains("M26: black rubber tyre") && m26M5.contains("M29: ten-spoke alloy"),
+          "M26/M29 cars use black rubber tyres and ten-spoke machined alloys")
     check(m26M5.contains("M26: larger wheel well") && m26M5.contains("M26: modern body with a more upright, squared front"),
           "M26 cars have larger wheel arches and an upright squared front")
     check(m26M5.contains("M26 front grille: body-colour surround") && m26M5.contains("Hood crease lines"),
@@ -11234,15 +11234,15 @@ if let m26Snap = try? String(contentsOfFile: m26Root + "/Tools/M23Snapshots/main
     check(false, "Tools/M23Snapshots/main.swift is readable for the M26 check")
 }
 if let m26Project = try? String(contentsOfFile: m26Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m26Project.components(separatedBy: "MARKETING_VERSION = 1.18.0;").count - 1
-    let buildCount = m26Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 30;").count - 1
+    let marketingCount = m26Project.components(separatedBy: "MARKETING_VERSION = 1.19.0;").count - 1
+    let buildCount = m26Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 31;").count - 1
     check(marketingCount == 2 && buildCount == 2
           && m26Project.contains("M26Core.swift in Sources")
           && m26Project.contains("M26Core.swift */")
           && m26Project.contains("M26Assets in Resources")
           && m26Project.contains("M28Core.swift in Sources")
           && m26Project.contains("M28Assets in Resources"),
-          "Xcode project compiles M26Core and M28Core, bundles M26Assets and M28Assets and sets 1.18.0 build 30 for Debug and Release")
+          "Xcode project compiles M26Core and M28Core, bundles M26Assets and M28Assets and sets 1.19.0 build 31 for Debug and Release")
 } else {
     check(false, "Vice.xcodeproj/project.pbxproj is readable for the M26 check")
 }
@@ -11250,41 +11250,41 @@ if let m26Workflow = try? String(contentsOfFile: m26Root + "/.github/workflows/b
     check(m26Workflow.contains("Vice/Core/M26Core.swift") && m26Workflow.contains("generate_m26_assets.py")
           && m26Workflow.contains("M26Assets"),
           "M26 workflow compiles M26Core, generates M26 assets and checks the bundle")
-    check(m26Workflow.contains("MARKETING_VERSION=1.18.0")
-          && m26Workflow.contains("CURRENT_PROJECT_VERSION=30")
-          && m26Workflow.contains("test \"$SHORT_VERSION\" = \"1.18.0\"")
-          && m26Workflow.contains("test \"$BUILD_NUMBER\" = \"30\""),
-          "M26 workflow checks Info.plist 1.18.0 build 30")
-    check(m26Workflow.contains("Vice_v1.18.0.ipa") && m26Workflow.contains("Vice_v1.18.0-ipa")
-          && m26Workflow.contains("Vice_v1.18.0_screenshots.zip")
-          && m26Workflow.contains("tag_name: v1.18.0") && !m26Workflow.contains("Vice_v1.8.0.ipa"),
-          "M26 workflow packages and releases Vice_v1.18.0.ipa and screenshots under tag v1.18.0")
-    check(m26Workflow.contains("Render the 174 M28 test pictures")
-          && m26Workflow.contains("M28 offscreen snapshots")
-          && m26Workflow.contains("M28 update:") && m26Workflow.contains("77 Swift files"),
+    check(m26Workflow.contains("MARKETING_VERSION=1.19.0")
+          && m26Workflow.contains("CURRENT_PROJECT_VERSION=31")
+          && m26Workflow.contains("test \"$SHORT_VERSION\" = \"1.19.0\"")
+          && m26Workflow.contains("test \"$BUILD_NUMBER\" = \"31\""),
+          "M26 workflow checks Info.plist 1.19.0 build 31")
+    check(m26Workflow.contains("Vice_v1.19.0.ipa") && m26Workflow.contains("Vice_v1.19.0-ipa")
+          && m26Workflow.contains("Vice_v1.19.0_screenshots.zip")
+          && m26Workflow.contains("tag_name: v1.19.0") && !m26Workflow.contains("Vice_v1.8.0.ipa"),
+          "M26 workflow packages and releases Vice_v1.19.0.ipa and screenshots under tag v1.19.0")
+    check(m26Workflow.contains("Render the 204 M29 test pictures")
+          && m26Workflow.contains("M29 offscreen snapshots")
+          && m26Workflow.contains("M29 update:") && m26Workflow.contains("80 Swift files"),
           "M26 workflow renders the 174-shot M28 catalog and names the M28 update")
 } else {
     check(false, ".github/workflows/build-ipa.yml is readable for the M26 check")
 }
 if let m26Readme = try? String(contentsOfFile: m26Root + "/README.md", encoding: .utf8) {
-    check(m26Readme.contains("Status: v1.18.0 (build 30)")
+    check(m26Readme.contains("Status: v1.19.0 (build 31)")
           && m26Readme.contains("### M28 update")
-          && m26Readme.contains("Vice_v1.18.0.ipa")
-          && m26Readme.contains("Vice_v1.18.0_screenshots.zip")
-          && m26Readme.contains("77 Swift files")
-          && m26Readme.contains("v1.18.0"),
-          "M26 README names v1.18.0 build 30, the M28 update, 77 Swift files and both release assets")
+          && m26Readme.contains("Vice_v1.19.0.ipa")
+          && m26Readme.contains("Vice_v1.19.0_screenshots.zip")
+          && m26Readme.contains("80 Swift files")
+          && m26Readme.contains("v1.19.0"),
+          "M26 README names v1.19.0 build 31, the M28 update, 80 Swift files and both release assets")
 } else {
     check(false, "README.md is readable for the M26 check")
 }
 if let m26Map = try? String(contentsOfFile: m26Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m26Map.contains("v1.18.0 / M28")
-          && m26Map.contains("77 Swift files: 12 App, 46 Core, 19 Renderer")
+    check(m26Map.contains("v1.19.0 / M29")
+          && m26Map.contains("80 Swift files: 13 App, 48 Core, 19 Renderer")
           && m26Map.contains("Vice/Core/M28Core.swift")
           && m26Map.contains("M28MaterialRules") && m26Map.contains("M28LightingRules")
-          && m26Map.contains("M28SnapshotCatalog") && m26Map.contains("M28ChangelogRules")
+          && m26Map.contains("M29SnapshotCatalog") && m26Map.contains("M28ChangelogRules")
           && m26Map.contains("| 28 |"),
-          "M26 engine map names v1.18.0, 77 Swift files, M28Core rules and material flag 28")
+          "M26 engine map names v1.19.0, 80 Swift files, M28Core rules and material flag 28")
 } else {
     check(false, "docs/ARCHITECTURE_MAP.md is readable for the M26 check")
 }
@@ -11300,9 +11300,9 @@ if let m26Changelog = try? String(contentsOfFile: m26Root + "/CHANGELOG.md", enc
     check(false, "CHANGELOG.md is readable for the M26 check")
 }
 if let m26Check = try? String(contentsOfFile: m26Root + "/Tools/check_changelog.py", encoding: .utf8) {
-    check(m26Check.contains("\"1.18.0\"") && m26Check.contains("CURRENT = \"1.18.0\"")
-          && m26Check.contains("build 30"),
-          "check_changelog.py gates 1.18.0 and build 30")
+    check(m26Check.contains("\"1.19.0\"") && m26Check.contains("CURRENT = \"1.19.0\"")
+          && m26Check.contains("build 31"),
+          "check_changelog.py gates 1.19.0 and build 31")
 } else {
     check(false, "Tools/check_changelog.py is readable for the M26 check")
 }
@@ -11320,8 +11320,8 @@ checkEqual(M27Version.build, 29, "M27 build number is 29")
 checkEqual(M27Version.tag, "v1.17.0", "M27 release tag is v1.17.0")
 checkEqual(M27Version.ipaName, "Vice_v1.17.0.ipa", "M27 IPA name is Vice_v1.17.0.ipa")
 checkEqual(M27Version.screenshotsName, "Vice_v1.17.0_screenshots.zip", "M27 screenshots name is Vice_v1.17.0_screenshots.zip")
-checkEqual(M13Version.marketing, M28Version.marketing, "M27 M13Version forwards the current marketing version")
-checkEqual(M13Version.buildNumber, M28Version.build, "M27 M13Version forwards the current numeric build")
+checkEqual(M13Version.marketing, M29Version.marketing, "M27 M13Version forwards the current marketing version")
+checkEqual(M13Version.buildNumber, M29Version.build, "M27 M13Version forwards the current numeric build")
 check(M27ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.17.0", build: "29"),
       "M27 release rules accept the 1.17.0 build 29 bundle")
 check(!M27ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.16.0", build: "28"),
@@ -11595,8 +11595,8 @@ checkEqual(M28Version.build, 30, "M28 build number is 30")
 checkEqual(M28Version.tag, "v1.18.0", "M28 release tag is v1.18.0")
 checkEqual(M28Version.ipaName, "Vice_v1.18.0.ipa", "M28 IPA name is Vice_v1.18.0.ipa")
 checkEqual(M28Version.screenshotsName, "Vice_v1.18.0_screenshots.zip", "M28 screenshots name is Vice_v1.18.0_screenshots.zip")
-checkEqual(M13Version.marketing, M28Version.marketing, "M28 M13Version forwards the marketing version")
-checkEqual(M13Version.buildNumber, M28Version.build, "M28 M13Version forwards the numeric build")
+checkEqual(M13Version.marketing, M29Version.marketing, "M28 M13Version forwards the current marketing version")
+checkEqual(M13Version.buildNumber, M29Version.build, "M28 M13Version forwards the current numeric build")
 check(M28ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.18.0", build: "30"),
       "M28 release rules accept the 1.18.0 build 30 bundle")
 check(!M28ReleaseRules.bundleIsCurrent(identifier: "com.tyty97299.vice", marketing: "1.17.0", build: "29"),
@@ -11878,12 +11878,12 @@ if let m28Renderer = try? String(contentsOfFile: m28Root + "/Vice/Renderer/Rende
     check(false, "Renderer.swift is readable for the M28 check")
 }
 if let m28Snap = try? String(contentsOfFile: m28Root + "/Tools/M23Snapshots/main.swift", encoding: .utf8) {
-    check(m28Snap.contains("M28SnapshotCatalog") && m28Snap.contains("M28Version.marketing")
-          && m28Snap.contains("M28Version.build") && m28Snap.contains("M28IdleRules.animation")
+    check(m28Snap.contains("M29SnapshotCatalog") && m28Snap.contains("M29Version.marketing")
+          && m28Snap.contains("M29Version.build") && m28Snap.contains("M28IdleRules.animation")
           && m28Snap.contains("M28LampRules.nearest") && m28Snap.contains("M28LampUniforms")
           && m28Snap.contains("isM28OverlayProto") && m28Snap.contains("bodyHalfW - 0.02 - wheelWidth * 0.5")
           && m28Snap.contains("M28MaterialRules.faceAtlasName") && m28Snap.contains("Vice/M28Assets/source"),
-          "M28 snapshot harness renders 174 shots with M28 assets, idle poses, lamp fill and glass overlay")
+          "M28 snapshot harness renders 204 shots with M29 catalog, M28 assets, idle poses, lamp fill and glass overlay")
     check(m28Snap.contains("M27SnapshotCatalog") && m28Snap.contains("M27Version.marketing")
           && m28Snap.contains("M27Version.build") && m28Snap.contains("Render the 172")
           && m28Snap.contains("M27IdleRules.animation") && m28Snap.contains("m27ClothAtlas")
@@ -12000,7 +12000,9 @@ check(M29WantedRules.raisedStars(current: 0, crime: .civilianPunch) == 1
 var m29Wanted = PoliceWorld()
 check(m29Wanted.reportCrimeM29(.civilianPunch) && m29Wanted.stars == 1, "M29 civilian punch raises one star at once")
 check(!m29Wanted.reportCrimeM29(.civilianPunch) && m29Wanted.stars == 1, "M29 crime cooldown blocks repeat spam")
-m29Wanted.update(deltaTime: 0.5, player: m6CtxRoad, carWorld: m6PoliceCars, world: m6World, raining: false)
+for _ in 0..<6 {
+    m29Wanted.update(deltaTime: 0.1, player: m6CtxRoad, carWorld: m6PoliceCars, world: m6World, raining: false)
+}
 check(m29Wanted.reportCrimeM29(.civilianPunch) && m29Wanted.stars == 2, "M29 second punch after cooldown raises another star")
 check(m29Wanted.reportKillingM29(civilian: false) && m29Wanted.stars == 5, "M29 cop kill raises three stars")
 check(m29Wanted.reportRobberyM29() && m29Wanted.stars == 6, "M29 robbery caps the wanted level at six stars")

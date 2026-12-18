@@ -148,7 +148,7 @@ enum M29HUDLayout {
     static let weaponHeight: Float = 34
     static let weaponGap: Float = 6
     static let minimapSize: Float = 100
-    static let minimapTop: Float = 48
+    static let minimapTop: Float = 54
     static let cashWidth: Float = 170
     static let cashHeight: Float = 42
     static let healthWidth: Float = 150
@@ -209,8 +209,8 @@ enum M29HUDLayout {
     static func healthIsBottomLeft(screenWidth: Float = 844, screenHeight: Float = 390, safeBottom: Float = 21) -> Bool {
         let rects = phoneRects(safeBottom: safeBottom)
         guard let health = rects["health"], let vehicle = rects["vehicle"] else { return false }
-        return health.x < screenWidth * 0.5 && health.y > screenHeight * 0.5
-            && vehicle.x > screenWidth * 0.5 && vehicle.y > screenHeight * 0.5
+        return health.x < screenWidth * 0.5 && health.maxY > screenHeight * 0.5
+            && vehicle.x > screenWidth * 0.5 && vehicle.maxY > screenHeight * 0.5
     }
 }
 
