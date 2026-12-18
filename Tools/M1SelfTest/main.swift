@@ -639,7 +639,7 @@ checkEqual(CityProto.building(style: .modern, floors: 14), 29, "last building pr
 checkEqual(CityProto.signBase, 30, "sign prototype base index")
 checkEqual(CityProto.signCount, 10, "ten neon sign prototypes")
 checkEqual(CityProto.player, 42, "player prototype index")
-checkEqual(CityProto.prototypeCount, 314, "314 shared prototypes including M12, M13, M14, M15, M17, the 23 M22 additions and the M26 skyline")
+checkEqual(CityProto.prototypeCount, 315, "315 shared prototypes including M12, M13, M14, M15, M17, the 23 M22 additions, the M26 skyline and the M30 Harbor SUV")
 
 var deterministicCity = true
 var sameChunkInstances = 0
@@ -2384,7 +2384,7 @@ checkEqual(CityProto.storeGarage, 200, "garage storefront prototype index")
 checkEqual(CityProto.cashBundle, 201, "cash wad prototype index")
 checkEqual(CityProto.missionBeaconGold, 202, "gold mission beacon prototype index")
 checkEqual(CityProto.missionBeaconCyan, 203, "cyan mission beacon prototype index")
-checkEqual(CityProto.prototypeCount, 314, "314 shared prototypes including M7, M9, M11, M12, M13, M14, M15, M17, M22 and the M26 skyline")
+checkEqual(CityProto.prototypeCount, 315, "315 shared prototypes including M7, M9, M11, M12, M13, M14, M15, M17, M22, the M26 skyline and the M30 Harbor SUV")
 checkEqual(CityProto.store(kind: .clothing), CityProto.storeClothing, "store prototype lookup for clothing")
 checkEqual(CityProto.store(kind: .garage), CityProto.storeGarage, "store prototype lookup for garage")
 
@@ -3766,7 +3766,7 @@ checkEqual(m9ScaledPalette.count, 16, "M9 scaled pose still builds a full palett
 
 // Prototype, LOD and frame budgets: layout is fixed, tiers are ordered, and
 // per-frame counters never grow past their caps over many frames.
-checkEqual(CityProto.prototypeCount, 314, "M9 city catalog ends at prototype 217 before M11, M12, M13, M14, M15, M17, M22 and the M26 skyline append to 314")
+checkEqual(CityProto.prototypeCount, 315, "M9 city catalog ends at prototype 217 before M11, M12, M13, M14, M15, M17, M22, the M26 skyline and the M30 Harbor SUV append to 315")
 checkEqual(M9PrototypeBudget.cityTotalCount, 217, "M9 prototype budget matches the city catalog")
 checkEqual(M9PrototypeBudget.cityBaseCount, 204, "M9 starts after the 204 M1 to M8 prototypes")
 checkEqual(M9PrototypeBudget.decalCount, 5, "M9 adds five street decal prototypes")
@@ -5172,7 +5172,7 @@ check(EngineClass.v8.audioRateScale < EngineClass.fourCylinder.audioRateScale &&
 // Prototype additions and mesh sanity.
 checkEqual(CityProto.m11CarBase, 217, "M11 prototypes append after the M9 catalog")
 checkEqual(CityProto.m12InteriorBase, 236, "M12 interior prototypes append after the M11 catalog")
-checkEqual(CityProto.prototypeCount, 314, "M12 interior, M13 effect, M14 prop, M15 atlas, M17 tower, M22 city life and M26 skyline prototypes end at 314")
+checkEqual(CityProto.prototypeCount, 315, "M12 interior, M13 effect, M14 prop, M15 atlas, M17 tower, M22 city life, M26 skyline and M30 Harbor SUV prototypes end at 315")
 checkEqual(CityProto.car(kindIndex: 0), CityProto.carBase, "M11 legacy coupe prototype index is unchanged")
 checkEqual(CityProto.car(kindIndex: 3), CityProto.carBase + 3, "M11 legacy convertible prototype index is unchanged")
 checkEqual(CityProto.car(kindIndex: CarKind.muscle.rawValue), CityProto.m11CarBase, "M11 muscle prototype follows the M9 catalog")
@@ -5738,7 +5738,7 @@ check(GameSaveStore.sanitized(m12NoSlot).storedCars.isEmpty, "stored cars requir
 checkEqual(CityProto.m12InteriorBase, 236, "M12 prototype base is 236")
 checkEqual(CityProto.m12LampBase, 258, "M12 lamp prototypes start after 22 room props")
 checkEqual(CityProto.m13EffectBase, 263, "M13 effect prototypes start after M12 lamps")
-checkEqual(CityProto.prototypeCount, 314, "M12 adds 27 interiors, M13 adds 6 effects, M14 adds 11 props, M15 adds 8 atlas props, M17 adds 2 towers, M22 adds 23 LOD/prop prototypes and M26 adds the skyline")
+checkEqual(CityProto.prototypeCount, 315, "M12 adds 27 interiors, M13 adds 6 effects, M14 adds 11 props, M15 adds 8 atlas props, M17 adds 2 towers, M22 adds 23 LOD/prop prototypes, M26 adds the skyline and M30 appends the Harbor SUV")
 var m12ProtoOK = true
 for proto in CityProto.m12InteriorBase..<CityProto.m13EffectBase {
     let mesh = prototypes[proto]
@@ -7368,7 +7368,7 @@ checkEqual(CityProto.m17TowerBase, 288, "M17 stepped towers append after the M15
 checkEqual(CityProto.m17TowerCount, 2, "M17 adds two stepped tower prototypes")
 checkEqual(CityProto.m17SteppedTower(style: .artDeco), CityProto.m17TowerBase, "art-deco stepped tower prototype index")
 checkEqual(CityProto.m17SteppedTower(style: .modern), CityProto.m17TowerBase + 1, "modern stepped tower prototype index")
-checkEqual(CityProto.prototypeCount, 314, "M17 base 288 with M15/M17/M22 prototypes and the M26 skyline totals 314")
+checkEqual(CityProto.prototypeCount, 315, "M17 base 288 with M15/M17/M22 prototypes, the M26 skyline and the M30 SUV totals 315")
 checkEqual(CityProto.m17TowerBase + CityProto.m17TowerCount, 290, "M17 stepped tower range ends at 290")
 checkEqual(M17FacadeCatalog.tierCount, 3, "stepped towers have three tiers")
 checkEqual(M17FacadeCatalog.tierIndex(forFloor: 0), 0, "ground floor is the lowest tower tier")
@@ -9531,7 +9531,7 @@ check(M22LodRules.isCarBody(m22CarBaseProto)
       && M22LodRules.isLodEligible(CityProto.m22PalmTall),
       "M22 LOD keeps full car bodies until the far threshold")
 check(prototypes.count == CityProto.prototypeCount
-      && prototypes.count == 314
+      && prototypes.count == 315
       && prototypes[CityProto.m22PalmLodFar].vertices.count < prototypes[CityProto.m22PalmLodMid].vertices.count
       && prototypes[CityProto.m22PalmLodFar].vertices.count < prototypes[CityProto.palm].vertices.count
       && prototypes[CityProto.m22LampLodFar].vertices.count < prototypes[CityProto.m22LampLodMid].vertices.count
@@ -12068,8 +12068,10 @@ check(M29PauseRules.menuItems == ["RESUME", "SETTINGS", "MAIN MENU"]
 check(CarKind.suv.title == "Harbor SUV" && CarKind.suv.shortTitle == "SUV"
       && CarCatalog.definition(for: .suv).name == "Harbor SUV",
       "M29 adds the Harbor SUV class")
-check(CityProto.car(kindIndex: CarKind.suv.rawValue) == CityProto.m11CarBase + 2,
-      "M29 SUV reuses the van prototype so old prototype indices stay stable")
+check(CityProto.car(kindIndex: CarKind.suv.rawValue) == CityProto.m30SuvCar
+      && CityProto.m30SuvCar == CityProto.m26Skyline + 1
+      && CityProto.m30SuvCar != CityProto.m11CarBase + 2,
+      "M30 gives the Harbor SUV its own prototype after the M26 skyline while old indices stay stable")
 let m29SuvMesh = prototypes[CityProto.car(kindIndex: CarKind.suv.rawValue)]
 check(m29SuvMesh.vertices.count > 1000, "M29 SUV mesh has a full detailed body")
 
@@ -12430,13 +12432,16 @@ if let m30Shader = try? String(contentsOfFile: m28Root + "/Vice/Renderer/Shaders
     check(m30Shader.contains("M30 clean glass: dark smooth tint, flat normal, no speckle")
           && m30Shader.contains("M30: clean mirror-like glass reflection with a dark tint")
           && m30Shader.contains("glassFresnel * glassAmount * 1.75")
+          && m30Shader.contains("materialFlag > 29.5 && materialFlag < 30.5")
+          && m30Shader.contains("level(0.25 * envMip)")
           && !m30Shader.contains("0.68 + 0.36 * grime"),
-          "M30 glass shader removes grime speckle and uses a clean dark reflective tint")
+          "M30 glass shader removes grime speckle, keeps car glass flag 30 off SSR speckle and uses a clean dark reflective tint")
     check(m30Shader.contains("M30: stronger clearcoat layer, smoother gloss and finer flake")
-          && m30Shader.contains("clearcoat * m21ShadowContrast * 1.35")
+          && m30Shader.contains("clearcoat * m21ShadowContrast * 1.18")
           && m30Shader.contains("M30: broad, clean environment reflection over the clearcoat")
-          && m30Shader.contains("coatEnv * coatFresnel * clearcoat * 2.6"),
-          "M30 paint shader strengthens clearcoat highlight and reflection with finer flake")
+          && m30Shader.contains("coatEnv * coatFresnel * clearcoat * 1.35")
+          && m30Shader.contains("level(0.06 * envMip)"),
+          "M30 paint shader strengthens clearcoat highlight and reflection with finer flake without washing panels out")
 } else {
     check(false, "Shaders.metal is readable for the M30 check")
 }

@@ -347,6 +347,7 @@ enum M22LodRules {
     static func isCarBody(_ prototype: Int) -> Bool {
         if prototype >= CityProto.carBase && prototype < CityProto.carBase + CityProto.carCount { return true }
         if prototype >= CityProto.m11CarBase && prototype < CityProto.m11CarBase + CityProto.m11CarCount { return true }
+        if prototype == CityProto.m30SuvCar { return true }
         return false
     }
 

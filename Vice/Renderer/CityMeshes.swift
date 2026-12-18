@@ -228,6 +228,8 @@ extension ProceduralMesh {
         result.append(makeCityPrototype { $0.addM22CarLodFar() })
         // M26 distant skyline backdrop, placed across the bay by CityPlan.
         result.append(makeCityPrototype { $0.addM26DistantSkyline() })
+        // M30 Harbor SUV prototype, appended last so old indices stay stable.
+        result.append(makeCityPrototype { $0.addM5CarBody(kind: .suv) })
         return result
     }
 

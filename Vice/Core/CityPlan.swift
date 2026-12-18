@@ -234,7 +234,10 @@ enum CityProto {
     // M26 distant skyline backdrop appended after M22 so every old prototype
     // index stays stable.
     static let m26Skyline = m22Base + m22PropCount
-    static let prototypeCount = m26Skyline + 1
+    // M30 Harbor SUV gets its own prototype appended after the M26 skyline so
+    // every old prototype index stays stable and the van mesh is never reused.
+    static let m30SuvCar = m26Skyline + 1
+    static let prototypeCount = m30SuvCar + 1
     /// Helicopter rotor hub offset in helicopter body local space.
     static let heliRotorLocalY: Float = 1.32
     static let heliRotorLocalZ: Float = 0.15
@@ -270,8 +273,8 @@ enum CityProto {
         if index < carCount {
             return carBase + index
         }
-        // M29 SUV reuses the van prototype so every old prototype index stays stable.
-        if index == CarKind.suv.rawValue { return m11CarBase + 2 }
+        // M30: Harbor SUV has its own compact prototype after the M26 skyline.
+        if index == CarKind.suv.rawValue { return m30SuvCar }
         return m11CarBase + (index - carCount)
     }
 

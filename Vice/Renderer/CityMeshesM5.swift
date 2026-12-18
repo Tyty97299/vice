@@ -743,7 +743,9 @@ extension MeshBuilder {
         let glass = SIMD3<Float>(0.055, 0.085, 0.120)
         // M30: clean dark reflective glass; the shader keeps glass smooth.
         let m30Glass = SIMD3<Float>(0.018, 0.030, 0.044)
-        let glassParams = SIMD4<Float>(0.94, 0.035, 0.0, 8.0)
+        // M30: car glass uses flag 30 so clean env reflections are not mixed
+        // with SSR/storefront reflection composite speckle.
+        let glassParams = SIMD4<Float>(0.94, 0.035, 0.0, 30.0)
         let trim = kind == .sedan ? chrome : paintDark
         let trimParams = kind == .sedan ? chromeParams : paintDarkParams
         let cream = SIMD3<Float>(0.86, 0.82, 0.70)
@@ -807,15 +809,16 @@ extension MeshBuilder {
         )
         // M25: hood and trunk stand slightly proud of the shell so their
         // edges never z-fight with the body top.
+        // M30: low flush hood and trunk panels, never raised oval pillows.
         addRoundedBox(
-            center: SIMD3<Float>(0, belt + 0.010, zHull * 0.64),
-            size: SIMD3<Float>(hw * 1.50, 0.048, zHull * 0.54), roundness: 0.5,
+            center: SIMD3<Float>(0, belt + 0.001, zHull * 0.62),
+            size: SIMD3<Float>(hw * 1.38, 0.022, zHull * 0.48), roundness: 0.32,
             color: paint, params: paintParams
         )
         if kind != .pickup && kind != .van && kind != .suv && kind != .buggy && kind != .motorcycle {
             addRoundedBox(
-                center: SIMD3<Float>(0, belt + 0.010, -zHull * 0.68),
-                size: SIMD3<Float>(hw * 1.50, 0.048, zHull * 0.44), roundness: 0.5,
+                center: SIMD3<Float>(0, belt + 0.001, -zHull * 0.66),
+                size: SIMD3<Float>(hw * 1.38, 0.022, zHull * 0.40), roundness: 0.32,
                 color: paint, params: paintParams
             )
         }

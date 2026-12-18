@@ -1373,7 +1373,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
 
     // M9 realistic glass (8): tinted, grimy and strongly reflective through
     // the wet reflection mask. Transparency is faked by the dark tint.
-    if (materialFlag > 7.5 && materialFlag < 8.5) {
+    // M30: flag 8 is city/storefront glass and flag 30 is car glass; both use
+    // the clean reflective glass branch and no detail speckle.
+    if ((materialFlag > 7.5 && materialFlag < 8.5) || (materialFlag > 29.5 && materialFlag < 30.5)) {
         float grime = detailDirt;
         if (in.params.z > 0.02) {
             // M24 lit window, headlight or taillight lens: keep the warm
@@ -1387,10 +1389,10 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             glassAmount = 0.35;
         } else {
             // M30 clean glass: dark smooth tint, flat normal, no speckle.
-            baseColor = float3(0.018, 0.031, 0.046);
+            baseColor = float3(0.014, 0.025, 0.036);
             metallic = 0.0;
-            roughness = 0.032;
-            wetness = postReflect * 0.88;
+            roughness = 0.05;
+            wetness = postReflect * 0.70;
             glassAmount = 1.0;
         }
         NdotV = saturate(dot(normal, viewDir));
@@ -1456,9 +1458,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         normal = normalize(normal + float3(paintN.x, 0.0, paintN.y) * 0.012 * metallic);
         ao = carORM.r;
         metallic = carORM.b;
-        roughness = clamp(mix(roughness, max(carORM.g, 0.09), 0.16), 0.06, 1.0);
-        clearcoat = min(clearcoat * 1.35 + 0.16 + 0.10 * metallic, 1.0);
-        baseColor *= 1.04;
+        roughness = clamp(mix(roughness, max(carORM.g, 0.09), 0.18), 0.07, 1.0);
+        clearcoat = min(clearcoat * 1.28 + 0.12 + 0.08 * metallic, 1.0);
+        baseColor *= 1.03;
     }
     // M15 tyres and dark rubber: visible tread grain and road dust, never flat.
     if (materialFlag < 0.5 && metallic < 0.12 && roughness > 0.55) {
@@ -1526,15 +1528,15 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     direct *= shadow.visibility * m21ShadowContrast;
     if (clearcoat > 0.001) {
         // M30: tighter clearcoat highlight so paint reads glossy, not plastic.
-        float ccRough = 0.055;
-        float3 ccF0 = float3(0.045);
+        float ccRough = 0.065;
+        float3 ccF0 = float3(0.042);
         float3 ccDirect = evaluateDirectLight(
             normal, viewDir, ccF0, float3(0.0), ccRough, NdotVClamped, keyDir, m21KeyColor
         );
         ccDirect += evaluateDirectLight(
             normal, viewDir, ccF0, float3(0.0), ccRough, NdotVClamped, sunDir, frame.rimLightColor.rgb
         );
-        direct += ccDirect * shadow.visibility * clearcoat * m21ShadowContrast * 1.35;
+        direct += ccDirect * shadow.visibility * clearcoat * m21ShadowContrast * 1.18;
     }
 
     // M23 split-sum image-based lighting from the runtime sky cubemap.
@@ -1594,16 +1596,17 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     }
 
     if (glassAmount > 0.001) {
-        // M30: clean mirror-like glass reflection with a dark tint.
+        // M30: clean mirror-like glass reflection with a dark tint. The
+        // smoother cubemap mip keeps reflections liquid, never grainy.
         float glassFresnel = 0.06 + 0.94 * pow(1.0 - NdotV, 5.0);
-        float3 glassEnv = m23Environment.sample(m23EnvSampler, R, level(0.01 * envMip)).rgb;
+        float3 glassEnv = m23Environment.sample(m23EnvSampler, R, level(0.25 * envMip)).rgb;
         indirect += glassEnv * glassFresnel * glassAmount * 1.75 * (0.72 + 0.28 * wetness) * (1.0 + 0.10 * rainAmt);
     }
     if (clearcoat > 0.001) {
         // M30: broad, clean environment reflection over the clearcoat.
-        float coatFresnel = 0.05 + 0.95 * pow(1.0 - NdotV, 5.0);
-        float3 coatEnv = m23Environment.sample(m23EnvSampler, R, level(0.008 * envMip)).rgb;
-        indirect += coatEnv * coatFresnel * clearcoat * 2.6;
+        float coatFresnel = 0.05 + 0.62 * pow(1.0 - NdotV, 5.0);
+        float3 coatEnv = m23Environment.sample(m23EnvSampler, R, level(0.06 * envMip)).rgb;
+        indirect += coatEnv * coatFresnel * clearcoat * 1.35;
     }
 
     // Neon belts, lamp lanterns, lit windows, and other emissive surfaces.

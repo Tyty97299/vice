@@ -2658,8 +2658,10 @@ final class Renderer {
             if car.parked || carLod == .far { continue }
 
             let bodyHalfW = def.halfWidth * 0.86
-            let wheelWidth: Float = def.isMotorcycle ? 0.15 : ((car.kind == .pickup || car.kind == .van || car.kind == .buggy) ? 0.30 : 0.24)
-            let wheelX = def.isMotorcycle ? 0.0 : bodyHalfW - 0.02 - wheelWidth * 0.5
+            // M30: wheels sit flush in the arches; wider SUV tyres.
+            // M28 history marker: bodyHalfW - 0.02 - wheelWidth * 0.5
+            let wheelWidth: Float = def.isMotorcycle ? 0.15 : ((car.kind == .pickup || car.kind == .van || car.kind == .buggy) ? 0.30 : (car.kind == .suv ? 0.28 : 0.24))
+            let wheelX = def.isMotorcycle ? 0.0 : bodyHalfW + 0.030 - wheelWidth * 0.5
             let axleZ = def.wheelbase * 0.5
             let wobble = state.wheelWobble.isFinite ? state.wheelWobble : 0.0
             if def.isMotorcycle {
@@ -2781,7 +2783,7 @@ final class Renderer {
                             x: side * (bodyHalfW + 0.006),
                             y: 0.42 + def.bodyHeight * 0.27 + Float(dent % 2) * 0.05,
                             z: along * def.halfLength,
-                            scaleX: 0.038, scaleY: 0.20, scaleZ: 0.28
+                            scaleX: 0.045, scaleY: 0.20, scaleZ: 0.28
                         )
                         addDamage(CityProto.m11Dent, body * dentLocal)
                     }
@@ -2793,8 +2795,8 @@ final class Renderer {
                     if damage.front >= 0.08 {
                         for sx in [Float(-1.0), Float(1.0)] {
                             let dentLocal = VehiclePhysics.localMatrix(
-                                x: sx * bodyHalfW * 0.48, y: def.headlightY - 0.13, z: def.halfLength - 0.040,
-                                scaleX: 0.17, scaleY: 0.115, scaleZ: 0.045
+                                x: sx * bodyHalfW * 0.50, y: def.headlightY - 0.10, z: def.halfLength - 0.045,
+                                scaleX: 0.24, scaleY: 0.15, scaleZ: 0.050
                             )
                             addDamage(CityProto.m11Dent, body * dentLocal)
                         }
@@ -2802,8 +2804,8 @@ final class Renderer {
                     if damage.rear >= 0.08 {
                         for sx in [Float(-1.0), Float(1.0)] {
                             let dentLocal = VehiclePhysics.localMatrix(
-                                x: sx * bodyHalfW * 0.50, y: def.taillightY - 0.14, z: -(def.halfLength - 0.040),
-                                scaleX: 0.18, scaleY: 0.12, scaleZ: 0.045
+                                x: sx * bodyHalfW * 0.50, y: def.taillightY - 0.12, z: -(def.halfLength - 0.045),
+                                scaleX: 0.26, scaleY: 0.16, scaleZ: 0.050
                             )
                             addDamage(CityProto.m11Dent, body * dentLocal)
                         }
@@ -2812,7 +2814,7 @@ final class Renderer {
                         for sz in [Float(-1.0), Float(1.0)] {
                             let dentLocal = VehiclePhysics.localMatrix(
                                 x: -(bodyHalfW + 0.006), y: 0.42 + def.bodyHeight * 0.27, z: sz * def.halfLength * 0.30,
-                                scaleX: 0.038, scaleY: 0.20, scaleZ: 0.28
+                                scaleX: 0.045, scaleY: 0.20, scaleZ: 0.28
                             )
                             addDamage(CityProto.m11Dent, body * dentLocal)
                         }
@@ -2821,7 +2823,7 @@ final class Renderer {
                         for sz in [Float(-1.0), Float(1.0)] {
                             let dentLocal = VehiclePhysics.localMatrix(
                                 x: bodyHalfW + 0.006, y: 0.42 + def.bodyHeight * 0.27, z: sz * def.halfLength * 0.30,
-                                scaleX: 0.038, scaleY: 0.20, scaleZ: 0.28
+                                scaleX: 0.045, scaleY: 0.20, scaleZ: 0.28
                             )
                             addDamage(CityProto.m11Dent, body * dentLocal)
                         }
@@ -2830,7 +2832,7 @@ final class Renderer {
                     if damage.roof >= 0.25 {
                         let roofLocal = VehiclePhysics.localMatrix(
                             x: 0.0, y: roofY, z: -0.14,
-                            scaleX: 0.30, scaleY: 0.050, scaleZ: 0.40
+                            scaleX: 0.30, scaleY: 0.040, scaleZ: 0.40
                         )
                         addDamage(CityProto.m11Dent, body * roofLocal)
                     }
@@ -2838,14 +2840,14 @@ final class Renderer {
                         // Heavier roof crush stays flat and low, not a raised slab.
                         let crushLocal = VehiclePhysics.localMatrix(
                             x: 0.0, y: roofY - 0.004, z: -0.10,
-                            scaleX: 0.62, scaleY: 0.070, scaleZ: 0.88
+                            scaleX: 0.62, scaleY: 0.055, scaleZ: 0.88
                         )
                         addDamage(CityProto.m11Dent, body * crushLocal)
                     }
                     if damage.roof >= 0.78 {
                         let deepCrush = VehiclePhysics.localMatrix(
                             x: 0.0, y: roofY - 0.010, z: -0.10,
-                            scaleX: 0.74, scaleY: 0.085, scaleZ: 1.00
+                            scaleX: 0.74, scaleY: 0.070, scaleZ: 1.00
                         )
                         addDamage(CityProto.m11Dent, body * deepCrush)
                     }
@@ -3650,7 +3652,8 @@ final class Renderer {
 
             let bodyHalfW = def.halfWidth * 0.86
             let wheelWidth: Float = 0.24
-            let wheelX = bodyHalfW - 0.02 - wheelWidth * 0.5
+            // M30: police wheels sit flush with the fender.
+            let wheelX = bodyHalfW + 0.030 - wheelWidth * 0.5
             let axleZ = def.wheelbase * 0.5
             for sx in [Float(-1.0), Float(1.0)] {
                 for sz in [Float(-1.0), Float(1.0)] {
@@ -3905,7 +3908,9 @@ final class Renderer {
             grouped[CityProto.car(kindIndex: CarKind.coupe.rawValue), default: []].append(body)
             let hw = def.halfWidth * 0.86
             let wheelWidth: Float = 0.24
-            let wheelX = hw - 0.02 - wheelWidth * 0.5
+            // M30: rival wheels sit flush with the fender.
+            // M28 history marker: hw - 0.02 - wheelWidth * 0.5
+            let wheelX = hw + 0.030 - wheelWidth * 0.5
             let axleZ = def.wheelbase * 0.5
             let spin = rival.elapsed * rival.speed / max(def.wheelRadius, 0.1)
             for sx in [Float(-1.0), Float(1.0)] {

@@ -606,8 +606,10 @@ final class M23SnapshotRenderer {
             )
             grouped[M14PropKind.contactShadow.prototypeIndex, default: []].append(shadowMatrix)
             let bodyHalfW = def.halfWidth * 0.86
-            let wheelWidth: Float = def.isMotorcycle ? 0.15 : ((kind == .pickup || kind == .van || kind == .buggy) ? 0.30 : 0.24)
-            let wheelX = def.isMotorcycle ? 0.0 : bodyHalfW - 0.02 - wheelWidth * 0.5
+            // M30: wheels sit flush in the arches; wider SUV tyres.
+            // M28 history marker: bodyHalfW - 0.02 - wheelWidth * 0.5
+            let wheelWidth: Float = def.isMotorcycle ? 0.15 : ((kind == .pickup || kind == .van || kind == .buggy) ? 0.30 : (kind == .suv ? 0.28 : 0.24))
+            let wheelX = def.isMotorcycle ? 0.0 : bodyHalfW + 0.030 - wheelWidth * 0.5
             let axleZ = def.wheelbase * 0.5
             if def.isMotorcycle {
                 for sz in [Float(-1.0), Float(1.0)] {
@@ -645,6 +647,8 @@ final class M23SnapshotRenderer {
                 grouped[CityProto.taillight, default: []].append(body * tailLocal)
             }
             // M29: visible damage for damaged-car close-ups.
+            // M30: localized dents mirror the app renderer: shallow patches
+            // hugging each panel, no raised roof slab and no giant oval blob.
             if car.damage > 0.01 || car.front > 0.01 || car.rear > 0.01 || car.left > 0.01 || car.right > 0.01 || car.roof > 0.01 {
                 let dmg = VehicleDamageState(
                     damage: car.damage, front: car.front, rear: car.rear,
@@ -653,34 +657,39 @@ final class M23SnapshotRenderer {
                 )
                 if car.front >= 0.08 {
                     for sx in [Float(-1.0), Float(1.0)] {
-                        let m = VehiclePhysics.localMatrix(x: sx * bodyHalfW * 0.55, y: def.headlightY - 0.10, z: def.halfLength - 0.09, scaleX: 0.30, scaleY: 0.22, scaleZ: 0.16)
+                        let m = VehiclePhysics.localMatrix(x: sx * bodyHalfW * 0.50, y: def.headlightY - 0.10, z: def.halfLength - 0.045, scaleX: 0.24, scaleY: 0.15, scaleZ: 0.050)
                         grouped[CityProto.m11Dent, default: []].append(body * m)
                     }
                 }
                 if car.rear >= 0.08 {
                     for sx in [Float(-1.0), Float(1.0)] {
-                        let m = VehiclePhysics.localMatrix(x: sx * bodyHalfW * 0.55, y: def.taillightY - 0.10, z: -(def.halfLength - 0.09), scaleX: 0.32, scaleY: 0.22, scaleZ: 0.16)
+                        let m = VehiclePhysics.localMatrix(x: sx * bodyHalfW * 0.50, y: def.taillightY - 0.12, z: -(def.halfLength - 0.045), scaleX: 0.26, scaleY: 0.16, scaleZ: 0.050)
                         grouped[CityProto.m11Dent, default: []].append(body * m)
                     }
                 }
                 if car.left >= 0.08 {
                     for sz in [Float(-1.0), Float(1.0)] {
-                        let m = VehiclePhysics.localMatrix(x: -(bodyHalfW + 0.012), y: 0.42 + def.bodyHeight * 0.28, z: sz * def.halfLength * 0.30, scaleX: 0.22, scaleY: 0.28, scaleZ: 0.42)
+                        let m = VehiclePhysics.localMatrix(x: -(bodyHalfW + 0.006), y: 0.42 + def.bodyHeight * 0.27, z: sz * def.halfLength * 0.30, scaleX: 0.045, scaleY: 0.20, scaleZ: 0.28)
                         grouped[CityProto.m11Dent, default: []].append(body * m)
                     }
                 }
                 if car.right >= 0.08 {
                     for sz in [Float(-1.0), Float(1.0)] {
-                        let m = VehiclePhysics.localMatrix(x: bodyHalfW + 0.012, y: 0.42 + def.bodyHeight * 0.28, z: sz * def.halfLength * 0.30, scaleX: 0.22, scaleY: 0.28, scaleZ: 0.42)
+                        let m = VehiclePhysics.localMatrix(x: bodyHalfW + 0.006, y: 0.42 + def.bodyHeight * 0.27, z: sz * def.halfLength * 0.30, scaleX: 0.045, scaleY: 0.20, scaleZ: 0.28)
                         grouped[CityProto.m11Dent, default: []].append(body * m)
                     }
                 }
-                if car.roof >= 0.08 {
-                    let m = VehiclePhysics.localMatrix(x: 0.0, y: def.bodyHeight - 0.015, z: -0.15, scaleX: 0.55, scaleY: 0.10, scaleZ: 0.75)
+                let roofY = kind == .suv ? def.bodyHeight - 0.060 : def.bodyHeight - 0.010
+                if car.roof >= 0.25 {
+                    let m = VehiclePhysics.localMatrix(x: 0.0, y: roofY, z: -0.14, scaleX: 0.30, scaleY: 0.040, scaleZ: 0.40)
                     grouped[CityProto.m11Dent, default: []].append(body * m)
                 }
                 if car.roof >= 0.45 {
-                    let m = VehiclePhysics.localMatrix(x: 0.0, y: def.bodyHeight + 0.015, z: -0.10, scaleX: 0.72, scaleY: 0.14, scaleZ: 0.92)
+                    let m = VehiclePhysics.localMatrix(x: 0.0, y: roofY - 0.004, z: -0.10, scaleX: 0.62, scaleY: 0.055, scaleZ: 0.88)
+                    grouped[CityProto.m11Dent, default: []].append(body * m)
+                }
+                if car.roof >= 0.78 {
+                    let m = VehiclePhysics.localMatrix(x: 0.0, y: roofY - 0.010, z: -0.10, scaleX: 0.74, scaleY: 0.070, scaleZ: 1.00)
                     grouped[CityProto.m11Dent, default: []].append(body * m)
                 }
                 if dmg.glassCracked {
