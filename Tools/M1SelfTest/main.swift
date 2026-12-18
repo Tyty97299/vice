@@ -12340,7 +12340,7 @@ check(M30SnapshotCatalog.allImageIDs().count == 220 && M30SnapshotCatalog.allIDs
 check(M30SnapshotCatalog.shots[204].group == "m30CloseUp"
       && M30SnapshotCatalog.shots[204].peds.count == 1 && M30SnapshotCatalog.shots[204].cars.count == 1
       && simd_distance(M30SnapshotCatalog.shots[204].camera, M30SnapshotCatalog.shots[204].target) > 1.5
-      && M30SnapshotCatalog.shots(inGroup: "m30CloseUp").count == 1
+      && M30SnapshotCatalog.shots.filter { $0.group == "m30CloseUp" }.count == 1
       && M30SnapshotCatalog.uiShots.allSatisfy { $0.pixelWidth == Int($0.logicalWidth) * $0.scale },
       "M30 punch shot frames a target pedestrian next to a car and UI shots use 2x point sizes")
 check(M30SnapshotCatalog.uiShots.contains { $0.focus == "settings_portrait393" && $0.pixelWidth == 786 && $0.pixelHeight == 1704 }
