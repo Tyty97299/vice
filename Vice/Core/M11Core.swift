@@ -681,7 +681,7 @@ struct TireEffectSystem {
                 out.spawnedSmoke = smoke.emit(
                     position: pos,
                     velocity: SIMD3<Float>(-forward.x * 0.4, 0.9 + smokeValue * 0.8, -forward.y * 0.4),
-                    size: M33SmokeRules.tire.baseSize + smokeValue * 0.20,
+                    size: M33SmokeRules.tire.baseSize + smokeValue * 0.12,
                     life: M33SmokeRules.tire.life + smokeValue * 0.35
                 )
             }

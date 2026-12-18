@@ -400,51 +400,32 @@ extension MeshBuilder {
         // M31: localized crumpled panel.
         // M32: smooth concave dent bowl with a graded dark primer centre and
         // a thin raised creased rim ring. No star ridges or crossing beams.
+        // M33: smooth low-contrast dent bowl without the raised rim ring, so
+        // roof and hood damage reads as pressed metal shadow, not round stickers.
         // M30: small localized impact dent
         // M30 history marker: radii: SIMD3<Float>(0.34, 0.24, 0.34)
-        let metal = SIMD3<Float>(0.022, 0.024, 0.028)
-        let metalParams = SIMD4<Float>(0.0, 0.93, 0.0, 0.0)
-        let rimColor = SIMD3<Float>(0.048, 0.050, 0.056)
-        let rimParams = SIMD4<Float>(0.0, 0.88, 0.0, 0.0)
-        let primer = SIMD3<Float>(0.011, 0.011, 0.013)
-        let primerParams = SIMD4<Float>(0.0, 0.96, 0.0, 0.0)
+        let primer = SIMD3<Float>(0.016, 0.017, 0.020)
+        let edgeColor = SIMD3<Float>(0.075, 0.080, 0.092)
+        let primerParams = SIMD4<Float>(0.10, 0.60, 0.0, 0.0)
+        let edgeParams = SIMD4<Float>(0.26, 0.50, 0.0, 0.0)
         let rx: Float = 0.33
         let rz: Float = 0.28
-        let depth: Float = -0.130
-        let rimHeight: Float = 0.018
-        let segments = 24
+        let depth: Float = -0.155
+        let segments = 28
         // Ring radii as a fraction of the dent radius, centre first.
-        let ringFracs: [Float] = [0.0, 0.18, 0.38, 0.58, 0.74, 0.86, 0.905, 0.95, 1.0]
+        let ringFracs: [Float] = [0.0, 0.14, 0.28, 0.44, 0.60, 0.74, 0.86, 0.94, 1.0]
         func bowlY(_ r: Float) -> Float {
-            if r <= 0.86 {
-                let t = r / 0.86
-                let k = max(0.0, 1.0 - t * t)
-                return depth * k * k
-            }
-            if r <= 0.95 {
-                let t = (r - 0.86) / 0.09
-                return rimHeight * sinf(Float.pi * t) * sinf(Float.pi * t)
-            }
-            let t = (r - 0.95) / 0.05
-            return rimHeight * 0.15 * (1.0 - t)
+            let rr = min(max(r, 0.0), 1.0)
+            return depth * (0.5 + 0.5 * cosf(Float.pi * rr))
         }
         func bowlSlope(_ r: Float) -> Float {
-            if r <= 0.86 {
-                let t = r / 0.86
-                let k = max(0.0, 1.0 - t * t)
-                return depth * 2.0 * k * (-2.0 * t / 0.86)
-            }
-            if r <= 0.95 {
-                let t = (r - 0.86) / 0.09
-                return rimHeight * sinf(2.0 * Float.pi * t) * Float.pi / 0.09
-            }
-            return -rimHeight * 0.15 / 0.05
+            let rr = min(max(r, 0.0), 1.0)
+            return -0.5 * Float.pi * depth * sinf(Float.pi * rr)
         }
         func colorFor(_ r: Float) -> (SIMD3<Float>, SIMD4<Float>) {
-            if r <= 0.56 { return (primer * 0.90 + metal * 0.10, primerParams) }
-            if r <= 0.80 { return (primer * 0.38 + metal * 0.62, SIMD4<Float>(0.0, 0.94, 0.0, 0.0)) }
-            if r <= 0.90 { return (metal, metalParams) }
-            return (rimColor, rimParams)
+            let t = min(max(r, 0.0), 1.0)
+            let tt = t * t * (3.0 - 2.0 * t)
+            return (primer * (1.0 - tt) + edgeColor * tt, primerParams * (1.0 - tt) + edgeParams * tt)
         }
         var grid: [[UInt32]] = []
         for fi in 0..<ringFracs.count {
@@ -484,11 +465,6 @@ extension MeshBuilder {
             }
         }
         // M30 history marker: Bare primer scratches catching the light across the dent.
-        // Two fine primer scratches near the bowl edge, kept short.
-        let scratch = SIMD3<Float>(0.46, 0.47, 0.50)
-        let scratchParams = SIMD4<Float>(0.02, 0.80, 0.0, 0.0)
-        addBeam(SIMD3<Float>(-0.10, 0.001, 0.10), SIMD3<Float>(-0.02, 0.001, 0.13), width: 0.004, thickness: 0.004, color: scratch, params: scratchParams)
-        addBeam(SIMD3<Float>(0.06, 0.001, -0.11), SIMD3<Float>(0.13, 0.001, -0.08), width: 0.004, thickness: 0.004, color: scratch, params: scratchParams)
     }
 
     mutating func addM11GlassCrack() {
@@ -541,13 +517,15 @@ extension MeshBuilder {
         // brackets, and the far corner folds down. Stays inside collision bounds.
         // M33: painted bumper skin, darker torn rim and fold creases so the
         // cover reads as a bent panel with thickness, not a flat dark plank.
-        let cover = SIMD3<Float>(0.20, 0.23, 0.28)
-        let coverParams = SIMD4<Float>(0.34, 0.44, 0.0, 0.0)
-        let coverEdge = SIMD3<Float>(0.055, 0.060, 0.070)
-        let recess = SIMD3<Float>(0.010, 0.011, 0.014)
-        let recessParams = SIMD4<Float>(0.05, 0.82, 0.0, 0.0)
-        let steel = SIMD3<Float>(0.135, 0.142, 0.158)
-        let steelParams = SIMD4<Float>(0.55, 0.46, 0.0, 0.0)
+        // M33 pass 2: matte charcoal cover (no mirror-like blue sky reflection)
+        // with a deeper bow so the torn halves read as curved bumper plastic.
+        let cover = SIMD3<Float>(0.072, 0.076, 0.086)
+        let coverParams = SIMD4<Float>(0.08, 0.86, 0.0, 0.0)
+        let coverEdge = SIMD3<Float>(0.028, 0.030, 0.036)
+        let recess = SIMD3<Float>(0.009, 0.010, 0.013)
+        let recessParams = SIMD4<Float>(0.03, 0.90, 0.0, 0.0)
+        let steel = SIMD3<Float>(0.15, 0.155, 0.165)
+        let steelParams = SIMD4<Float>(0.40, 0.55, 0.0, 0.0)
         let plateColor = SIMD3<Float>(0.78, 0.76, 0.68)
         let plateParams = SIMD4<Float>(0.05, 0.52, 0.0, 0.0)
 
@@ -558,7 +536,7 @@ extension MeshBuilder {
             return 0.080 - 0.008 * a * a
         }
         func leftFaceZ(_ u: Float, _ v: Float) -> Float {
-            let bow = 0.004 + 0.006 * sinf(Float.pi * v) * min(max((u + 1.0) / 0.6, 0.0), 1.0)
+            let bow = 0.004 + 0.020 * sinf(Float.pi * v) * min(max((u + 1.0) / 0.6, 0.0), 1.0)
             return coverZ(u) + bow
         }
 
@@ -602,7 +580,7 @@ extension MeshBuilder {
                 let top = 0.074 - 0.050 * d - 0.025 * d * d
                 let bot = -0.066 - 0.105 * d - 0.020 * d * d
                 let y = top + (bot - top) * v
-                let bow = 0.003 + 0.006 * sinf(Float.pi * v) * (1.0 - 0.55 * d)
+                let bow = 0.004 + 0.017 * sinf(Float.pi * v) * (1.0 - 0.35 * d)
                 row.append(SIMD3<Float>(u * 0.52, y, coverZ(u) + bow))
             }
             rightGrid.append(row)
@@ -755,57 +733,55 @@ extension MeshBuilder {
         // M31: dark recessed housing with an exposed reflector and glass
         // shards on both faces so front and rear broken clusters read alike.
         // M33: larger clear housing and brighter reflector/shards so broken
-        // lamps do not read as tiny squashed black caps.
-        let dark = SIMD3<Float>(0.085, 0.095, 0.115)
-        let params = SIMD4<Float>(0.30, 0.42, 0.0, 0.0)
-        let reflector = SIMD3<Float>(0.42, 0.46, 0.52)
-        let shard = SIMD3<Float>(0.78, 0.84, 0.90)
-        let shardParams = SIMD4<Float>(0.30, 0.12, 0.0, 8.0)
+        // lamps do not read as tiny squashed black caps. Pass 2: slightly
+        // smaller, dimmer chrome so the cluster reads as a smashed lens, not foil.
+        let dark = SIMD3<Float>(0.070, 0.078, 0.095)
+        let params = SIMD4<Float>(0.28, 0.46, 0.0, 0.0)
+        let reflector = SIMD3<Float>(0.30, 0.33, 0.38)
+        let shard = SIMD3<Float>(0.60, 0.66, 0.74)
+        let shardParams = SIMD4<Float>(0.22, 0.18, 0.0, 8.0)
         addRoundedBox(
-            center: .zero, size: SIMD3<Float>(0.88, 0.62, 0.20), roundness: 0.35,
+            center: .zero, size: SIMD3<Float>(0.84, 0.58, 0.20), roundness: 0.35,
             color: dark, params: params
         )
         addRoundedBox(
-            center: SIMD3<Float>(-0.16, 0.02, 0.0), size: SIMD3<Float>(0.38, 0.40, 0.24),
+            center: SIMD3<Float>(-0.16, 0.02, 0.0), size: SIMD3<Float>(0.36, 0.38, 0.24),
             roundness: 0.4, color: dark * 0.6, params: params
         )
         addRoundedBox(
-            center: SIMD3<Float>(0.20, 0.04, 0.0), size: SIMD3<Float>(0.34, 0.34, 0.23),
-            roundness: 0.4, color: reflector, params: SIMD4<Float>(0.45, 0.30, 0.0, 0.0)
+            center: SIMD3<Float>(0.19, 0.04, 0.0), size: SIMD3<Float>(0.32, 0.32, 0.23),
+            roundness: 0.4, color: reflector, params: SIMD4<Float>(0.36, 0.34, 0.0, 0.0)
         )
         for z in [Float(-0.095), Float(0.095)] {
             addBeam(
-                SIMD3<Float>(-0.36, 0.18, z), SIMD3<Float>(-0.06, -0.10, z),
-                width: 0.090, thickness: 0.035, color: shard, params: shardParams
+                SIMD3<Float>(-0.34, 0.16, z), SIMD3<Float>(-0.06, -0.09, z),
+                width: 0.075, thickness: 0.030, color: shard, params: shardParams
             )
             addBeam(
-                SIMD3<Float>(0.10, 0.20, z), SIMD3<Float>(0.34, -0.04, z),
-                width: 0.080, thickness: 0.035, color: shard * 0.75, params: shardParams
+                SIMD3<Float>(0.10, 0.17, z), SIMD3<Float>(0.31, -0.04, z),
+                width: 0.066, thickness: 0.030, color: shard * 0.75, params: shardParams
             )
             addBeam(
-                SIMD3<Float>(-0.20, -0.18, z), SIMD3<Float>(0.12, -0.06, z),
-                width: 0.060, thickness: 0.030, color: shard * 0.60, params: shardParams
+                SIMD3<Float>(-0.19, -0.16, z), SIMD3<Float>(0.11, -0.06, z),
+                width: 0.050, thickness: 0.026, color: shard * 0.60, params: shardParams
             )
         }
     }
 
     mutating func addM11Smoke() {
         // M33: soft billowing puff cluster instead of one dark opaque ellipsoid.
-        // Several overlapping light-grey lobes with varied radii and a matte
-        // finish read as smoke in both day and night close shots.
+        // Pass 2: compact three-lobe warm-white matte puff with a touch of
+        // emissive, so puffs stay light grey at night and never pick up the
+        // blue mirror stripes that made the old lobes look like balloons.
         let lobes: [(SIMD3<Float>, SIMD3<Float>, SIMD3<Float>)] = [
-            (SIMD3<Float>(0.00, 0.00, 0.00), SIMD3<Float>(0.40, 0.34, 0.40), SIMD3<Float>(0.68, 0.71, 0.76)),
-            (SIMD3<Float>(0.27, 0.09, 0.11), SIMD3<Float>(0.29, 0.27, 0.29), SIMD3<Float>(0.62, 0.65, 0.70)),
-            (SIMD3<Float>(-0.25, 0.05, -0.10), SIMD3<Float>(0.31, 0.25, 0.31), SIMD3<Float>(0.74, 0.77, 0.82)),
-            (SIMD3<Float>(0.06, 0.24, -0.17), SIMD3<Float>(0.25, 0.23, 0.25), SIMD3<Float>(0.78, 0.81, 0.86)),
-            (SIMD3<Float>(-0.10, -0.11, 0.21), SIMD3<Float>(0.27, 0.21, 0.27), SIMD3<Float>(0.58, 0.61, 0.66)),
-            (SIMD3<Float>(0.15, -0.08, -0.23), SIMD3<Float>(0.23, 0.19, 0.23), SIMD3<Float>(0.66, 0.69, 0.74)),
-            (SIMD3<Float>(-0.20, 0.19, 0.18), SIMD3<Float>(0.20, 0.18, 0.20), SIMD3<Float>(0.72, 0.75, 0.80))
+            (SIMD3<Float>(0.00, 0.00, 0.00), SIMD3<Float>(0.30, 0.26, 0.30), SIMD3<Float>(0.90, 0.89, 0.87)),
+            (SIMD3<Float>(0.16, 0.05, 0.07), SIMD3<Float>(0.21, 0.20, 0.21), SIMD3<Float>(0.84, 0.84, 0.83)),
+            (SIMD3<Float>(-0.15, 0.04, -0.06), SIMD3<Float>(0.22, 0.19, 0.22), SIMD3<Float>(0.94, 0.93, 0.91))
         ]
         for (center, radii, color) in lobes {
             addEllipsoid(
-                center: center, radii: radii, rings: 7, sectors: 12,
-                color: color, params: SIMD4<Float>(0.0, 0.96, 0.02, 0.0)
+                center: center, radii: radii, rings: 9, sectors: 14,
+                color: color, params: SIMD4<Float>(0.0, 1.0, 0.22, 0.0)
             )
         }
     }

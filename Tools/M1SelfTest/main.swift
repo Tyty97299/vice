@@ -13201,7 +13201,7 @@ check(Array(m33UIShots).map { $0.id } == M33SnapshotCatalog.m33UIShotIDs
       && Array(m33UIShots).map { $0.index } == Array(245...253)
       && m33UIShots.first?.id == "m33_245_hud_matrix_landscape_right"
       && m33UIShots.last?.id == "m33_253_ui_settings_switches"
-      && m33UIShots.allSatisfy { $0.focus.hasPrefix("m33_") && $0.pixelWidth == $0.logicalWidth * $0.scale && $0.pixelHeight == $0.logicalHeight * $0.scale },
+      && m33UIShots.allSatisfy { $0.focus.hasPrefix("m33_") && Float($0.pixelWidth) == $0.logicalWidth * Float($0.scale) && Float($0.pixelHeight) == $0.logicalHeight * Float($0.scale) },
       "M33 adds 9 UI shots at indices 245 to 253: 4 HUD matrices, 4 worst-case HUD shots and the settings switches view")
 check(m33Shots.allSatisfy { $0.camera.x.isFinite && $0.camera.y.isFinite && $0.camera.z.isFinite
             && $0.target.x.isFinite && $0.fovDegrees > 20.0 && $0.fovDegrees < 60.0 && $0.quality == "high" }

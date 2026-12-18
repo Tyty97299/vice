@@ -2855,20 +2855,22 @@ final class Renderer {
                     if damage.roof >= 0.25 {
                         // M33: one broad, elongated SUV roof dent instead of
                         // three separate round patches that read as stickers.
+                        // Pass 2: the crease is fully inside the main bowl so
+                        // the pair merges into one soft pressed-metal shadow.
                         let dentStrength = min(max((damage.roof - 0.25) / 0.55, 0.0), 1.0)
                         let roofDent = VehiclePhysics.localMatrix(
-                            x: 0.02, y: roofY + 0.002, z: -0.20,
-                            scaleX: 1.35 + 0.20 * dentStrength,
-                            scaleY: 0.070 + 0.035 * dentStrength,
-                            scaleZ: 1.85 + 0.25 * dentStrength
+                            x: 0.02, y: roofY + 0.002, z: -0.52,
+                            scaleX: 1.50 + 0.20 * dentStrength,
+                            scaleY: 0.075 + 0.035 * dentStrength,
+                            scaleZ: 1.90 + 0.20 * dentStrength
                         ) * Renderer.rotationY(0.06)
                         addDamage(CityProto.m11Dent, body * roofDent)
                         if damage.roof >= 0.55 {
                             // Overlapping shallow crease: joins the main dent
                             // into one irregular bowl, never a second sticker.
                             let crease = VehiclePhysics.localMatrix(
-                                x: 0.10, y: roofY + 0.002, z: -0.46,
-                                scaleX: 1.05, scaleY: 0.052, scaleZ: 1.25
+                                x: 0.05, y: roofY + 0.001, z: -0.52,
+                                scaleX: 1.00, scaleY: 0.050, scaleZ: 1.20
                             ) * Renderer.rotationY(-0.05)
                             addDamage(CityProto.m11Dent, body * crease)
                         }
@@ -2932,7 +2934,7 @@ final class Renderer {
                         x: 0.0,
                         y: def.headlightY + 0.18 + 0.14 * sinf(lastElapsed * 4.0 + Float(index)),
                         z: def.halfLength * 0.64,
-                        scaleX: 0.55 * puff, scaleY: 0.50 * puff, scaleZ: 0.55 * puff
+                        scaleX: 0.78 * puff, scaleY: 0.66 * puff, scaleZ: 0.78 * puff
                     )
                     addDamage(CityProto.m11Smoke, body * smokeLocal)
                 }
@@ -3086,11 +3088,11 @@ final class Renderer {
             let dz = puff.position.z - focus.y
             guard dx * dx + dz * dz <= cullSq else { continue }
             let progress = min(max(puff.age / max(puff.life, 0.1), 0.0), 1.0)
-            let scale = puff.size * (1.0 + progress * 2.1)
+            let scale = puff.size * (1.0 + progress * 1.35)
             let matrix = CityPlan.yawTransform(
                 position: puff.position,
                 yaw: lastElapsed * 0.35 + puff.size * 4.0,
-                scale: SIMD3<Float>(scale * 2.3, scale * 1.8, scale * 2.3)
+                scale: SIMD3<Float>(scale * 1.20, scale, scale * 1.20)
             )
             grouped[CityProto.m11Smoke, default: []].append(matrix)
         }
@@ -5349,12 +5351,12 @@ final class Renderer {
                     car.state.position.y + 0.56,
                     car.state.position.z + crashForward.y * crashAlong + crashRight.y * crashSide
                 )
-                for k in 0..<3 {
-                    let spread: Float = Float(k) * 0.18 - 0.18
+                for k in 0..<5 {
+                    let spread: Float = Float(k) * 0.16 - 0.32
                     _ = tireEffects.smoke.emit(
-                        position: crashBase + SIMD3<Float>(crashRight.x * spread, Float(k) * 0.12, crashRight.y * spread),
-                        velocity: SIMD3<Float>(crashForward.x * 0.55 + crashRight.x * spread, 1.05 + Float(k) * 0.18, crashForward.y * 0.55 + crashRight.y * spread),
-                        size: M33SmokeRules.crash.baseSize,
+                        position: crashBase + SIMD3<Float>(crashRight.x * spread, Float(k) * 0.09, crashRight.y * spread),
+                        velocity: SIMD3<Float>(crashForward.x * 0.55 + crashRight.x * spread, M33SmokeRules.crash.rise * (0.82 + Float(k) * 0.08), crashForward.y * 0.55 + crashRight.y * spread),
+                        size: M33SmokeRules.crash.baseSize * (0.88 + Float(k) * 0.06),
                         life: M33SmokeRules.crash.life * (0.82 + Float(k) * 0.08)
                     )
                 }

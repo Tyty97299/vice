@@ -481,24 +481,24 @@ struct M33SmokePuff: Equatable {
 
 enum M33SmokeRules {
     static let tire = M33SmokeSpec(
-        kind: .tire, color: SIMD3<Float>(0.74, 0.77, 0.82), baseSize: 0.24,
-        life: 1.45, rise: 1.10, spread: 0.52, puffs: 8
+        kind: .tire, color: SIMD3<Float>(0.88, 0.88, 0.87), baseSize: 0.22,
+        life: 1.45, rise: 0.85, spread: 0.44, puffs: 8
     )
     static let crash = M33SmokeSpec(
-        kind: .crash, color: SIMD3<Float>(0.66, 0.69, 0.74), baseSize: 0.30,
-        life: 1.65, rise: 1.35, spread: 0.78, puffs: 10
+        kind: .crash, color: SIMD3<Float>(0.82, 0.83, 0.84), baseSize: 0.26,
+        life: 1.65, rise: 0.95, spread: 0.58, puffs: 10
     )
     static let engine = M33SmokeSpec(
-        kind: .engine, color: SIMD3<Float>(0.42, 0.44, 0.48), baseSize: 0.20,
-        life: 1.55, rise: 1.20, spread: 0.34, puffs: 8
+        kind: .engine, color: SIMD3<Float>(0.62, 0.63, 0.65), baseSize: 0.17,
+        life: 1.55, rise: 0.90, spread: 0.36, puffs: 8
     )
     static let chimney = M33SmokeSpec(
-        kind: .chimney, color: SIMD3<Float>(0.80, 0.83, 0.88), baseSize: 0.15,
-        life: 2.60, rise: 0.62, spread: 0.20, puffs: 10
+        kind: .chimney, color: SIMD3<Float>(0.88, 0.88, 0.87), baseSize: 0.26,
+        life: 2.60, rise: 0.75, spread: 0.30, puffs: 10
     )
     static let exhaust = M33SmokeSpec(
-        kind: .exhaust, color: SIMD3<Float>(0.78, 0.80, 0.84), baseSize: 0.11,
-        life: 0.85, rise: 0.45, spread: 0.12, puffs: 4
+        kind: .exhaust, color: SIMD3<Float>(0.84, 0.84, 0.84), baseSize: 0.12,
+        life: 0.85, rise: 0.45, spread: 0.14, puffs: 4
     )
 
     static func spec(for kind: M33SmokeKind) -> M33SmokeSpec {
@@ -536,7 +536,7 @@ enum M33SmokeRules {
         for i in 0..<spec.puffs {
             let f = Float(i)
             let phase = Float(seed) * 0.37 + f * 0.61
-            let lifeT = min(max((t + f * 0.19) / max(spec.life, 0.1), 0.0), 1.0)
+            let lifeT = min(max((t * 0.55 + f * 0.07) / max(spec.life, 0.1), 0.04), 1.0)
             let expand = 0.55 + lifeT * 1.55
             let angle = phase * 1.7
             let radial = (0.18 + 0.55 * Float((i * 7 + seed * 3) % 11) / 10.0) * spec.spread
@@ -773,15 +773,15 @@ enum M33SnapshotCatalog {
         let smokeCar = M24HeroCar(x: baseX + 2.0, z: baseZ - 0.4, y: 0.0, yaw: 0.0, kind: CarKind.coupe.rawValue)
         out.append(makeShot(
             index: index, name: "smoke_tire_day", group: "m33Smoke", focus: "smokeTireDay", midday: midday,
-            camera: SIMD3<Float>(baseX + 3.95, 1.05, baseZ - 2.55),
-            target: SIMD3<Float>(baseX + 1.35, 0.72, baseZ - 1.15),
-            fov: 32.0, cars: [smokeCar]
+            camera: SIMD3<Float>(baseX + 4.55, 0.82, baseZ - 3.15),
+            target: SIMD3<Float>(baseX + 2.55, 0.62, baseZ - 1.35),
+            fov: 36.0, cars: [smokeCar]
         )); index += 1
         out.append(makeShot(
             index: index, name: "smoke_tire_night", group: "m33Smoke", focus: "smokeTireNight", midday: night,
-            camera: SIMD3<Float>(baseX + 3.95, 1.05, baseZ - 2.55),
-            target: SIMD3<Float>(baseX + 1.35, 0.72, baseZ - 1.15),
-            fov: 32.0, cars: [smokeCar]
+            camera: SIMD3<Float>(baseX + 4.55, 0.82, baseZ - 3.15),
+            target: SIMD3<Float>(baseX + 2.55, 0.62, baseZ - 1.35),
+            fov: 36.0, cars: [smokeCar]
         )); index += 1
 
         // 3. Crash/impact smoke on a damaged coupe front.
@@ -809,19 +809,18 @@ enum M33SnapshotCatalog {
         )); index += 1
 
         // 5. Chimney/ambient smoke above a rooftop.
-        let roofBuilding = M24SnapshotCatalog.findBuilding(style: .artDeco)
-        let roofY = CityPlan.blockGroundY + Float(roofBuilding.map { CityPlan.chunk(col: $0.col, row: $0.row)?.buildings[$0.index].floors ?? 6 } ?? 6) * CityPlan.floorHeight + 1.6
-        let chimneyX = M24SnapshotCatalog.findBuilding(style: .artDeco).flatMap { found -> Float? in
-            CityPlan.chunk(col: found.col, row: found.row)?.buildings[found.index].centerX
-        } ?? 0.0
-        let chimneyZ = M24SnapshotCatalog.findBuilding(style: .artDeco).flatMap { found -> Float? in
-            CityPlan.chunk(col: found.col, row: found.row)?.buildings[found.index].centerZ
-        } ?? -300.0
+        let chimneyFound = M24SnapshotCatalog.findBuilding(style: .artDeco)
+        var chimneyPoint = SIMD3<Float>(0.0, 24.0, -300.0)
+        if let found = chimneyFound, let spec = CityPlan.chunk(col: found.col, row: found.row) {
+            let b = spec.buildings[found.index]
+            let roofY = CityPlan.blockGroundY + Float(b.floors) * CityPlan.floorHeight + b.roofExtra
+            chimneyPoint = SIMD3<Float>(b.centerX + 1.0, roofY + 0.45, b.centerZ - 0.8)
+        }
         out.append(makeShot(
             index: index, name: "smoke_chimney_ambient", group: "m33Smoke", focus: "smokeChimney", midday: midday,
-            camera: SIMD3<Float>(chimneyX + 14.0, roofY + 7.5, chimneyZ + 16.0),
-            target: SIMD3<Float>(chimneyX, roofY + 1.6, chimneyZ),
-            fov: 42.0
+            camera: SIMD3<Float>(chimneyPoint.x + 2.2, chimneyPoint.y + 1.6, chimneyPoint.z + 2.8),
+            target: SIMD3<Float>(chimneyPoint.x, chimneyPoint.y + 0.35, chimneyPoint.z),
+            fov: 32.0
         )); index += 1
 
         // 6-8. NPCs: wide sidewalk, close spaced pair, night rain.
@@ -849,17 +848,17 @@ enum M33SnapshotCatalog {
             fov: 34.0, peds: pairClose
         )); index += 1
         let nightPeds: [M24HeroPed] = [
-            M24HeroPed(x: -12.0, z: -461.4, y: y, yaw: 0.4, style: 1, tint: tints[1]),
-            M24HeroPed(x: -10.55, z: -461.3, y: y, yaw: 0.4, style: 2, tint: tints[2]),
-            M24HeroPed(x: -6.9, z: -460.4, y: y, yaw: 3.0, style: 3, tint: tints[3]),
-            M24HeroPed(x: -5.45, z: -460.3, y: y, yaw: 3.0, style: 4, tint: tints[4]),
-            M24HeroPed(x: -16.2, z: -462.0, y: y, yaw: 0.0, style: 0, tint: tints[0])
+            M24HeroPed(x: -44.6, z: -461.7, y: y, yaw: 0.2, style: 1, tint: tints[1]),
+            M24HeroPed(x: -43.15, z: -461.55, y: y, yaw: 0.2, style: 2, tint: tints[2]),
+            M24HeroPed(x: -40.1, z: -460.5, y: y, yaw: 3.1, style: 3, tint: tints[3]),
+            M24HeroPed(x: -38.65, z: -460.4, y: y, yaw: 3.1, style: 4, tint: tints[4]),
+            M24HeroPed(x: -35.6, z: -461.9, y: y, yaw: 0.0, style: 0, tint: tints[0])
         ]
         out.append(makeShot(
             index: index, name: "npc_night_rain", group: "m33Crowd", focus: "npcNightRain", midday: night, rain: 0.72,
-            camera: SIMD3<Float>(-9.0, 2.15, -456.6),
-            target: SIMD3<Float>(-9.5, 1.05, -461.0),
-            fov: 50.0, peds: nightPeds
+            camera: SIMD3<Float>(-34.4, 2.15, -454.6),
+            target: SIMD3<Float>(-40.6, 1.02, -461.0),
+            fov: 46.0, peds: nightPeds
         )); index += 1
 
         // 9. Sedan side profile.
@@ -881,11 +880,11 @@ enum M33SnapshotCatalog {
         )); index += 1
 
         // 11. Player character on foot close-up.
-        let playerPed = M24HeroPed(x: baseX - 0.4, z: baseZ + 0.7, y: y, yaw: Float.pi, style: 0, tint: tints[0])
+        let playerPed = M24HeroPed(x: baseX - 0.4, z: baseZ + 0.7, y: y, yaw: 0.0, style: 0, tint: tints[0])
         out.append(makeShot(
             index: index, name: "player_onfoot_close", group: "m33CloseUp", focus: "playerOnFootClose", midday: midday,
-            camera: SIMD3<Float>(baseX + 0.35, 1.38, baseZ + 3.35),
-            target: SIMD3<Float>(baseX - 0.4, 0.98, baseZ + 0.7),
+            camera: SIMD3<Float>(baseX + 0.55, 1.25, baseZ + 4.25),
+            target: SIMD3<Float>(baseX - 0.4, 0.95, baseZ + 0.7),
             fov: 32.0, peds: [playerPed]
         )); index += 1
 
@@ -904,9 +903,9 @@ enum M33SnapshotCatalog {
         // 13. Side glass / opaque black window close-up.
         out.append(makeShot(
             index: index, name: "side_glass_close", group: "m33CloseUp", focus: "sideGlassClose", midday: midday,
-            camera: SIMD3<Float>(baseX + 3.15, 1.22, baseZ + 0.25),
-            target: SIMD3<Float>(baseX, 0.95, baseZ - 0.10),
-            fov: 32.0, cars: [sedan]
+            camera: SIMD3<Float>(baseX + 3.95, 1.35, baseZ + 0.65),
+            target: SIMD3<Float>(baseX, 0.95, baseZ - 0.12),
+            fov: 34.0, cars: [sedan]
         )); index += 1
 
         // 14. SUV roof dent close-up.
@@ -951,12 +950,12 @@ enum M33SnapshotCatalog {
     static func smokePuffs(for shotID: String) -> [M33SmokePuff] {
         switch shotID {
         case "m33_230_smoke_tire_day", "m33_231_smoke_tire_night":
-            let origin = SIMD3<Float>(-28.0, 0.25, -472.7)
+            let origin = SIMD3<Float>(-27.25, 0.14, -473.72)
             return M33SmokeRules.puffs(kind: .tire, origin: origin, time: 1.55, seed: shotID.contains("night") ? 9 : 3)
         case "m33_232_smoke_crash_impact":
-            return M33SmokeRules.puffs(kind: .crash, origin: SIMD3<Float>(-30.0, 0.62, -470.0), time: 1.35, seed: 5)
+            return M33SmokeRules.puffs(kind: .crash, origin: SIMD3<Float>(-30.45, 0.70, -470.20), time: 1.35, seed: 5)
         case "m33_233_smoke_engine_damage":
-            return M33SmokeRules.puffs(kind: .engine, origin: SIMD3<Float>(-29.6, 1.02, -470.8), time: 1.55, seed: 7)
+            return M33SmokeRules.puffs(kind: .engine, origin: SIMD3<Float>(-29.70, 0.90, -470.85), time: 1.55, seed: 7)
         case "m33_234_smoke_chimney_ambient":
             let found = M24SnapshotCatalog.findBuilding(style: .artDeco)
             if let found = found, let spec = CityPlan.chunk(col: found.col, row: found.row) {

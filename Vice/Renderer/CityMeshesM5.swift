@@ -1232,12 +1232,14 @@ extension MeshBuilder {
         _ = markerY
         let yBelt = belt + 0.035
         let yRoof = belt + 0.39
-        let zFront = zNose * 0.28
-        let zRear = -zNose * 0.72
-        let insetFront: Float = 0.40
-        let insetRear: Float = 0.38
-        let wB = hw * 0.90
-        let wT = hw * 0.77
+        // M33 coupe cabin: compact sporty glasshouse (0.67 m roof) with a long
+        // hood and rear deck, raked screens and strong tumblehome.
+        let zFront = zNose * 0.25
+        let zRear = -zNose * 0.61
+        let insetFront: Float = 0.48
+        let insetRear: Float = 0.52
+        let wB = hw * 0.88
+        let wT = hw * 0.70
         let zFT = zFront - insetFront
         let zRT = zRear + insetRear
         addM32Greenhouse(

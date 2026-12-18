@@ -297,9 +297,9 @@ extension MeshBuilder {
             let t = Float(i) / Float(n - 1)
             let z = lo + (hi - lo) * t
             let edge = sinf(Float.pi * t)
-            let rx = wT * (0.93 + 0.07 * edge)
-            let cy = yRoof - 0.004 + 0.005 * edge
-            let ry: Float = 0.033 + 0.004 * edge
+            let rx = wT * (0.88 + 0.12 * edge)
+            let cy = yRoof - 0.006 + 0.007 * edge
+            let ry: Float = 0.034 + 0.004 * edge
             sections.append(ZLoftSection(z: z, cx: 0, cy: cy, rx: rx, ry: ry, exponent: 0.62))
         }
         addZLoft(sections, ringCount: 28, color: car.paint, params: car.paintParams)
@@ -342,9 +342,9 @@ extension MeshBuilder {
         // Sloped windshield frame: A pillars, header and cowl.
         for side in [Float(-1.0), Float(1.0)] {
             addBeam(
-                SIMD3<Float>(side * wB * 0.92, yBelt + 0.002, zFront - 0.006),
-                SIMD3<Float>(side * wT * 0.95, yRoof + 0.002, zFT + 0.010),
-                width: 0.026, thickness: 0.050, color: car.paint, params: car.paintParams
+                SIMD3<Float>(side * (wB + 0.012), yBelt + 0.002, zFront - 0.006),
+                SIMD3<Float>(side * (wT + 0.012), yRoof + 0.002, zFT + 0.010),
+                width: 0.034, thickness: 0.058, color: car.paint, params: car.paintParams
             )
         }
         addBeam(
@@ -375,9 +375,9 @@ extension MeshBuilder {
             addM32Grid(rw, color: car.glass, params: car.glassParams, hint: simd_normalize(SIMD3<Float>(0, 0.5, -1)))
             for side in [Float(-1.0), Float(1.0)] {
                 addBeam(
-                    SIMD3<Float>(side * wT * 0.94, yRoof + 0.002, zRT - 0.010),
-                    SIMD3<Float>(side * wB * 0.92, yBelt + 0.004, zRear + 0.010),
-                    width: 0.026, thickness: 0.058, color: car.paint, params: car.paintParams
+                    SIMD3<Float>(side * (wT + 0.012), yRoof + 0.002, zRT - 0.010),
+                    SIMD3<Float>(side * (wB + 0.012), yBelt + 0.004, zRear + 0.010),
+                    width: 0.034, thickness: 0.064, color: car.paint, params: car.paintParams
                 )
             }
             addBeam(
@@ -392,6 +392,10 @@ extension MeshBuilder {
             )
         }
         // Side glass: one curved pane per side, tumblehome toward the roof.
+        // M33: lighter reflective blue-grey side glass (flag 0 PBR, not the
+        // flag-30 opaque black branch) with clear painted A/B/C pillars.
+        let sideGlassColor = SIMD3<Float>(0.130, 0.185, 0.260)
+        let sideGlassParams = SIMD4<Float>(0.74, 0.065, 0.0, 0.0)
         let sideCols = 9
         for side in [Float(-1.0), Float(1.0)] {
             var grid = [[SIMD3<Float>]]()
@@ -413,26 +417,26 @@ extension MeshBuilder {
                 }
                 grid.append(row)
             }
-            addM32Grid(grid, color: car.glass, params: car.glassParams, hint: SIMD3<Float>(side, 0.18, 0.0))
+            addM32Grid(grid, color: sideGlassColor, params: sideGlassParams, hint: SIMD3<Float>(side, 0.18, 0.0))
             // Sloped A and C pillars follow the roof and belt corners.
             addBeam(
-                SIMD3<Float>(side * (wB + 0.008), yBelt + 0.006, zFront - 0.008),
-                SIMD3<Float>(side * (wT + 0.008), yRoof + 0.003, zFT + 0.014),
-                width: 0.026, thickness: 0.052, color: car.paint, params: car.paintParams
+                SIMD3<Float>(side * (wB + 0.022), yBelt + 0.006, zFront - 0.008),
+                SIMD3<Float>(side * (wT + 0.022), yRoof + 0.003, zFT + 0.014),
+                width: 0.042, thickness: 0.052, color: car.paint, params: car.paintParams
             )
             addBeam(
-                SIMD3<Float>(side * (wT + 0.010), yRoof + 0.003, zRT - 0.014),
-                SIMD3<Float>(side * (wB + 0.008), yBelt + 0.006, zRear + 0.022),
-                width: 0.026, thickness: 0.060, color: car.paint, params: car.paintParams
+                SIMD3<Float>(side * (wT + 0.022), yRoof + 0.003, zRT - 0.014),
+                SIMD3<Float>(side * (wB + 0.022), yBelt + 0.006, zRear + 0.022),
+                width: 0.042, thickness: 0.060, color: car.paint, params: car.paintParams
             )
             // Flush B pillar: thin strip in the tumblehome plane, not a box.
             let zBB = bPillarZ ?? (zFront + zRear) * 0.5
             let topMid = (zFT + zRT) * 0.5
             let zBT = topMid + ((zBB - (zFront + zRear) * 0.5) / max(abs(zFront - zRear), 0.01)) * (zFT - zRT) * 0.85
             addBeam(
-                SIMD3<Float>(side * (wB + 0.008), yBelt + 0.012, zBB),
-                SIMD3<Float>(side * (wT + 0.008), yRoof - 0.008, zBT),
-                width: 0.016, thickness: 0.042, color: car.paint, params: car.paintParams
+                SIMD3<Float>(side * (wB + 0.024), yBelt + 0.010, zBB),
+                SIMD3<Float>(side * (wT + 0.024), yRoof - 0.006, zBT),
+                width: 0.048, thickness: 0.046, color: car.paint, params: car.paintParams
             )
             // Slim flush belt seal and roof rail seal (no proud rubber bars).
             addBeam(
