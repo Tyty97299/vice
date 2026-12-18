@@ -537,10 +537,10 @@ extension MeshBuilder {
         // nose with both outer corners returning along the fenders.
         func coverZ(_ u: Float) -> Float {
             let a = min(abs(u), 1.0)
-            return 0.080 - 0.008 * a * a
+            return 0.076 - 0.008 * a * a
         }
         func leftFaceZ(_ u: Float, _ v: Float) -> Float {
-            let bow = 0.004 + 0.020 * sinf(Float.pi * v) * min(max((u + 1.0) / 0.6, 0.0), 1.0)
+            let bow = 0.003 + 0.014 * sinf(Float.pi * v) * min(max((u + 1.0) / 0.6, 0.0), 1.0)
             return coverZ(u) + bow
         }
 
@@ -584,7 +584,7 @@ extension MeshBuilder {
                 let top = 0.074 - 0.050 * d - 0.025 * d * d
                 let bot = -0.066 - 0.105 * d - 0.020 * d * d
                 let y = top + (bot - top) * v
-                let bow = 0.004 + 0.017 * sinf(Float.pi * v) * (1.0 - 0.35 * d)
+                let bow = 0.003 + 0.010 * sinf(Float.pi * v) * (1.0 - 0.35 * d)
                 row.append(SIMD3<Float>(u * 0.52, y, coverZ(u) + bow))
             }
             rightGrid.append(row)
@@ -775,18 +775,18 @@ extension MeshBuilder {
 
     mutating func addM11Smoke() {
         // M33: soft billowing puff cluster instead of one dark opaque ellipsoid.
-        // Pass 3: compact three-lobe warm-white matte puff with stronger self
-        // light, so puffs stay bright soft white day and night with no blue
-        // mirror stripes, no shadow-map banding and no balloon shading.
+        // Pass 4: compact three-lobe warm-white matte puff with strong self
+        // light (0.90), so puffs stay warm soft white by day and night with no
+        // blue sky shadow, no shadow-map stripes and no balloon shading.
         let lobes: [(SIMD3<Float>, SIMD3<Float>, SIMD3<Float>)] = [
-            (SIMD3<Float>(0.00, 0.00, 0.00), SIMD3<Float>(0.30, 0.26, 0.30), SIMD3<Float>(0.93, 0.92, 0.90)),
-            (SIMD3<Float>(0.16, 0.05, 0.07), SIMD3<Float>(0.21, 0.20, 0.21), SIMD3<Float>(0.88, 0.88, 0.87)),
-            (SIMD3<Float>(-0.15, 0.04, -0.06), SIMD3<Float>(0.22, 0.19, 0.22), SIMD3<Float>(0.96, 0.95, 0.93))
+            (SIMD3<Float>(0.00, 0.00, 0.00), SIMD3<Float>(0.30, 0.26, 0.30), SIMD3<Float>(0.96, 0.94, 0.90)),
+            (SIMD3<Float>(0.16, 0.05, 0.07), SIMD3<Float>(0.21, 0.20, 0.21), SIMD3<Float>(0.91, 0.90, 0.87)),
+            (SIMD3<Float>(-0.15, 0.04, -0.06), SIMD3<Float>(0.22, 0.19, 0.22), SIMD3<Float>(0.98, 0.96, 0.92))
         ]
         for (center, radii, color) in lobes {
             addEllipsoid(
                 center: center, radii: radii, rings: 9, sectors: 14,
-                color: color, params: SIMD4<Float>(0.0, 1.0, 0.44, 0.0)
+                color: color, params: SIMD4<Float>(0.0, 1.0, 0.90, 0.0)
             )
         }
     }

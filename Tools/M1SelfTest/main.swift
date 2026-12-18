@@ -5772,8 +5772,8 @@ check(m12Soak.frames == 3600 && m12Soak.interiorArrests >= 0 && m12Soak.eventsEx
 // MARK: - M13 combat, firearms, consequences and pooling self-test
 
 checkEqual(M13Version.marketing, "1.23.0", "M26 marketing version is 1.23.0")
-checkEqual(M13Version.build, "34", "M26 build number is 28")
-checkEqual(M13Version.buildNumber, 34, "M26 numeric build number is 29")
+checkEqual(M13Version.build, "35", "M26 build number is 28")
+checkEqual(M13Version.buildNumber, 35, "M26 numeric build number is 29")
 checkEqual(M13Version.releaseTag, "v1.23.0", "M26 release tag is v1.23.0")
 checkEqual(M13Version.ipaName, "Vice_v1.23.0.ipa", "M26 IPA name matches the release")
 check(M13Version.label.contains("1.23.0") && M13Version.settingsLabel.contains("BUILD 35"), "M26 UI labels show 1.23.0 and build 35")
@@ -8015,7 +8015,7 @@ check(M19ReleaseRules.ipaSizeIsHealthy(10_000_000) && !M19ReleaseRules.ipaSizeIs
       "M19 healthy IPA size accepts release-sized builds and rejects tiny ones")
 checkEqual(M19ReleaseRules.maximumAppBytes, 1_000_000_000, "M19 keeps the M16 1 GB app memory cap")
 checkEqual(M13Version.marketing, "1.23.0", "M26 M13Version forwards to marketing 1.23.0")
-checkEqual(M13Version.build, "34", "M26 M13Version forwards to build 35")
+checkEqual(M13Version.build, "35", "M26 M13Version forwards to build 35")
 if let m19Project = try? String(contentsOfFile: m19Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
     let marketingCount = m19Project.components(separatedBy: "MARKETING_VERSION = 1.23.0;").count - 1
     let buildCount = m19Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 35;").count - 1
@@ -11982,7 +11982,7 @@ if let m28ReleaseBody = try? String(contentsOfFile: m28Root + "/.github/release_
 check(M29Version.marketing == "1.19.0" && M29Version.build == 31 && M29Version.tag == "v1.19.0"
       && M29Version.ipaName == "Vice_v1.19.0.ipa" && M29Version.screenshotsName == "Vice_v1.19.0_screenshots.zip",
       "M29 version is 1.19.0 build 31 with tag v1.19.0 and both release asset names")
-check(M13Version.marketing == "1.23.0" && M13Version.buildNumber == 34 && M13Version.releaseTag == "v1.23.0",
+check(M13Version.marketing == "1.23.0" && M13Version.buildNumber == 35 && M13Version.releaseTag == "v1.23.0",
       "M13Version forwards M29 version 1.23.0 build 35")
 check(M29ReleaseRules.expectedShotCount == 204 && M29ReleaseRules.expectedAssetCount == 39,
       "M29 release rules expect 204 shots and 39 HUD assets")
@@ -12577,22 +12577,22 @@ check(M31VehicleCraft.wheelFitsArch(def: CarCatalog.definition(for: .sedan), kin
 
 // MARK: - M32 car body shape checks
 
-check(M32Version.marketing == "1.23.0" && M32Version.build == 34 && M32Version.tag == "v1.23.0"
-      && M32Version.ipaName == "Vice_v1.23.0.ipa"
-      && M32Version.screenshotsName == "Vice_v1.23.0_screenshots.zip"
-      && M32Version.label.contains("1.23.0") && M32Version.label.contains("M32")
-      && M32Version.settingsLabel == "VICE 1.23.0 · BUILD 35",
-      "M32 version is 1.23.0 build 35 with tag v1.23.0, asset names and UI labels")
-check(M13Version.marketing == "1.23.0" && M13Version.build == "35" && M13Version.buildNumber == 34
+check(M32Version.marketing == "1.22.0" && M32Version.build == 34 && M32Version.tag == "v1.22.0"
+      && M32Version.ipaName == "Vice_v1.22.0.ipa"
+      && M32Version.screenshotsName == "Vice_v1.22.0_screenshots.zip"
+      && M32Version.label.contains("1.22.0") && M32Version.label.contains("M32")
+      && M32Version.settingsLabel == "VICE 1.22.0 · BUILD 34",
+      "M32 version is 1.22.0 build 34 with tag v1.22.0, asset names and UI labels")
+check(M13Version.marketing == "1.23.0" && M13Version.build == "35" && M13Version.buildNumber == 35
       && M13Version.releaseTag == "v1.23.0" && M13Version.ipaName == "Vice_v1.23.0.ipa"
       && M13Version.label == M33Version.label && M13Version.settingsLabel == M33Version.settingsLabel,
       "M13Version forwards M32 1.23.0 build 35")
 check(M32ReleaseRules.expectedShotCount == 230 && M32ReleaseRules.expectedAssetCount == 39
       && M32ReleaseRules.maximumScreenshotZipBytes >= 390 * 1024 * 1024
       && M32ReleaseRules.expectedMarketing == "1.22.0" && M32ReleaseRules.expectedBuild == "34"
-      && M32ReleaseRules.expectedIPAName == "Vice_v1.23.0.ipa"
-      && M32ReleaseRules.expectedScreenshotsName == "Vice_v1.23.0_screenshots.zip",
-      "M32 release rules expect 254 shots, 39 reused assets and the 1.23.0 build 35 archive names")
+      && M32ReleaseRules.expectedIPAName == "Vice_v1.22.0.ipa"
+      && M32ReleaseRules.expectedScreenshotsName == "Vice_v1.22.0_screenshots.zip",
+      "M32 release rules expect 230 shots, 39 reused assets and the 1.22.0 build 34 archive names")
 
 // Wheel tuck inside flare and full-lock/compression clearance on every car kind.
 var m32FitOK = true
@@ -12696,7 +12696,8 @@ check(abs(M32BodyCraft.damagedBumperCenterZ(def: m32CoupeDef, front: true) - (m3
       && abs(M32BodyCraft.damagedBumperY(for: .coupe) - (M32BodyCraft.bodyBottom(for: .coupe) + 0.085)) < 0.0005,
       "M32 damaged bumper sits at factory bumper height and centres inset 0.084 m from the nose and tail collision faces")
 
-// Smooth concave dent bowl with graded primer and raised creased rim.
+// M33 pass 3: single shallow matte shadow patch with a gentle crown, unit
+// upward normals and an irregular outline; no mirror bowl or raised rim ring.
 let m32DentMesh = prototypes[CityProto.m11Dent]
 var m32DentMinY: Float = Float.greatestFiniteMagnitude
 var m32DentMaxY: Float = -Float.greatestFiniteMagnitude
@@ -12714,15 +12715,15 @@ for vertex in m32DentMesh.vertices {
         && (abs(simd_length(vertex.normal) - 1.0) > 0.01 || vertex.normal.y <= 0.0) {
         m32DentNormalsOK = false
     }
-    if r < 0.02 && p.y < -0.11 { m32DentCenterColor = vertex.color }
-    if r > 0.30 && p.y > 0.0 { m32DentRimColor = vertex.color }
+    if r < 0.02 { m32DentCenterColor = vertex.color }
+    if r > 0.25 && p.y < 0.001 { m32DentRimColor = vertex.color }
 }
 check(m32DentMesh.vertices.count > 150 && m32DentNormalsOK
-      && m32DentMinY < -0.11 && m32DentMaxY > 0.012 && m32DentMaxY < 0.040
-      && m32DentMaxR < 0.36,
-      "M32 dent is a smooth concave bowl with a raised creased rim and unit upward normals")
+      && m32DentMinY > -0.002 && m32DentMaxY > 0.020 && m32DentMaxY < 0.040
+      && m32DentMaxR > 0.34 && m32DentMaxR < 0.40,
+      "M33 dent is a single shallow matte shadow patch with unit upward normals and an irregular outline")
 check(m32DentCenterColor.x < m32DentRimColor.x && m32DentCenterColor.y < m32DentRimColor.y,
-      "M32 dent centre grades to dark primer while the creased rim catches the light")
+      "M33 dent centre stays darker than its soft outer edge")
 
 // Catalog: 254 shots, all 227 M31 shots kept in order with the same cameras and car setup.
 check(M32SnapshotCatalog.totalCount == 230 && M32SnapshotCatalog.expectedShotCount == 230
@@ -13088,7 +13089,9 @@ let m33LeftFoot = M33HUDLayout.metrics(
 check(M33HUDLayout.layoutIsClear(screen: M33Screens.iphone15ProLandscape, leftHanded: true, inCar: false, wantedStars: 6, units: 7)
       && m33LeftFoot.wanted.x > m33LeftFoot.cash.x
       && m33LeftFoot.joystick.x > m33LeftFoot.sprint.x
-      && m33LeftFoot.health.x > m33LeftFoot.joystick.x,
+      && m33LeftFoot.health.y + m33LeftFoot.health.h <= m33LeftFoot.joystick.y
+      && m33LeftFoot.health.x > m33LeftFoot.car.maxX
+      && m33LeftFoot.health.maxX <= m33LeftFoot.joystick.maxX + 0.01,
       "M33 left-handed on foot wanted 6 mirrors the top row and keeps the joystick, health and action grid clear")
 
 // Smoke specs and deterministic puffs.
