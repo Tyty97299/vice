@@ -172,22 +172,32 @@ final class M29VehicleHUDView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let w = bounds.width
+        // M30: card layout metrics are Float in shared M30Core; convert once
+        // here so every CoreGraphics rect uses CGFloat.
         let L = cardLayout
-        titleLabel.frame = CGRect(x: L.padding, y: L.titleY, width: 96, height: 12)
-        speedLabel.frame = CGRect(x: w - L.padding - 92, y: L.titleY, width: 92, height: 12)
+        let padding = CGFloat(L.padding)
+        let titleY = CGFloat(L.titleY)
+        let damageY = CGFloat(L.damageY)
+        let worstY = CGFloat(L.worstY)
+        let rowHeight = CGFloat(L.rowHeight)
+        titleLabel.frame = CGRect(x: padding, y: titleY, width: 96, height: 12)
+        speedLabel.frame = CGRect(x: w - padding - 92, y: titleY, width: 92, height: 12)
         damageLabel.sizeToFit()
-        damageLabel.frame.origin = CGPoint(x: L.padding, y: L.damageY - 2)
+        damageLabel.frame.origin = CGPoint(x: padding, y: damageY - 2)
         damageWordLabel.sizeToFit()
         damageWordLabel.frame.origin = CGPoint(
-            x: min(damageLabel.frame.maxX + 4, w - L.padding - 84),
-            y: L.worstY + 3
+            x: min(damageLabel.frame.maxX + 4, w - padding - 84),
+            y: worstY + 3
         )
-        worstLabel.frame = CGRect(x: w - L.padding - 82, y: L.worstY, width: 82, height: 11)
-        diagram.frame = CGRect(x: L.diagramX, y: L.diagramY, width: L.diagramWidth, height: L.diagramHeight)
+        worstLabel.frame = CGRect(x: w - padding - 82, y: worstY, width: 82, height: 11)
+        diagram.frame = CGRect(
+            x: CGFloat(L.diagramX), y: CGFloat(L.diagramY),
+            width: CGFloat(L.diagramWidth), height: CGFloat(L.diagramHeight)
+        )
         for (i, row) in zoneRows.enumerated() {
             row.frame = CGRect(
-                x: L.labelX, y: L.labelY + CGFloat(i) * CGFloat(L.rowHeight),
-                width: L.labelWidth, height: CGFloat(L.rowHeight) - 1
+                x: CGFloat(L.labelX), y: CGFloat(L.labelY) + CGFloat(i) * rowHeight,
+                width: CGFloat(L.labelWidth), height: rowHeight - 1
             )
         }
     }
