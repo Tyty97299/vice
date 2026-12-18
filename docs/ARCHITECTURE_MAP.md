@@ -1,4 +1,4 @@
-# Vice Engine Map (v1.20.0 / M30)
+# Vice Engine Map (v1.21.0 / M31)
 
 This map is the reference for the Phase 1 engine work. It lists every source
 file, the render pass order, the shader functions, the uniform layouts, the
@@ -7,7 +7,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 
 ## 1. Source layout
 
-82 Swift files: 13 App, 50 Core, 19 Renderer. One Metal shader file
+83 Swift files: 13 App, 51 Core, 19 Renderer. One Metal shader file
 (`Vice/Renderer/Shaders.metal`, 25 functions). One self-test
 (`Tools/M1SelfTest/main.swift`).
 
@@ -28,7 +28,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/App/PhoneMenuView.swift` | Phone shell, map, missions, money, outfits, weapons, graphics and settings tabs. |
 | `Vice/App/ShopOverlayView.swift` | Shop overlay. |
 
-### Core (50)
+### Core (51)
 
 | File | Role |
 | --- | --- |
@@ -65,6 +65,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Core/M29Core.swift` | M29Version (1.19.0 build 31), M29ReleaseRules, M29WantedRules, M29DamageZones, M29HUDLayout, M29PauseRules, M29SnapshotCatalog (204 shots), M29ChangelogRules. |
 | `Vice/Core/M29HUDDraw.swift` | Shared CoreGraphics HUD, pause, settings and main menu renderer for snapshots and tests. |
 | `Vice/Core/M30Core.swift` | M30Version (1.20.0 build 32), M30ReleaseRules, M30Screens, M30HUDLayout, M30DamageCardLayout, M30DamageRules, M30PauseRules, M30SnapshotCatalog (220 shots), M30ChangelogRules. |
+| `Vice/Core/M31Core.swift` | M31Version (1.21.0 build 33), M31ReleaseRules, M31VehicleCraft wheel fit rules, M31SnapshotCatalog (227 shots), M31ChangelogRules. |
 | `Vice/Core/M30HUDDraw.swift` | Shared CoreGraphics M30 HUD, damage card, settings/pause panels and UI snapshot renderer. |
 | `Vice/Core/M9Core.swift` | Weather, archetypes, detail texture, quality tiers, prototype budget. |
 | `Vice/Core/M9Skinning.swift` | Skinned character meshes and palettes. |
@@ -663,3 +664,37 @@ flag.
   rendered by `M30HUDDraw.renderUIShot` at 2x logical point sizes.
 - **Changelog**: `M30ChangelogRules` and `Tools/check_changelog.py` require
   every version from 1.0.0 to 1.20.0, build 32 and a dated CI run log.
+
+## 19. M31 vehicle craft pass
+
+- **Version and release**: `M31Version` defines 1.21.0 build 33, tag `v1.21.0`,
+  `Vice_v1.21.0.ipa` and `Vice_v1.21.0_screenshots.zip`; `M13Version`
+  forwards to it. `M31ReleaseRules` holds the release checks (227 shots,
+  39 assets, 390 MB zip cap).
+- **Wheel fit**: `M31VehicleCraft` shares tyre width, track, arch clearance
+  and flare clearance between the app renderer and the snapshot harness so
+  sedan, coupe, SUV, police, traffic and rival wheels sit in the arches with
+  no clipping.
+- **Wheel mesh**: `addM5Wheel` builds the rounded tyre with sidewall ribs,
+  tread grooves, 28 tread blocks and shoulder lugs plus a deep 14-spoke alloy
+  rim with lip, dish, hub, five lug nuts, brake disc and red caliper.
+- **Body, bumpers and lights**: `CityMeshesM5.swift` removes the pale-blue
+  glow and long side bar, adds satin arch flares, sill, shoulder line, door
+  seams, handles, dark window trim, mirrors, wrap-shaped bumpers, grille
+  inset, flush headlight lenses, flat inset rear clusters, trunk lip,
+  diffuser fins and exhaust tips; `addM30SuvTop` reshapes the upright SUV
+  tailgate and hatch glass, and `addM5CoupeTop` lengthens and lowers the
+  coupe roof. `Shaders.metal` flattens paint normals, calms clearcoat and
+  widens the glass reflection.
+- **Damage**: `CityMeshesM11.swift` builds the faceted folded dent, formed
+  hanging bumper and broken lamp with shards; `Renderer.swift` and
+  `Tools/M23Snapshots/main.swift` place folded patches on hood, trunk, doors
+  and roof with the right surface normal plus bumper and lamp swaps.
+- **Snapshots**: `M31SnapshotCatalog` defines 227 shots: the 220 M30 shots
+  (`m29_*` 204, `m30_204_punchHitTarget`, 15 UI shots) unchanged, plus
+  `m31_220_wheelCloseUp`, `m31_221_damagedFrontThreeQuarter`,
+  `m31_222_damagedRearThreeQuarter`, `m31_223_roofDent`, `m31_224_suvRear`,
+  `m31_225_suvSide` and `m31_226_coupeSide`.
+- **Changelog**: `M31ChangelogRules` and `Tools/check_changelog.py` require
+  every version from 1.0.0 to 1.21.0, build 33, a dated CI run log and the
+  `### Build log v1.21.0` section.

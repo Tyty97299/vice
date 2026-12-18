@@ -8,10 +8,10 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.20.0 (build 32) — M30 UI + Graphics Pass
+## Status: v1.21.0 (build 33) — M31 Vehicle Craft Pass
 
-Vice 1.20.0 is the current release. It builds on v1.19.0 (M29 gameplay + HUD
-pass), v1.18.0 (M28 quality pass),
+Vice 1.21.0 is the current release. It builds on v1.20.0 (M30 UI + graphics
+pass), v1.19.0 (M29 gameplay + HUD pass), v1.18.0 (M28 quality pass),
 v1.17.0 (M27 realism pass),
 v1.16.0 (M26 realism pass),
 v1.15.0 (M25 visual polish
@@ -24,6 +24,33 @@ sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16 animation and
 street life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14
 look pass), v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13
 combat, firearms and consequences), and keeps every earlier feature.
+
+### M31 update
+
+- **Vehicle craft pass**: `M31Core.swift` adds `M31Version` (1.21.0, build 33),
+  `M31ReleaseRules`, `M31VehicleCraft`, `M31SnapshotCatalog` (227 shots) and
+  `M31ChangelogRules`. `M13Version` forwards to `M31Version`.
+- **Wheels**: `addM5Wheel` builds a rounded tyre with sidewall ribs, tread
+  grooves, 28 tread blocks and shoulder lugs around a deep 14-spoke alloy rim
+  with dish, lip, hub, five lug nuts, brake disc and red caliper. Shared
+  `M31VehicleCraft` fit rules seat every wheel in its arch for sedan, coupe,
+  SUV, police, traffic and rival cars with no clipping.
+- **Body, bumpers and lights**: flatter panels and calmer paint/clearcoat and
+  glass shaders; pale-blue arch glow and odd long side bar removed; satin
+  painted arch flares, sill, shoulder line, door seams, handles, dark window
+  trim and mirrors; wrap-shaped bumpers, grille inset, flush headlight lenses
+  with projectors and DRL strip; flat inset rear light clusters with no red
+  eyebrow bar; upright SUV tailgate with flat hatch glass.
+- **Damage**: faceted folded dent mesh with sharp creases, displaced edges and
+  primer scratches placed on hood, trunk, doors and roof with the right
+  surface normal; formed hanging bumper with drooping torn end and brackets;
+  broken lamp clusters with glass shards; visible roof dent in the roof shot.
+- **Snapshots and release**: 227 offscreen pictures: all 220 M30 shots kept
+  with the same ids, cameras and content, plus 7 M31 close-ups
+  (`m31_220_wheelCloseUp` to `m31_226_coupeSide`), manifest and contact sheet
+  in `Vice_v1.21.0_screenshots.zip`; `Vice_v1.21.0.ipa` under tag `v1.21.0`;
+  83 Swift files (13 App, 51 Core, 19 Renderer), reusing the 39 @3x PNGs in
+  `Vice/M29Assets`.
 
 ### M30 update
 

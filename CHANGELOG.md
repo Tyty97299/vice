@@ -4,6 +4,70 @@ All notable changes to Vice are recorded here. Versions follow the M10–M23
 milestone sequence. Every CI run and every fix must add a dated line under the
 current version's **CI run** section.
 
+## [1.21.0] - 2026-12-18
+
+Build 33 · M31 · Vehicle craft pass. Realistic wheels in deep alloy rims,
+cleaner body panels and lights, shaped bumpers, real door seams and trim,
+reshaped SUV tailgate and coupe roof, folded damage patches, formed hanging
+bumper and broken lamps; all 220 M30 shots kept unchanged plus 7 M31 close-ups
+(227 total).
+
+### Added
+
+- `Vice/Core/M31Core.swift` with `M31Version` (1.21.0, build 33, tag v1.21.0),
+  `M31ReleaseRules`, `M31VehicleCraft` wheel fit rules, `M31SnapshotCatalog`
+  (227 shots) and `M31ChangelogRules`.
+- 7 new M31 shots: `m31_220_wheelCloseUp`, `m31_221_damagedFrontThreeQuarter`,
+  `m31_222_damagedRearThreeQuarter`, `m31_223_roofDent`, `m31_224_suvRear`,
+  `m31_225_suvSide`, `m31_226_coupeSide` under `m31_` ids.
+- M31 self-tests for version/build, wheel fit on every car kind, wheel mesh
+  bounds, 227-shot catalog preserving all 220 M30 ids, source markers, docs,
+  workflow and changelog build log.
+
+### Changed
+
+- Wheels: rounded tyre carcass with sidewall ribs, tread grooves, 28 tread
+  blocks and shoulder lugs; deep 14-spoke alloy rim with lip, dish, hub, five
+  lug nuts, brake disc and red caliper; shared fit rules for sedan, coupe,
+  SUV, police, traffic and rival cars.
+- Body and paint: flatter paint normals, calmer clearcoat and wider glass
+  reflection; satin painted arch flares, sill, shoulder line, door seams,
+  handles, dark window trim and mirrors; long side bar and pale-blue glowing
+  trim removed.
+- Bumpers and lights: wrap-shaped front/rear bumpers, grille inset, flush
+  headlight lenses with projectors and DRL strip, flat inset rear clusters
+  with no red eyebrow bar, diffuser fins, exhaust tips.
+- SUV and coupe tops: upright SUV tailgate with flat hatch glass, roof rails
+  and spoiler; longer, lower coupe roof and aligned stripes; coupe police
+  roof panel moved onto the new roof.
+- Damage: faceted folded dent mesh with sharp creases, displaced edges and
+  primer scratches; formed hanging bumper with drooping end and brackets;
+  broken lamp with housing, reflector and glass shards; placement on hood,
+  trunk, doors and roof with correct surface normals.
+- Release plumbing: workflow, packaging script, Xcode project (83 Swift
+  files), README, engine map, provenance, release body, `check_changelog.py`
+  and archive names switch to 1.21.0 / build 33 / M31 while all 220 M30 shot
+  ids, cameras and content stay unchanged.
+
+### Fixed
+
+- Wheels that looked like chrome discs now read as tyres with alloy spokes,
+  brake discs and calipers seated flush in the arches.
+- Dark blobby reflection patches and pale-blue glowing arch/edge trim removed.
+- Plank-like bumpers, red eyebrow tail bar, front-like rear clusters and white
+  fog dots replaced with shaped bumpers, flat inset clusters and real lenses.
+- Black oval roof blob and raised dent slab replaced with a flat faceted roof
+  dent on the correct roof height; hanging bumper is a formed cover.
+
+### CI run
+
+- 2026-12-18: initial M31 implementation committed; waiting for first CI build.
+
+### Build log v1.21.0
+
+Pending first CI run. This section is filled with every CI run and fix plus the
+full v1.21.0 build log.
+
 ## [1.20.0] - 2026-12-18
 
 Build 32 · M30 · UI pass first, then graphics pass. Responsive settings and

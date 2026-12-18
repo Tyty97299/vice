@@ -1,11 +1,27 @@
-Unsigned Vice 1.20.0 (build 32), built by GitHub Actions on a macOS runner.
+# Vice 1.21.0 (build 33) — M31 vehicle craft pass
 
-M30 UI and graphics pass:
-- UI first: centred, safe-area padded settings and pause panels that fit their content without clipped rows, compact right-aligned toggles, working from pause and the main menu; rebuilt CAR DAMAGE card with the damage percent on its own line, five zone labels in a tidy column, worst zone highlighted in the diagram and its label; glass chip pause button; clean spacing around the minimap for money, wanted and HORN pills; visible translucent MOVE joystick.
-- Graphics: mid-size Harbor SUV with compact upright cabin and wheels seated in the arches; clean dark reflective glass with no speckle; shallow localized dents, creases and primer scratches with no oval blob or hood bulge; punch close-up framing the target character; stronger, tighter paint clearcoat.
-- Snapshots: 220 offscreen pictures - the 204 M29 shots unchanged under m29_ ids, 1 punch-target close-up and 15 M30 UI shots at real phone point sizes (393 pt iPhone 15 Pro+ portrait/landscape and 375 pt SE portrait/landscape) - plus contact sheet and manifest in Vice_v1.20.0_screenshots.zip.
-- Changelog and release: CHANGELOG.md records every v1.20.0 CI run and fix plus the full build log; Tools/check_changelog.py gates it. Version 1.20.0 build 32, 82 Swift files (13 App, 50 Core, 19 Renderer).
+Vice 1.21.0 is an unsigned iPhone build of the M31 vehicle craft pass. It keeps the UI from v1.20.0 and upgrades every car in the game.
 
-All earlier milestones remain through M29.
+## What changed in M31
 
-Self-test: M1 to M30 checks including responsive screens, HUD spacing, damage card layout and worst-zone highlight, pause rules, SUV proportions, clean glass, localized damage, punch framing, clearcoat, 220-shot catalog, assets and changelog checks.
+- **Wheels**: rounded tyres with sidewall detail, tread grooves, tread blocks and shoulder lugs around deep 14-spoke alloy rims with dish, lip, hub, five lug nuts, brake disc and red caliper. Shared `M31VehicleCraft` wheel fit rules seat wheels in the arches for sedan, coupe, SUV, police, traffic and rival cars with no clipping.
+- **Body**: flatter panels, calmer paint/clearcoat and glass shaders, no dark reflection blobs and no pale-blue glowing trim; satin arch flares, sill, shoulder line, real door seams, handles, dark window trim and mirrors; the long side bar is gone.
+- **Bumpers and lights**: wrap-shaped bumpers, grille inset, flush headlight lenses with projectors and DRL strip, flat inset rear clusters with no red eyebrow bar, diffuser fins and exhaust tips.
+- **SUV and coupe**: upright SUV tailgate with flat hatch glass, roof rails and spoiler; longer, lower coupe roof; coupe police roof panel aligned to it.
+- **Damage**: faceted folded dent mesh with sharp creases, displaced edges and primer scratches placed on the hood, trunk, doors and roof; formed hanging bumper with drooping end; broken lamp with housing and shards.
+
+## Screenshots
+
+`Vice_v1.21.0_screenshots.zip` holds 227 offscreen PNGs, a manifest and a contact sheet:
+
+- all 220 M30 shots kept with the same ids, cameras and content (`m29_*` 204, `m30_204_punchHitTarget`, 15 UI shots);
+- 7 new M31 close-ups: `m31_220_wheelCloseUp`, `m31_221_damagedFrontThreeQuarter`, `m31_222_damagedRearThreeQuarter`, `m31_223_roofDent`, `m31_224_suvRear`, `m31_225_suvSide`, `m31_226_coupeSide`.
+
+## Build
+
+- Version 1.21.0, build 33, tag `v1.21.0`.
+- Assets: `Vice_v1.21.0.ipa` and `Vice_v1.21.0_screenshots.zip`.
+- Unsigned IPA for sideloading.
+- 83 Swift files (13 App, 51 Core, 19 Renderer), reusing the 39 @3x PNGs in `Vice/M29Assets`.
+- Self-test covers M1 to M31 (version, wheel fit, 227-shot catalog, source markers, docs, workflow, changelog).
+- `CHANGELOG.md` records every v1.21.0 CI run and fix plus the full build log.

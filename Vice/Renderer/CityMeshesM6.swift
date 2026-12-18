@@ -287,9 +287,10 @@ extension MeshBuilder {
 
         // White roof panel.
         if kind == .coupe {
+            // M31: white roof panel sits on the longer, lower coupe roof.
             addRoundedBox(
-                center: SIMD3<Float>(0.0, belt + 0.405, -zHull * 0.07),
-                size: SIMD3<Float>(hw * 1.28, 0.022, zHull * 0.50), roundness: 0.40,
+                center: SIMD3<Float>(0.0, belt + 0.466, -zHull * 0.24),
+                size: SIMD3<Float>(hw * 1.28, 0.022, zHull * 0.70), roundness: 0.40,
                 color: white, params: whiteParams
             )
         } else {
