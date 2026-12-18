@@ -320,24 +320,14 @@ struct PedestrianWorld {
                 let pedIndex = cursor
                 cursor += 1
                 members.append(pedIndex)
-                let side: Float
-                let back: Float
-                if spec.isBusStop {
-                    side = (Float(slot) - Float(spec.memberCount - 1) * 0.5) * 1.10
-                    back = 0.35 + Float(slot % 2) * 0.55
-                } else if spec.role == .benchSitter {
-                    side = 0.0
-                    back = 0.0
-                } else if spec.role == .footPatrol {
-                    side = (Float(slot) - Float(spec.memberCount - 1) * 0.5) * 0.52
-                    back = 0.0
-                } else if spec.memberCount == 2 {
-                    side = (Float(slot) - 0.5) * 0.62
-                    back = Float(slot % 2) * 0.22
-                } else {
-                    side = (Float(slot) - Float(spec.memberCount - 1) * 0.5) * 0.68
-                    back = Float(slot % 2) * 0.95 + abs(side) * 0.15
-                }
+                // M33: singles and spaced pairs only; bus stops use a loose
+                // spaced queue of three instead of a tight five-person blob.
+                let formation = M33CrowdRules.formation(
+                    memberCount: spec.memberCount, slot: slot,
+                    role: spec.role, isBusStop: spec.isBusStop
+                )
+                let side = formation.side
+                let back = formation.back
                 var ped = peds[pedIndex]
                 ped.role = spec.role
                 ped.isSeated = spec.role == .benchSitter
@@ -396,10 +386,10 @@ struct PedestrianWorld {
 
     private mutating func beachSpecs(around focus: SIMD2<Float>) -> [GroupSpec] {
         var specs: [GroupSpec] = []
-        let sizes = [4, 4, 4, 3, 3, 3, 3]
-        let laneCount = sizes.count
+        // M33: eight spaced pair lanes (2 people each) across the promenade.
+        let laneCount = 8
         for i in 0..<laneCount {
-            let z = -479.4 + Float(i) * (14.8 / Float(max(laneCount - 1, 1)))
+            let z = -482.0 + Float(i) * 3.0
             let spanLeft = 22.0 + nextRandom() * 12.0
             let spanRight = 22.0 + nextRandom() * 12.0
             let rawX0 = max(focus.x - spanLeft, -540.0)
@@ -410,7 +400,7 @@ struct PedestrianWorld {
             let p1 = SIMD2<Float>(x1, z)
             let start = p0 + (p1 - p0) * (0.18 + nextRandom() * 0.26)
             specs.append(GroupSpec(
-                memberCount: sizes[i],
+                memberCount: 2,
                 role: .stroller,
                 path: [p0, p1],
                 startAnchor: start,
@@ -439,7 +429,7 @@ struct PedestrianWorld {
             let d = SIMD2<Float>(crossX - sign * 12.0, -440.6)
             let start = b + (a - b) * 0.16
             specs.append(GroupSpec(
-                memberCount: 3,
+                memberCount: 2,
                 role: .crossing,
                 path: [a, b, c, d],
                 startAnchor: start,
@@ -460,7 +450,7 @@ struct PedestrianWorld {
         for stop in stops {
             let anchor = SIMD2<Float>(stop.x, stop.y - 0.2)
             specs.append(GroupSpec(
-                memberCount: 5,
+                memberCount: 3,
                 role: .busWaiter,
                 path: [anchor],
                 startAnchor: anchor,
@@ -473,26 +463,29 @@ struct PedestrianWorld {
             ))
         }
 
-        // M9 pairs walk side by side along the promenade.
-        for pairIndex in 0..<2 {
-            let z: Float = -477.0 + Float(pairIndex) * 7.5
-            let x0 = max(focus.x - 20.0 - Float(pairIndex) * 4.0, -535.0)
-            let x1 = min(focus.x + 24.0 + Float(pairIndex) * 5.0, 535.0)
-            let p0 = SIMD2<Float>(min(x0, x1 - 12.0), z)
-            let p1 = SIMD2<Float>(max(x1, p0.x + 12.0), z)
-            let start = p0 + (p1 - p0) * (0.25 + nextRandom() * 0.2)
-            specs.append(GroupSpec(
-                memberCount: 2,
-                role: .stroller,
-                path: [p0, p1],
-                startAnchor: start,
-                pathIndex: 1,
-                closed: false,
-                speed: 1.20 + nextRandom() * 0.22,
-                crossingSegment: -1,
-                isBusStop: false,
-                homeYaw: 0.0
-            ))
+        // M33: singles along the sea-wall and storefront edges of the
+        // promenade, clear of the pair lanes and spaced far apart along x.
+        let singleOffsets: [Float] = [-56, -42, -28, -14, 0, 14, 28, 42, 56]
+        for row in 0..<2 {
+            let z: Float = row == 0 ? -483.8 : -459.2
+            for offset in singleOffsets {
+                let centerX = min(max(focus.x + offset, -532.0), 532.0)
+                let p0 = SIMD2<Float>(max(centerX - 5.0, -540.0), z)
+                let p1 = SIMD2<Float>(min(centerX + 5.0, 540.0), z)
+                let start = p0 + (p1 - p0) * (0.25 + nextRandom() * 0.2)
+                specs.append(GroupSpec(
+                    memberCount: 1,
+                    role: .stroller,
+                    path: [p0, p1],
+                    startAnchor: start,
+                    pathIndex: 1,
+                    closed: false,
+                    speed: 1.12 + nextRandom() * 0.34,
+                    crossingSegment: -1,
+                    isBusStop: false,
+                    homeYaw: 0.0
+                ))
+            }
         }
         // M9 bench sitters face the ocean on two promenade benches.
         for (seatIndex, benchK) in [2, 4].enumerated() {
@@ -578,31 +571,29 @@ struct PedestrianWorld {
             )
         }
 
-        let sizes = [4, 4, 4, 3, 3, 3]
-        for i in 0..<sizes.count {
-            let lateral = -1.05 + Float(i % 3) * 1.05
-            let halfLength = 22.0 + nextRandom() * 6.0
-            let p0raw = bestProjection - edge.tangent * halfLength + edge.inward * lateral
-            let p1raw = bestProjection + edge.tangent * halfLength + edge.inward * lateral
-            var p0 = clampEdgePoint(p0raw)
-            var p1 = clampEdgePoint(p1raw)
-            if simd_length(p1 - p0) < 10.0 {
-                p0 = clampEdgePoint(bestProjection - edge.tangent * 14.0 + edge.inward * lateral)
-                p1 = clampEdgePoint(bestProjection + edge.tangent * 14.0 + edge.inward * lateral)
+        // M33: spaced pair lanes along the nearest sidewalk edge, four
+        // separated segments on each of two lateral lanes.
+        let edgeMid = (edge.a + edge.b) * 0.5
+        let segmentOffsets: [Float] = [-45.0, -15.0, 15.0, 45.0]
+        for lateral in [Float(-1.9), Float(1.9)] {
+            for segOffset in segmentOffsets {
+                let center = clampEdgePoint(edgeMid + edge.tangent * segOffset + edge.inward * lateral)
+                let p0 = clampEdgePoint(center - edge.tangent * 4.5)
+                let p1 = clampEdgePoint(center + edge.tangent * 4.5)
+                let start = p0 + (p1 - p0) * (0.18 + nextRandom() * 0.22)
+                specs.append(GroupSpec(
+                    memberCount: 2,
+                    role: .stroller,
+                    path: [p0, p1],
+                    startAnchor: start,
+                    pathIndex: 1,
+                    closed: false,
+                    speed: 1.08 + nextRandom() * 0.42,
+                    crossingSegment: -1,
+                    isBusStop: false,
+                    homeYaw: 0.0
+                ))
             }
-            let start = p0 + (p1 - p0) * (0.18 + nextRandom() * 0.26)
-            specs.append(GroupSpec(
-                memberCount: sizes[i],
-                role: .stroller,
-                path: [p0, p1],
-                startAnchor: start,
-                pathIndex: 1,
-                closed: false,
-                speed: 1.08 + nextRandom() * 0.62,
-                crossingSegment: -1,
-                isBusStop: false,
-                homeYaw: 0.0
-            ))
         }
 
         // A group that turns the nearest sidewalk corner.
@@ -613,7 +604,7 @@ struct PedestrianWorld {
         let c2 = corner + SIMD2<Float>(0.0, -szCorner * 24.0)
         let cornerStart = c0 + (corner - c0) * 0.3
         specs.append(GroupSpec(
-            memberCount: 3,
+            memberCount: 2,
             role: .stroller,
             path: [c0, corner, c2],
             startAnchor: cornerStart,
@@ -657,7 +648,7 @@ struct PedestrianWorld {
             guard let crossingPath = path else { continue }
             crossingSpecs += 1
             specs.append(GroupSpec(
-                memberCount: 3,
+                memberCount: 2,
                 role: .crossing,
                 path: crossingPath,
                 startAnchor: cornerPoint,
@@ -675,7 +666,7 @@ struct PedestrianWorld {
             let a = SIMD2<Float>(cx + ring, cz - 20.0 + Float(crossingSpecs) * 8.0)
             let p0 = a + SIMD2<Float>(0.0, 18.0)
             specs.append(GroupSpec(
-                memberCount: 3,
+                memberCount: 2,
                 role: .stroller,
                 path: [a, p0],
                 startAnchor: a,
@@ -701,7 +692,7 @@ struct PedestrianWorld {
             let east = stop.x > bx
             let anchor = SIMD2<Float>(bx + (east ? 64.7 : -64.7), stop.y)
             specs.append(GroupSpec(
-                memberCount: 5,
+                memberCount: 3,
                 role: .busWaiter,
                 path: [anchor],
                 startAnchor: anchor,
@@ -714,28 +705,22 @@ struct PedestrianWorld {
             ))
         }
 
-        // M9 pairs walk side by side along the nearest sidewalk edge.
-        for pairIndex in 0..<2 {
-            let lateral: Float = (pairIndex == 0 ? -1.55 : 1.55) + (pairIndex == 0 ? 0.0 : 0.35)
-            let half: Float = 16.0 + nextRandom() * 4.0
-            let p0t = bestProjection - edge.tangent * half + edge.inward * lateral
-            let p1t = bestProjection + edge.tangent * half + edge.inward * lateral
-            var pa = clampEdgePoint(p0t)
-            var pb = clampEdgePoint(p1t)
-            if simd_length(pb - pa) < 8.0 {
-                pa = clampEdgePoint(bestProjection - edge.tangent * Float(12.0) + edge.inward * lateral)
-                pb = clampEdgePoint(bestProjection + edge.tangent * Float(12.0) + edge.inward * lateral)
-            }
-            let startT: Float = 0.22 + nextRandom() * 0.2
-            let start = pa + (pb - pa) * startT
+        // M33: sixteen singles along the centre of the sidewalk, spaced 8 m
+        // apart and clear of the pair lanes at +/-1.9 m.
+        for singleIndex in 0..<16 {
+            let offset: Float = -60.0 + Float(singleIndex) * 8.0
+            let center = clampEdgePoint(edgeMid + edge.tangent * offset)
+            let p0 = clampEdgePoint(center - edge.tangent * 1.8)
+            let p1 = clampEdgePoint(center + edge.tangent * 1.8)
+            let start = p0 + (p1 - p0) * (0.25 + nextRandom() * 0.5)
             specs.append(GroupSpec(
-                memberCount: 2,
+                memberCount: 1,
                 role: .stroller,
-                path: [pa, pb],
+                path: [p0, p1],
                 startAnchor: start,
                 pathIndex: 1,
                 closed: false,
-                speed: 1.22 + nextRandom() * 0.20,
+                speed: 1.04 + nextRandom() * 0.36,
                 crossingSegment: -1,
                 isBusStop: false,
                 homeYaw: 0.0

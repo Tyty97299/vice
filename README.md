@@ -8,10 +8,11 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.22.0 (build 34) — M32 Car Body Shape Pass
+## Status: v1.23.0 (build 35) — M33 HUD, Smoke, Crowd and Car Polish
 
-Vice 1.22.0 is the current release. It builds on v1.21.0 (M31 vehicle craft
-pass), v1.20.0 (M30 UI + graphics pass), v1.19.0 (M29 gameplay + HUD pass),
+Vice 1.23.0 is the current release. It builds on v1.22.0 (M32 car body shape
+pass), v1.21.0 (M31 vehicle craft pass), v1.20.0 (M30 UI + graphics pass),
+v1.19.0 (M29 gameplay + HUD pass),
 v1.18.0 (M28 quality pass),
 v1.17.0 (M27 realism pass),
 v1.16.0 (M26 realism pass),
@@ -25,6 +26,37 @@ sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16 animation and
 street life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14
 look pass), v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13
 combat, firearms and consequences), and keeps every earlier feature.
+
+### M33 update
+
+- **HUD layout**: `M33Core.swift` adds `M33Version` (1.23.0, build 35),
+  `M33ReleaseRules`, `M33Screens` with 6.1" sizes, `M33HUDLayout` (72-case
+  overlap, safe-area and text-fit solver), `M33SmokeRules`, `M33CrowdRules`,
+  `M33SnapshotCatalog` (254 shots) and `M33ChangelogRules`. `M13Version`
+  forwards to `M33Version`.
+  `M33HUDDraw.swift` renders the new HUD, matrix sheets, worst-case shots and
+  ON/OFF settings switches; the app detaches the old HUD constraints and
+  applies the solver frames in `GameViewController`.
+- **HUD and settings**: one top row and one bottom cluster that never overlap;
+  HORN/HANDBRAKE/GET OUT sit in the bottom cluster, wanted text fits
+  `WANTED 6/6 · UNITS 7`, the FISTS pill is below wanted, the health pill
+  clears the MOVE joystick, and settings switches show ON/OFF text.
+- **Smoke**: multi-lobe light-grey smoke puffs for tire, crash/impact, engine
+  and rooftop chimney smoke; day and night close shots use deterministic
+  puffs from `M33SmokeRules`.
+- **NPCs**: singles and spaced pairs in city and beach crowds, loose
+  three-person bus queues, 48 total pedestrians, spaced snapshot pairs.
+- **Cars and character**: compact Harbor Sedan body/cabin with hood/trunk
+  taper and tumblehome; lower raked red coupe cabin; lighter reflective glass;
+  larger broken lamps; one broad SUV roof dent; painted torn bumper cover;
+  thicker player arms and legs.
+- **Snapshots and release**: 254 offscreen pictures: all 230 M32 shots kept
+  with the same ids and cameras, plus 15 M33 3D shots (`m33_230_smoke_tire_day`
+  to `m33_244_damaged_headlight_close`) and 9 M33 UI shots
+  (`m33_245_hud_matrix_landscape_right` to `m33_253_ui_settings_switches`);
+  manifest and contact sheet in `Vice_v1.23.0_screenshots.zip`;
+  `Vice_v1.23.0.ipa` under tag `v1.23.0`; 87 Swift files (13 App, 54 Core,
+  20 Renderer), reusing the 39 @3x PNGs in `Vice/M29Assets`.
 
 ### M32 update
 

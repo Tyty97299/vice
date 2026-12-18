@@ -252,8 +252,9 @@ final class M29PauseMenuView: UIView {
     private let sfxSlider = UISlider()
     private let sensitivitySlider = UISlider()
     private let hudScaleSlider = UISlider()
-    private let leftHandedSwitch = UISwitch()
-    private let invertSwitch = UISwitch()
+    // M33: labelled ON/OFF switch so the state is readable without colour alone.
+    private let leftHandedSwitch = M33SwitchControl()
+    private let invertSwitch = M33SwitchControl()
     private var audio = AudioSettings()
     private var controls = ControlSettings()
     private var state: M29PauseState = .closed
@@ -322,10 +323,10 @@ final class M29PauseMenuView: UIView {
         configureSlider(sensitivitySlider, minV: ControlSettings.lookSensitivityRange.lowerBound, maxV: ControlSettings.lookSensitivityRange.upperBound, action: #selector(controlSliderChanged))
         configureSlider(hudScaleSlider, minV: ControlSettings.hudScaleRange.lowerBound, maxV: ControlSettings.hudScaleRange.upperBound, action: #selector(controlSliderChanged))
 
-        leftHandedSwitch.addTarget(self, action: #selector(switchChanged), for: .valueChanged)
-        invertSwitch.addTarget(self, action: #selector(switchChanged), for: .valueChanged)
         for sw in [leftHandedSwitch, invertSwitch] {
-            sw.transform = CGAffineTransform(scaleX: 0.82, y: 0.82)
+            sw.addTarget(self, action: #selector(switchChanged), for: .valueChanged)
+            sw.widthAnchor.constraint(equalToConstant: 62).isActive = true
+            sw.heightAnchor.constraint(equalToConstant: 24).isActive = true
         }
 
         let masterCell = makeSliderCell("Master", masterSlider)
@@ -487,7 +488,7 @@ final class M29PauseMenuView: UIView {
         return row
     }
 
-    private func makeSwitchRow(_ title: String, _ toggle: UISwitch, height: CGFloat) -> UIStackView {
+    private func makeSwitchRow(_ title: String, _ toggle: M33SwitchControl, height: CGFloat) -> UIStackView {
         let label = UILabel()
         label.translatesAutoresizingMaskIntoConstraints = false
         label.text = title
@@ -561,6 +562,64 @@ final class M29PauseMenuView: UIView {
         controls.leftHanded = leftHandedSwitch.isOn
         controls.invertLook = invertSwitch.isOn
         onControlsChanged?(controls.clamped())
+    }
+}
+
+/// M33 labelled pill switch. Shows ON/OFF text and moves a white knob, so the
+/// state stays clear in screenshots and for colour-blind players.
+final class M33SwitchControl: UIControl {
+    var isOn: Bool = false {
+        didSet { applyState() }
+    }
+    private let stateLabel = UILabel()
+    private let knob = UIView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        layer.cornerRadius = 12
+        layer.cornerCurve = .continuous
+        layer.borderWidth = 1
+        clipsToBounds = true
+        stateLabel.font = UIFont.systemFont(ofSize: 8.6, weight: .heavy)
+        stateLabel.textAlignment = .center
+        stateLabel.isUserInteractionEnabled = false
+        knob.backgroundColor = .white
+        knob.layer.cornerRadius = 9
+        knob.isUserInteractionEnabled = false
+        addSubview(stateLabel)
+        addSubview(knob)
+        addTarget(self, action: #selector(tapped), for: .touchUpInside)
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        applyState()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private func applyState() {
+        let onColor = UIColor(red: 0.22, green: 0.88, blue: 0.96, alpha: 1)
+        let offColor = UIColor(red: 0.12, green: 0.14, blue: 0.20, alpha: 0.98)
+        backgroundColor = isOn ? onColor : offColor
+        layer.borderColor = (isOn ? onColor : UIColor.white.withAlphaComponent(0.28)).cgColor
+        stateLabel.text = isOn ? "ON" : "OFF"
+        stateLabel.textColor = isOn ? UIColor(red: 0.03, green: 0.07, blue: 0.12, alpha: 1) : .white
+        accessibilityLabel = isOn ? "On" : "Off"
+        accessibilityValue = isOn ? "On" : "Off"
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let h = bounds.height
+        let w = bounds.width
+        stateLabel.frame = CGRect(x: isOn ? 8 : w - 42, y: 0, width: 34, height: h)
+        knob.frame = CGRect(x: isOn ? w - 22 : 3, y: (h - 18) * 0.5, width: 18, height: 18)
+    }
+
+    @objc private func tapped() {
+        isOn.toggle()
+        sendActions(for: .valueChanged)
     }
 }
 

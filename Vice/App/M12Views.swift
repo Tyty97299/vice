@@ -64,6 +64,10 @@ final class M12StatusHUDView: UIView {
     private var lastMessage = ""
     private var hideHealthWork: DispatchWorkItem?
     private var hideArmorWork: DispatchWorkItem?
+    private var cardMinWidthConstraint: NSLayoutConstraint!
+    private var cardMaxWidthConstraint: NSLayoutConstraint!
+    private var healthBarWidthConstraint: NSLayoutConstraint!
+    private var armorBarWidthConstraint: NSLayoutConstraint!
     var isMinimal = false {
         didSet { applyMinimalVisibility() }
     }
@@ -114,19 +118,23 @@ final class M12StatusHUDView: UIView {
         card.addSubview(stack)
         interiorLabel.isHidden = true
         messageLabel.isHidden = true
+        cardMinWidthConstraint = card.widthAnchor.constraint(greaterThanOrEqualToConstant: 150)
+        cardMaxWidthConstraint = card.widthAnchor.constraint(lessThanOrEqualToConstant: 190)
+        healthBarWidthConstraint = healthBar.widthAnchor.constraint(equalToConstant: 112)
+        armorBarWidthConstraint = armorBar.widthAnchor.constraint(equalToConstant: 112)
         viceActivateConstraints([
             healthIcon.widthAnchor.constraint(equalToConstant: 12),
             healthIcon.heightAnchor.constraint(equalToConstant: 12),
             armorIcon.widthAnchor.constraint(equalToConstant: 12),
             armorIcon.heightAnchor.constraint(equalToConstant: 12),
-            healthBar.widthAnchor.constraint(equalToConstant: 112),
+            healthBarWidthConstraint,
             healthBar.heightAnchor.constraint(equalToConstant: 5),
-            armorBar.widthAnchor.constraint(equalToConstant: 112),
+            armorBarWidthConstraint,
             armorBar.heightAnchor.constraint(equalToConstant: 5),
             card.leadingAnchor.constraint(equalTo: leadingAnchor),
             card.bottomAnchor.constraint(equalTo: bottomAnchor),
-            card.widthAnchor.constraint(greaterThanOrEqualToConstant: 150),
-            card.widthAnchor.constraint(lessThanOrEqualToConstant: 190),
+            cardMinWidthConstraint,
+            cardMaxWidthConstraint,
             stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 9),
             stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -9),
             stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 5),
@@ -137,6 +145,18 @@ final class M12StatusHUDView: UIView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    /// M33: fit the compact health pill into the width solved by M33HUDLayout,
+    /// shrinking the bars on narrow portrait screens so it clears the action grid.
+    func applyWidth(_ width: CGFloat) {
+        let safeWidth = max(width, 96)
+        let cap = min(safeWidth, 190)
+        cardMinWidthConstraint?.constant = min(150, cap)
+        cardMaxWidthConstraint?.constant = cap
+        let barW = max(56, min(112, safeWidth - 38))
+        healthBarWidthConstraint?.constant = barW
+        armorBarWidthConstraint?.constant = barW
     }
 
     private func applyMinimalVisibility() {

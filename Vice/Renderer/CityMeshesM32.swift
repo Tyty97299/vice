@@ -11,17 +11,17 @@ extension MeshBuilder {
         let rearInner = -zHull * 0.94
         if z <= rearOuter {
             let t = min(max((z - rear) / max(rearOuter - rear, 0.001), 0.0), 1.0)
-            return 0.92 + (0.985 - 0.92) * t
+            return 0.87 + (0.96 - 0.87) * t
         }
         if z <= rearInner {
             let t = min(max((z - rearOuter) / max(rearInner - rearOuter, 0.001), 0.0), 1.0)
-            return 0.985 + (1.0 - 0.985) * t
+            return 0.96 + (1.0 - 0.96) * t
         }
         let frontInner = zHull * 0.94
         let front = L - 0.036
         if z >= frontInner {
             let t = min(max((z - frontInner) / max(front - frontInner, 0.001), 0.0), 1.0)
-            return 1.0 + (0.93 - 1.0) * t
+            return 1.0 + (0.88 - 1.0) * t
         }
         return 1.0
     }
@@ -182,13 +182,9 @@ extension MeshBuilder {
         _ = bodyExponent
         var points = [[SIMD3<Float>]]()
         points.reserveCapacity(mergedZ.count)
+        let threeBox = kind == .sedan || kind == .taxi || kind == .police
         for z in mergedZ {
-            let endTaper: Float
-            if abs(z - (-L + 0.024)) < 0.001 { endTaper = 0.92 }
-            else if abs(z - (L - 0.036)) < 0.001 { endTaper = 0.93 }
-            else if abs(z + L - 0.10) < 0.001 { endTaper = 0.985 }
-            else if abs(z - zHull * 0.94) < 0.001 || abs(z + zHull * 0.94) < 0.001 { endTaper = 0.985 }
-            else { endTaper = 1.0 }
+            let endTaper = m32EndScale(z, L: L, zHull: zHull)
             let cy = (abs(z - (-L + 0.024)) < 0.001 || abs(z - (L - 0.036)) < 0.001) ? bodyMidY - 0.007 : bodyMidY
             let ry = bodyRy * (endTaper < 0.999 ? min(1.0, endTaper + 0.005) : 1.0)
             var ring: [SIMD3<Float>] = []
@@ -196,7 +192,9 @@ extension MeshBuilder {
             for k in 0..<rings {
                 let angle = Float(k) * (2.0 * Float.pi / Float(rings))
                 let (u, v) = MeshBuilder.superRing(angle: angle, ra: 1.0, rb: 1.0, exponent: exp)
-                let y = cy + v * ry
+                // M33 hood/trunk taper: the top deck slopes down toward the nose and trunk while the sill stays level.
+            let topTaper: Float = threeBox ? (0.90 + 0.10 * min(endTaper, 1.0)) : 1.0
+            let y = cy + v * ry * (v > 0 ? topTaper : 1.0)
                 let sideX = M32BodyCraft.bodySideX(
                     hw: hw, bottom: bottom, lowerH: lowerH, y: y, z: z,
                     axleZ: axleZ, wheelRadius: R

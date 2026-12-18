@@ -1,28 +1,29 @@
-# Vice 1.22.0 (build 34) — M32 car body shape pass
+# Vice 1.23.0 (build 35) — M33 HUD, smoke, crowd and car polish
 
-Vice 1.22.0 is an unsigned iPhone build of the M32 car body shape pass. It keeps the UI and gameplay from v1.21.0 and reshapes every car in the game.
+Vice 1.23.0 is an unsigned iPhone build of the M33 polish pass. It keeps the UI style and gameplay rules from v1.22.0, fixes the remaining HUD overlaps, rebuilds smoke, spaces the crowds and refines the sedan, coupe, damage and character meshes.
 
-## What changed in M32
+## What changed in M33
 
-- **Body shape**: smooth closed body loft with rounded shoulders, rounded rocker, gentle barrel, fender haunches over each axle and a raised character crease at 60% body height.
-- **Cabins and glass**: curved roofs with tumblehome and a crowned centre, sloped windshield frames, curved raked windshield and rear glass grids, flush A/B/C pillars and slim seals with no hard vertical side seam.
-- **Details**: real door seams and recessed handles that follow the curved body side, hood and trunk shut lines, curved police roof panel and door livery, curved hatch glass on the SUV.
-- **Rear end and bumpers**: wrap-around rear lamps with dark bezel, red lens ribs, reverse lamp and quarter-panel wrap; separate shaped front and rear bumpers with corner wraps, recessed rear plate pocket, diffuser fins and twin exhaust tips.
-- **Wheels**: `M32BodyCraft` tucks tyres 0.030 m inboard so they sit inside the rolled arch flare, with full-lock and compression clearance checked for every car kind.
-- **Damage**: smooth concave dent bowl with a graded dark primer centre, thin raised creased rim and minimal scratches on roof, hood, trunk and doors; bent wrap-around damaged bumper cover with visible grille cavity, crossmember, brackets, fasteners and plate, kept inside the car's collision bounds.
+- **HUD**: one top row and one bottom cluster solved by `M33HUDLayout`, with zero overlaps across 6.7" landscape, 6.1", SE portrait/landscape, normal and left-handed layouts, driving and on-foot, wanted 0 to 6. The HORN, HANDBRAKE and GET OUT cluster moves into the bottom-right cluster, the wanted panel fits the full `WANTED 6/6 · UNITS 7` line, the FISTS pill sits below the wanted panel, and the health pill no longer covers the MOVE joystick.
+- **Settings switches**: the pause menu switches now show clear `ON`/`OFF` text and a moving knob instead of relying on colour alone.
+- **Smoke**: tire, crash/impact, engine damage and rooftop chimney smoke use light, multi-puff, short-lived specs; the app emits crash and chimney smoke from the same rules and keeps the pool capped.
+- **NPCs**: singles and spaced pairs only, loose three-person bus queues; city and beach specs total 48 pedestrians without blobs, and the snapshot crowd uses spaced pairs.
+- **Cars and character**: shorter Harbor Sedan body and cabin with hood/trunk taper and tumblehome; lower, more raked red coupe cabin; lighter reflective side glass; larger broken lamp housings; one broad overlapping SUV roof dent; painted bumper skin with torn rims; thicker arms and legs on the player rig.
+- **Gameplay**: UI style and gameplay rules stay unchanged apart from the crowd behaviour fixes.
 
 ## Screenshots
 
-`Vice_v1.22.0_screenshots.zip` holds 230 offscreen PNGs, a manifest and a contact sheet:
+`Vice_v1.23.0_screenshots.zip` holds 254 offscreen PNGs, a manifest and a contact sheet:
 
-- all 227 M31 shots kept with the same ids, cameras, targets, fov and car setup: all 220 M30 shots (the 204 `m29_*` shots, `m30_204_punchHitTarget` and 15 UI shots) plus 7 `m31_*` close-ups;
-- 3 new M32 close-ups: `m32_227_damagedBumperCorner`, `m32_228_rearLampCloseUp`, `m32_229_bodySideShoulder`.
+- all 230 M32 shots kept with the same ids and cameras: the 212 3D shots and 15 UI shots inherited through M31/M32 plus the 3 M32 close-ups;
+- 15 new M33 3D shots: smoke tire day/night, crash, engine, chimney, NPC wide/pair/night rain, sedan profile, coupe cabin, player on foot, damaged bumper, side glass, SUV roof dent and damaged headlight;
+- 9 new M33 UI shots: four HUD matrix sheets, four worst-case HUD shots and the settings switches view.
 
 ## Build
 
-- Version 1.22.0, build 34, tag `v1.22.0`.
-- Assets: `Vice_v1.22.0.ipa` and `Vice_v1.22.0_screenshots.zip`.
+- Version 1.23.0, build 35, tag `v1.23.0`.
+- Assets: `Vice_v1.23.0.ipa` and `Vice_v1.23.0_screenshots.zip`.
 - Unsigned IPA for sideloading.
-- 85 Swift files (13 App, 52 Core, 20 Renderer), reusing the 39 @3x PNGs in `Vice/M29Assets`.
-- Self-test covers M1 to M32 (version, body/wheel rules, damaged bumper bounds, 230-shot catalog, source markers, docs, workflow, changelog).
-- `CHANGELOG.md` records every v1.22.0 CI run and fix plus the full build log.
+- 87 Swift files (13 App, 54 Core, 20 Renderer), reusing the 39 @3x PNGs in `Vice/M29Assets`.
+- Self-test covers M1 to M33 (version, HUD layout matrix, smoke specs, crowd spacing, 254-shot catalog, car/character markers, docs, workflow, changelog).
+- `CHANGELOG.md` records every v1.23.0 CI run and fix plus the full build log.

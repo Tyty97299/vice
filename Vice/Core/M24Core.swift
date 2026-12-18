@@ -807,13 +807,19 @@ enum M24SnapshotCatalog {
         radius: Float = 1.0
     ) -> [M24HeroPed] {
         var peds: [M24HeroPed] = []
-        let offsets: [(Float, Float)] = [
-            (-1.7, 0.5), (-0.6, -0.4), (0.7, 0.6), (1.6, -0.3), (0.1, 1.4), (-1.1, 1.3), (1.2, -1.1)
+        // M33: singles and spaced pairs, no tight blob. Pairs stand 1.44 m
+        // apart (at scale 1), rows 2.35 m apart; max six people = three pairs.
+        let s = max(radius, 0.80)
+        let pairGap = M33CrowdRules.pairHalfSpacing * s
+        let rowGap = 2.35 * s
+        let slots: [(Float, Float)] = [
+            (-pairGap, 0.0), (pairGap, 0.0),
+            (-pairGap, -rowGap), (pairGap, -rowGap),
+            (-pairGap, rowGap), (pairGap, rowGap)
         ]
-        for i in 0..<min(count, offsets.count) {
-            let angle = Float(i) * 1.7 + Float(seed) * 0.9
-            let px = center.x + offsets[i].0 * radius + 0.22 * sinf(angle)
-            let pz = center.z + offsets[i].1 * radius + 0.22 * cosf(angle)
+        for i in 0..<min(count, slots.count) {
+            let px = center.x + slots[i].0
+            let pz = center.z + slots[i].1
             let py = groundY(x: px, z: pz)
             let yaw = atan2f(camera.x - px, camera.z - pz)
             let style = (i + seed) % 6

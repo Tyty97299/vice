@@ -14,8 +14,13 @@ import simd
 // M30 history marker: M30Version.marketing, M30Version.build, M30SnapshotCatalog.shots.
 // M31 vehicle craft harness: the 220 M30 shots keep their ids, cameras and
 // scenarios; 7 M31 close-ups join under m31_220..m31_226 for 227 pictures.
+// M31/M32 history marker: M32SnapshotCatalog.shots, M32SnapshotCatalog.uiShots,
+// M32Version.marketing, M32Version.build (M33 now renders the live catalog).
 // M31 uses M32SnapshotCatalog and M32Version while M30HUDDraw.renderUIShot
 // keeps the 15 M30 UI shots unchanged.
+// M33 uses M33SnapshotCatalog and M33Version: the 230 M32 shots keep their
+// ids and cameras, 15 new M33 3D shots and 9 new M33 UI shots join for 254.
+// M33 offscreen snapshots; M30HUDDraw.renderUIShot branches to M33HUDDraw.
 // through the same passes the iPhone app runs: cascaded shadows, M23 sky
 // environment capture, HDR scene with the real M21/M22/M23 textures, SSR or
 // cubemap reflections with denoise, SSAO + blur, bloom chain, auto exposure
@@ -786,6 +791,15 @@ final class M23SnapshotRenderer {
             }
         }
 
+        // M33 deterministic smoke puffs for tire, crash, engine and chimney
+        // close-up shots. The app uses the pooled emitter with the same specs.
+        for puff in M33SnapshotCatalog.smokePuffs(for: shot.id) {
+            let matrix = CityPlan.yawTransform(
+                position: puff.position, yaw: puff.yaw, scale: puff.scale
+            )
+            grouped[CityProto.m11Smoke, default: []].append(matrix)
+        }
+
         // Skinned pedestrians from the catalog.
         var palettes: [simd_float4x4] = []
         var tints: [SIMD4<Float>] = []
@@ -1372,10 +1386,10 @@ func main() {
         try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
         let renderer = try M23SnapshotRenderer(
             device: device, library: library, root: root,
-            width: M32SnapshotCatalog.width3D, height: M32SnapshotCatalog.height3D
+            width: M33SnapshotCatalog.width3D, height: M33SnapshotCatalog.height3D
         )
-        var shots = M32SnapshotCatalog.shots
-        var uiShots = M32SnapshotCatalog.uiShots
+        var shots = M33SnapshotCatalog.shots
+        var uiShots = M33SnapshotCatalog.uiShots
         if let only = only {
             shots = shots.filter { $0.id.contains(only) }
             uiShots = uiShots.filter { $0.id.contains(only) }
@@ -1398,7 +1412,7 @@ func main() {
             if shot.debugView == 8 {
                 let lowBytes = try renderer.render(shot: shot, quality: .low, debugView: 0, elapsed: elapsed)
                 let highBytes = try renderer.render(shot: shot, quality: .high, debugView: 0, elapsed: elapsed)
-                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M32SnapshotCatalog.width3D, height: M32SnapshotCatalog.height3D)
+                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M33SnapshotCatalog.width3D, height: M33SnapshotCatalog.height3D)
             } else {
                 let quality = qualityOverride ?? (shot.quality == "low" ? .low : .high)
                 bytes = try renderer.render(shot: shot, quality: quality, debugView: shot.debugView, elapsed: elapsed)
@@ -1421,7 +1435,7 @@ func main() {
             }
             if let focus = hudFocus {
                 bytes = M29HUDDraw.composite(
-                    bytes: bytes, width: M32SnapshotCatalog.width3D, height: M32SnapshotCatalog.height3D,
+                    bytes: bytes, width: M33SnapshotCatalog.width3D, height: M33SnapshotCatalog.height3D,
                     state: M29HUDState.forFocus(focus)
                 )
             }
@@ -1436,7 +1450,7 @@ func main() {
                 return
             }
             let url = outURL.appendingPathComponent(shot.id + ".png")
-            try writePNG(bytes, width: M32SnapshotCatalog.width3D, height: M32SnapshotCatalog.height3D, to: url)
+            try writePNG(bytes, width: M33SnapshotCatalog.width3D, height: M33SnapshotCatalog.height3D, to: url)
             manifest.append([
                 "index": shot.index,
                 "id": shot.id,
@@ -1449,8 +1463,8 @@ func main() {
                 "rain": shot.rain,
                 "quality": shot.quality,
                 "debugView": shot.debugView,
-                "width": M32SnapshotCatalog.width3D,
-                "height": M32SnapshotCatalog.height3D,
+                "width": M33SnapshotCatalog.width3D,
+                "height": M33SnapshotCatalog.height3D,
                 "file": shot.id + ".png"
             ])
             done += 1
@@ -1476,8 +1490,8 @@ func main() {
             manifest.append([
                 "index": uiShot.index,
                 "id": uiShot.id,
-                "group": "m30UI",
-                "district": shotDistrict(for: uiShot),
+                "group": uiShot.id.hasPrefix("m33_") ? "m33HUD" : "m30UI",
+                "district": uiShot.id.hasPrefix("m33_") ? "M33HUD" : shotDistrict(for: uiShot),
                 "focus": uiShot.focus,
                 "logicalWidth": uiShot.logicalWidth,
                 "logicalHeight": uiShot.logicalHeight,
@@ -1491,10 +1505,10 @@ func main() {
             }
         }
         let manifestData = try JSONSerialization.data(withJSONObject: [
-            "version": M32Version.marketing,
-            "build": M32Version.build,
-            "width": M32SnapshotCatalog.width3D,
-            "height": M32SnapshotCatalog.height3D,
+            "version": M33Version.marketing,
+            "build": M33Version.build,
+            "width": M33SnapshotCatalog.width3D,
+            "height": M33SnapshotCatalog.height3D,
             "count": manifest.count,
             "shots": manifest
         ], options: [.prettyPrinted, .sortedKeys])

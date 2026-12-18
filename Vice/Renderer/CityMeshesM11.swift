@@ -539,9 +539,11 @@ extension MeshBuilder {
         // M32: wrap-around bent cover grid; attached left half wraps the
         // corner, the middle tears open to show the dark grille cavity and
         // brackets, and the far corner folds down. Stays inside collision bounds.
-        let cover = SIMD3<Float>(0.018, 0.019, 0.022)
-        let coverParams = SIMD4<Float>(0.04, 0.88, 0.0, 0.0)
-        let coverEdge = SIMD3<Float>(0.027, 0.029, 0.034)
+        // M33: painted bumper skin, darker torn rim and fold creases so the
+        // cover reads as a bent panel with thickness, not a flat dark plank.
+        let cover = SIMD3<Float>(0.20, 0.23, 0.28)
+        let coverParams = SIMD4<Float>(0.34, 0.44, 0.0, 0.0)
+        let coverEdge = SIMD3<Float>(0.055, 0.060, 0.070)
         let recess = SIMD3<Float>(0.010, 0.011, 0.014)
         let recessParams = SIMD4<Float>(0.05, 0.82, 0.0, 0.0)
         let steel = SIMD3<Float>(0.135, 0.142, 0.158)
@@ -697,6 +699,37 @@ extension MeshBuilder {
             center: SIMD3<Float>(plateX, -0.022, plateZ + 0.0035), size: SIMD3<Float>(0.150, 0.046, 0.004),
             roundness: 0.28, color: plateColor, params: plateParams
         )
+        // M33 torn edge rims and fold creases: give the cover visible thickness.
+        addBeam(
+            SIMD3<Float>(0.14, 0.070, coverZ(0.27) + 0.003),
+            SIMD3<Float>(0.16, 0.020, coverZ(0.31) + 0.003),
+            width: 0.024, thickness: 0.014, color: coverEdge, params: coverParams
+        )
+        addBeam(
+            SIMD3<Float>(0.16, 0.020, coverZ(0.31) + 0.003),
+            SIMD3<Float>(0.15, -0.050, coverZ(0.29) + 0.003),
+            width: 0.024, thickness: 0.014, color: coverEdge, params: coverParams
+        )
+        addBeam(
+            SIMD3<Float>(0.15, -0.050, coverZ(0.29) + 0.003),
+            SIMD3<Float>(0.13, -0.078, coverZ(0.25) + 0.003),
+            width: 0.022, thickness: 0.013, color: coverEdge, params: coverParams
+        )
+        addBeam(
+            SIMD3<Float>(-0.05, 0.068, coverZ(-0.10) + 0.003),
+            SIMD3<Float>(-0.07, 0.014, coverZ(-0.13) + 0.003),
+            width: 0.018, thickness: 0.012, color: coverEdge, params: coverParams
+        )
+        addBeam(
+            SIMD3<Float>(-0.07, 0.014, coverZ(-0.13) + 0.003),
+            SIMD3<Float>(-0.06, -0.052, coverZ(-0.12) + 0.003),
+            width: 0.018, thickness: 0.012, color: coverEdge, params: coverParams
+        )
+        addBeam(
+            SIMD3<Float>(0.30, 0.030, coverZ(0.58) + 0.006),
+            SIMD3<Float>(0.47, -0.040, coverZ(0.90) + 0.006),
+            width: 0.016, thickness: 0.010, color: coverEdge, params: coverParams
+        )
         // Cover fasteners along the upper attached edge.
         for fx in [Float(-0.45), Float(-0.35), Float(-0.24), Float(-0.14)] {
             let fz = leftFaceZ(fx / 0.52, 0.16) + 0.003
@@ -721,10 +754,12 @@ extension MeshBuilder {
     mutating func addM11BrokenLamp() {
         // M31: dark recessed housing with an exposed reflector and glass
         // shards on both faces so front and rear broken clusters read alike.
-        let dark = SIMD3<Float>(0.040, 0.045, 0.055)
-        let params = SIMD4<Float>(0.20, 0.54, 0.0, 0.0)
-        let reflector = SIMD3<Float>(0.24, 0.27, 0.31)
-        let shard = SIMD3<Float>(0.62, 0.68, 0.74)
+        // M33: larger clear housing and brighter reflector/shards so broken
+        // lamps do not read as tiny squashed black caps.
+        let dark = SIMD3<Float>(0.085, 0.095, 0.115)
+        let params = SIMD4<Float>(0.30, 0.42, 0.0, 0.0)
+        let reflector = SIMD3<Float>(0.42, 0.46, 0.52)
+        let shard = SIMD3<Float>(0.78, 0.84, 0.90)
         let shardParams = SIMD4<Float>(0.30, 0.12, 0.0, 8.0)
         addRoundedBox(
             center: .zero, size: SIMD3<Float>(0.88, 0.62, 0.20), roundness: 0.35,
@@ -755,10 +790,24 @@ extension MeshBuilder {
     }
 
     mutating func addM11Smoke() {
-        addEllipsoid(
-            center: .zero, radii: SIMD3<Float>(0.50, 0.42, 0.50), rings: 8, sectors: 14,
-            color: SIMD3<Float>(0.20, 0.21, 0.23), params: SIMD4<Float>(0.0, 0.92, 0.0, 0.0)
-        )
+        // M33: soft billowing puff cluster instead of one dark opaque ellipsoid.
+        // Several overlapping light-grey lobes with varied radii and a matte
+        // finish read as smoke in both day and night close shots.
+        let lobes: [(SIMD3<Float>, SIMD3<Float>, SIMD3<Float>)] = [
+            (SIMD3<Float>(0.00, 0.00, 0.00), SIMD3<Float>(0.40, 0.34, 0.40), SIMD3<Float>(0.68, 0.71, 0.76)),
+            (SIMD3<Float>(0.27, 0.09, 0.11), SIMD3<Float>(0.29, 0.27, 0.29), SIMD3<Float>(0.62, 0.65, 0.70)),
+            (SIMD3<Float>(-0.25, 0.05, -0.10), SIMD3<Float>(0.31, 0.25, 0.31), SIMD3<Float>(0.74, 0.77, 0.82)),
+            (SIMD3<Float>(0.06, 0.24, -0.17), SIMD3<Float>(0.25, 0.23, 0.25), SIMD3<Float>(0.78, 0.81, 0.86)),
+            (SIMD3<Float>(-0.10, -0.11, 0.21), SIMD3<Float>(0.27, 0.21, 0.27), SIMD3<Float>(0.58, 0.61, 0.66)),
+            (SIMD3<Float>(0.15, -0.08, -0.23), SIMD3<Float>(0.23, 0.19, 0.23), SIMD3<Float>(0.66, 0.69, 0.74)),
+            (SIMD3<Float>(-0.20, 0.19, 0.18), SIMD3<Float>(0.20, 0.18, 0.20), SIMD3<Float>(0.72, 0.75, 0.80))
+        ]
+        for (center, radii, color) in lobes {
+            addEllipsoid(
+                center: center, radii: radii, rings: 7, sectors: 12,
+                color: color, params: SIMD4<Float>(0.0, 0.96, 0.02, 0.0)
+            )
+        }
     }
 
     mutating func addM11Fire() {

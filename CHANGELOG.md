@@ -4,6 +4,78 @@ All notable changes to Vice are recorded here. Versions follow the M10–M23
 milestone sequence. Every CI run and every fix must add a dated line under the
 current version's **CI run** section.
 
+## [1.23.0] - 2026-12-18
+
+Build 35 · M33 · HUD, smoke, crowd and car polish. HUD solver with zero
+overlaps, labelled ON/OFF switches, soft multi-puff smoke, spaced NPC pairs,
+compact sedan and raked coupe cabin, lighter glass, larger broken lamps, one
+broad SUV roof dent, painted torn bumper cover and thicker character limbs;
+all 230 M32 shots kept with the same ids and cameras plus 24 M33 shots.
+
+### Added
+
+- `Vice/Core/M33Core.swift` with `M33Version` (1.23.0, build 35, tag v1.23.0),
+  `M33ReleaseRules`, `M33Screens` (6.1" sizes), `M33HUDLayout` (72-case
+  overlap, safe-area and text-fit solver), `M33SmokeRules`, `M33CrowdRules`,
+  `M33SnapshotCatalog` (254 shots) and `M33ChangelogRules`.
+- `Vice/Core/M33HUDDraw.swift` with full HUD drawing, four HUD matrix sheets,
+  four worst-case shots and settings switches with ON/OFF text.
+- 15 new M33 3D shots (`m33_230_smoke_tire_day` to
+  `m33_244_damaged_headlight_close`) and 9 M33 UI shots (`m33_245_*` to
+  `m33_253_ui_settings_switches`) appended after the 230 locked shots.
+- M33 self-tests for version/build, 72-case HUD layout, smoke specs, crowd
+  spacing, 254-shot catalog prefix preservation, car/character markers, docs,
+  workflow and changelog build log.
+
+### Changed
+
+- HUD: one top row and one bottom cluster; HORN/HANDBRAKE/GET OUT move into
+  the bottom cluster; wanted panel fits `WANTED 6/6 · UNITS 7`; FISTS chip sits
+  below wanted; health pill clears the MOVE joystick; on-foot action grid uses
+  4 columns plus jump row; left-handed layouts are mirrored. App detaches the
+  old HUD constraints and applies `M33HUDLayout` frames.
+- Settings: `M33SwitchControl` replaces the scaled `UISwitch` with an ON/OFF
+  label, coloured pill and moving knob; compact health bars shrink to fit SE
+  portrait.
+- Smoke: `addM11Smoke` is a seven-lobe light-grey cluster; tire, crash,
+  engine, chimney and exhaust specs are soft and pooled; app emits crash
+  bursts and rooftop chimney smoke.
+- NPCs: singles and spaced pairs in city/beach specs, loose bus queue of
+  three, 48 total pedestrians, spaced snapshot pairs in `M24Core.crowd`.
+- Cars and character: sedan wheelbase 2.62 / halfLength 2.06 / shorter cabin
+  and stronger taper/tumblehome; coupe lower raked cabin; lighter reflective
+  glass; larger broken lamp housings and placements; single elongated
+  overlapping SUV roof dent; painted bumper cover with torn edge rims; thicker
+  M9 arm and leg sweeps.
+- Release plumbing: workflow, packaging script, Xcode project (87 Swift
+  files), README, engine map, provenance, release body, `check_changelog.py`,
+  contact sheet and archive names switch to 1.23.0 / build 35 / M33 while all
+  230 M32 shots keep their ids and cameras.
+
+### Fixed
+
+- HUD overlaps on 6.7" landscape: HORN under wanted, clipped wanted line,
+  pause touching wanted, FISTS pill and SPRINT under wanted, health over MOVE.
+- Settings switches now read clearly as ON or OFF.
+- Smoke no longer reads as a flat dark blob; smoke close-ups avoid popping.
+- NPC crowds no longer form tight blobs or clones; pairs stay spaced.
+- The pink/red long sedan no longer looks like a limo; coupe cabin is less
+  boxy; damaged bumper is no longer a dark flat plank; side windows are no
+  longer opaque black; SUV roof dent is one irregular bowl; damaged headlights
+  are no longer tiny squashed caps; player limbs are thicker.
+
+### CI run
+
+- 2026-12-18: Initial M33 implementation build run started; results pending.
+
+### Build log v1.23.0
+
+- Initial M33 build: added M33Core, M33HUDDraw, detached HUD constraints,
+  labelled switches, smoke/chimney/crash emitters, spaced crowd specs, sedan
+  and coupe cabin changes, lighter glass, larger broken lamps and bumper rims,
+  overlapping SUV roof dent, thicker limbs, snapshot harness and self-test
+  updates. CI run results will be recorded here.
+
 ## [1.22.0] - 2026-12-18
 
 Build 34 · M32 · Car body shape pass. Rounded shoulders and fenders, curved

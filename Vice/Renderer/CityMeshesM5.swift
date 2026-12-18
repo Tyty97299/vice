@@ -841,10 +841,10 @@ extension MeshBuilder {
         // M29: lighter blue-grey reflective glass with a sharper clearcoat.
         let glass = SIMD3<Float>(0.055, 0.085, 0.120)
         // M30: clean dark reflective glass; the shader keeps glass smooth.
-        let m30Glass = SIMD3<Float>(0.018, 0.030, 0.044)
+        let m30Glass = SIMD3<Float>(0.085, 0.120, 0.165)
         // M30: car glass uses flag 30 so clean env reflections are not mixed
         // with SSR/storefront reflection composite speckle.
-        let glassParams = SIMD4<Float>(0.94, 0.035, 0.0, 30.0)
+        let glassParams = SIMD4<Float>(0.92, 0.028, 0.0, 30.0)
         let trim = kind == .sedan ? chrome : paintDark
         let trimParams = kind == .sedan ? chromeParams : paintDarkParams
         let cream = SIMD3<Float>(0.86, 0.82, 0.70)
@@ -1227,16 +1227,17 @@ extension MeshBuilder {
         // M31: longer coupe cabin with a shorter rear deck, slimmer roof and
         // crisp pillars that meet the roof cleanly.
         // M32: curved roof with tumblehome, sloped windshield frame and flush glass.
+        // M33: shorter, lower coupe cabin with a faster windshield and rear glass rake.
         let markerY: Float = 0.29 + (car.L > 2.2 ? 0.53 : 0.50)
         _ = markerY
         let yBelt = belt + 0.035
-        let yRoof = belt + 0.42
-        let zFront = zNose * 0.32
-        let zRear = -zNose * 0.80
-        let insetFront: Float = 0.33
-        let insetRear: Float = 0.34
+        let yRoof = belt + 0.39
+        let zFront = zNose * 0.28
+        let zRear = -zNose * 0.72
+        let insetFront: Float = 0.40
+        let insetRear: Float = 0.38
         let wB = hw * 0.90
-        let wT = hw * M32BodyCraft.tumblehomeRatio
+        let wT = hw * 0.77
         let zFT = zFront - insetFront
         let zRT = zRear + insetRear
         addM32Greenhouse(
@@ -1256,9 +1257,9 @@ extension MeshBuilder {
                 let z = (zFT + zRT) * 0.5 + (zFT - zRT) * 0.43 * (t * 2.0 - 1.0)
                 let crown = sinf(Float.pi * t) * 0.004
                 stripeRows.append([
-                    SIMD3<Float>(offset - 0.05, yRoof + 0.030 + crown, z),
-                    SIMD3<Float>(offset, yRoof + 0.034 + crown, z),
-                    SIMD3<Float>(offset + 0.05, yRoof + 0.030 + crown, z)
+                    SIMD3<Float>(offset - 0.05, yRoof + 0.043 + crown, z),
+                    SIMD3<Float>(offset, yRoof + 0.047 + crown, z),
+                    SIMD3<Float>(offset + 0.05, yRoof + 0.043 + crown, z)
                 ])
             }
             addM32Grid(stripeRows, color: car.cream, params: stripeParams, hint: SIMD3<Float>(0, 1, 0))
@@ -1279,14 +1280,15 @@ extension MeshBuilder {
         // flat roof and dark rubber window trim. No blue wedge or fastback.
         // M25 three-box sedan greenhouse marker: dark glass and painted pillars.
         // M32: curved roof with tumblehome, curved windshield and flush pillars.
+        // M33: compact sedan cabin, shorter roof, raked glass and stronger tumblehome.
         let yBelt = belt + 0.03
-        let yRoof = belt + 0.52
-        let zFront = zNose * 0.33
-        let zRear = -zNose * 0.66
-        let insetFront: Float = 0.30
-        let insetRear: Float = 0.24
+        let yRoof = belt + 0.50
+        let zFront = zNose * 0.30
+        let zRear = -zNose * 0.58
+        let insetFront: Float = 0.34
+        let insetRear: Float = 0.30
         let wB = hw * 0.90
-        let wT = hw * M32BodyCraft.tumblehomeRatio
+        let wT = hw * 0.78
         let zFT = zFront - insetFront
         let zRT = zRear + insetRear
         addM32Greenhouse(

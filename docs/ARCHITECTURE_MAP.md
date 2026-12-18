@@ -1,4 +1,4 @@
-# Vice Engine Map (v1.22.0 / M32)
+# Vice Engine Map (v1.23.0 / M33)
 
 This map is the reference for the Phase 1 engine work. It lists every source
 file, the render pass order, the shader functions, the uniform layouts, the
@@ -7,7 +7,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 
 ## 1. Source layout
 
-85 Swift files: 13 App, 52 Core, 20 Renderer. One Metal shader file
+87 Swift files: 13 App, 54 Core, 20 Renderer. One Metal shader file
 (`Vice/Renderer/Shaders.metal`, 25 functions). One self-test
 (`Tools/M1SelfTest/main.swift`).
 
@@ -28,7 +28,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/App/PhoneMenuView.swift` | Phone shell, map, missions, money, outfits, weapons, graphics and settings tabs. |
 | `Vice/App/ShopOverlayView.swift` | Shop overlay. |
 
-### Core (52)
+### Core (54)
 
 | File | Role |
 | --- | --- |
@@ -67,6 +67,8 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Core/M30Core.swift` | M30Version (1.20.0 build 32), M30ReleaseRules, M30Screens, M30HUDLayout, M30DamageCardLayout, M30DamageRules, M30PauseRules, M30SnapshotCatalog (220 shots), M30ChangelogRules. |
 | `Vice/Core/M31Core.swift` | M31Version (1.21.0 build 33), M31ReleaseRules, M31VehicleCraft wheel fit rules, M31SnapshotCatalog (227 shots), M31ChangelogRules. |
 | `Vice/Core/M32Core.swift` | M32Version (1.22.0 build 34), M32ReleaseRules, M32BodyCraft body/wheel/dent rules, M32SnapshotCatalog (230 shots), M32ChangelogRules. |
+| `Vice/Core/M33Core.swift` | M33Version (1.23.0 build 35), M33ReleaseRules, M33Screens, M33HUDLayout, M33SmokeRules, M33CrowdRules, M33SnapshotCatalog (254 shots), M33ChangelogRules. |
+| `Vice/Core/M33HUDDraw.swift` | Shared CoreGraphics M33 HUD, HUD matrix/worst-case sheets, settings ON/OFF switches renderer. |
 | `Vice/Core/M30HUDDraw.swift` | Shared CoreGraphics M30 HUD, damage card, settings/pause panels and UI snapshot renderer. |
 | `Vice/Core/M9Core.swift` | Weather, archetypes, detail texture, quality tiers, prototype budget. |
 | `Vice/Core/M9Skinning.swift` | Skinned character meshes and palettes. |
@@ -729,3 +731,35 @@ flag.
 - **Changelog**: `M32ChangelogRules` and `Tools/check_changelog.py` require
   every version from 1.0.0 to 1.22.0, build 34, a dated CI run log and the
   `### Build log v1.22.0` section.
+
+
+## 21. M33 HUD, smoke, crowd and car polish
+
+- **Version and release**: `M33Version` defines 1.23.0 build 35, tag `v1.23.0`,
+  `Vice_v1.23.0.ipa` and `Vice_v1.23.0_screenshots.zip`; `M13Version` forwards
+  to it. `M33ReleaseRules` holds the release checks (254 shots, 39 assets,
+  420 MB zip cap).
+- **HUD**: `M33HUDLayout` solves one top row and one bottom cluster from the
+  real screen, safe area, handedness, mode, wanted count and HUD scale, with
+  overlap, safe-area and text-fit checks across 6.7" landscape, 6.1",
+  SE portrait and SE landscape. `M33HUDDraw.swift` renders the full HUD,
+  four HUD matrix sheets, four worst-case shots and ON/OFF switches.
+  `GameViewController` detaches the old HUD constraints and applies the
+  solver frames; `M29HUDViews` uses `M33SwitchControl` for clear ON/OFF text.
+- **Smoke**: `M33SmokeRules` specifies light, multi-puff tire, crash, engine,
+  chimney and exhaust smoke; `CityMeshesM11.addM11Smoke` is a seven-lobe soft
+  cluster, and `Renderer` emits crash bursts, engine and rooftop chimney smoke
+  with the pooled emitter under the existing caps.
+- **Crowds**: `M33CrowdRules` builds singles and spaced pairs with loose
+  three-person bus queues; `PedestrianWorld` and `M24Core.crowd` use them, and
+  the city and beach specs total 48 pedestrians.
+- **Cars and character**: shorter Harbor Sedan body and cabin with hood/trunk
+  taper and tumblehome; lower raked coupe cabin; lighter reflective glass;
+  larger broken lamps; single overlapping SUV roof dent; painted torn bumper
+  cover with edge rims and fold creases; thicker arms and legs in M9 skinning.
+- **Snapshots**: `M33SnapshotCatalog` defines 254 shots: all 230 M32 shots
+  unchanged, 15 new M33 3D shots `m33_230_*` to `m33_244_*`, and 9 new M33 UI
+  shots `m33_245_*` to `m33_253_*`.
+- **Changelog**: `M33ChangelogRules` and `Tools/check_changelog.py` require
+  every version from 1.0.0 to 1.23.0, build 35, a dated CI run log and the
+  `### Build log v1.23.0` section.

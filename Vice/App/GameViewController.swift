@@ -137,6 +137,12 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private var rightHandedConstraints: [NSLayoutConstraint] = []
     private var leftHandedConstraints: [NSLayoutConstraint] = []
     private var leftHandedLayoutActive: Bool?
+    // M33: frames come from M33HUDLayout; managed HUD constraints are detached.
+    private var m33HUDDetached = false
+    private var hudInCar = false
+    private var hudHasUse = false
+    private var hudWantedStars = 0
+    private var hudPoliceUnits = 0
 
     init() {
         let store = GraphicsSettingsStore()
@@ -481,6 +487,44 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         if let renderer = renderer {
             hud.setHardwareRayTracing(renderer.capabilities.supportsRayTracing)
         }
+        detachManagedHUDConstraints()
+    }
+
+    /// M33 views positioned by frames from M33HUDLayout instead of Auto Layout.
+    private var managedHUDViews: [UIView] {
+        [wantedHUD, pauseButton, cashHUD, minimapView, m12HUD, weaponHUDView,
+         vehicleCard, moveStick, jumpButton, runButton, sprintButton, carButton,
+         hornButton, handbrakeButton, punchButton, heavyButton, aimButton,
+         dodgeButton, reloadButton, shoulderButton, interactButton]
+    }
+
+    /// M33: remove the old constraint-based HUD layout and let applyHUDLayout
+    /// place every block from the shared M33 solver. This removes the overlaps
+    /// on 6.7" landscape and on compact phones.
+    private func detachManagedHUDConstraints() {
+        guard !m33HUDDetached else { return }
+        m33HUDDetached = true
+        let views = managedHUDViews
+        let ids = Set(views.map { ObjectIdentifier($0) })
+        var toRemove: [NSLayoutConstraint] = []
+        for c in view.constraints {
+            if let a = c.firstItem as? UIView, ids.contains(ObjectIdentifier(a)) {
+                toRemove.append(c); continue
+            }
+            if let b = c.secondItem as? UIView, ids.contains(ObjectIdentifier(b)) {
+                toRemove.append(c)
+            }
+        }
+        for v in views {
+            for c in v.constraints where c.secondItem == nil {
+                if let a = c.firstItem as? UIView, a === v { toRemove.append(c) }
+            }
+        }
+        NSLayoutConstraint.deactivate(toRemove)
+        for v in views {
+            v.translatesAutoresizingMaskIntoConstraints = true
+            v.transform = .identity
+        }
     }
 
     /// Two constraint sets: right-handed (default) and a mirrored left-handed
@@ -577,10 +621,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     }
 
     private func applyTouchLayout(leftHanded: Bool) {
-        guard leftHandedLayoutActive != leftHanded, !leftHandedConstraints.isEmpty else { return }
-        NSLayoutConstraint.deactivate(leftHanded ? rightHandedConstraints : leftHandedConstraints)
-        viceActivateConstraints(leftHanded ? leftHandedConstraints : rightHandedConstraints)
+        guard leftHandedLayoutActive != leftHanded else { return }
         leftHandedLayoutActive = leftHanded
+        applyHUDLayout()
     }
 
     override func viewDidLayoutSubviews() {
@@ -589,23 +632,17 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     }
 
     private func applyHUDScale() {
-        let scale = CGFloat(controlSettings.hudScale)
-        let transform = CGAffineTransform(scaleX: scale, y: scale)
-        minimapView.transform = transform
-        cashHUD.transform = transform
-        wantedHUD.transform = transform
-        m12HUD.transform = transform
-        weaponHUDView.transform = transform
-        vehiclePanel.transform = transform
-        vehicleCard.transform = transform
+        for v in managedHUDViews { v.transform = .identity }
+        applyHUDLayout()
     }
 
-    /// M15: sizes and insets every HUD block from the real screen and safe
-    /// area, applies the HUD opacity slider and the minimal HUD toggle.
+    private func setHUDFrame(_ v: UIView, _ r: M29HUDLayout.Rect) {
+        v.frame = CGRect(x: CGFloat(r.x), y: CGFloat(r.y), width: CGFloat(r.w), height: CGFloat(r.h))
+    }
+
+    /// M33: positions every HUD block from M33HUDLayout for the real screen,
+    /// safe area, handedness, on-foot/in-car mode, wanted count and HUD scale.
     private func applyHUDLayout() {
-        guard wantedWidthConstraint != nil, minimapWidthConstraint != nil,
-              cashWidthConstraint != nil, m12TopConstraint != nil,
-              m12WidthConstraint != nil, weaponWidthConstraint != nil else { return }
         let bounds = view.bounds
         guard bounds.width > 1, bounds.height > 1 else { return }
         let safe = view.safeAreaInsets
@@ -614,40 +651,46 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             safeLeft: Float(safe.left), safeRight: Float(safe.right),
             safeTop: Float(safe.top), safeBottom: Float(safe.bottom)
         )
-        let m = M30HUDLayout.metrics(
-            screen: screen, leftHanded: controlSettings.leftHanded,
-            inCar: !vehicleCard.isHidden
+        let m = M33HUDLayout.metrics(
+            screen: screen,
+            leftHanded: controlSettings.leftHanded,
+            inCar: hudInCar,
+            wantedStars: hudWantedStars,
+            units: hudPoliceUnits,
+            scale: controlSettings.hudScale,
+            hasUse: hudHasUse && !hudInCar
         )
-        let top = Float(safe.top)
-        let rightEdge = Float(bounds.width) - Float(safe.right)
-        let bottomEdge = Float(bounds.height) - Float(safe.bottom)
-
-        wantedWidthConstraint.constant = CGFloat(m.wanted.w)
-        wantedHeightConstraint.constant = CGFloat(m.wanted.h)
-        wantedTopConstraint.constant = CGFloat(max(m.wanted.y - top, 2))
-        minimapWidthConstraint.constant = CGFloat(m.minimap.w)
-        minimapHeightConstraint.constant = CGFloat(m.minimap.h)
-        minimapTrailingConstraint.constant = CGFloat(m.minimap.maxX - rightEdge)
-        minimapTopConstraint.constant = CGFloat(m.minimap.y - top)
-        cashWidthConstraint.constant = CGFloat(m.cash.w)
-        cashHeightConstraint.constant = CGFloat(m.cash.h)
-        cashTrailingConstraint.constant = CGFloat(m.cash.maxX - rightEdge)
-        cashTopConstraint.constant = CGFloat(max(m.cash.y - top, 2))
-        m12BottomConstraint.constant = CGFloat(m.health.maxY - bottomEdge)
-        m12WidthConstraint.constant = CGFloat(m.health.w)
-        weaponWidthConstraint.constant = CGFloat(m.weapon.w)
-        weaponHeightConstraint.constant = CGFloat(m.weapon.h)
-        weaponTopConstraint.constant = CGFloat(max(m.weapon.y - m.wanted.maxY, 2))
-        vehicleCardWidthConstraint.constant = CGFloat(m.vehicle.w)
-        vehicleCardHeightConstraint.constant = CGFloat(m.vehicle.h)
-        vehicleCardTrailingConstraint.constant = CGFloat(m.vehicle.maxX - rightEdge)
-        vehicleCardBottomConstraint.constant = CGFloat(m.vehicle.maxY - bottomEdge)
-        pauseWidthConstraint.constant = CGFloat(M30HUDLayout.pauseSize)
-        pauseHeightConstraint.constant = CGFloat(M30HUDLayout.pauseSize)
-        pauseTopConstraint.constant = CGFloat(max(m.pause.y - top, 2))
+        if m33HUDDetached {
+            setHUDFrame(wantedHUD, m.wanted)
+            setHUDFrame(pauseButton, m.pause)
+            setHUDFrame(cashHUD, m.cash)
+            setHUDFrame(minimapView, m.minimap)
+            setHUDFrame(m12HUD, m.health)
+            m12HUD.applyWidth(CGFloat(m.health.w))
+            setHUDFrame(weaponHUDView, m.weapon)
+            setHUDFrame(vehicleCard, m.vehicle)
+            setHUDFrame(moveStick, m.joystick)
+            setHUDFrame(carButton, m.car)
+            setHUDFrame(jumpButton, m.jump)
+            setHUDFrame(runButton, m.run)
+            setHUDFrame(sprintButton, m.sprint)
+            setHUDFrame(hornButton, m.horn)
+            setHUDFrame(handbrakeButton, m.handbrake)
+            setHUDFrame(punchButton, m.punch)
+            setHUDFrame(heavyButton, m.heavy)
+            setHUDFrame(aimButton, m.aim)
+            setHUDFrame(dodgeButton, m.dodge)
+            setHUDFrame(reloadButton, m.reload)
+            setHUDFrame(shoulderButton, m.shoulder)
+            if m.use.w > 0 && m.use.h > 0 {
+                setHUDFrame(interactButton, m.use)
+            } else {
+                interactButton.frame = .zero
+            }
+        }
         missionHUD.applyLayout(
-            topOffset: m.weapon.maxY + 8 - top,
-            maxWidth: m.compactPortrait ? 300 : 400
+            topOffset: m.weapon.maxY + 8 - screen.safeMinY,
+            maxWidth: screen.isPortrait ? 300 : 400
         )
 
         let root = CGFloat(M15HUDPolicy.rootAlpha(
@@ -660,7 +703,6 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         cashHUD.alpha = root
         m12HUD.alpha = root
         weaponHUDView.alpha = root
-        vehiclePanel.alpha = 0.0
         vehicleCard.alpha = root
         pauseButton.alpha = root
         m12HUD.isMinimal = controlSettings.minimalHUD
@@ -1825,6 +1867,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         let stats = renderer.worldSnapshot()
         let cues = renderer.drainAudioCues()
         audio.update(snapshot: renderer.audioFrameSnapshot(), cues: cues)
+        hudWantedStars = stats.wantedStars
+        hudPoliceUnits = stats.policeUnits
         wantedHUD.update(
             stars: stats.wantedStars,
             units: stats.policeUnits,
@@ -1918,6 +1962,12 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     /// Refreshes the GET IN / GET OUT button, the car name and speed panel,
     /// and hides the on-foot buttons while driving.
     private func refreshVehicleUI(_ stats: WorldStats) {
+        let showUse = stats.nearShopPrompt != nil && !stats.inCar && !stats.playerDownActive
+        if hudInCar != stats.inCar || hudHasUse != showUse {
+            hudInCar = stats.inCar
+            hudHasUse = showUse
+            applyHUDLayout()
+        }
         if let prompt = stats.nearShopPrompt, !stats.inCar, !stats.playerDownActive {
             interactButton.isHidden = false
             interactButton.isEnabled = true

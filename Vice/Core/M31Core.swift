@@ -99,11 +99,11 @@ enum M31VehicleCraft {
     static func roofPanelY(for kind: CarKind, def: CarDefinition) -> Float {
         switch kind {
         case .coupe:
-            return (0.29 + 0.50 * 0.96) + 0.42 + 0.0435
+            return (0.29 + 0.50 * 0.96) + 0.39 + 0.0435
         case .muscle:
-            return (0.29 + 0.53 * 0.96) + 0.44 + 0.052
+            return (0.29 + 0.53 * 0.96) + 0.39 + 0.052
         case .sedan, .taxi, .police:
-            return (0.31 + 0.55 * 0.96) + 0.52 + 0.060
+            return (0.31 + 0.55 * 0.96) + 0.50 + 0.060
         case .suv:
             return (0.30 + 0.70 * 0.96) + 0.56 + 0.048
         case .pickup:

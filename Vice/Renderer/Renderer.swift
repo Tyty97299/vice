@@ -348,6 +348,7 @@ final class Renderer {
     private var repairAnimation = RepairAnimationState()
     private var frameDamagePieces = 0
     private var lastM11SmokeTick = -1
+    private var lastM33ChimneyTick = -1
     private var lastAudioWantedStars = 0
     private var lastHeliDistance: Float = 0.0
     private var hadHeliDistance = false
@@ -2852,25 +2853,25 @@ final class Renderer {
                         }
                     }
                     if damage.roof >= 0.25 {
+                        // M33: one broad, elongated SUV roof dent instead of
+                        // three separate round patches that read as stickers.
+                        let dentStrength = min(max((damage.roof - 0.25) / 0.55, 0.0), 1.0)
                         let roofDent = VehiclePhysics.localMatrix(
-                            x: 0.02, y: roofY + 0.002, z: -0.12,
-                            scaleX: 0.82, scaleY: 0.085, scaleZ: 1.00
-                        )
+                            x: 0.02, y: roofY + 0.002, z: -0.20,
+                            scaleX: 1.35 + 0.20 * dentStrength,
+                            scaleY: 0.070 + 0.035 * dentStrength,
+                            scaleZ: 1.85 + 0.25 * dentStrength
+                        ) * Renderer.rotationY(0.06)
                         addDamage(CityProto.m11Dent, body * roofDent)
-                    }
-                    if damage.roof >= 0.45 {
-                        let crushDent = VehiclePhysics.localMatrix(
-                            x: 0.28, y: roofY + 0.002, z: -0.52,
-                            scaleX: 0.46, scaleY: 0.072, scaleZ: 0.54
-                        )
-                        addDamage(CityProto.m11Dent, body * crushDent)
-                    }
-                    if damage.roof >= 0.78 {
-                        let deepCrush = VehiclePhysics.localMatrix(
-                            x: -0.25, y: roofY + 0.002, z: -0.55,
-                            scaleX: 0.40, scaleY: 0.068, scaleZ: 0.48
-                        )
-                        addDamage(CityProto.m11Dent, body * deepCrush)
+                        if damage.roof >= 0.55 {
+                            // Overlapping shallow crease: joins the main dent
+                            // into one irregular bowl, never a second sticker.
+                            let crease = VehiclePhysics.localMatrix(
+                                x: 0.10, y: roofY + 0.002, z: -0.46,
+                                scaleX: 1.05, scaleY: 0.052, scaleZ: 1.25
+                            ) * Renderer.rotationY(-0.05)
+                            addDamage(CityProto.m11Dent, body * crease)
+                        }
                     }
                     if damage.rear >= 0.50 {
                         let bumperLocal = VehiclePhysics.localMatrix(
@@ -2886,7 +2887,7 @@ final class Renderer {
                         for sx in [Float(-1.0), Float(1.0)] {
                             let brokenLocal = VehiclePhysics.localMatrix(
                                 x: sx * bodyHalfW * 0.68, y: def.taillightY, z: -(def.halfLength + 0.008),
-                                scaleX: 0.46, scaleY: 0.24, scaleZ: 0.10
+                                scaleX: 0.48, scaleY: 0.34, scaleZ: 0.11
                             )
                             addDamage(CityProto.m11BrokenLamp, body * brokenLocal)
                         }
@@ -2920,7 +2921,7 @@ final class Renderer {
                     for sx in [Float(-1.0), Float(1.0)] {
                         let brokenLocal = VehiclePhysics.localMatrix(
                             x: sx * bodyHalfW * 0.70, y: def.headlightY, z: def.halfLength + 0.006,
-                            scaleX: 0.44, scaleY: 0.20, scaleZ: 0.10
+                            scaleX: 0.48, scaleY: 0.36, scaleZ: 0.11
                         )
                         addDamage(CityProto.m11BrokenLamp, body * brokenLocal)
                     }
@@ -4799,9 +4800,45 @@ final class Renderer {
                 _ = tireEffects.smoke.emit(
                     position: pos,
                     velocity: SIMD3<Float>(forward.x * 0.4 + 0.25, 1.0, forward.y * 0.4 + 0.10),
-                    size: 0.22,
-                    life: 1.35
+                    size: M33SmokeRules.engine.baseSize,
+                    life: M33SmokeRules.engine.life
                 )
+            }
+        }
+        // M33 chimney/ambient smoke from nearby rooftops, capped and throttled.
+        let chimneyTick = Int(lastElapsed * 2.0)
+        if chimneyTick != lastM33ChimneyTick && deltaTime > 0.0 {
+            lastM33ChimneyTick = chimneyTick
+            let center = CityPlan.chunkCoord(for: SIMD2<Float>(playerState.position.x, playerState.position.z))
+            var emitted = 0
+            let rowLow = max(0, center.row - 1)
+            let rowHigh = min(CityPlan.chunkCount - 1, center.row + 1)
+            let colLow = max(0, center.col - 1)
+            let colHigh = min(CityPlan.chunkCount - 1, center.col + 1)
+            if rowLow <= rowHigh && colLow <= colHigh {
+                for row in rowLow...rowHigh {
+                    for col in colLow...colHigh {
+                        guard let spec = CityPlan.chunk(col: col, row: row) else { continue }
+                        for (buildingIndex, building) in spec.buildings.enumerated()
+                        where (buildingIndex + col + row) % 3 == 0 {
+                            if emitted >= 3 { break }
+                            let dx = building.centerX - playerState.position.x
+                            let dz = building.centerZ - playerState.position.z
+                            if dx * dx + dz * dz > 72.0 * 72.0 { continue }
+                            let roofY = CityPlan.blockGroundY + Float(building.floors) * CityPlan.floorHeight + building.roofExtra
+                            let origin = SIMD3<Float>(building.centerX + 1.0, roofY + 0.45, building.centerZ - 0.8)
+                            _ = tireEffects.smoke.emit(
+                                position: origin,
+                                velocity: SIMD3<Float>(0.28 + 0.10 * sinf(lastElapsed + Float(buildingIndex)), M33SmokeRules.chimney.rise, 0.10),
+                                size: M33SmokeRules.chimney.baseSize,
+                                life: M33SmokeRules.chimney.life
+                            )
+                            emitted += 1
+                        }
+                        if emitted >= 3 { break }
+                    }
+                    if emitted >= 3 { break }
+                }
             }
         }
     }
@@ -5301,6 +5338,26 @@ final class Renderer {
                     impactZone = .front
                 }
                 carWorld.addDamage(index, amount: impactDamage, zone: impactZone)
+                // M33: crash/impact smoke burst at the damaged corner.
+                let crashDef = car.definition
+                let crashForward = VehiclePhysics.forward(yaw: car.state.yaw)
+                let crashRight = VehiclePhysics.right(yaw: car.state.yaw)
+                let crashAlong: Float = impactZone == .rear ? -crashDef.halfLength * 0.78 : crashDef.halfLength * 0.78
+                let crashSide: Float = impactZone == .left ? -crashDef.halfWidth * 0.72 : (impactZone == .right ? crashDef.halfWidth * 0.72 : 0.0)
+                let crashBase = SIMD3<Float>(
+                    car.state.position.x + crashForward.x * crashAlong + crashRight.x * crashSide,
+                    car.state.position.y + 0.56,
+                    car.state.position.z + crashForward.y * crashAlong + crashRight.y * crashSide
+                )
+                for k in 0..<3 {
+                    let spread: Float = Float(k) * 0.18 - 0.18
+                    _ = tireEffects.smoke.emit(
+                        position: crashBase + SIMD3<Float>(crashRight.x * spread, Float(k) * 0.12, crashRight.y * spread),
+                        velocity: SIMD3<Float>(crashForward.x * 0.55 + crashRight.x * spread, 1.05 + Float(k) * 0.18, crashForward.y * 0.55 + crashRight.y * spread),
+                        size: M33SmokeRules.crash.baseSize,
+                        life: M33SmokeRules.crash.life * (0.82 + Float(k) * 0.08)
+                    )
+                }
                 emitAudioCue(.crash(intensity: AudioMath.clamp01(impactSpeed / 28.0)))
             }
             wasDrivenCollided = car.state.collided

@@ -571,6 +571,7 @@ private struct SkinMeshBuilder {
         let hipW = arch.hipWidth
         let shoulderW = arch.shoulderWidth
         let depth = arch.torsoDepth
+        // M33: thicker arm and leg limb radii for natural on-foot proportions.
         let armR = arch.armThickness
         let legR = arch.legThickness
         let hs = arch.headScale
@@ -613,19 +614,19 @@ private struct SkinMeshBuilder {
                 M28Ring(center: SIMD3<Float>(side * shoulderW * 0.56, 0.420, 0), rx: shoulderW * 0.40, rz: depth * 0.56, color: arch.top, params: cloth, jointA: 1, jointB: 1, weightB: 0.08),
                 // Rounded shoulder cap: the top stays inside the sleeve line so
                 // the deltoid slopes down into the arm instead of forming a wing.
-                M28Ring(center: SIMD3<Float>(side * shoulderW * 0.76, 0.426, 0), rx: armR * 1.00, rz: armR * 0.96, color: arch.top, params: cloth, jointA: 1, jointB: 4, weightB: 0.26),
-                M28Ring(center: armCenter(0.055), rx: armR * 1.10, rz: armR * 1.06, color: arch.top, params: cloth, jointA: 4, jointB: 1, weightB: 0.42),
+                M28Ring(center: SIMD3<Float>(side * shoulderW * 0.76, 0.426, 0), rx: armR * 1.06, rz: armR * 1.02, color: arch.top, params: cloth, jointA: 1, jointB: 4, weightB: 0.26),
+                M28Ring(center: armCenter(0.055), rx: armR * 1.16, rz: armR * 1.12, color: arch.top, params: cloth, jointA: 4, jointB: 1, weightB: 0.42),
                 // Fitted sleeve down the biceps and rolled hem.
-                M28Ring(center: armCenter(0.130), rx: armR * 1.09, rz: armR * 1.03, color: arch.top, params: cloth, jointA: 4, jointB: 1, weightB: 0.11),
-                M28Ring(center: armCenter(0.190), rx: armR * 1.03, rz: armR * 0.98, color: seamTop, params: cloth, jointA: 4, jointB: 4, weightB: 0.0),
+                M28Ring(center: armCenter(0.130), rx: armR * 1.15, rz: armR * 1.09, color: arch.top, params: cloth, jointA: 4, jointB: 1, weightB: 0.11),
+                M28Ring(center: armCenter(0.190), rx: armR * 1.09, rz: armR * 1.04, color: seamTop, params: cloth, jointA: 4, jointB: 4, weightB: 0.0),
                 // Bare arm: biceps, above elbow, elbow, forearm, wrist.
-                M28Ring(center: armCenter(0.205), rx: armR * 0.88, rz: armR * 0.86, color: arch.skin, params: skin, jointA: 4, jointB: 5, weightB: 0.06),
-                M28Ring(center: armCenter(0.268), rx: armR * 0.84, rz: armR * 0.82, color: arch.skin, params: skin, jointA: 4, jointB: 5, weightB: 0.34),
-                M28Ring(center: armCenter(0.296), rx: armR * 0.83, rz: armR * 0.82, color: arch.skin, params: skin, jointA: 4, jointB: 5, weightB: 0.50),
-                M28Ring(center: armCenter(0.340), rx: armR * 0.82, rz: armR * 0.78, color: arch.skin, params: skin, jointA: 5, jointB: 4, weightB: 0.22),
-                M28Ring(center: armCenter(0.430), rx: armR * 0.73, rz: armR * 0.69, color: arch.skin, params: skin, jointA: 5, jointB: 4, weightB: 0.04),
-                M28Ring(center: armCenter(0.532), rx: armR * 0.60, rz: armR * 0.56, color: arch.skin, params: skin, jointA: 5, jointB: 6, weightB: 0.30),
-                M28Ring(center: armCenter(0.558), rx: armR * 0.65, rz: armR * 0.70, color: arch.skin, params: skin, jointA: 6, jointB: 5, weightB: 0.20)
+                M28Ring(center: armCenter(0.205), rx: armR * 0.96, rz: armR * 0.94, color: arch.skin, params: skin, jointA: 4, jointB: 5, weightB: 0.06),
+                M28Ring(center: armCenter(0.268), rx: armR * 0.92, rz: armR * 0.90, color: arch.skin, params: skin, jointA: 4, jointB: 5, weightB: 0.34),
+                M28Ring(center: armCenter(0.296), rx: armR * 0.91, rz: armR * 0.90, color: arch.skin, params: skin, jointA: 4, jointB: 5, weightB: 0.50),
+                M28Ring(center: armCenter(0.340), rx: armR * 0.90, rz: armR * 0.86, color: arch.skin, params: skin, jointA: 5, jointB: 4, weightB: 0.22),
+                M28Ring(center: armCenter(0.430), rx: armR * 0.83, rz: armR * 0.79, color: arch.skin, params: skin, jointA: 5, jointB: 4, weightB: 0.04),
+                M28Ring(center: armCenter(0.532), rx: armR * 0.72, rz: armR * 0.68, color: arch.skin, params: skin, jointA: 5, jointB: 6, weightB: 0.30),
+                M28Ring(center: armCenter(0.558), rx: armR * 0.76, rz: armR * 0.80, color: arch.skin, params: skin, jointA: 6, jointB: 5, weightB: 0.20)
             ]
             addM28Limb(referenceJoint: 1, rings: rings, sides: 14)
         }
@@ -843,26 +844,26 @@ private struct SkinMeshBuilder {
         // Upper leg (10/13), knee, lower leg (11/14), ankle and foot (12/15).
         for (upper, lower, foot) in [(10, 11, 12), (13, 14, 15)] {
             addTube(
-                bone: upper, length: 0.45, radiusTop: legR * 1.28, radiusBottom: legR * 1.06,
+                bone: upper, length: 0.45, radiusTop: legR * 1.38, radiusBottom: legR * 1.17,
                 depthScale: 1.05, sides: 12, rings: 6, color: arch.bottom, params: cloth,
                 otherJoint: 0, otherWeightTop: 0.28, otherWeightBottom: 0.0
             )
             // Knee joint.
             addEllipsoid(
                 bone: lower, center: SIMD3<Float>(0, 0.0, 0.0),
-                radii: SIMD3<Float>(legR * 1.02, legR * 1.02, legR * 1.04),
+                radii: SIMD3<Float>(legR * 1.13, legR * 1.13, legR * 1.15),
                 lonCount: 10, latCount: 4, color: arch.bottom, params: cloth,
                 otherJoint: upper, otherWeight: 0.45
             )
             addTube(
-                bone: lower, length: 0.45, radiusTop: legR * 1.06, radiusBottom: legR * 0.78,
+                bone: lower, length: 0.45, radiusTop: legR * 1.17, radiusBottom: legR * 0.90,
                 depthScale: 1.0, sides: 12, rings: 6, color: arch.bottom, params: cloth,
                 otherJoint: upper, otherWeightTop: 0.40, otherWeightBottom: 0.0
             )
             // Ankle.
             addEllipsoid(
                 bone: foot, center: SIMD3<Float>(0, 0.010, 0.0),
-                radii: SIMD3<Float>(legR * 0.70, 0.034, legR * 0.72),
+                radii: SIMD3<Float>(legR * 0.80, 0.038, legR * 0.82),
                 lonCount: 8, latCount: 3, color: arch.shoes, params: shoe,
                 otherJoint: lower, otherWeight: 0.35
             )

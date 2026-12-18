@@ -8,19 +8,19 @@ import Foundation
 // M30HUDLayout tokens and the same card/panel geometry.
 
 enum M30HUDDraw {
-    private static let ink = CGColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 0.78)
-    private static let panel = CGColor(red: 0.035, green: 0.045, blue: 0.085, alpha: 0.86)
-    private static let panelSolid = CGColor(red: 0.040, green: 0.052, blue: 0.095, alpha: 0.97)
-    private static let stroke = CGColor(red: 1, green: 1, blue: 1, alpha: 0.24)
-    private static let white = CGColor(red: 1, green: 1, blue: 1, alpha: 0.96)
-    private static let dim = CGColor(red: 0.72, green: 0.78, blue: 0.86, alpha: 0.92)
-    private static let cyan = CGColor(red: 0.22, green: 0.88, blue: 0.96, alpha: 1)
-    private static let mint = CGColor(red: 0.30, green: 0.95, blue: 0.66, alpha: 1)
-    private static let gold = CGColor(red: 1.0, green: 0.78, blue: 0.22, alpha: 1)
-    private static let coral = CGColor(red: 1.0, green: 0.36, blue: 0.30, alpha: 1)
-    private static let green = CGColor(red: 0.30, green: 0.90, blue: 0.55, alpha: 1)
-    private static let amber = CGColor(red: 1.0, green: 0.62, blue: 0.18, alpha: 1)
-    private static let red = CGColor(red: 1.0, green: 0.28, blue: 0.24, alpha: 1)
+    static let ink = CGColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 0.78)
+    static let panel = CGColor(red: 0.035, green: 0.045, blue: 0.085, alpha: 0.86)
+    static let panelSolid = CGColor(red: 0.040, green: 0.052, blue: 0.095, alpha: 0.97)
+    static let stroke = CGColor(red: 1, green: 1, blue: 1, alpha: 0.24)
+    static let white = CGColor(red: 1, green: 1, blue: 1, alpha: 0.96)
+    static let dim = CGColor(red: 0.72, green: 0.78, blue: 0.86, alpha: 0.92)
+    static let cyan = CGColor(red: 0.22, green: 0.88, blue: 0.96, alpha: 1)
+    static let mint = CGColor(red: 0.30, green: 0.95, blue: 0.66, alpha: 1)
+    static let gold = CGColor(red: 1.0, green: 0.78, blue: 0.22, alpha: 1)
+    static let coral = CGColor(red: 1.0, green: 0.36, blue: 0.30, alpha: 1)
+    static let green = CGColor(red: 0.30, green: 0.90, blue: 0.55, alpha: 1)
+    static let amber = CGColor(red: 1.0, green: 0.62, blue: 0.18, alpha: 1)
+    static let red = CGColor(red: 1.0, green: 0.28, blue: 0.24, alpha: 1)
 
     // MARK: - UI snapshot rendering
 
@@ -28,6 +28,9 @@ enum M30HUDDraw {
     /// is a simple original sky/street gradient; the HUD and panels above it
     /// use the shared M30 layout and CoreGraphics drawing.
     static func renderUIShot(_ shot: M30UIShot) -> [UInt8] {
+        if shot.focus.hasPrefix("m33_") {
+            return M33HUDDraw.renderUIShot(shot)
+        }
         let pw = max(shot.pixelWidth, 1)
         let ph = max(shot.pixelHeight, 1)
         var out = [UInt8](repeating: 0, count: pw * ph * 4)
@@ -87,7 +90,7 @@ enum M30HUDDraw {
         return out
     }
 
-    private static func pauseState() -> M29HUDState {
+    static func pauseState() -> M29HUDState {
         var s = M29HUDState()
         s.inCar = true
         s.speedKmh = 54
@@ -99,7 +102,7 @@ enum M30HUDDraw {
         return s
     }
 
-    private static func drawBackground(_ ctx: CGContext, w: CGFloat, h: CGFloat) {
+    static func drawBackground(_ ctx: CGContext, w: CGFloat, h: CGFloat) {
         // Simple original skyline silhouettes and road bands so the panels
         // are readable against a scene-like backdrop in UI shots.
         let horizon = h * 0.50
@@ -125,7 +128,7 @@ enum M30HUDDraw {
         }
     }
 
-    private static func drawMainMenuBackdrop(_ ctx: CGContext, w: CGFloat, h: CGFloat, screen: M30Screen) {
+    static func drawMainMenuBackdrop(_ ctx: CGContext, w: CGFloat, h: CGFloat, screen: M30Screen) {
         let safeMinY = CGFloat(screen.safeMinY)
         let safeH = CGFloat(screen.safeHeight)
         drawCentered(ctx, "VICE", centerX: w * 0.5, y: safeMinY + safeH * 0.18, size: 58, color: cyan)
@@ -139,7 +142,7 @@ enum M30HUDDraw {
 
     // MARK: - HUD
 
-    private static func drawHUD(_ ctx: CGContext, w: CGFloat, h: CGFloat, screen: M30Screen, state: M29HUDState) {
+    static func drawHUD(_ ctx: CGContext, w: CGFloat, h: CGFloat, screen: M30Screen, state: M29HUDState) {
         let m = M30HUDLayout.metrics(screen: screen, leftHanded: false, inCar: state.inCar)
         let wanted = rect(m.wanted)
         let pause = rect(m.pause)
@@ -247,7 +250,7 @@ enum M30HUDDraw {
         _ = h
     }
 
-    private static func drawDamageCard(_ ctx: CGContext, card: CGRect, state: M29HUDState) {
+    static func drawDamageCard(_ ctx: CGContext, card: CGRect, state: M29HUDState) {
         let L = M30HUDLayout.damageCard
         fillRound(ctx, card, radius: 15, color: panel, stroke: stroke)
         let x = card.minX
@@ -301,7 +304,7 @@ enum M30HUDDraw {
         }
     }
 
-    private static func drawZoneDiagram(_ ctx: CGContext, rect: CGRect, zones: M29DamageZones) {
+    static func drawZoneDiagram(_ ctx: CGContext, rect: CGRect, zones: M29DamageZones) {
         let body = rect.insetBy(dx: 1, dy: 1)
         fillRound(ctx, body, radius: 10, color: CGColor(red: 0.08, green: 0.10, blue: 0.15, alpha: 0.96), stroke: CGColor(red: 1, green: 1, blue: 1, alpha: 0.32))
         let front = CGRect(x: body.minX + 14, y: body.minY + 3, width: body.width - 28, height: 8)
@@ -329,7 +332,7 @@ enum M30HUDDraw {
 
     // MARK: - Pause and settings panels
 
-    private static func drawPausePanel(_ ctx: CGContext, screen: M30Screen) {
+    static func drawPausePanel(_ ctx: CGContext, screen: M30Screen) {
         let panelRect = rect(M30HUDLayout.pausePanel(screen))
         fillRound(ctx, panelRect, radius: 24, color: panelSolid, stroke: CGColor(red: 1, green: 1, blue: 1, alpha: 0.30))
         let x = panelRect.minX + 20
@@ -344,7 +347,7 @@ enum M30HUDDraw {
         }
     }
 
-    private static func drawSettingsPanel(_ ctx: CGContext, screen: M30Screen) {
+    static func drawSettingsPanel(_ ctx: CGContext, screen: M30Screen) {
         let panelRect = rect(M30HUDLayout.settingsPanel(screen))
         fillRound(ctx, panelRect, radius: 24, color: panelSolid, stroke: CGColor(red: 1, green: 1, blue: 1, alpha: 0.30))
         let x = panelRect.minX + 16
@@ -384,7 +387,7 @@ enum M30HUDDraw {
         drawButton(ctx, CGRect(x: col2, y: buttonY, width: colW, height: 36), title: "RESUME", color: mint, size: 11.5)
     }
 
-    private static func drawSliderCell(_ ctx: CGContext, x: CGFloat, y: CGFloat, w: CGFloat, label: String, value: CGFloat) {
+    static func drawSliderCell(_ ctx: CGContext, x: CGFloat, y: CGFloat, w: CGFloat, label: String, value: CGFloat) {
         drawText(ctx, label, x: x, y: y, size: 8.6, color: dim)
         let bar = CGRect(x: x, y: y + 14, width: w, height: 5)
         fillRound(ctx, bar, radius: 2.5, color: CGColor(red: 1, green: 1, blue: 1, alpha: 0.16))
@@ -398,7 +401,7 @@ enum M30HUDDraw {
         ctx.fillEllipse(in: CGRect(x: kx - 5, y: bar.midY - 5, width: 10, height: 10))
     }
 
-    private static func drawSwitchRow(_ ctx: CGContext, x: CGFloat, y: CGFloat, w: CGFloat, label: String, on: Bool) {
+    static func drawSwitchRow(_ ctx: CGContext, x: CGFloat, y: CGFloat, w: CGFloat, label: String, on: Bool) {
         drawText(ctx, label, x: x, y: y + 6, size: 10, color: white)
         let sw = CGRect(x: x + w - 38, y: y + 3, width: 38, height: 21)
         fillRound(ctx, sw, radius: 10.5, color: on ? cyan : CGColor(red: 0.14, green: 0.17, blue: 0.24, alpha: 0.98), stroke: stroke)
@@ -409,11 +412,11 @@ enum M30HUDDraw {
 
     // MARK: - Drawing helpers
 
-    private static func rect(_ r: M29HUDLayout.Rect) -> CGRect {
+    static func rect(_ r: M29HUDLayout.Rect) -> CGRect {
         CGRect(x: CGFloat(r.x), y: CGFloat(r.y), width: CGFloat(r.w), height: CGFloat(r.h))
     }
 
-    private static func damageColor(_ value: Float) -> CGColor {
+    static func damageColor(_ value: Float) -> CGColor {
         switch M30DamageRules.band(value) {
         case 3: return red
         case 2: return amber
@@ -422,7 +425,7 @@ enum M30HUDDraw {
         }
     }
 
-    private static func zoneColor(_ value: Float) -> CGColor {
+    static func zoneColor(_ value: Float) -> CGColor {
         switch M30DamageRules.band(value) {
         case 3: return red
         case 2: return amber
@@ -431,7 +434,7 @@ enum M30HUDDraw {
         }
     }
 
-    private static func fillRound(_ ctx: CGContext, _ rect: CGRect, radius: CGFloat, color: CGColor, stroke: CGColor? = nil) {
+    static func fillRound(_ ctx: CGContext, _ rect: CGRect, radius: CGFloat, color: CGColor, stroke: CGColor? = nil) {
         let r = max(0, min(radius, min(rect.width, rect.height) * 0.5))
         let path = CGPath(roundedRect: rect, cornerWidth: r, cornerHeight: r, transform: nil)
         ctx.addPath(path); ctx.setFillColor(color); ctx.fillPath()
@@ -440,14 +443,14 @@ enum M30HUDDraw {
         }
     }
 
-    private static func drawButton(_ ctx: CGContext, _ rect: CGRect, title: String, color: CGColor, size: CGFloat) {
+    static func drawButton(_ ctx: CGContext, _ rect: CGRect, title: String, color: CGColor, size: CGFloat) {
         fillRound(ctx, rect, radius: min(rect.width, rect.height) * 0.28,
                   color: CGColor(red: 0.05, green: 0.065, blue: 0.11, alpha: 0.84), stroke: color.copy(alpha: 0.85) ?? color)
         let tw = textWidth(title, size: size)
         drawText(ctx, title, x: rect.midX - tw * 0.5, y: rect.midY - size * 0.55, size: size, color: white)
     }
 
-    private static func drawBar(_ ctx: CGContext, _ rect: CGRect, value: Float, color: CGColor) {
+    static func drawBar(_ ctx: CGContext, _ rect: CGRect, value: Float, color: CGColor) {
         fillRound(ctx, rect, radius: rect.height * 0.5, color: CGColor(red: 1, green: 1, blue: 1, alpha: 0.16))
         let v = CGFloat(min(max(value.isFinite ? value : 0, 0), 1))
         if v > 0.001 {
@@ -456,7 +459,7 @@ enum M30HUDDraw {
         }
     }
 
-    private static func starPath(center: CGPoint, outer: CGFloat, inner: CGFloat) -> CGPath {
+    static func starPath(center: CGPoint, outer: CGFloat, inner: CGFloat) -> CGPath {
         let path = CGMutablePath()
         for i in 0..<10 {
             let r = i % 2 == 0 ? outer : inner
@@ -468,7 +471,7 @@ enum M30HUDDraw {
         return path
     }
 
-    private static func makeLine(_ text: String, size: CGFloat, color: CGColor) -> CTLine {
+    static func makeLine(_ text: String, size: CGFloat, color: CGColor) -> CTLine {
         let font = CTFontCreateWithName("HelveticaNeue-Bold" as CFString, size, nil)
         let attrs: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
@@ -477,12 +480,12 @@ enum M30HUDDraw {
         return CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
     }
 
-    private static func textWidth(_ text: String, size: CGFloat) -> CGFloat {
+    static func textWidth(_ text: String, size: CGFloat) -> CGFloat {
         let line = makeLine(text, size: size, color: white)
         return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
     }
 
-    private static func drawText(_ ctx: CGContext, _ text: String, x: CGFloat, y: CGFloat, size: CGFloat, color: CGColor) {
+    static func drawText(_ ctx: CGContext, _ text: String, x: CGFloat, y: CGFloat, size: CGFloat, color: CGColor) {
         let line = makeLine(text, size: size, color: color)
         ctx.saveGState()
         ctx.textMatrix = .identity
@@ -493,12 +496,12 @@ enum M30HUDDraw {
         ctx.restoreGState()
     }
 
-    private static func drawTextRight(_ ctx: CGContext, _ text: String, x: CGFloat, y: CGFloat, size: CGFloat, color: CGColor) {
+    static func drawTextRight(_ ctx: CGContext, _ text: String, x: CGFloat, y: CGFloat, size: CGFloat, color: CGColor) {
         let w = textWidth(text, size: size)
         drawText(ctx, text, x: x - w, y: y, size: size, color: color)
     }
 
-    private static func drawCentered(_ ctx: CGContext, _ text: String, centerX: CGFloat, y: CGFloat, size: CGFloat, color: CGColor) {
+    static func drawCentered(_ ctx: CGContext, _ text: String, centerX: CGFloat, y: CGFloat, size: CGFloat, color: CGColor) {
         let w = textWidth(text, size: size)
         drawText(ctx, text, x: centerX - w * 0.5, y: y, size: size, color: color)
     }
