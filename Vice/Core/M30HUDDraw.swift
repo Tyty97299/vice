@@ -139,7 +139,7 @@ enum M30HUDDraw {
 
     // MARK: - HUD
 
-    private static func drawHUD(ctx: CGContext, w: CGFloat, h: CGFloat, screen: M30Screen, state: M29HUDState) {
+    private static func drawHUD(_ ctx: CGContext, w: CGFloat, h: CGFloat, screen: M30Screen, state: M29HUDState) {
         let m = M30HUDLayout.metrics(screen: screen, leftHanded: false, inCar: state.inCar)
         let wanted = rect(m.wanted)
         let pause = rect(m.pause)
