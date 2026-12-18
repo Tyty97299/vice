@@ -12677,7 +12677,7 @@ for kind in [CarKind.sedan, .coupe, .suv, .police, .taxi, .muscle, .pickup, .van
     let maxX = m32BumperMax.x * sx
     let frontMinZ = frontZ + m32BumperMin.z * sz
     let rearMaxZ = rearZ - m32BumperMin.z * sz
-    let lowestY = def.wheelRadius * 0.90 + m32BumperMin.y * sy
+    let lowestY = M32BodyCraft.damagedBumperY(for: kind) + m32BumperMin.y * sy
     if frontMaxZ > def.halfLength + 0.001 || rearMinZ < -def.halfLength - 0.001 {
         m32BumperBoundsOK = false; m32BumperDetail = "\(kind) length"
     }
@@ -12692,9 +12692,10 @@ for kind in [CarKind.sedan, .coupe, .suv, .police, .taxi, .muscle, .pickup, .van
     }
 }
 check(m32BumperBoundsOK, "M32 damaged bumper stays inside the nose/tail length and width collision bounds above ground \(m32BumperDetail)")
-check(abs(M32BodyCraft.damagedBumperCenterZ(def: m32CoupeDef, front: true) - (m32CoupeDef.halfLength - 0.070)) < 0.0005
-      && M32BodyCraft.damagedBumperCenterZ(def: m32CoupeDef, front: false) < 0.0,
-      "M32 damaged bumper centres sit inset 0.070 m from the nose and tail collision faces")
+check(abs(M32BodyCraft.damagedBumperCenterZ(def: m32CoupeDef, front: true) - (m32CoupeDef.halfLength - 0.074)) < 0.0005
+      && M32BodyCraft.damagedBumperCenterZ(def: m32CoupeDef, front: false) < 0.0
+      && abs(M32BodyCraft.damagedBumperY(for: .coupe) - (M32BodyCraft.bodyBottom(for: .coupe) + 0.085)) < 0.0005,
+      "M32 damaged bumper sits at factory bumper height and centres inset 0.074 m from the nose and tail collision faces")
 
 // Smooth concave dent bowl with graded primer and raised creased rim.
 let m32DentMesh = prototypes[CityProto.m11Dent]
@@ -12848,7 +12849,8 @@ if let m32Core = try? String(contentsOfFile: m28Root + "/Vice/Core/M32Core.swift
           && m32Core.contains("static let wheelTuck: Float = 0.030")
           && m32Core.contains("static let flareOuterOffset: Float = 0.030")
           && m32Core.contains("static func wheelTuckedInsideFlare(") && m32Core.contains("static func wheelClearsArch(")
-          && m32Core.contains("static func damagedBumperCenterZ(") && m32Core.contains("static func bodySideX(")
+          && m32Core.contains("static func damagedBumperCenterZ(") && m32Core.contains("static func damagedBumperY(")
+          && m32Core.contains("static func bodySideX(")
           && m32Core.contains("m32_227_damagedBumperCorner") && m32Core.contains("m32_228_rearLampCloseUp")
           && m32Core.contains("m32_229_bodySideShoulder") && m32Core.contains("### Build log v1.22.0"),
           "M32 core file defines version, release rules, body craft, wheel tuck and 230-shot catalog")

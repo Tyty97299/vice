@@ -402,19 +402,19 @@ extension MeshBuilder {
         // a thin raised creased rim ring. No star ridges or crossing beams.
         // M30: small localized impact dent
         // M30 history marker: radii: SIMD3<Float>(0.34, 0.24, 0.34)
-        let metal = SIMD3<Float>(0.135, 0.145, 0.165)
-        let metalParams = SIMD4<Float>(0.38, 0.68, 0.0, 0.0)
-        let rimColor = SIMD3<Float>(0.19, 0.20, 0.225)
-        let rimParams = SIMD4<Float>(0.42, 0.62, 0.0, 0.0)
-        let primer = SIMD3<Float>(0.050, 0.055, 0.070)
-        let primerParams = SIMD4<Float>(0.25, 0.78, 0.0, 0.0)
+        let metal = SIMD3<Float>(0.095, 0.100, 0.115)
+        let metalParams = SIMD4<Float>(0.05, 0.80, 0.0, 0.0)
+        let rimColor = SIMD3<Float>(0.140, 0.146, 0.162)
+        let rimParams = SIMD4<Float>(0.06, 0.76, 0.0, 0.0)
+        let primer = SIMD3<Float>(0.038, 0.040, 0.048)
+        let primerParams = SIMD4<Float>(0.03, 0.86, 0.0, 0.0)
         let rx: Float = 0.33
         let rz: Float = 0.28
         let depth: Float = -0.130
         let rimHeight: Float = 0.018
         let segments = 24
         // Ring radii as a fraction of the dent radius, centre first.
-        let ringFracs: [Float] = [0.0, 0.18, 0.38, 0.58, 0.74, 0.86, 0.935, 1.0]
+        let ringFracs: [Float] = [0.0, 0.18, 0.38, 0.58, 0.74, 0.86, 0.905, 0.95, 1.0]
         func bowlY(_ r: Float) -> Float {
             if r <= 0.86 {
                 let t = r / 0.86
@@ -442,7 +442,7 @@ extension MeshBuilder {
         }
         func colorFor(_ r: Float) -> (SIMD3<Float>, SIMD4<Float>) {
             if r <= 0.56 { return (primer * 0.90 + metal * 0.10, primerParams) }
-            if r <= 0.80 { return (primer * 0.38 + metal * 0.62, SIMD4<Float>(0.46, 0.54, 0.0, 0.0)) }
+            if r <= 0.80 { return (primer * 0.38 + metal * 0.62, SIMD4<Float>(0.04, 0.83, 0.0, 0.0)) }
             if r <= 0.90 { return (metal, metalParams) }
             return (rimColor, rimParams)
         }
@@ -485,8 +485,8 @@ extension MeshBuilder {
         }
         // M30 history marker: Bare primer scratches catching the light across the dent.
         // Two fine primer scratches near the bowl edge, kept short.
-        let scratch = SIMD3<Float>(0.48, 0.50, 0.53)
-        let scratchParams = SIMD4<Float>(0.14, 0.56, 0.0, 0.0)
+        let scratch = SIMD3<Float>(0.46, 0.47, 0.50)
+        let scratchParams = SIMD4<Float>(0.04, 0.78, 0.0, 0.0)
         addBeam(SIMD3<Float>(-0.10, 0.001, 0.10), SIMD3<Float>(-0.02, 0.001, 0.13), width: 0.004, thickness: 0.004, color: scratch, params: scratchParams)
         addBeam(SIMD3<Float>(0.06, 0.001, -0.11), SIMD3<Float>(0.13, 0.001, -0.08), width: 0.004, thickness: 0.004, color: scratch, params: scratchParams)
     }
@@ -539,9 +539,9 @@ extension MeshBuilder {
         // M32: wrap-around bent cover grid; attached left half wraps the
         // corner, the middle tears open to show the dark grille cavity and
         // brackets, and the far corner folds down. Stays inside collision bounds.
-        let cover = SIMD3<Float>(0.026, 0.028, 0.034)
-        let coverParams = SIMD4<Float>(0.16, 0.70, 0.0, 0.0)
-        let coverEdge = SIMD3<Float>(0.036, 0.039, 0.047)
+        let cover = SIMD3<Float>(0.018, 0.019, 0.022)
+        let coverParams = SIMD4<Float>(0.04, 0.88, 0.0, 0.0)
+        let coverEdge = SIMD3<Float>(0.027, 0.029, 0.034)
         let recess = SIMD3<Float>(0.010, 0.011, 0.014)
         let recessParams = SIMD4<Float>(0.05, 0.82, 0.0, 0.0)
         let steel = SIMD3<Float>(0.135, 0.142, 0.158)
@@ -575,7 +575,9 @@ extension MeshBuilder {
                 let uEnd = -0.10 + tear
                 let u = -1.0 + (uEnd + 1.0) * t
                 let x = u * 0.52
-                let yy = y - 0.014 * t * t * t * v
+                let wave = 0.016 * sinf(Float.pi * 2.0 * t) * v
+                let topWave = 0.009 * sinf(Float.pi * 3.0 * t) * (1.0 - v)
+                let yy = y - 0.014 * t * t * t * v + wave + topWave
                 row.append(SIMD3<Float>(x, yy, leftFaceZ(u, v)))
             }
             leftGrid.append(row)
@@ -663,7 +665,7 @@ extension MeshBuilder {
             width: 0.014, thickness: 0.010, color: recess, params: recessParams
         )
         // Recessed, slightly bent plate on the attached left half.
-        let plateX: Float = -0.286
+        let plateX: Float = -0.104
         let plateV: Float = 0.664
         let plateZ = leftFaceZ(plateX / 0.52, plateV)
         addRoundedBox(

@@ -747,7 +747,7 @@ final class M23SnapshotRenderer {
                 }
                 if car.front >= 0.50 {
                     let m = VehiclePhysics.localMatrix(
-                        x: 0.0, y: def.wheelRadius * 0.90,
+                        x: 0.0, y: M32BodyCraft.damagedBumperY(for: kind),
                         z: M32BodyCraft.damagedBumperCenterZ(def: def, front: true),
                         scaleX: M32BodyCraft.damagedBumperScaleX(def: def),
                         scaleY: M32BodyCraft.damagedBumperScaleY,
@@ -757,7 +757,7 @@ final class M23SnapshotRenderer {
                 }
                 if car.rear >= 0.50 {
                     let m = VehiclePhysics.localMatrix(
-                        x: 0.0, y: def.wheelRadius * 0.90,
+                        x: 0.0, y: M32BodyCraft.damagedBumperY(for: kind),
                         z: M32BodyCraft.damagedBumperCenterZ(def: def, front: false),
                         scaleX: M32BodyCraft.damagedBumperScaleX(def: def),
                         scaleY: M32BodyCraft.damagedBumperScaleY,

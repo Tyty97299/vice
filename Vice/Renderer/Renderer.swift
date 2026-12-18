@@ -2874,7 +2874,7 @@ final class Renderer {
                     }
                     if damage.rear >= 0.50 {
                         let bumperLocal = VehiclePhysics.localMatrix(
-                            x: 0.0, y: def.wheelRadius * 0.90,
+                            x: 0.0, y: M32BodyCraft.damagedBumperY(for: car.kind),
                             z: M32BodyCraft.damagedBumperCenterZ(def: def, front: false),
                             scaleX: M32BodyCraft.damagedBumperScaleX(def: def),
                             scaleY: M32BodyCraft.damagedBumperScaleY,
@@ -2908,7 +2908,7 @@ final class Renderer {
                 }
                 if (flags & M11DamageFlags.hangingBumper) != 0 {
                     let bumperLocal = VehiclePhysics.localMatrix(
-                        x: 0.0, y: def.wheelRadius * 0.90,
+                        x: 0.0, y: M32BodyCraft.damagedBumperY(for: car.kind),
                         z: M32BodyCraft.damagedBumperCenterZ(def: def, front: true),
                         scaleX: M32BodyCraft.damagedBumperScaleX(def: def),
                         scaleY: M32BodyCraft.damagedBumperScaleY,
