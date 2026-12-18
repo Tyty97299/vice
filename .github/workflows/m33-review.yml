@@ -27,8 +27,10 @@ jobs:
           set -euo pipefail
           curl -fL -H "Authorization: Bearer $GITHUB_TOKEN" -o /tmp/shots.zip 'https://api.github.com/repos/Tyty97299/vice/actions/artifacts/17234813964/zip'
           ls -lh /tmp/shots.zip
-          mkdir -p /tmp/review
-          unzip -q -j /tmp/shots.zip 'm33_*.png' -d /tmp/review
+          mkdir -p /tmp/outer /tmp/review
+          unzip -q /tmp/shots.zip -d /tmp/outer
+          ls -lh /tmp/outer
+          unzip -q -j /tmp/outer/Vice_v1.23.0_screenshots.zip '*m33_*.png' -d /tmp/review
           ls /tmp/review | wc -l
           python3 - <<'PY'
           from PIL import Image
