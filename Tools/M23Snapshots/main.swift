@@ -753,8 +753,8 @@ final class M23SnapshotRenderer {
                 if car.front >= 0.55 {
                     for sx in [Float(-1.0), Float(1.0)] {
                         let m = VehiclePhysics.localMatrix(
-                            x: sx * lampX * 0.90, y: def.headlightY, z: def.halfLength + 0.006,
-                            scaleX: 0.36, scaleY: 0.14, scaleZ: 0.09
+                            x: sx * bodyHalfW * 0.70, y: def.headlightY, z: def.halfLength + 0.006,
+                            scaleX: 0.44, scaleY: 0.20, scaleZ: 0.10
                         )
                         grouped[CityProto.m11BrokenLamp, default: []].append(body * m)
                     }
@@ -762,8 +762,8 @@ final class M23SnapshotRenderer {
                 if car.rear >= 0.55 {
                     for sx in [Float(-1.0), Float(1.0)] {
                         let m = VehiclePhysics.localMatrix(
-                            x: sx * lampX * 0.90, y: def.taillightY, z: -(def.halfLength + 0.008),
-                            scaleX: 0.36, scaleY: 0.14, scaleZ: 0.09
+                            x: sx * bodyHalfW * 0.68, y: def.taillightY, z: -(def.halfLength + 0.008),
+                            scaleX: 0.46, scaleY: 0.24, scaleZ: 0.10
                         )
                         grouped[CityProto.m11BrokenLamp, default: []].append(body * m)
                     }
