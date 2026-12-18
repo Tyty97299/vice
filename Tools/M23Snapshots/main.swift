@@ -657,13 +657,13 @@ final class M23SnapshotRenderer {
                 )
                 if car.front >= 0.08 {
                     for sx in [Float(-1.0), Float(1.0)] {
-                        let m = VehiclePhysics.localMatrix(x: sx * bodyHalfW * 0.50, y: def.headlightY - 0.10, z: def.halfLength - 0.045, scaleX: 0.24, scaleY: 0.15, scaleZ: 0.050)
+                        let m = VehiclePhysics.localMatrix(x: sx * bodyHalfW * 0.50, y: def.headlightY - 0.10, z: def.halfLength - 0.045, scaleX: 0.30, scaleY: 0.18, scaleZ: 0.050)
                         grouped[CityProto.m11Dent, default: []].append(body * m)
                     }
                 }
                 if car.rear >= 0.08 {
                     for sx in [Float(-1.0), Float(1.0)] {
-                        let m = VehiclePhysics.localMatrix(x: sx * bodyHalfW * 0.50, y: def.taillightY - 0.12, z: -(def.halfLength - 0.045), scaleX: 0.26, scaleY: 0.16, scaleZ: 0.050)
+                        let m = VehiclePhysics.localMatrix(x: sx * bodyHalfW * 0.50, y: def.taillightY - 0.12, z: -(def.halfLength - 0.045), scaleX: 0.32, scaleY: 0.20, scaleZ: 0.050)
                         grouped[CityProto.m11Dent, default: []].append(body * m)
                     }
                 }

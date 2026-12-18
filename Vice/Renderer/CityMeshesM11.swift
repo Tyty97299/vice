@@ -467,8 +467,10 @@ extension MeshBuilder {
     }
 
     mutating func addM11HangingBumper() {
-        let steel = SIMD3<Float>(0.16, 0.17, 0.19)
-        let params = SIMD4<Float>(0.78, 0.32, 0.0, 0.0)
+        // M30: dark bumper steel with soft gloss so it reads as a bumper,
+        // not a blue mirror plank.
+        let steel = SIMD3<Float>(0.075, 0.080, 0.090)
+        let params = SIMD4<Float>(0.42, 0.46, 0.0, 0.0)
         let dark = SIMD3<Float>(0.035, 0.037, 0.042)
         // Unit bumper bar, tilted down at one end to read as hanging.
         addBeam(

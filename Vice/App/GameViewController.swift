@@ -790,8 +790,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             bar.backgroundColor = .white
             bar.layer.cornerRadius = 2.1
             bar.isUserInteractionEnabled = false
-            pauseButton.addSubview(bar)
         }
+        pauseButton.addSubview(pauseBar1)
+        pauseButton.addSubview(pauseBar2)
         viceActivateConstraints([
             pauseBlur.leadingAnchor.constraint(equalTo: pauseButton.leadingAnchor),
             pauseBlur.trailingAnchor.constraint(equalTo: pauseButton.trailingAnchor),

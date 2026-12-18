@@ -11,7 +11,7 @@ enum M13Version {
     static let buildNumber = M30Version.build
     static let label = M30Version.label
     static let settingsLabel = M30Version.settingsLabel
-    static let releaseTag = M29Version.tag
+    static let releaseTag = M30Version.tag
     static let ipaName = M30Version.ipaName
 }
 

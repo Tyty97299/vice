@@ -807,21 +807,8 @@ extension MeshBuilder {
             size: SIMD3<Float>(hw * 1.62, lowerH * 0.62, 0.07), roundness: 0.30,
             color: paint, params: paintParams
         )
-        // M25: hood and trunk stand slightly proud of the shell so their
-        // edges never z-fight with the body top.
-        // M30: low flush hood and trunk panels, never raised oval pillows.
-        addRoundedBox(
-            center: SIMD3<Float>(0, belt + 0.001, zHull * 0.62),
-            size: SIMD3<Float>(hw * 1.38, 0.022, zHull * 0.48), roundness: 0.32,
-            color: paint, params: paintParams
-        )
-        if kind != .pickup && kind != .van && kind != .suv && kind != .buggy && kind != .motorcycle {
-            addRoundedBox(
-                center: SIMD3<Float>(0, belt + 0.001, -zHull * 0.66),
-                size: SIMD3<Float>(hw * 1.38, 0.022, zHull * 0.40), roundness: 0.32,
-                color: paint, params: paintParams
-            )
-        }
+        // M30: the hood and trunk are part of the smooth body loft. Raised
+        // panels read as oval blobs and hood bulges, so no extra boxes here.
         // Dark rocker panels between the wheels only, so they never cross
         // the wheel openings.
         let rockerHalf = max((axleZ - R * 1.62), 0.24)

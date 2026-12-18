@@ -2796,7 +2796,7 @@ final class Renderer {
                         for sx in [Float(-1.0), Float(1.0)] {
                             let dentLocal = VehiclePhysics.localMatrix(
                                 x: sx * bodyHalfW * 0.50, y: def.headlightY - 0.10, z: def.halfLength - 0.045,
-                                scaleX: 0.24, scaleY: 0.15, scaleZ: 0.050
+                                scaleX: 0.30, scaleY: 0.18, scaleZ: 0.050
                             )
                             addDamage(CityProto.m11Dent, body * dentLocal)
                         }
@@ -2805,7 +2805,7 @@ final class Renderer {
                         for sx in [Float(-1.0), Float(1.0)] {
                             let dentLocal = VehiclePhysics.localMatrix(
                                 x: sx * bodyHalfW * 0.50, y: def.taillightY - 0.12, z: -(def.halfLength - 0.045),
-                                scaleX: 0.26, scaleY: 0.16, scaleZ: 0.050
+                                scaleX: 0.32, scaleY: 0.20, scaleZ: 0.050
                             )
                             addDamage(CityProto.m11Dent, body * dentLocal)
                         }

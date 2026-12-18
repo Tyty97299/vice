@@ -1536,7 +1536,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         ccDirect += evaluateDirectLight(
             normal, viewDir, ccF0, float3(0.0), ccRough, NdotVClamped, sunDir, frame.rimLightColor.rgb
         );
-        direct += ccDirect * shadow.visibility * clearcoat * m21ShadowContrast * 1.18;
+        direct += ccDirect * shadow.visibility * clearcoat * m21ShadowContrast * 1.12;
     }
 
     // M23 split-sum image-based lighting from the runtime sky cubemap.
@@ -1604,9 +1604,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     }
     if (clearcoat > 0.001) {
         // M30: broad, clean environment reflection over the clearcoat.
-        float coatFresnel = 0.05 + 0.62 * pow(1.0 - NdotV, 5.0);
+        float coatFresnel = 0.05 + 0.50 * pow(1.0 - NdotV, 5.0);
         float3 coatEnv = m23Environment.sample(m23EnvSampler, R, level(0.06 * envMip)).rgb;
-        indirect += coatEnv * coatFresnel * clearcoat * 1.35;
+        indirect += coatEnv * coatFresnel * clearcoat * 1.05;
     }
 
     // Neon belts, lamp lanterns, lit windows, and other emissive surfaces.

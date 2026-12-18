@@ -12437,9 +12437,9 @@ if let m30Shader = try? String(contentsOfFile: m28Root + "/Vice/Renderer/Shaders
           && !m30Shader.contains("0.68 + 0.36 * grime"),
           "M30 glass shader removes grime speckle, keeps car glass flag 30 off SSR speckle and uses a clean dark reflective tint")
     check(m30Shader.contains("M30: stronger clearcoat layer, smoother gloss and finer flake")
-          && m30Shader.contains("clearcoat * m21ShadowContrast * 1.18")
+          && m30Shader.contains("clearcoat * m21ShadowContrast * 1.12")
           && m30Shader.contains("M30: broad, clean environment reflection over the clearcoat")
-          && m30Shader.contains("coatEnv * coatFresnel * clearcoat * 1.35")
+          && m30Shader.contains("coatEnv * coatFresnel * clearcoat * 1.05")
           && m30Shader.contains("level(0.06 * envMip)"),
           "M30 paint shader strengthens clearcoat highlight and reflection with finer flake without washing panels out")
 } else {
