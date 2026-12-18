@@ -1,0 +1,37 @@
+name: m32-apply5
+
+on:
+  push:
+    paths:
+      - .github/workflows/m32-apply5.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download and apply fix pass 5 patch
+        run: |
+          set -euo pipefail
+          curl -L -A 'Mozilla/5.0' -o /tmp/p.gz 'https://tmpfiles.org/dl/PLACEHOLDER/_m32fix5.patch.gz'
+          gunzip -c /tmp/p.gz > /tmp/p.patch
+          git apply --check /tmp/p.patch
+          git apply /tmp/p.patch
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'M32 fix pass 5: curved damaged cover, tighter wrap lamps, recessed bumpers, SUV C-pillar bounds'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
+      - name: Remove temporary helper workflow
+        run: |
+          set -euo pipefail
+          git pull --rebase origin freebuff/ecba618220f35a8fbd15b630
+          git rm .github/workflows/m32-apply5.yml
+          git commit -m 'M32: remove temporary fix pass 5 apply workflow [skip ci]'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
