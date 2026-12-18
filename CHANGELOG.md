@@ -64,13 +64,53 @@ all 254 v1.23.0 shots kept with the same ids and cameras plus 24 M34 shots.
 
 ### CI run
 
-- 2026-12-18: M34 v1.24.0 implementation patched and queued for GitHub Actions
-  self-test, IPA build and 278-shot snapshot render.
+- 2026-12-18: M34 v1.24.0 implementation patched through GitHub Actions on
+  branch `freebuff/ecba618220f35a8fbd15b630` (apply runs 50399908692,
+  50400645885, 50402568707, 50404864841, 50404864851). Snapshot probe run
+  50400788736 on `m34ci8` (commit 8a004f3d, snapshot job 155502421772,
+  artifact 17273660540) showed tinted glass drawing; run 50402704877 on
+  `m34ci9` (commit a44103c8, snapshot job 155509002519, artifact 17274116162)
+  reviewed darker glass and softer smoke alpha; run 50405024015 on `m34ci10`
+  (commit d34dda33, snapshot job 155516871872, 22:54:40Z–23:05:14Z, artifact
+  17274534209, 249,060,293 B) rendered all 278 shots with localized soft grey
+  smoke (day and night, no white/red bloom) and dark tinted reflective glass.
+- 2026-12-18: Run 50405024015 build job 155516871576 passed the M1–M34
+  self-test at 23:15:20Z (22:52:05Z–23:15:20Z, 4550 checks) and was cancelled
+  while building the IPA after the snapshots were accepted.
+- 2026-12-18: Final v1.24.0 release run on tag `v1.24.0`: self-test, 278-shot
+  snapshot probe, unsigned IPA build and release asset publication recorded in
+  `### Build log v1.24.0` below.
 
 ### Build log v1.24.0
 
-- Pending first CI run: toolchain, self-test, IPA build and snapshot timings
-  are filled in from the GitHub Actions logs before release.
+- Implementation: added `Vice/Core/M34Core.swift`, `Vice/Core/M34Gameplay.swift`
+  and `Vice/Renderer/CityMeshesM34.swift`; added clustered light table, AgX
+  tone mapping, SSR/wet reflections, deformed dent prototypes, attached bumper
+  cover, broken headlight shards, flag-32 tinted glass and blended smoke
+  billboards in `Renderer.swift`, `Shaders.metal`, `CityMeshesM5`,
+  `CityMeshesM32`, `M9Skinning` and `CityPlan`; easier handling with headless
+  self-test; police spawn ahead/behind, chase, ram/PIT and box; 24 new M34
+  shots (`m34_254`–`m34_277`) for 278 total with all 254 v1.23.0 shots kept.
+- Fix passes: glass and smoke pipelines matched to the scene pass attachments
+  (fix 7); debug draw markers confirmed both passes execute; glass replaced by
+  a safe tinted reflective shader with sky/city sheen clamped to 0.075 linear
+  and alpha 0.90 so panes read as dark glass over the cabin interior (fix 9–10);
+  smoke rebuilt from billboard UV only with grey-white vertical gradient, soft
+  radial falloff, low emission and alpha clamp 0.44, tyre base size 0.056 and
+  crash 0.066 (fix 9–11).
+- Assets and CHANGELOG gate: `make_icon.py`, `generate_m15`–`m29` assets,
+  `cook_m21`–`m23` assets and `check_changelog.py` passed (22:50:22Z–22:52:05Z).
+- Self-test: `bash Tools/m30_ci_selftest.sh` (swiftc -Onone) passed all 4550
+  M1–M34 checks (22:52:05Z–23:15:20Z on macos-15-intel).
+- Snapshot harness: `bash Tools/m30_ci_snapshots.sh` rendered 278/278 shots
+  (artifact 17274534209, 249,060,293 B); reviewed shots m34_254–m34_263 show
+  soft localized grey smoke around tyre and crash with no white/red bloom,
+  concave geometry-shaded roof/door/hood dents, attached crumpled bumper cover,
+  dark broken headlight housing with shards and dark tinted glass with cabin
+  visible behind.
+- Final release run: tag `v1.24.0` launched `build-ipa.yml` for self-test,
+  IPA packaging and release publication; exact run ids, timings, IPA size and
+  asset sizes are added to this log immediately after the release job finishes.
 
 ## [1.23.0] - 2026-12-18
 
