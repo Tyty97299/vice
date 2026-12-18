@@ -672,24 +672,24 @@ final class M23SnapshotRenderer {
                 // M32 smooth concave dent bowls hugging each panel.
                 if car.front >= 0.08 {
                     let hoodDent = VehiclePhysics.localMatrix(
-                        x: bodyHalfW * 0.28, y: hoodTopY + 0.002, z: def.halfLength * 0.74,
+                        x: bodyHalfW * 0.28, y: hoodTopY + 0.004, z: def.halfLength * 0.74,
                         scaleX: 0.74, scaleY: 0.085, scaleZ: 0.66
                     )
                     grouped[CityProto.m11Dent, default: []].append(body * hoodDent)
                     let cornerDent = VehiclePhysics.localMatrix(
-                        x: bodyHalfW * 0.66, y: hoodTopY + 0.001, z: def.halfLength * 0.55,
+                        x: bodyHalfW * 0.66, y: hoodTopY + 0.003, z: def.halfLength * 0.55,
                         scaleX: 0.40, scaleY: 0.065, scaleZ: 0.38
                     )
                     grouped[CityProto.m11Dent, default: []].append(body * cornerDent)
                 }
                 if car.rear >= 0.08 {
                     let deckDent = VehiclePhysics.localMatrix(
-                        x: -bodyHalfW * 0.26, y: hoodTopY + 0.002, z: -def.halfLength * 0.74,
+                        x: -bodyHalfW * 0.26, y: hoodTopY + 0.004, z: -def.halfLength * 0.74,
                         scaleX: 0.78, scaleY: 0.085, scaleZ: 0.66
                     )
                     grouped[CityProto.m11Dent, default: []].append(body * deckDent)
                     let cornerDent = VehiclePhysics.localMatrix(
-                        x: bodyHalfW * 0.64, y: hoodTopY + 0.001, z: -def.halfLength * 0.57,
+                        x: bodyHalfW * 0.64, y: hoodTopY + 0.003, z: -def.halfLength * 0.57,
                         scaleX: 0.40, scaleY: 0.065, scaleZ: 0.36
                     )
                     grouped[CityProto.m11Dent, default: []].append(body * cornerDent)
@@ -722,24 +722,18 @@ final class M23SnapshotRenderer {
                     }
                 }
                 if car.roof >= 0.25 {
+                    // M33 pass 3: one irregular matte shadow patch above the
+                    // roof skin; heavy damage only widens the same patch,
+                    // never a second circular sticker.
+                    let roofStrength = min(max((car.roof - 0.25) / 0.55, 0.0), 1.0)
+                    var roofBoost: Float = 1.0
+                    if car.roof >= 0.55 { roofBoost = 1.08 }
                     let m = VehiclePhysics.localMatrix(
-                        x: 0.02, y: roofY + 0.002, z: -0.12,
-                        scaleX: 0.82, scaleY: 0.085, scaleZ: 1.00
-                    )
-                    grouped[CityProto.m11Dent, default: []].append(body * m)
-                }
-                if car.roof >= 0.45 {
-                    let m = VehiclePhysics.localMatrix(
-                        x: 0.28, y: roofY + 0.002, z: -0.52,
-                        scaleX: 0.46, scaleY: 0.072, scaleZ: 0.54
-                    )
-                    grouped[CityProto.m11Dent, default: []].append(body * m)
-                }
-                if car.roof >= 0.78 {
-                    let m = VehiclePhysics.localMatrix(
-                        x: -0.25, y: roofY + 0.002, z: -0.55,
-                        scaleX: 0.40, scaleY: 0.068, scaleZ: 0.48
-                    )
+                        x: 0.02, y: roofY + 0.004, z: -0.52,
+                        scaleX: (1.05 + 0.15 * roofStrength) * roofBoost,
+                        scaleY: 0.075 + 0.035 * roofStrength,
+                        scaleZ: (1.55 + 0.20 * roofStrength) * roofBoost
+                    ) * m32RotationY(0.06)
                     grouped[CityProto.m11Dent, default: []].append(body * m)
                 }
                 if dmg.glassCracked {

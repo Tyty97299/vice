@@ -481,20 +481,20 @@ struct M33SmokePuff: Equatable {
 
 enum M33SmokeRules {
     static let tire = M33SmokeSpec(
-        kind: .tire, color: SIMD3<Float>(0.88, 0.88, 0.87), baseSize: 0.22,
-        life: 1.45, rise: 0.85, spread: 0.44, puffs: 8
+        kind: .tire, color: SIMD3<Float>(0.91, 0.90, 0.88), baseSize: 0.21,
+        life: 1.45, rise: 0.95, spread: 0.55, puffs: 8
     )
     static let crash = M33SmokeSpec(
-        kind: .crash, color: SIMD3<Float>(0.82, 0.83, 0.84), baseSize: 0.26,
-        life: 1.65, rise: 0.95, spread: 0.58, puffs: 10
+        kind: .crash, color: SIMD3<Float>(0.86, 0.86, 0.86), baseSize: 0.24,
+        life: 1.65, rise: 1.15, spread: 0.78, puffs: 10
     )
     static let engine = M33SmokeSpec(
-        kind: .engine, color: SIMD3<Float>(0.62, 0.63, 0.65), baseSize: 0.17,
-        life: 1.55, rise: 0.90, spread: 0.36, puffs: 8
+        kind: .engine, color: SIMD3<Float>(0.66, 0.67, 0.68), baseSize: 0.16,
+        life: 1.55, rise: 1.08, spread: 0.46, puffs: 8
     )
     static let chimney = M33SmokeSpec(
-        kind: .chimney, color: SIMD3<Float>(0.88, 0.88, 0.87), baseSize: 0.26,
-        life: 2.60, rise: 0.75, spread: 0.30, puffs: 10
+        kind: .chimney, color: SIMD3<Float>(0.91, 0.90, 0.88), baseSize: 0.24,
+        life: 2.60, rise: 1.55, spread: 0.62, puffs: 10
     )
     static let exhaust = M33SmokeSpec(
         kind: .exhaust, color: SIMD3<Float>(0.84, 0.84, 0.84), baseSize: 0.12,
@@ -814,13 +814,18 @@ enum M33SnapshotCatalog {
         if let found = chimneyFound, let spec = CityPlan.chunk(col: found.col, row: found.row) {
             let b = spec.buildings[found.index]
             let roofY = CityPlan.blockGroundY + Float(b.floors) * CityPlan.floorHeight + b.roofExtra
-            chimneyPoint = SIMD3<Float>(b.centerX + 1.0, roofY + 0.45, b.centerZ - 0.8)
+            chimneyPoint = SIMD3<Float>(b.centerX + 1.0, roofY + 0.98, b.centerZ - 0.8)
         }
+        let chimneyUnit = M24HeroProp(
+            prototype: CityProto.propACUnit,
+            x: chimneyPoint.x, y: chimneyPoint.y - 0.98, z: chimneyPoint.z,
+            yaw: 0.6, scale: 1.5
+        )
         out.append(makeShot(
             index: index, name: "smoke_chimney_ambient", group: "m33Smoke", focus: "smokeChimney", midday: midday,
-            camera: SIMD3<Float>(chimneyPoint.x + 2.2, chimneyPoint.y + 1.6, chimneyPoint.z + 2.8),
-            target: SIMD3<Float>(chimneyPoint.x, chimneyPoint.y + 0.35, chimneyPoint.z),
-            fov: 32.0
+            camera: SIMD3<Float>(chimneyPoint.x + 3.4, chimneyPoint.y + 0.75, chimneyPoint.z + 4.4),
+            target: SIMD3<Float>(chimneyPoint.x, chimneyPoint.y + 0.20, chimneyPoint.z),
+            fov: 42.0, props: [chimneyUnit]
         )); index += 1
 
         // 6-8. NPCs: wide sidewalk, close spaced pair, night rain.
@@ -883,8 +888,8 @@ enum M33SnapshotCatalog {
         let playerPed = M24HeroPed(x: baseX - 0.4, z: baseZ + 0.7, y: y, yaw: 0.0, style: 0, tint: tints[0])
         out.append(makeShot(
             index: index, name: "player_onfoot_close", group: "m33CloseUp", focus: "playerOnFootClose", midday: midday,
-            camera: SIMD3<Float>(baseX + 0.55, 1.25, baseZ + 4.25),
-            target: SIMD3<Float>(baseX - 0.4, 0.95, baseZ + 0.7),
+            camera: SIMD3<Float>(baseX + 0.60, 1.28, baseZ + 4.95),
+            target: SIMD3<Float>(baseX - 0.4, 0.98, baseZ + 0.7),
             fov: 32.0, peds: [playerPed]
         )); index += 1
 
@@ -961,7 +966,7 @@ enum M33SnapshotCatalog {
             if let found = found, let spec = CityPlan.chunk(col: found.col, row: found.row) {
                 let b = spec.buildings[found.index]
                 let roofY = CityPlan.blockGroundY + Float(b.floors) * CityPlan.floorHeight + b.roofExtra
-                return M33SmokeRules.puffs(kind: .chimney, origin: SIMD3<Float>(b.centerX + 1.0, roofY + 0.45, b.centerZ - 0.8), time: 1.9, seed: 11)
+                return M33SmokeRules.puffs(kind: .chimney, origin: SIMD3<Float>(b.centerX + 1.0, roofY + 0.98, b.centerZ - 0.8), time: 1.9, seed: 11)
             }
             return M33SmokeRules.puffs(kind: .chimney, origin: SIMD3<Float>(0, 24.0, -300.0), time: 1.9, seed: 11)
         default:
@@ -978,7 +983,7 @@ enum M33SnapshotCatalog {
                 guard let spec = CityPlan.chunk(col: col, row: row) else { continue }
                 for (i, b) in spec.buildings.enumerated() where (i + col + row) % 3 == 0 {
                     let roofY = CityPlan.blockGroundY + Float(b.floors) * CityPlan.floorHeight + b.roofExtra
-                    out.append((b.centerX + 1.0, roofY + 0.45, b.centerZ - 0.8))
+                    out.append((b.centerX + 1.0, roofY + 0.98, b.centerZ - 0.8))
                     if out.count >= 12 { return out }
                 }
             }

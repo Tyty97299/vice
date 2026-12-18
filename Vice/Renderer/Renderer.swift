@@ -2803,24 +2803,24 @@ final class Renderer {
                     // M32: smooth concave dent bowls hugging each panel.
                     if damage.front >= 0.08 {
                         let hoodDent = VehiclePhysics.localMatrix(
-                            x: bodyHalfW * 0.28, y: hoodTopY + 0.002, z: def.halfLength * 0.74,
+                            x: bodyHalfW * 0.28, y: hoodTopY + 0.004, z: def.halfLength * 0.74,
                             scaleX: 0.74, scaleY: 0.085, scaleZ: 0.66
                         )
                         addDamage(CityProto.m11Dent, body * hoodDent)
                         let cornerDent = VehiclePhysics.localMatrix(
-                            x: bodyHalfW * 0.66, y: hoodTopY + 0.001, z: def.halfLength * 0.55,
+                            x: bodyHalfW * 0.66, y: hoodTopY + 0.003, z: def.halfLength * 0.55,
                             scaleX: 0.40, scaleY: 0.065, scaleZ: 0.38
                         )
                         addDamage(CityProto.m11Dent, body * cornerDent)
                     }
                     if damage.rear >= 0.08 {
                         let deckDent = VehiclePhysics.localMatrix(
-                            x: -bodyHalfW * 0.26, y: hoodTopY + 0.002, z: -def.halfLength * 0.74,
+                            x: -bodyHalfW * 0.26, y: hoodTopY + 0.004, z: -def.halfLength * 0.74,
                             scaleX: 0.78, scaleY: 0.085, scaleZ: 0.66
                         )
                         addDamage(CityProto.m11Dent, body * deckDent)
                         let cornerDent = VehiclePhysics.localMatrix(
-                            x: bodyHalfW * 0.64, y: hoodTopY + 0.001, z: -def.halfLength * 0.57,
+                            x: bodyHalfW * 0.64, y: hoodTopY + 0.003, z: -def.halfLength * 0.57,
                             scaleX: 0.40, scaleY: 0.065, scaleZ: 0.36
                         )
                         addDamage(CityProto.m11Dent, body * cornerDent)
@@ -2855,25 +2855,20 @@ final class Renderer {
                     if damage.roof >= 0.25 {
                         // M33: one broad, elongated SUV roof dent instead of
                         // three separate round patches that read as stickers.
-                        // Pass 2: the crease is fully inside the main bowl so
-                        // the pair merges into one soft pressed-metal shadow.
+                        // Pass 3: one irregular matte shadow patch above the
+                        // roof skin; heavy damage only widens that same patch.
                         let dentStrength = min(max((damage.roof - 0.25) / 0.55, 0.0), 1.0)
+                        var creaseBoost: Float = 1.0
+                        if damage.roof >= 0.55 {
+                            creaseBoost = 1.08
+                        }
                         let roofDent = VehiclePhysics.localMatrix(
-                            x: 0.02, y: roofY + 0.002, z: -0.52,
-                            scaleX: 1.50 + 0.20 * dentStrength,
+                            x: 0.02, y: roofY + 0.004, z: -0.52,
+                            scaleX: (1.05 + 0.15 * dentStrength) * creaseBoost,
                             scaleY: 0.075 + 0.035 * dentStrength,
-                            scaleZ: 1.90 + 0.20 * dentStrength
+                            scaleZ: (1.55 + 0.20 * dentStrength) * creaseBoost
                         ) * Renderer.rotationY(0.06)
                         addDamage(CityProto.m11Dent, body * roofDent)
-                        if damage.roof >= 0.55 {
-                            // Overlapping shallow crease: joins the main dent
-                            // into one irregular bowl, never a second sticker.
-                            let crease = VehiclePhysics.localMatrix(
-                                x: 0.05, y: roofY + 0.001, z: -0.52,
-                                scaleX: 1.00, scaleY: 0.050, scaleZ: 1.20
-                            ) * Renderer.rotationY(-0.05)
-                            addDamage(CityProto.m11Dent, body * crease)
-                        }
                     }
                     if damage.rear >= 0.50 {
                         let bumperLocal = VehiclePhysics.localMatrix(
