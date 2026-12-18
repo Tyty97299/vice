@@ -252,6 +252,9 @@ final class Renderer {
     private let skyPipeline: MTLRenderPipelineState
     private let cityPipeline: MTLRenderPipelineState
     private let poolPipeline: MTLRenderPipelineState
+    private let glassPipeline: MTLRenderPipelineState
+    private let smokePipeline: MTLRenderPipelineState
+    private var m34SmokePuffs: [M34SmokePuffInstance] = []
     private let skinnedPipeline: MTLRenderPipelineState
     private let skinnedShadowPipeline: MTLRenderPipelineState
     private let sprayPipeline: MTLRenderPipelineState
@@ -572,6 +575,19 @@ final class Renderer {
             blending: true, maskPixelFormat: Renderer.sceneMaskPixelFormat,
             indirectPixelFormat: Renderer.scenePixelFormat
         )
+        // M34 blended glass pass and soft alpha smoke billboards.
+        let glassPipeline = try Renderer.makeRenderPipeline(
+            device: device, library: library, label: "M34 Glass Pass",
+            vertexFunction: "cityVertex", fragmentFunction: "m34GlassFragment",
+            colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
+            alphaBlend: true
+        )
+        let smokePipeline = try Renderer.makeRenderPipeline(
+            device: device, library: library, label: "M34 Soft Smoke",
+            vertexFunction: "m34SmokeVertex", fragmentFunction: "m34SmokeFragment",
+            colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
+            alphaBlend: true
+        )
         let skinnedMeshPipeline = try Renderer.makeRenderPipeline(
             device: device, library: library, label: "Skinned Character PBR",
             vertexFunction: "skinnedVertex", fragmentFunction: "meshFragment",
@@ -613,6 +629,8 @@ final class Renderer {
         self.skyPipeline = skyPipeline
         self.cityPipeline = meshPipeline
         self.poolPipeline = poolPipeline
+        self.glassPipeline = glassPipeline
+        self.smokePipeline = smokePipeline
         self.skinnedPipeline = skinnedMeshPipeline
         self.skinnedShadowPipeline = skinnedShadow
         self.sprayPipeline = sprayPipeline
@@ -978,6 +996,7 @@ final class Renderer {
         colorPixelFormat: MTLPixelFormat,
         depthPixelFormat: MTLPixelFormat?,
         blending: Bool = false,
+        alphaBlend: Bool = false,
         maskPixelFormat: MTLPixelFormat? = nil,
         indirectPixelFormat: MTLPixelFormat? = nil
     ) throws -> MTLRenderPipelineState {
@@ -997,6 +1016,17 @@ final class Renderer {
         }
         if let indirectPixelFormat = indirectPixelFormat {
             descriptor.colorAttachments[2].pixelFormat = indirectPixelFormat
+        }
+        if alphaBlend {
+            // M34 straight alpha blending for glass and smoke; mask and
+            // indirect attachments stay untouched (nil on these pipelines).
+            descriptor.colorAttachments[0].isBlendingEnabled = true
+            descriptor.colorAttachments[0].rgbBlendOperation = .add
+            descriptor.colorAttachments[0].alphaBlendOperation = .add
+            descriptor.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
+            descriptor.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+            descriptor.colorAttachments[0].sourceAlphaBlendFactor = .zero
+            descriptor.colorAttachments[0].destinationAlphaBlendFactor = .one
         }
         if blending {
             // Additive RGB for rain streaks; keep the destination alpha so the
@@ -2568,6 +2598,20 @@ final class Renderer {
             appendM13EffectDraws(into: &grouped, focus: focus)
             appendSprayMatrices(weather: weather)
         }
+        // M34: convert pooled smoke placements into soft billboard puffs for
+        // this frame, replacing the old opaque smoke mesh draw.
+        m34SmokePuffs.removeAll(keepingCapacity: true)
+        if let smokeMatrices = grouped[CityProto.m11Smoke], !smokeMatrices.isEmpty {
+            for (i, matrix) in smokeMatrices.prefix(8).enumerated() {
+                let origin = SIMD3<Float>(matrix.columns.3.x, matrix.columns.3.y, matrix.columns.3.z)
+                let kind: M33SmokeKind = (i % 2 == 0) ? .engine : .crash
+                m34SmokePuffs.append(contentsOf: M34SmokeRules.puffs(kind: kind, origin: origin, time: lastElapsed, seed: i))
+            }
+        }
+        if m34SmokePuffs.count > 120 {
+            m34SmokePuffs = Array(m34SmokePuffs.prefix(120))
+        }
+        grouped[CityProto.m11Smoke] = []
         draws.removeAll(keepingCapacity: true)
         // M22: deterministic prototype order without sorting dictionary keys.
         instanceGroupKeys.removeAll(keepingCapacity: true)
@@ -2610,10 +2654,14 @@ final class Renderer {
         let blinkOn = sinf(lastElapsed * 9.0) > 0.0
         var damagePiecesThisFrame = 0
         var exhaustDrawn = 0
+        // M34: damaged cars use deformed body/roof prototypes and skip the old
+        // pasted m11Dent patches so dents show shading from geometry.
+        var suppressDentOverlays = false
         let maxParkedCars = M22CullRules.maxVisibleParkedCars(for: quality)
         var parkedDrawn = 0
 
         func addDamage(_ proto: Int, _ matrix: simd_float4x4) {
+            if proto == CityProto.m11Dent && suppressDentOverlays { return }
             guard damagePiecesThisFrame < M11DamageBudget.maxPiecesPerFrame else { return }
             grouped[proto, default: []].append(matrix)
             damagePiecesThisFrame += 1
@@ -2633,9 +2681,15 @@ final class Renderer {
             let carDz = state.position.z - focus.y
             let carDistanceSq = carDx * carDx + carDz * carDz
             let carLod = M22LodRules.level(distanceSq: carDistanceSq, current: .full, quality: quality)
-            let bodyProto = M22LodRules.variant(
-                basePrototype: CityProto.car(kindIndex: car.kind.rawValue), level: carLod
-            )
+            let dentVariant = M34DamagedVariant.variant(for: damage)
+            suppressDentOverlays = dentVariant != .none && !car.parked
+            let baseBodyProto: Int
+            if !car.parked, let damagedProto = CityPlan.damagedCar(kindIndex: car.kind.rawValue, variant: dentVariant) {
+                baseBodyProto = damagedProto
+            } else {
+                baseBodyProto = CityProto.car(kindIndex: car.kind.rawValue)
+            }
+            let bodyProto = M22LodRules.variant(basePrototype: baseBodyProto, level: carLod)
             let isDriven = drivenCarIndex != nil && drivenCarIndex == index
             var body = VehiclePhysics.bodyTransform(state: state, definition: def)
             if isDriven {
@@ -5561,6 +5615,35 @@ final class Renderer {
         var m28LampUniforms = M28LampRules.nearest(from: m28LampMatrices, to: camera.eye, nightFactor: nightFactor)
         var m28LampOverlay = m28LampUniforms
         m28LampOverlay.params.w = 1.0
+        // M34 dynamic light table: nearby car headlights plus red/blue police
+        // light bars. Clustered only on medium/high; Low ignores the table.
+        var m34CarLights: [M34Light] = []
+        var m34PoliceLights: [M34Light] = []
+        if settings.quality != .low {
+            var addedCars = 0
+            for car in carWorld.cars where !car.parked && addedCars < 4 {
+                let dx = car.state.position.x - camera.eye.x
+                let dz = car.state.position.z - camera.eye.z
+                guard dx * dx + dz * dz < 3600.0 else { continue }
+                let fwd = VehiclePhysics.forward(yaw: car.state.yaw)
+                let base = SIMD3<Float>(car.state.position.x, car.state.position.y + 0.72, car.state.position.z)
+                let f3 = SIMD3<Float>(fwd.x, 0.0, fwd.y)
+                m34CarLights.append(M34Light(
+                    position: base + f3 * 2.0, radius: 13.0,
+                    color: M34LightRig.headlight, intensity: 0.55 + 0.85 * nightFactor
+                ))
+                if car.kind == .police {
+                    let bar = SIMD3<Float>(base.x, car.state.position.y + 2.12, base.z)
+                    m34PoliceLights.append(M34Light(position: bar + SIMD3<Float>(-0.42, 0, 0), radius: 11.0, color: M34LightRig.policeRed, intensity: 1.20 + 0.65 * nightFactor))
+                    m34PoliceLights.append(M34Light(position: bar + SIMD3<Float>(0.42, 0, 0), radius: 11.0, color: M34LightRig.policeBlue, intensity: 1.20 + 0.65 * nightFactor))
+                }
+                addedCars += 1
+            }
+        }
+        var m34Lights = M34LightRig.build(
+            lamps: m28LampUniforms, eye: camera.eye, nightFactor: nightFactor,
+            carLights: m34CarLights, policeLights: m34PoliceLights, quality: settings.quality
+        )
         let sprayDraw = prepareSprayDraw()
         let cascadeCount = min(shadowTextures.count, settings.quality.shadowCascadeCount)
         let rainStreaks = (interiorWorld.active == nil && settings.quality.supportsRain && frameWeather.rainIntensity > 0.02)
@@ -5727,7 +5810,10 @@ final class Renderer {
         frameUniforms.skyParams = SIMD4<Float>(sky.sunRadius, sky.starIntensity, sky.sunIntensity * m15Tint.sunIntensityScale, m17Sky.glowBoost * m21Light.glowBoost)
         frameUniforms.cascadeSplits = cascadeSetup.splits
         frameUniforms.cascadeTexelSizes = cascadeSetup.texelSizes
-        frameUniforms.shadowParams = SIMD4<Float>(0.00035, 1.6, 1.0, 0.0)
+        // shadowParams.w = 1 on medium/high enables AgX, wider soft PCF,
+        // clustered lights and glass/paint reflection composite. Low stays 0
+        // (ACES and the legacy 8-lamp path) to keep its workload unchanged.
+        frameUniforms.shadowParams = SIMD4<Float>(0.00035, 1.6, 1.0, settings.quality == .low ? 0.0 : 1.0)
         let bloomScale = M16PerformanceGuard.bloomIntensityScale(
             quality: settings.quality, enabled: settings.bloomEnabled
         )
@@ -5943,6 +6029,7 @@ final class Renderer {
         sceneEncoder.setFragmentBytes(&frameUniforms, length: uniformStride, index: 0)
         sceneEncoder.setFragmentBytes(&m23Uniforms, length: MemoryLayout<M23Uniforms>.stride, index: 1)
         sceneEncoder.setFragmentBytes(&m28LampUniforms, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
+        sceneEncoder.setFragmentBytes(&m34Lights, length: MemoryLayout<M34LightTable>.stride, index: 3)
         let fallbackShadow = shadowTextures[cascadeCount - 1]
         for index in 0..<Renderer.maxCascades {
             let texture = index < cascadeCount ? shadowTextures[index] : fallbackShadow
@@ -6040,6 +6127,7 @@ final class Renderer {
             sceneEncoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 2)
             sceneEncoder.setFragmentBytes(&frameUniforms, length: uniformStride, index: 0)
             sceneEncoder.setFragmentBytes(&m28LampOverlay, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
+            sceneEncoder.setFragmentBytes(&m34Lights, length: MemoryLayout<M34LightTable>.stride, index: 3)
             for draw in instanceDrawsBuffer where isM28OverlayProto(draw.prototype) {
                 guard draw.prototype >= 0, draw.prototype < prototypeMeshes.count,
                       let mesh = prototypeMeshes[draw.prototype] else { continue }
@@ -6055,6 +6143,34 @@ final class Renderer {
                 )
             }
             sceneEncoder.setFragmentBytes(&m28LampUniforms, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
+            sceneEncoder.setFragmentBytes(&m34Lights, length: MemoryLayout<M34LightTable>.stride, index: 3)
+            sceneEncoder.setDepthStencilState(meshDepthState)
+            sceneEncoder.setRenderPipelineState(cityPipeline)
+        }
+        // M34 blended glass pass (medium/high only; Low draws flag-32 glass in
+        // the opaque pass to keep its workload close to the legacy frame).
+        if settings.quality != .low {
+            sceneEncoder.setDepthStencilState(rainDepthState)
+            sceneEncoder.setRenderPipelineState(glassPipeline)
+            sceneEncoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 2)
+            sceneEncoder.setFragmentBytes(&frameUniforms, length: uniformStride, index: 0)
+            sceneEncoder.setFragmentBytes(&m34Lights, length: MemoryLayout<M34LightTable>.stride, index: 1)
+            sceneEncoder.setFragmentTexture(m23Environment.cubemap, index: 0)
+            for draw in instanceDrawsBuffer {
+                if CityProto.isLightPool(draw.prototype) || draw.prototype == CityProto.m11Smoke { continue }
+                guard draw.prototype >= 0, draw.prototype < prototypeMeshes.count,
+                      let mesh = prototypeMeshes[draw.prototype] else { continue }
+                sceneEncoder.setVertexBuffer(mesh.vertexBuffer, offset: 0, index: 0)
+                sceneEncoder.setVertexBuffer(draw.buffer, offset: 0, index: 1)
+                sceneEncoder.drawIndexedPrimitives(
+                    type: .triangle,
+                    indexCount: mesh.indexCount,
+                    indexType: .uint32,
+                    indexBuffer: mesh.indexBuffer,
+                    indexBufferOffset: 0,
+                    instanceCount: draw.count
+                )
+            }
             sceneEncoder.setDepthStencilState(meshDepthState)
             sceneEncoder.setRenderPipelineState(cityPipeline)
         }
@@ -6091,6 +6207,40 @@ final class Renderer {
             )
         }
         sceneEncoder.endEncoding()
+
+        // M34 soft smoke pass: alpha-blended billboards with depth fade. Runs
+        // after opaque/glass/rain and before reflections and bloom so smoke
+        // never feeds the bloom pass.
+        if !m34SmokePuffs.isEmpty {
+            let smokePass = MTLRenderPassDescriptor()
+            smokePass.colorAttachments[0].texture = sceneTexture
+            smokePass.colorAttachments[0].loadAction = .load
+            smokePass.colorAttachments[0].storeAction = .store
+            smokePass.depthAttachment.texture = depthTexture
+            smokePass.depthAttachment.loadAction = .load
+            smokePass.depthAttachment.storeAction = .dontCare
+            if let smokeEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: smokePass) {
+                smokeEncoder.label = "M34 Soft Smoke"
+                smokeEncoder.setViewport(MTLViewport(
+                    originX: 0.0, originY: 0.0,
+                    width: Double(renderWidth), height: Double(renderHeight),
+                    znear: 0.0, zfar: 1.0
+                ))
+                smokeEncoder.setScissorRect(MTLScissorRect(x: 0, y: 0, width: renderWidth, height: renderHeight))
+                smokeEncoder.setDepthStencilState(rainDepthState)
+                smokeEncoder.setRenderPipelineState(smokePipeline)
+                smokeEncoder.setVertexBytes(&frameUniforms, length: uniformStride, index: 0)
+                m34SmokePuffs.withUnsafeBytes { raw in
+                    if let base = raw.baseAddress, raw.count > 0 {
+                        smokeEncoder.setVertexBytes(base, length: raw.count, index: 1)
+                    }
+                }
+                smokeEncoder.setFragmentBytes(&frameUniforms, length: uniformStride, index: 0)
+                smokeEncoder.setFragmentTexture(depthTexture, index: 0)
+                smokeEncoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: m34SmokePuffs.count)
+                smokeEncoder.endEncoding()
+            }
+        }
         cpuTimes[.scene] = (CACurrentMediaTime() - sceneCPUStart) * 1000.0
 
         // 3. Reflections: trace (RT, SSR, or cubemap) then denoise. M19 runs

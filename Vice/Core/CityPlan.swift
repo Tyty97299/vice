@@ -237,7 +237,25 @@ enum CityProto {
     // M30 Harbor SUV gets its own prototype appended after the M26 skyline so
     // every old prototype index stays stable and the van mesh is never reused.
     static let m30SuvCar = m26Skyline + 1
-    static let prototypeCount = m30SuvCar + 1
+    // M34 damaged car body variants (body / roof / roofBody), 11 car kinds
+    // each, appended after the SUV so every old prototype index stays stable.
+    static let m34DamagedBase = m30SuvCar + 1
+    static let m34DamagedPerKind = 3
+    static let m34DamagedCount = 11 * m34DamagedPerKind
+    static let prototypeCount = m34DamagedBase + m34DamagedCount
+
+    /// Prototype index for a damaged car kind and damage variant.
+    static func damagedCar(kindIndex: Int, variant: M34DamagedVariant) -> Int? {
+        let slot: Int
+        switch variant {
+        case .body: slot = 0
+        case .roof: slot = 1
+        case .roofBody: slot = 2
+        case .none: return nil
+        }
+        let kind = min(max(kindIndex, 0), 10)
+        return m34DamagedBase + kind * m34DamagedPerKind + slot
+    }
     /// Helicopter rotor hub offset in helicopter body local space.
     static let heliRotorLocalY: Float = 1.32
     static let heliRotorLocalZ: Float = 0.15

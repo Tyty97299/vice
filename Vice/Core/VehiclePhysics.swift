@@ -590,9 +590,7 @@ enum VehiclePhysics {
 
     /// Steering lock shrinks as speed rises so the car is calm at high speed.
     static func steeringAngleLimit(definition: CarDefinition, speed: Float) -> Float {
-        let safeSpeed = abs(speed.isFinite ? speed : 0.0)
-        let ratio = min(max(safeSpeed / max(definition.maxSpeed, 1.0), 0.0), 1.0)
-        return definition.maxSteerAngle * (1.0 - 0.58 * ratio)
+        M34HandlingRules.steeringLock(definition: definition, speed: speed)
     }
 
     static func lateralGrip(definition: CarDefinition, raining: Bool) -> Float {
@@ -957,16 +955,15 @@ enum VehiclePhysics {
 
         let substeps = max(1, min(6, Int(ceilf(totalTime / 0.0125))))
         let h = totalTime / Float(substeps)
-        // Drift-prone cars hold less lateral grip at speed; the handbrake cuts
-        // rear grip further so a slide holds until the player releases it.
-        let baseGrip = lateralGrip(definition: definition, raining: raining) * (1.0 - 0.16 * driftTendency)
-        let gripValue = max(baseGrip, 0.5)
+        // M34 forgiving handling: more grip, speed downforce, gentle throttle
+        // and a stability assist that keeps the car from spinning.
+        let gripValue = max(lateralGrip(definition: definition, raining: raining), 0.5)
         let maxYawRate: Float = 2.4
         let maxSpeedNow = max(definition.maxSpeed * effects.topSpeedScale, 0.0)
         let maxReverseNow = max(definition.reverseSpeed * max(effects.topSpeedScale, 0.35), 0.1)
-        let brakePower = definition.brakeDecel * effects.brakeScale
         let accelPower = definition.engineAccel * effects.accelScale
         let handbrakeOn = input.handbrake
+        var smoothedThrottle = state.throttle.isFinite ? min(max(state.throttle, -1.0), 1.0) : 0.0
         let motorcycle = definition.isMotorcycle
         var anyCollision = false
         var kerbTouched = false
@@ -979,6 +976,13 @@ enum VehiclePhysics {
             let speedAbs = abs(vLongBefore)
             let powerFactor = VehicleDamageRules.powerFactor(time: next.engineTime, effects: effects)
             let engineLoaded = !effects.engineDead && powerFactor > 0.01
+            smoothedThrottle = M34HandlingRules.throttleResponse(
+                current: smoothedThrottle, target: throttleInput, dt: h
+            )
+            let assistGrip = handbrakeOn ? gripValue : gripValue * M34HandlingRules.downforceGrip(definition: definition, speed: vLongBefore) * (1.0 - 0.10 * driftTendency)
+            let brakePower = M34HandlingRules.brakePower(
+                definition: definition, effects: effects, speed: vLongBefore, steering: steerInput
+            )
 
             var braking = input.brake || handbrakeOn
             var accel: Float = 0.0
@@ -994,7 +998,7 @@ enum VehiclePhysics {
             } else if input.brake {
                 if speedAbs > 0.05 {
                     let dir: Float = vLongBefore > 0.0 ? -1.0 : 1.0
-                    accel = dir * brakePower * 1.15
+                    accel = dir * brakePower * 1.08
                 }
             } else if handbrakeOn {
                 if speedAbs > 0.05 {
@@ -1002,22 +1006,22 @@ enum VehiclePhysics {
                     accel = dir * brakePower * 0.26
                     braking = true
                 }
-            } else if throttleInput > 0.02 {
+            } else if smoothedThrottle > 0.02 {
                 if vLongBefore < -0.35 {
-                    accel = brakePower * throttleInput
+                    accel = brakePower * smoothedThrottle
                     braking = true
                 } else if engineLoaded {
                     let ratio = min(max(vLongBefore / max(maxSpeedNow, 0.5), 0.0), 1.0)
                     let pull = max(1.0 - ratio * ratio * 0.86, 0.12)
-                    accel = accelPower * throttleInput * pull * powerFactor
+                    accel = accelPower * smoothedThrottle * pull * powerFactor
                 }
-            } else if throttleInput < -0.02 {
+            } else if smoothedThrottle < -0.02 {
                 if vLongBefore > 0.35 {
-                    accel = brakePower * throttleInput
+                    accel = brakePower * smoothedThrottle
                     braking = true
                 } else if engineLoaded {
                     let revRatio = min(max(-vLongBefore / max(maxReverseNow, 0.1), 0.0), 1.0)
-                    accel = accelPower * 0.58 * throttleInput * max(1.0 - revRatio * revRatio * 0.85, 0.10) * powerFactor
+                    accel = accelPower * 0.58 * smoothedThrottle * max(1.0 - revRatio * revRatio * 0.85, 0.10) * powerFactor
                 }
             }
 
@@ -1038,10 +1042,30 @@ enum VehiclePhysics {
                 steerLimit *= MotorcycleRules.turnRateMultiplier(speedMps: vLongBefore)
             }
             let targetSteer = steerInput * steerLimit
-            let returning = abs(targetSteer) < abs(next.steering) || targetSteer * next.steering < 0.0
-            let steerRate = returning ? definition.steeringReturnRate : definition.steerRate
+            let releasingSteer = abs(steerInput) < 0.04
+            let returning = releasingSteer || abs(targetSteer) < abs(next.steering) || targetSteer * next.steering < 0.0
+            let steerRate = returning
+                ? definition.steeringReturnRate * (releasingSteer ? M34HandlingRules.steerAutoCenterRate : 1.0)
+                : definition.steerRate * 0.92
             let steerDelta = min(max(targetSteer - next.steering, -steerRate * h), steerRate * h)
             next.steering += steerDelta
+
+            // Stability assist uses the current slip angle to counter-steer
+            // before the tail steps out; handbrake slides stay available.
+            let preForward = forward(yaw: next.yaw)
+            let preRight = right(yaw: next.yaw)
+            let preLong = simd_dot(next.velocity, preForward)
+            let preLat = simd_dot(next.velocity, preRight)
+            let preSlip = atan2f(preLat, max(abs(preLong), 0.8))
+            let stability = M34HandlingRules.stabilityAssist(
+                slipAngle: preSlip, yawRate: 0.0, speed: preLong, handbrake: handbrakeOn
+            )
+            if stability > 0.001 {
+                // Counter-steer against the slip: if velocity points to the
+                // right of the heading (negative slip), yaw is nudged back
+                // toward the velocity so the tail does not step out.
+                next.yaw = wrapAngle(next.yaw - preSlip * stability * h * 2.2)
+            }
 
             // Bicycle model yaw rate. Positive steering input turns right, which
             // is a negative yaw change in this coordinate system.
@@ -1071,8 +1095,12 @@ enum VehiclePhysics {
             let newRight = right(yaw: next.yaw)
             var longSpeed = simd_dot(next.velocity, newForward) + accel * h
             var lateralSpeed = simd_dot(next.velocity, newRight)
-            let gripNow = handbrakeOn ? max(0.75, gripValue * 0.24) : gripValue
+            let gripNow = handbrakeOn ? max(0.75, gripValue * 0.24) : assistGrip * (1.0 + stability * 0.9)
             lateralSpeed *= expf(-gripNow * h)
+            if stability > 0.001 {
+                let maxLat = max(abs(longSpeed) * tanf(M34HandlingRules.maxSlipAssisted), 0.6)
+                lateralSpeed = min(max(lateralSpeed, -maxLat), maxLat)
+            }
             if handbrakeOn && speedAbs > 3.0 {
                 // Keep some of the old sideways momentum so the car slides.
                 let oldLateral = simd_dot(next.velocity, newRight)
@@ -1149,13 +1177,9 @@ enum VehiclePhysics {
                 let deltaLen = simd_length(delta)
                 if deltaLen > 1.0e-4 && deltaLen.isFinite {
                     let normal = delta / deltaLen
-                    let vn = simd_dot(next.velocity, normal)
-                    if vn < 0.0 {
-                        next.velocity -= normal * (vn * 1.08)
-                    }
-                    next.velocity *= 0.70
+                    next.velocity = M34HandlingRules.collisionVelocity(velocity: next.velocity, normal: normal)
                 } else {
-                    next.velocity *= 0.15
+                    next.velocity *= 0.35
                 }
                 if !next.velocity.x.isFinite || !next.velocity.y.isFinite {
                     next.velocity = SIMD2<Float>(0.0, 0.0)

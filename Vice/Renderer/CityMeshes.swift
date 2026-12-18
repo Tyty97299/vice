@@ -145,10 +145,12 @@ extension ProceduralMesh {
         result.append(makeCityPrototype { $0.addM5CarBody(kind: .buggy) })
         result.append(makeCityPrototype { $0.addM11Motorcycle() })
         result.append(makeCityPrototype { $0.addM11Dent() })
-        result.append(makeCityPrototype { $0.addM11GlassCrack() })
-        result.append(makeCityPrototype { $0.addM11GlassShattered() })
-        result.append(makeCityPrototype { $0.addM11HangingBumper() })
-        result.append(makeCityPrototype { $0.addM11BrokenLamp() })
+        // M34: cracks, shattered panes, attached crumpled bumper and broken
+        // headlight use the rebuilt geometry (M33 markers stay in source).
+        result.append(makeCityPrototype { $0.addM34GlassCrack() })
+        result.append(makeCityPrototype { $0.addM34GlassShattered() })
+        result.append(makeCityPrototype { $0.addM34HangingBumper() })
+        result.append(makeCityPrototype { $0.addM34BrokenLamp() })
         result.append(makeCityPrototype { $0.addM11Smoke() })
         result.append(makeCityPrototype { $0.addM11Fire() })
         result.append(makeCityPrototype { $0.addM11SkidMark() })
@@ -230,6 +232,15 @@ extension ProceduralMesh {
         result.append(makeCityPrototype { $0.addM26DistantSkyline() })
         // M30 Harbor SUV prototype, appended last so old indices stay stable.
         result.append(makeCityPrototype { $0.addM5CarBody(kind: .suv) })
+        // M34 damaged car prototypes: 11 car kinds x body / roof / roofBody.
+        // Indices start at CityProto.m34DamagedBase.
+        for raw in 0..<11 {
+            let kind = CarKind(rawValue: raw) ?? .coupe
+            let baseKind: CarKind = kind == .motorcycle ? .coupe : kind
+            for variant in [M34DamagedVariant.body, .roof, .roofBody] {
+                result.append(makeCityPrototype { $0.addM5CarBody(kind: baseKind, damaged: variant) })
+            }
+        }
         return result
     }
 

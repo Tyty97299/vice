@@ -1,29 +1,23 @@
-# Vice 1.23.0 (build 35) — M33 HUD, smoke, crowd and car polish
+# Vice 1.24.0 (build 36) — M34 Vice Engine Graphics Phase 1, Handling and Pursuit
 
-Vice 1.23.0 is an unsigned iPhone build of the M33 polish pass. It keeps the UI style and gameplay rules from v1.22.0, fixes the remaining HUD overlaps, rebuilds smoke, spaces the crowds and refines the sedan, coupe, damage and character meshes.
+Vice 1.24.0 is an unsigned iPhone build of the M34 pass. It starts the Vice Engine graphics overhaul (Swift + Metal 3 + MSL, no external libraries), makes car handling more forgiving, makes police pursue and ram properly, rebuilds smoke, dents, bumper, headlight, glass and character limbs, and keeps every v1.23.0 shot and gameplay flow.
 
-## What changed in M33
+## What changed in M34
 
-- **HUD**: one top row and one bottom cluster solved by `M33HUDLayout`, with zero overlaps across 6.7" landscape, 6.1", SE portrait/landscape, normal and left-handed layouts, driving and on-foot, wanted 0 to 6. The HORN, HANDBRAKE and GET OUT cluster moves into the bottom-right cluster, the wanted panel fits the full `WANTED 6/6 · UNITS 7` line, the FISTS pill sits below the wanted panel, and the health pill no longer covers the MOVE joystick.
-- **Settings switches**: the pause menu switches now show clear `ON`/`OFF` text and a moving knob instead of relying on colour alone.
-- **Smoke**: tire, crash/impact, engine damage and rooftop chimney smoke use light, multi-puff, short-lived specs; the app emits crash and chimney smoke from the same rules and keeps the pool capped.
-- **NPCs**: singles and spaced pairs only, loose three-person bus queues; city and beach specs total 48 pedestrians without blobs, and the snapshot crowd uses spaced pairs.
-- **Cars and character**: shorter Harbor Sedan body and cabin with hood/trunk taper and tumblehome; lower, more raked red coupe cabin; lighter reflective side glass; larger broken lamp housings; one broad overlapping SUV roof dent; painted bumper skin with torn rims; thicker arms and legs on the player rig.
-- **Gameplay**: UI style and gameplay rules stay unchanged apart from the crowd behaviour fixes.
-
-## Screenshots
-
-`Vice_v1.23.0_screenshots.zip` holds 254 offscreen PNGs, a manifest and a contact sheet:
-
-- all 230 M32 shots kept with the same ids and cameras: the 212 3D shots and 15 UI shots inherited through M31/M32 plus the 3 M32 close-ups;
-- 15 new M33 3D shots: smoke tire day/night, crash, engine, chimney, NPC wide/pair/night rain, sedan profile, coupe cabin, player on foot, damaged bumper, side glass, SUV roof dent and damaged headlight;
-- 9 new M33 UI shots: four HUD matrix sheets, four worst-case HUD shots and the settings switches view.
+- **Vice Engine Phase 1**: triple-buffered frame ring (`M34FrameRing`), bindless-style material/frame/light tables with argument-buffer fallback (`M34ResourceTable`), engine math (ACES + AgX), 16x9x6 light cluster grid, baseline PBR hybrid pipeline and quality profiles with complete fallbacks. Low stays close to the legacy workload (8 lights, cubemap, ACES, no flake).
+- **Visible graphics**: clustered dynamic lights from street lamps, neon accents, car headlights and red/blue police bars; soft PCF shadows; AgX tone mapping on Medium/High; clearcoat flake and city/neon paint reflections; SSR composite on paint and glass; stronger wet-road and puddle reflections; real tinted flag-32 glass pass; dark cabin interior behind glass.
+- **Smoke**: soft alpha camera-facing billboards with grey-white gradient, growth/fade, depth fade, low emission and bounded opacity so night smoke no longer blooms to white or red.
+- **Dents and damage**: damaged cars use real deformed body/roof prototypes with concave shading (no pasted dent patches); one attached crumpled bumper cover with torn edge and dark cavity; dark broken headlight housing with reflector bowls, broken lens frame and angular shards; cracks confined to glass; shattered pane overlays fit the window.
+- **Character**: thicker arms, legs, elbows, knees, hands and fingers.
+- **Driving**: speed-sensitive steering lock, auto-centering, gentler throttle ramp, stronger ABS-like brakes, more grip and downforce, stability assist and softer collision response; proven by a headless handling self-test.
+- **Police**: explicit ahead/behind spawns, closing distance at wanted 2/4/6, ram/PIT at close range, boxing at 4+ stars, roadblocks at high wanted, lights/siren and officers deploying on foot when the player stops.
+- **Screenshots**: 278 offscreen PNGs, manifest and contact sheet: all 254 v1.23.0 shots with the same ids and cameras plus 24 new M34 3D shots (`m34_254_*` to `m34_277_*`).
 
 ## Build
 
-- Version 1.23.0, build 35, tag `v1.23.0`.
-- Assets: `Vice_v1.23.0.ipa` and `Vice_v1.23.0_screenshots.zip`.
+- Version 1.24.0, build 36, tag `v1.24.0`.
+- Assets: `Vice_v1.24.0.ipa` and `Vice_v1.24.0_screenshots.zip`.
 - Unsigned IPA for sideloading.
-- 87 Swift files (13 App, 54 Core, 20 Renderer), reusing the 39 @3x PNGs in `Vice/M29Assets`.
-- Self-test covers M1 to M33 (version, HUD layout matrix, smoke specs, crowd spacing, 254-shot catalog, car/character markers, docs, workflow, changelog).
-- `CHANGELOG.md` records every v1.23.0 CI run and fix plus the full build log.
+- 90 Swift files (13 App, 56 Core, 21 Renderer), reusing the 39 @3x PNGs in `Vice/M29Assets`.
+- Self-test covers M1 to M34 (version, quality tiers, frame ring, tables, AgX, lights, soft smoke, dent geometry, cracks, handling, pursuit, 278-shot catalog, docs, workflow, changelog).
+- `CHANGELOG.md` records every v1.24.0 CI run and fix plus the full build log.

@@ -8,15 +8,16 @@ import simd
 // archive to 254 pictures.
 
 enum M33Version {
-    static let marketing = "1.23.0"
-    static let build = 35
-    static let label = "VICE 1.23.0 · M33"
-    static let settingsLabel = "VICE 1.23.0 · BUILD 35"
-    static let tag = "v1.23.0"
-    static let ipaName = "Vice_v1.23.0.ipa"
-    static let screenshotsName = "Vice_v1.23.0_screenshots.zip"
-    static let displayName = "Vice 1.23.0 (35)"
-    static let assetFolder = "M29Assets"
+    // M34: version forwarders point at the current release.
+    static let marketing = M34Version.marketing
+    static let build = M34Version.build
+    static let label = M34Version.label
+    static let settingsLabel = M34Version.settingsLabel
+    static let tag = M34Version.tag
+    static let ipaName = M34Version.ipaName
+    static let screenshotsName = M34Version.screenshotsName
+    static let displayName = M34Version.displayName
+    static let assetFolder = M34Version.assetFolder
 }
 
 enum M33ReleaseRules {

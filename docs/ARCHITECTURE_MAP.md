@@ -1,4 +1,4 @@
-# Vice Engine Map (v1.23.0 / M33)
+# Vice Engine Map (v1.24.0 / M34)
 
 This map is the reference for the Phase 1 engine work. It lists every source
 file, the render pass order, the shader functions, the uniform layouts, the
@@ -7,7 +7,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 
 ## 1. Source layout
 
-87 Swift files: 13 App, 54 Core, 20 Renderer. One Metal shader file
+90 Swift files: 13 App, 56 Core, 21 Renderer. One Metal shader file
 (`Vice/Renderer/Shaders.metal`, 25 functions). One self-test
 (`Tools/M1SelfTest/main.swift`).
 
@@ -98,6 +98,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Renderer/CityMeshesM15.swift` | M15 atlas signs, billboards, road markings. |
 | `Vice/Renderer/CityMeshesM22.swift` | M22 LOD variants and city life props: palms, lamps, bollards, sea wall, lifeguard tower, dunes, rocks, buoys, shower, foam and car LOD. |
 | `Vice/Renderer/CityMeshesM5.swift` | M5 surface materials and props. |
+| `Vice/Renderer/CityMeshesM34.swift` | M34 attached bumper, broken lamp shards, glass crack overlays. |
 | `Vice/Renderer/CityMeshesM32.swift` | M32 car body shape helpers: smooth body loft, curved greenhouse, character line and door seams, wrap-around tail lamps, shaped front/rear bumpers. |
 | `Vice/Renderer/CityMeshesM6.swift` | M6 traffic and city detail. |
 | `Vice/Renderer/CityMeshesM7.swift` | M7 shops, doors and mission props. |
@@ -763,3 +764,47 @@ flag.
 - **Changelog**: `M33ChangelogRules` and `Tools/check_changelog.py` require
   every version from 1.0.0 to 1.23.0, build 35, a dated CI run log and the
   `### Build log v1.23.0` section.
+
+## 22. M34 Vice Engine graphics Phase 1
+
+- **Version and release**: `M34Version` defines 1.24.0 build 36, tag `v1.24.0`,
+  `Vice_v1.24.0.ipa` and `Vice_v1.24.0_screenshots.zip`; `M13Version` and
+  `M33Version` forward to it. `M34ReleaseRules` holds the release checks
+  (278 shots, 39 assets, 420 MB zip cap).
+- **Engine core**: `Vice/Core/M34Core.swift` adds `M34FrameRing` (3-slot
+  triple buffering), `M34ResourceTable` (28 material slots, 3 frame slots,
+  16-light table, argument-buffer fallback), `M34EngineMath` (ACES, AgX,
+  cluster index), `M34ClusterRules` (16x9 tiles x 6 slices, 16 lights max),
+  `M34QualityProfile` (Low: 8 lights/cubemap/ACES, Medium: 12 lights/AgX/flake/
+  SSR, High: 16 lights/soft shadows/probes) and `M34LightRig`.
+- **Shaders and renderer**: `Shaders.metal` adds `M34LightTable` buffer 3,
+  clustered dynamic lights (warm lamps, neon, headlights, police bars),
+  `m34AgxToneMap`, wider soft PCF on medium/high, procedural city/neon
+  clearcoat glow, SSR composite on paint/glass, boosted wet-road reflections,
+  blended flag-32 glass (`m34GlassFragment`) and soft alpha smoke billboards
+  (`m34SmokeVertex` / `m34SmokeFragment`) with depth fade and low emission.
+  `Renderer.swift` adds `glassPipeline`, `smokePipeline`, `m34SmokePuffs`,
+  damaged body prototype selection and the `M34LightRig.build` light table;
+  Low skips the glass and clustered light paths.
+- **Gameplay**: `Vice/Core/M34Gameplay.swift` adds `M34HandlingRules` (throttle
+  ramp, brake boost/ABS trim, speed-sensitive steering lock, auto-centering,
+  grip/downforce, stability assist, softened collisions, headless
+  `runSelfTest`), `M34PursuitRules` (ahead/behind spawns, closing, ram/PIT,
+  boxing, roadblocks, officer deploy, `closingCheck`), `M34DentRules`
+  (deformed body/roof prototypes), `M34DamagedVariant`, `M34CrackPlacement`
+  and `M34ChangelogRules`.
+- **Meshes**: `CityMeshesM34.swift` holds `addM34HangingBumper` (one attached
+  crumpled cover with torn edge and dark cavity), `addM34BrokenLamp` (dark
+  housing, reflectors, lens frame, angular shards), `addM34GlassCrack` and
+  `addM34GlassShattered`; `CityMeshesM5`/`M32` add `dented` variants, flag-32
+  tinted glass and a dark cabin interior; `M9Skinning` thickens arms, legs,
+  elbows, knees and hands.
+- **Snapshots**: `M34SnapshotCatalog` defines 278 shots: all 254 v1.23.0 shots
+  unchanged at the front plus 24 new M34 3D shots `m34_254_*` to `m34_277_*`
+  (smoke close day/night/crash, dent close-ups, bumper/headlight, glass/paint
+  reflections, night lights, wet road, police chases at wanted 2/4/6 and
+  handling frames). `Tools/M23Snapshots/main.swift` renders soft smoke
+  billboards, the glass pass, damaged prototypes and the M34 light table.
+- **Changelog and docs**: `M34ChangelogRules` and `Tools/check_changelog.py`
+  require every version from 1.0.0 to 1.24.0, build 36, a dated CI run log and
+  `### Build log v1.24.0`.

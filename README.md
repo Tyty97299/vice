@@ -8,9 +8,9 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.23.0 (build 35) — M33 HUD, Smoke, Crowd and Car Polish
+## Status: v1.24.0 (build 36) — M34 Vice Engine Graphics Phase 1, Handling and Pursuit
 
-Vice 1.23.0 is the current release. It builds on v1.22.0 (M32 car body shape
+Vice 1.24.0 is the current release. It builds on v1.23.0 (M33 HUD, smoke, crowd and car polish), v1.22.0 (M32 car body shape
 pass), v1.21.0 (M31 vehicle craft pass), v1.20.0 (M30 UI + graphics pass),
 v1.19.0 (M29 gameplay + HUD pass),
 v1.18.0 (M28 quality pass),
@@ -26,6 +26,46 @@ sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16 animation and
 street life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14
 look pass), v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13
 combat, firearms and consequences), and keeps every earlier feature.
+
+### M34 update
+
+- **Vice Engine graphics Phase 1**: `M34Core.swift` adds `M34Version`
+  (1.24.0, build 36), `M34ReleaseRules`, the `M34FrameRing` three-slot frame
+  ring, `M34ResourceTable` material/frame/light tables with argument-buffer
+  fallback, `M34EngineMath` (ACES + AgX, cluster index), `M34ClusterRules` and
+  `M34QualityProfile` tiers with complete fallbacks. `M13Version` and
+  `M33Version` forward to `M34Version`.
+- **Quality tiers**: Low stays close to the v1.23.0 workload (8 lights,
+  legacy 8-lamp fill, cubemap reflections, ACES, no flake, opaque glass);
+  Medium adds 12 clustered lights, AgX, clearcoat flake and SSR; High adds 16
+  clustered lights, soft PCF shadows, probe-assisted reflections and wet-road
+  boost.
+- **Visible graphics**: `M34LightRig` feeds 16 shared lights (warm street
+  lamps, neon accents, car headlights, red/blue police bars) into clustered
+  lighting; `Shaders.metal` adds `m34AgxToneMap`, blended flag-32 car glass
+  (`m34GlassFragment`), layered clearcoat reflections with city/neon glow and
+  stronger wet-road reflections. `M34SmokeRules` drives soft alpha
+  camera-facing billboards (`m34SmokeVertex` / `m34SmokeFragment`) with grey
+  gradient, depth fade, low emission and no bloom blowout.
+- **Damage and meshes**: damaged cars select real deformed body/roof
+  prototypes from `M34DentRules` (no pasted dent patches); `CityMeshesM34.swift`
+  rebuilds one attached crumpled bumper cover, a dark broken headlight housing
+  with flat glass shards, small glass-only crack overlays and shattered panes;
+  car side glass is tinted/reflective with a dark cabin interior; character
+  arms, legs, elbows, knees, hands and fingers are thicker.
+- **Driving**: `M34HandlingRules` gives speed-sensitive steering lock,
+  auto-centering, smoother throttle ramp, stronger ABS-like brakes, more grip
+  and downforce, stability assist against spins and softer collision response,
+  proven by a headless handling self-test.
+- **Police**: `M34PursuitRules` spawns units explicitly ahead and behind,
+  closes distance at wanted 2/4/6, rams/PITs at close range, boxes at 4+ stars
+  and deploys officers on foot when the player stops; lights and siren stay on.
+- **Snapshots**: `M34SnapshotCatalog` defines 278 shots: all 254 v1.23.0 shots
+  kept with the same ids and cameras plus 24 new M34 3D shots
+  (`m34_254_smoke_tire_day_close` to `m34_277_handling_stability_frame`).
+- **Changelog**: `M34ChangelogRules` and `Tools/check_changelog.py` require
+  every version from 1.0.0 to 1.24.0, build 36, 278 shots and the
+  `### Build log v1.24.0` section.
 
 ### M33 update
 
@@ -54,8 +94,8 @@ combat, firearms and consequences), and keeps every earlier feature.
   with the same ids and cameras, plus 15 M33 3D shots (`m33_230_smoke_tire_day`
   to `m33_244_damaged_headlight_close`) and 9 M33 UI shots
   (`m33_245_hud_matrix_landscape_right` to `m33_253_ui_settings_switches`);
-  manifest and contact sheet in `Vice_v1.23.0_screenshots.zip`;
-  `Vice_v1.23.0.ipa` under tag `v1.23.0`; 87 Swift files (13 App, 54 Core,
+  manifest and contact sheet in `Vice_v1.24.0_screenshots.zip`;
+  `Vice_v1.24.0.ipa` under tag `v1.23.0`; 90 Swift files (13 App, 54 Core,
   20 Renderer), reusing the 39 @3x PNGs in `Vice/M29Assets`.
 
 ### M32 update

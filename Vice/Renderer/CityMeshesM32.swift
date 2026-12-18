@@ -183,6 +183,10 @@ extension MeshBuilder {
         var points = [[SIMD3<Float>]]()
         points.reserveCapacity(mergedZ.count)
         let threeBox = kind == .sedan || kind == .taxi || kind == .police
+        // M34 damaged variants deform the shell points into real dents.
+        let dentSites = M34DentRules.bodySites(
+            kind: kind, L: L, hw: hw, bottom: bottom, lowerH: lowerH, R: R, variant: car.dented
+        )
         for z in mergedZ {
             let endTaper = m32EndScale(z, L: L, zHull: zHull)
             let cy = (abs(z - (-L + 0.024)) < 0.001 || abs(z - (L - 0.036)) < 0.001) ? bodyMidY - 0.007 : bodyMidY
@@ -199,7 +203,8 @@ extension MeshBuilder {
                     hw: hw, bottom: bottom, lowerH: lowerH, y: y, z: z,
                     axleZ: axleZ, wheelRadius: R
                 )
-                ring.append(SIMD3<Float>(u * sideX * endTaper, y, z))
+                let basePoint = SIMD3<Float>(u * sideX * endTaper, y, z)
+                ring.append(M34DentRules.deform(basePoint, sites: dentSites))
             }
             points.append(ring)
         }
@@ -297,8 +302,12 @@ extension MeshBuilder {
             let t = Float(i) / Float(n - 1)
             let z = lo + (hi - lo) * t
             let edge = sinf(Float.pi * t)
-            let rx = wT * (0.88 + 0.12 * edge)
-            let cy = yRoof - 0.006 + 0.007 * edge
+            // M34: real concave roof dip on damaged roof variants; the crown
+            // sags and narrows instead of pasting a dent decal.
+            let dip = M34DentRules.roofDip(z: z, L: car.L, variant: car.dented)
+            let dipT = min(1.0, abs(dip) / max(M34DentRules.roofDepth, 0.001))
+            let rx = wT * (0.88 + 0.12 * edge) * (1.0 - 0.10 * dipT)
+            let cy = yRoof - 0.006 + 0.007 * edge + dip
             let ry: Float = 0.034 + 0.004 * edge
             sections.append(ZLoftSection(z: z, cx: 0, cy: cy, rx: rx, ry: ry, exponent: 0.62))
         }
@@ -391,11 +400,42 @@ extension MeshBuilder {
                 width: 0.022, thickness: 0.028, color: car.paint, params: car.paintParams
             )
         }
+        // M34 dark cabin interior behind the glass (seats, dash, shelf) so the
+        // tinted panes show depth instead of a flat panel.
+        let interiorDark = SIMD3<Float>(0.030, 0.029, 0.032)
+        let interiorParams = SIMD4<Float>(0.02, 0.90, 0.0, 0.0)
+        let cabinZ = (zFront + zRear) * 0.5
+        let cabinW = max(min(wB, wT) - 0.16, 0.45)
+        addRoundedBox(
+            center: SIMD3<Float>(0, yBelt + 0.065, zFront - 0.14), size: SIMD3<Float>(cabinW * 1.75, 0.13, 0.24),
+            roundness: 0.30, color: interiorDark * 1.35, params: interiorParams
+        )
+        for sx in [Float(-0.34), Float(0.34)] {
+            addRoundedBox(
+                center: SIMD3<Float>(cabinW * sx, yBelt + 0.16, cabinZ - 0.34), size: SIMD3<Float>(cabinW * 0.60, 0.42, 0.13),
+                roundness: 0.34, color: interiorDark, params: interiorParams
+            )
+            addRoundedBox(
+                center: SIMD3<Float>(cabinW * sx, yBelt + 0.055, cabinZ - 0.22), size: SIMD3<Float>(cabinW * 0.62, 0.10, 0.42),
+                roundness: 0.30, color: interiorDark * 1.15, params: interiorParams
+            )
+        }
+        addRoundedBox(
+            center: SIMD3<Float>(0, yBelt + 0.15, cabinZ + 0.44), size: SIMD3<Float>(cabinW * 1.70, 0.34, 0.14),
+            roundness: 0.30, color: interiorDark, params: interiorParams
+        )
+        addRoundedBox(
+            center: SIMD3<Float>(0, yBelt + 0.40, cabinZ - 0.28), size: SIMD3<Float>(cabinW * 1.72, 0.035, 0.86),
+            roundness: 0.30, color: SIMD3<Float>(0.045, 0.043, 0.046), params: interiorParams
+        )
         // Side glass: one curved pane per side, tumblehome toward the roof.
         // M33: lighter reflective blue-grey side glass (flag 0 PBR, not the
         // flag-30 opaque black branch) with clear painted A/B/C pillars.
-        let sideGlassColor = SIMD3<Float>(0.130, 0.185, 0.260)
-        let sideGlassParams = SIMD4<Float>(0.74, 0.065, 0.0, 0.0)
+        // M34: flag 32 moves all car glass into the blended glass pass.
+        // M34: real tinted side glass (flag 32 = blended glass pass with
+        // Fresnel/env reflection) replacing the old opaque blue-grey pane.
+        let sideGlassColor = SIMD3<Float>(0.070, 0.105, 0.150)
+        let sideGlassParams = SIMD4<Float>(0.92, 0.030, 0.0, 32.0)
         let sideCols = 9
         for side in [Float(-1.0), Float(1.0)] {
             var grid = [[SIMD3<Float>]]()

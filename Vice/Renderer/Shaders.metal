@@ -59,6 +59,30 @@ struct M28LampUniforms {
     float4 params;
 };
 
+// M34: clustered dynamic light table (16 lights). Lockstep with
+// M34LightTable in M34Core.swift: 16 x float4 positions (xyz, radius),
+// 16 x float4 colors (rgb, intensity), params = (count, night, clusterMode, 0).
+struct M34LightTable {
+    float4 positions[16];
+    float4 colors[16];
+    float4 params;
+};
+
+// M34 soft smoke billboard instance (48 bytes).
+struct M34SmokePuff {
+    float4 centerSize;
+    float4 colorOpacity;
+    float4 params;
+};
+
+struct M34SmokeOut {
+    float4 position [[position]];
+    float2 uv;
+    float4 colorOpacity;
+    float4 params;
+    float3 worldPos;
+};
+
 struct SSAOUniforms {
     float4x4 view;
     float4x4 projection;
@@ -670,7 +694,9 @@ static ShadowSample sampleShadowCascades(constant FrameUniforms &frame,
     float compareDepth = ndc.z - slopeBias;
     // M28: widen the 3x3 PCF footprint at night so shadows stay soft.
     float m28NightSoft = smoothstep(0.12, 0.55, saturate(frame.cycleParams.x));
-    float pcfStep = invResolution * frame.shadowParams.z * (1.0 + 1.35 * m28NightSoft);
+    // M34: wider soft PCF kernel on medium/high (shadowParams.w), night soft.
+    float m34PcfWide = 1.0 + 0.85 * saturate(frame.shadowParams.w);
+    float pcfStep = invResolution * frame.shadowParams.z * (1.0 + 1.35 * m28NightSoft) * m34PcfWide;
 
     constexpr sampler shadowSampler(coord::normalized,
                                     filter::linear,
@@ -773,6 +799,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
                                constant FrameUniforms &frame [[buffer(0)]],
                                constant M23Uniforms &m23 [[buffer(1)]],
                                constant M28LampUniforms &m28Lamps [[buffer(2)]],
+                               constant M34LightTable &m34Lights [[buffer(3)]],
                              depth2d<float, access::sample> shadow0 [[texture(0)]],
                              depth2d<float, access::sample> shadow1 [[texture(1)]],
                              depth2d<float, access::sample> shadow2 [[texture(2)]],
@@ -815,6 +842,14 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     // day and night and bypasses shadow, AO and detail modulation so the puffs
     // stay smooth and soft without shadow-map ripples or banded undersides.
     float m33Smoke = (materialFlag > 30.5 && materialFlag < 31.5) ? 1.0 : 0.0;
+    // M34: flag 32 car glass. High/medium discard it in the opaque pass so the
+    // separate blended glass pass draws reflection and tint; Low renders it in
+    // the opaque pass (keeps Low close to the legacy workload).
+    float m34Glass = (materialFlag > 31.5 && materialFlag < 32.5) ? 1.0 : 0.0;
+    float m34High = saturate(frame.shadowParams.w);
+    if (m34Glass > 0.5 && m34High > 0.5) {
+        discard_fragment();
+    }
     float emissiveStrength = (materialFlag > 8.5 && materialFlag < 9.5) ? 0.0 : max(in.params.z, 0.0);
     float wetness = 0.0;
     float night = saturate(frame.cycleParams.x);
@@ -1379,7 +1414,8 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     // the wet reflection mask. Transparency is faked by the dark tint.
     // M30: flag 8 is city/storefront glass and flag 30 is car glass; both use
     // the clean reflective glass branch and no detail speckle.
-    if ((materialFlag > 7.5 && materialFlag < 8.5) || (materialFlag > 29.5 && materialFlag < 30.5)) {
+    if ((materialFlag > 7.5 && materialFlag < 8.5) || (materialFlag > 29.5 && materialFlag < 30.5)
+        || (materialFlag > 31.5 && materialFlag < 32.5)) {
         float grime = detailDirt;
         if (in.params.z > 0.02) {
             // M24 lit window, headlight or taillight lens: keep the warm
@@ -1604,6 +1640,40 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         // Small warm specular glint on nearby painted or metallic surfaces.
         indirect += F0 * m28LampLight * m28LampStrength * 0.16 * (1.0 - roughness * 0.6);
     }
+    // M34 clustered dynamic lights: street lamps (warm), neon accents,
+    // headlights and red/blue police lights from the 16-light table. Low mode
+    // (clusterMode 0) keeps the legacy 8-lamp path only.
+    if (m28PassMode < 0.5 && m34Lights.params.z > 0.5 && m34Lights.params.x > 0.5) {
+        float3 m34Diff = float3(0.0);
+        float3 m34Spec = float3(0.0);
+        for (int li = 0; li < 16; ++li) {
+            if (float(li) >= m34Lights.params.x) { break; }
+            float4 lp = m34Lights.positions[li];
+            float4 lc = m34Lights.colors[li];
+            float radius = max(lp.w, 0.5);
+            float3 delta = lp.xyz - in.worldPosition;
+            float dist = length(delta);
+            if (dist > radius) { continue; }
+            float att = 1.0 - dist / radius;
+            att = att * att * (3.0 - 2.0 * att);
+            if (att < 0.002) { continue; }
+            float3 Ldir = delta / max(dist, 0.05);
+            float NdotL = saturate(dot(normal, Ldir));
+            float wrap = saturate(dot(normal, Ldir) * 0.55 + 0.45);
+            float3 radiance = lc.rgb * (lc.w * att);
+            m34Diff += radiance * wrap;
+            float3 H = normalize(Ldir + viewDir);
+            float spec = pow(saturate(dot(normal, H)), max(roughness * 48.0, 4.0));
+            m34Spec += radiance * spec * (1.0 - roughness * 0.7) * NdotL;
+        }
+        // Medium keeps the light diffuse; High adds specular glints on wet
+        // paint, glass and metal.
+        direct += baseColor * m34Diff * (0.35 + 0.30 * m34High);
+        indirect += baseColor * m34Diff * 0.42;
+        if (m34High > 0.5) {
+            indirect += F0 * m34Spec * 1.20;
+        }
+    }
 
     if (glassAmount > 0.001) {
         // M30: clean mirror-like glass reflection with a dark tint. The
@@ -1625,6 +1695,16 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         float coatFresnel = 0.035 + 0.22 * pow(1.0 - NdotV, 5.0);
         float3 coatEnv = m23Environment.sample(m23EnvSampler, R, level(0.32 * envMip)).rgb;
         indirect += coatEnv * coatFresnel * clearcoat * 0.62;
+        // M34: procedural city / neon glow in the clearcoat reflection.
+        // It reads the horizon band of the reflection vector so roofs pick up
+        // warm lamp glow, magenta/cyan neon strips at night and bright sky day.
+        float coatHorizon = saturate(1.0 - abs(R.y));
+        float coatCity = pow(coatHorizon, 3.0) * (0.35 + 0.65 * night);
+        float neonBand = smoothstep(0.55, 0.95, sin(R.x * 7.0 + R.z * 5.0 + frame.misc.x * 0.4));
+        float3 neonCol = mix(float3(1.0, 0.22, 0.68), float3(0.18, 0.74, 1.0), saturate(R.z * 0.5 + 0.5));
+        float3 cityGlow = float3(1.0, 0.62, 0.32) * coatCity * 0.22
+                        + neonCol * (coatCity * neonBand * 0.40 * (0.35 + 0.65 * night));
+        indirect += (coatEnv * 0.20 + cityGlow) * (0.10 + 0.55 * pow(1.0 - NdotV, 3.0)) * clearcoat * (1.0 + 0.35 * m34High);
     }
 
     // Neon belts, lamp lanterns, lit windows, and other emissive surfaces.
@@ -1737,7 +1817,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     if (clearcoat > 0.01) {
         maskBits |= 4u;
     }
-    if (materialFlag > 7.5 && materialFlag < 8.5) {
+    if ((materialFlag > 7.5 && materialFlag < 8.5) || (materialFlag > 29.5 && materialFlag < 30.5) || (materialFlag > 31.5 && materialFlag < 32.5)) {
         maskBits |= 8u;
         if (in.worldPosition.y < 4.6) {
             maskBits |= 16u;
@@ -2562,6 +2642,31 @@ static float3 m23ToneMap(float3 x) {
     return min(saturated / (1.0 + 0.90 * over), float3(1.0));
 }
 
+// M34 AgX-inspired filmic tone map (medium/high tiers). Mirrors
+// M34EngineMath.agxToneMap: inset matrix, sigmoid curve with contrast, gentle
+// desaturation of extreme highlights so neon and lamps roll off cleanly.
+static float3 m34AgxToneMap(float3 x) {
+    x = max(x, float3(0.0));
+    const float3x3 inset = float3x3(
+        float3(0.842, 0.078, 0.079),
+        float3(0.079, 0.820, 0.101),
+        float3(0.079, 0.079, 0.842));
+    float3 v = inset * x;
+    float a = 2.51;
+    float b = 0.03;
+    float c = 2.43;
+    float d = 0.59;
+    float e = 0.14;
+    v = (v * (a * v + b)) / (v * (c * v + d) + e);
+    float3 curve = pow(clamp(v, 0.0, 1.0), float3(0.92));
+    float luma = dot(curve, float3(0.2126, 0.7152, 0.0722));
+    float3 outCol = mix(curve, float3(luma), 0.12);
+    // Gentle highlight rolloff keeps night lamps and neon below white clip.
+    float peak = max(outCol.r, max(outCol.g, outCol.b));
+    float roll = 1.0 - 0.10 * smoothstep(0.72, 1.0, peak);
+    return clamp(outCol * roll, 0.0, 1.0);
+}
+
 static float readExposure(constant FrameUniforms &frame,
                           texture2d<float, access::sample> exposureTexture) {
     constexpr sampler exposureSampler(coord::normalized,
@@ -2606,6 +2711,11 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     // paint, chrome and upper windows do not speckle.
     if ((maskBits & 16u) != 0u) {
         reflectMask = max(reflectMask, max(wetMask, 0.55));
+    }
+    // M34: medium/high also composite SSR/probe reflections on clearcoat car
+    // paint and glass (bits 4 and 8); Low keeps the legacy mask set.
+    if (frame.shadowParams.w > 0.5 && (maskBits & 12u) != 0u) {
+        reflectMask = max(reflectMask, clamp(wetMask * 0.85, 0.0, 0.85));
     }
     float ao = aoTexture.sample(linearSampler, uv).r;
     // M33 pass 7: soft smoke bypasses SSAO so the rotated kernel leaves no
@@ -2699,6 +2809,10 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     float roughnessFactor = saturate(1.0 - reflectionRoughness * 0.65);
     // M14: High tier raises the ocean and wet-street reflection weight.
     float m14ReflectBoost = 1.0 + saturate(frame.fogParams.y) * 0.35;
+    if (frame.shadowParams.w > 0.5) {
+        // M34 High: stronger wet-road and puddle mirror reflections.
+        m14ReflectBoost *= 1.18;
+    }
     float reflectionWeight = saturate(puddle * 1.15) * fresnel * roughnessFactor * 1.35 * postReflection * m14ReflectBoost;
 
     // Multiply ambient occlusion into the lit scene, add wet reflections and
@@ -2715,6 +2829,10 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     hdr *= exposure;
 
     float3 mapped = m23ToneMap(hdr);
+    if (frame.shadowParams.w > 0.5) {
+        // M34 medium/high: AgX tone mapping; Low keeps ACES (m23ToneMap).
+        mapped = m34AgxToneMap(hdr);
+    }
 
     // M9 sunset colour grade: a gentle warm lift when the sun is low.
     float sunset = saturate(1.0 - abs(frame.cycleParams.z) * 2.2) * (1.0 - night * 0.45);
@@ -2756,4 +2874,144 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     }
 
     return float4(max(mapped, float3(0.0)), 1.0);
+}
+
+// MARK: - M34 blended glass pass
+
+// Flag-32 car glass: tinted, Fresnel-weighted environment and city/neon
+// reflection with alpha blending. Opaque pixels in the same prototype are
+// discarded; depth test uses the loaded scene depth with depth write off.
+fragment float4 m34GlassFragment(MeshOut in [[stage_in]],
+                                 constant FrameUniforms &frame [[buffer(0)]],
+                                 constant M34LightTable &m34Lights [[buffer(1)]],
+                                 texturecube<float, access::sample> m23Environment [[texture(0)]]) {
+    if (!(in.params.w > 31.5 && in.params.w < 32.5)) {
+        discard_fragment();
+    }
+    float3 normal = normalize(in.worldNormal);
+    float3 toCamera = frame.cameraPosition.xyz - in.worldPosition;
+    float3 viewDir = toCamera / max(length(toCamera), 1.0e-5);
+    float NdotV = saturate(dot(normal, viewDir));
+    float3 R = reflect(-viewDir, normal);
+    constexpr sampler envSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
+    float3 env = m23Environment.sample(envSampler, R, level(0.25)).rgb;
+    float night = saturate(frame.cycleParams.x);
+    float fresnel = 0.08 + 0.92 * pow(1.0 - NdotV, 4.0);
+    // Sky / city / neon procedural reflection so glass shows the street.
+    float horizon = saturate(1.0 - abs(R.y));
+    float skyMix = saturate(R.y * 0.5 + 0.5);
+    float3 skyCol = mix(frame.skyHorizonColor.rgb, frame.skyZenithColor.rgb, saturate(R.y));
+    float neonBand = smoothstep(0.52, 0.95, sin(R.x * 8.0 + R.z * 5.5 + frame.misc.x * 0.25));
+    float3 neonCol = mix(float3(1.0, 0.20, 0.62), float3(0.16, 0.72, 1.0), saturate(R.z * 0.5 + 0.5));
+    float3 cityCol = float3(1.0, 0.64, 0.34) * (horizon * horizon) * (0.35 + 0.45 * night)
+                  + neonCol * (horizon * neonBand * (0.30 + 0.55 * night));
+    float3 refl = env * (0.30 + 0.55 * fresnel) + skyCol * (0.16 * skyMix * (1.0 - 0.5 * night))
+                + cityCol * (0.38 + 0.55 * fresnel);
+    // Dynamic light specular from clustered lights (street lamps, police, cars).
+    float3 spec = float3(0.0);
+    if (m34Lights.params.x > 0.5) {
+        for (int li = 0; li < 16; ++li) {
+            if (float(li) >= m34Lights.params.x) { break; }
+            float4 lp = m34Lights.positions[li];
+            float4 lc = m34Lights.colors[li];
+            float radius = max(lp.w, 0.5);
+            float3 delta = lp.xyz - in.worldPosition;
+            float dist = length(delta);
+            if (dist > radius) { continue; }
+            float att = 1.0 - dist / radius;
+            att = att * att;
+            float3 H = normalize(delta / max(dist, 0.05) + viewDir);
+            float s = pow(saturate(dot(normal, H)), 96.0);
+            spec += lc.rgb * (lc.w * att * s);
+        }
+    }
+    float3 tint = in.color * 0.20;
+    float3 color = tint + refl * (0.55 + 0.45 * fresnel) + spec * 0.55;
+    // Cap reflection energy so glass stays glass, not a white mirror.
+    color = min(color, float3(2.2));
+    float alpha = clamp(0.40 + 0.42 * fresnel + 0.08 * smoothstep(0.35, 0.0, NdotV), 0.32, 0.88);
+    return float4(color, alpha);
+}
+
+// MARK: - M34 soft smoke billboards
+
+static float m34SmokeHash(float2 p) {
+    return fract(sinf(dot(p, float2(127.1, 311.7))) * 43758.5453);
+}
+
+static float m34SmokeNoise(float2 p) {
+    float2 i = floor(p);
+    float2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = m34SmokeHash(i);
+    float b = m34SmokeHash(i + float2(1.0, 0.0));
+    float c = m34SmokeHash(i + float2(0.0, 1.0));
+    float d = m34SmokeHash(i + float2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+vertex M34SmokeOut m34SmokeVertex(uint vertexID [[vertex_id]],
+                                  uint instanceID [[instance_id]],
+                                  constant FrameUniforms &frame [[buffer(0)]],
+                                  constant M34SmokePuff *puffs [[buffer(1)]]) {
+    constexpr float2 corners[6] = {
+        float2(-1.0, -1.0), float2(1.0, -1.0), float2(1.0, 1.0),
+        float2(-1.0, -1.0), float2(1.0, 1.0), float2(-1.0, 1.0)
+    };
+    M34SmokePuff p = puffs[instanceID];
+    float2 corner = corners[vertexID % 6u];
+    float seed = p.params.w;
+    float rot = p.params.x + seed * 0.7;
+    float2 rc = float2(corner.x * cos(rot) - corner.y * sin(rot), corner.x * sin(rot) + corner.y * cos(rot));
+    float size = p.centerSize.w * 1.55;
+    // Slight camera-facing squash so puffs feel volumetric, not flat cards.
+    float3 right = normalize(frame.cameraRight.xyz);
+    float3 up = normalize(frame.cameraUp.xyz);
+    float3 world = p.centerSize.xyz + right * (rc.x * size) + up * (rc.y * size * 0.92);
+    M34SmokeOut out;
+    out.position = frame.viewProjection * float4(world, 1.0);
+    out.uv = corner;
+    out.colorOpacity = p.colorOpacity;
+    out.params = p.params;
+    out.worldPos = world;
+    return out;
+}
+
+fragment float4 m34SmokeFragment(M34SmokeOut in [[stage_in]],
+                                 constant FrameUniforms &frame [[buffer(0)]],
+                                 float fragDepth [[depth(any)]],
+                                 depth2d<float, access::sample> sceneDepth [[texture(0)]]) {
+    constexpr sampler depthSampler(coord::normalized, filter::nearest, address::clamp_to_edge);
+    float2 screenUV = in.position.xy / float2(sceneDepth.get_width(), sceneDepth.get_height());
+    float rawScene = sceneDepth.sample(depthSampler, screenUV);
+    float4 viewFrag = frame.invProjection * float4(in.position.xy / float2(sceneDepth.get_width(), sceneDepth.get_height()) * 2.0 - 1.0, fragDepth, 1.0);
+    float fragZ = abs(viewFrag.w) > 1.0e-6 ? -viewFrag.z / viewFrag.w : 0.0;
+    float4 viewScene = frame.invProjection * float4(0.0, 0.0, rawScene, 1.0);
+    float sceneZ = abs(viewScene.w) > 1.0e-6 ? -viewScene.z / viewScene.w : 1000.0;
+    // Soft particle depth fade: puffs dissolve where they intersect cars,
+    // ground or walls instead of cutting a hard line.
+    float depthFade = smoothstep(0.0, 1.0, saturate((sceneZ - fragZ) / 1.1));
+    float2 q = in.uv;
+    float r = length(q);
+    if (r >= 1.0) {
+        discard_fragment();
+    }
+    // Soft radial falloff + slow wispy noise; no hard edges.
+    float radial = pow(saturate(1.0 - r), 1.65);
+    float seed = in.params.w;
+    float2 noiseUV = q * 2.1 + float2(seed * 0.61, seed * 0.37 + in.params.y * 0.8);
+    float n = m34SmokeNoise(noiseUV) * 0.62 + m34SmokeNoise(noiseUV * 2.3 + 4.7) * 0.38;
+    float wisp = 0.55 + 0.45 * n;
+    // Grey-white gradient: lighter top, cooler grey underside.
+    float vertical = saturate(q.y * 0.5 + 0.5);
+    float3 grey = mix(float3(0.58, 0.60, 0.64), float3(0.86, 0.86, 0.85), vertical);
+    // Low emission only: smoke never clips or feeds the bloom pass.
+    float night = saturate(frame.cycleParams.x);
+    float selfLight = in.params.z + 0.16 + 0.10 * night;
+    float3 lit = grey * selfLight;
+    // Faint warm street-light tint from below at night, kept very low.
+    lit += grey * float3(0.10, 0.075, 0.05) * night * (1.0 - vertical);
+    float alpha = in.colorOpacity.a * radial * wisp * depthFade;
+    alpha = clamp(alpha, 0.0, 0.46);
+    return float4(lit, alpha);
 }

@@ -18,7 +18,7 @@ import simd
 // M32Version.marketing, M32Version.build (M33 now renders the live catalog).
 // M31 uses M32SnapshotCatalog and M32Version while M30HUDDraw.renderUIShot
 // keeps the 15 M30 UI shots unchanged.
-// M33 uses M33SnapshotCatalog and M33Version: the 230 M32 shots keep their
+// M33 uses M34SnapshotCatalog and M33Version: the 230 M32 shots keep their
 // ids and cameras, 15 new M33 3D shots and 9 new M33 UI shots join for 254.
 // M33 offscreen snapshots; M30HUDDraw.renderUIShot branches to M33HUDDraw.
 // through the same passes the iPhone app runs: cascaded shadows, M23 sky
@@ -91,6 +91,8 @@ final class M23SnapshotRenderer {
     let skinnedShadowPipeline: MTLRenderPipelineState
     let rainPipeline: MTLRenderPipelineState
     let poolPipeline: MTLRenderPipelineState
+    let glassPipeline: MTLRenderPipelineState
+    let smokePipeline: MTLRenderPipelineState
     let ssaoPipeline: MTLComputePipelineState
     let ssaoBlurPipeline: MTLComputePipelineState
     let bloomDownsamplePipeline: MTLComputePipelineState
@@ -220,7 +222,7 @@ final class M23SnapshotRenderer {
         self.exposureSeedBuffer = seed
         self.telemetryBuffer = telemetry
 
-        func makeRenderPipeline(_ label: String, _ vertex: String, _ fragment: String, color: MTLPixelFormat, depth: MTLPixelFormat?, mask: MTLPixelFormat?, indirect: MTLPixelFormat?, additive: Bool = false) throws -> MTLRenderPipelineState {
+        func makeRenderPipeline(_ label: String, _ vertex: String, _ fragment: String, color: MTLPixelFormat, depth: MTLPixelFormat?, mask: MTLPixelFormat?, indirect: MTLPixelFormat?, additive: Bool = false, alphaBlend: Bool = false) throws -> MTLRenderPipelineState {
             guard let vf = library.makeFunction(name: vertex) else { throw RendererError.functionMissing(vertex) }
             guard let ff = library.makeFunction(name: fragment) else { throw RendererError.functionMissing(fragment) }
             let desc = MTLRenderPipelineDescriptor()
@@ -231,6 +233,17 @@ final class M23SnapshotRenderer {
             if let mask = mask { desc.colorAttachments[1].pixelFormat = mask }
             if let indirect = indirect { desc.colorAttachments[2].pixelFormat = indirect }
             if let depth = depth { desc.depthAttachmentPixelFormat = depth }
+            if alphaBlend {
+                // M34 glass and smoke: straight alpha blend, destination mask
+                // and indirect buffers stay untouched (mask is nil).
+                desc.colorAttachments[0].isBlendingEnabled = true
+                desc.colorAttachments[0].rgbBlendOperation = .add
+                desc.colorAttachments[0].alphaBlendOperation = .add
+                desc.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
+                desc.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+                desc.colorAttachments[0].sourceAlphaBlendFactor = .zero
+                desc.colorAttachments[0].destinationAlphaBlendFactor = .one
+            }
             if additive {
                 desc.colorAttachments[0].isBlendingEnabled = true
                 desc.colorAttachments[0].rgbBlendOperation = .add
@@ -288,6 +301,9 @@ final class M23SnapshotRenderer {
         self.rainPipeline = try makeRenderPipeline("M24 Rain", "rainVertex", "rainFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float, additive: true)
         // M27 additive lamp pool pass.
         self.poolPipeline = try makeRenderPipeline("M27 Additive Light Pools", "cityVertex", "meshFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float, additive: true)
+        // M34 blended glass pass and soft smoke billboard pass.
+        self.glassPipeline = try makeRenderPipeline("M34 Glass", "cityVertex", "m34GlassFragment", color: .rgba16Float, depth: .depth32Float, mask: nil, indirect: nil, alphaBlend: true)
+        self.smokePipeline = try makeRenderPipeline("M34 Soft Smoke", "m34SmokeVertex", "m34SmokeFragment", color: .rgba16Float, depth: .depth32Float, mask: nil, indirect: nil, alphaBlend: true)
 
         func makeCompute(_ name: String) throws -> MTLComputePipelineState {
             guard let fn = library.makeFunction(name: name) else { throw RendererError.functionMissing(name) }
@@ -535,7 +551,9 @@ final class M23SnapshotRenderer {
         frame.skyParams = SIMD4<Float>(sky.sunRadius, sky.starIntensity, sky.sunIntensity * m15Tint.sunIntensityScale, m17Sky.glowBoost * m21Light.glowBoost)
         frame.cascadeSplits = cascadeSetup.splits
         frame.cascadeTexelSizes = cascadeSetup.texelSizes
-        frame.shadowParams = SIMD4<Float>(0.00035, 1.6, 1.0, 0.0)
+        // shadowParams.w = 1 on medium/high: AgX, wider soft PCF, clustered
+        // lights and glass/paint reflection composite. Low keeps 0 (ACES).
+        frame.shadowParams = SIMD4<Float>(0.00035, 1.6, 1.0, quality == .low ? 0.0 : 1.0)
         let m25BloomIntensity = M26LightingRules.bloomIntensity(
             nightFactor: night, goldenHour: m25Light.goldenHour, rain: rain, quality: quality
         )
@@ -608,7 +626,18 @@ final class M23SnapshotRenderer {
             let kind = CarKind(rawValue: car.kind) ?? .coupe
             let def = CarCatalog.definition(for: kind)
             let body = CityPlan.yawTransform(position: SIMD3<Float>(car.x, car.y, car.z), yaw: car.yaw)
-            grouped[CityProto.car(kindIndex: car.kind), default: []].append(body)
+            // M34: damaged cars use the deformed body/roof prototypes instead of
+            // pasted dent patches; police snapshot cars use the police body.
+            let dmgProbe = VehicleDamageState(
+                damage: car.damage, front: car.front, rear: car.rear,
+                side: max(car.left, car.right), glass: car.damage * 0.8, engine: car.damage * 0.6,
+                left: car.left, right: car.right, roof: car.roof
+            )
+            let dentVariant = M34DamagedVariant.variant(for: dmgProbe)
+            let heroKind: CarKind = car.police ? .police : kind
+            let bodyProto = CityPlan.damagedCar(kindIndex: heroKind.rawValue, variant: dentVariant)
+                ?? CityProto.car(kindIndex: heroKind.rawValue)
+            grouped[bodyProto, default: []].append(body)
             let shadowMatrix = CityPlan.yawTransform(
                 position: SIMD3<Float>(car.x, car.y + 0.014, car.z), yaw: car.yaw,
                 scale: SIMD3<Float>(def.halfWidth * 1.72, 1.0, def.halfLength * 1.66)
@@ -785,13 +814,20 @@ final class M23SnapshotRenderer {
             }
         }
 
-        // M33 deterministic smoke puffs for tire, crash, engine and chimney
-        // close-up shots. The app uses the pooled emitter with the same specs.
-        for puff in M33SnapshotCatalog.smokePuffs(for: shot.id) {
-            let matrix = CityPlan.yawTransform(
-                position: puff.position, yaw: puff.yaw, scale: puff.scale
+        // M34 deterministic soft smoke billboards (tire, crash, engine, chimney).
+        let smokePuffs = M34SnapshotCatalog.smokePuffs(for: shot.id)
+        // M34: when a car carries a deformed body/roof variant, drop the old
+        // pasted m11Dent patches so dents read from real geometry shading only.
+        let shotUsesDeformedDents = shot.cars.contains { car in
+            let probe = VehicleDamageState(
+                damage: car.damage, front: car.front, rear: car.rear,
+                side: max(car.left, car.right), glass: car.damage * 0.8, engine: car.damage * 0.6,
+                left: car.left, right: car.right, roof: car.roof
             )
-            grouped[CityProto.m11Smoke, default: []].append(matrix)
+            return M34DamagedVariant.variant(for: probe) != .none
+        }
+        if shotUsesDeformedDents {
+            grouped[CityProto.m11Dent] = []
         }
 
         // Skinned pedestrians from the catalog.
@@ -900,6 +936,27 @@ final class M23SnapshotRenderer {
         var m28Lamps = M28LampRules.nearest(from: m28LampMatrices, to: eye, nightFactor: night)
         var m28LampOverlay = m28Lamps
         m28LampOverlay.params.w = 1.0
+        // M34: per-frame dynamic light table (car headlights and police bars).
+        var carLights: [M34Light] = []
+        var policeLights: [M34Light] = []
+        for car in shot.cars {
+            let fwd = VehiclePhysics.forward(yaw: car.yaw)
+            let f3 = SIMD3<Float>(fwd.x, 0.0, fwd.y)
+            let base = SIMD3<Float>(car.x, car.y + 0.72, car.z)
+            carLights.append(M34Light(
+                position: base + f3 * 1.9 + SIMD3<Float>(0, 0.05, 0), radius: 13.0,
+                color: M34LightRig.headlight, intensity: 0.55 + 0.85 * night
+            ))
+            if car.police {
+                let bar = SIMD3<Float>(base.x, car.y + 2.12, base.z)
+                policeLights.append(M34Light(position: bar + SIMD3<Float>(-0.42, 0, 0), radius: 11.0, color: M34LightRig.policeRed, intensity: 1.15 + 0.65 * night))
+                policeLights.append(M34Light(position: bar + SIMD3<Float>(0.42, 0, 0), radius: 11.0, color: M34LightRig.policeBlue, intensity: 1.15 + 0.65 * night))
+            }
+        }
+        var m34Lights = M34LightRig.build(
+            lamps: m28Lamps, eye: eye, nightFactor: night,
+            carLights: carLights, policeLights: policeLights, quality: quality
+        )
         guard let scene = commandBuffer.makeRenderCommandEncoder(descriptor: scenePass) else {
             throw RendererError.targetAllocationFailed("scene encoder")
         }
@@ -918,6 +975,7 @@ final class M23SnapshotRenderer {
         scene.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
         scene.setFragmentBytes(&m23, length: MemoryLayout<M23Uniforms>.stride, index: 1)
         scene.setFragmentBytes(&m28Lamps, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
+        scene.setFragmentBytes(&m34Lights, length: MemoryLayout<M34LightTable>.stride, index: 3)
         let fallbackShadow = shadowTextures[cascadeCount - 1]
         for index in 0..<3 {
             scene.setFragmentTexture(index < cascadeCount ? shadowTextures[index] : fallbackShadow, index: index)
@@ -992,6 +1050,7 @@ final class M23SnapshotRenderer {
             scene.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
             scene.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
             scene.setFragmentBytes(&m28LampOverlay, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
+            scene.setFragmentBytes(&m34Lights, length: MemoryLayout<M34LightTable>.stride, index: 3)
             for (proto, matrices) in poolMatricesList {
                 guard proto >= 0, proto < prototypeMeshes.count, let mesh = prototypeMeshes[proto] else { continue }
                 guard let buffer = device.makeBuffer(bytes: matrices, length: MemoryLayout<simd_float4x4>.stride * matrices.count, options: .storageModeShared) else { continue }
@@ -1000,8 +1059,30 @@ final class M23SnapshotRenderer {
                 scene.drawIndexedPrimitives(type: .triangle, indexCount: mesh.indexCount, indexType: .uint32, indexBuffer: mesh.indexBuffer, indexBufferOffset: 0, instanceCount: matrices.count)
             }
             scene.setFragmentBytes(&m28Lamps, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
+            scene.setFragmentBytes(&m34Lights, length: MemoryLayout<M34LightTable>.stride, index: 3)
             scene.setDepthStencilState(meshDepthState)
             scene.setRenderPipelineState(meshPipeline)
+        }
+
+        // M34 blended glass pass (medium/high): re-draws prototypes with the
+        // glass fragment discarding opaque pixels, depth test read-only.
+        let m34Profile = M34QualityProfile.profile(for: quality)
+        if m34Profile.clusteredLights {
+            scene.setDepthStencilState(rainDepthState)
+            scene.setRenderPipelineState(glassPipeline)
+            scene.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
+            scene.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
+            scene.setFragmentBytes(&m34Lights, length: MemoryLayout<M34LightTable>.stride, index: 1)
+            scene.setFragmentTexture(environment.cubemap, index: 0)
+            for (proto, matrices) in grouped {
+                if CityProto.isLightPool(proto) || proto == CityProto.m11Smoke { continue }
+                guard proto >= 0, proto < prototypeMeshes.count, let mesh = prototypeMeshes[proto] else { continue }
+                guard let buffer = device.makeBuffer(bytes: matrices, length: MemoryLayout<simd_float4x4>.stride * matrices.count, options: .storageModeShared) else { continue }
+                scene.setVertexBuffer(mesh.vertexBuffer, offset: 0, index: 0)
+                scene.setVertexBuffer(buffer, offset: 0, index: 1)
+                scene.drawIndexedPrimitives(type: .triangle, indexCount: mesh.indexCount, indexType: .uint32, indexBuffer: mesh.indexBuffer, indexBufferOffset: 0, instanceCount: matrices.count)
+            }
+            scene.setDepthStencilState(meshDepthState)
         }
 
         if rainStreaks > 0 {
@@ -1012,6 +1093,35 @@ final class M23SnapshotRenderer {
             scene.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: rainStreaks * 6)
         }
         scene.endEncoding()
+
+        // M34 soft smoke billboard pass: alpha-blended camera-facing puffs,
+        // depth-tested against the scene with soft depth fade, no bloom feed.
+        if !smokePuffs.isEmpty {
+            let smokePass = MTLRenderPassDescriptor()
+            smokePass.colorAttachments[0].texture = sceneDirect
+            smokePass.colorAttachments[0].loadAction = .load
+            smokePass.colorAttachments[0].storeAction = .store
+            smokePass.depthAttachment.texture = depthTexture
+            smokePass.depthAttachment.loadAction = .load
+            smokePass.depthAttachment.storeAction = .dontCare
+            if let smoke = commandBuffer.makeRenderCommandEncoder(descriptor: smokePass) {
+                smoke.label = "M34 Soft Smoke"
+                smoke.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(width), height: Double(height), znear: 0, zfar: 1))
+                smoke.setScissorRect(MTLScissorRect(x: 0, y: 0, width: width, height: height))
+                smoke.setDepthStencilState(rainDepthState)
+                smoke.setRenderPipelineState(smokePipeline)
+                smoke.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
+                smokePuffs.withUnsafeBytes { raw in
+                    if let base = raw.baseAddress, raw.count > 0 {
+                        smoke.setVertexBytes(base, length: raw.count, index: 1)
+                    }
+                }
+                smoke.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
+                smoke.setFragmentTexture(depthTexture, index: 0)
+                smoke.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: smokePuffs.count)
+                smoke.endEncoding()
+            }
+        }
 
         // 3. Reflections: High SSR half res, Low cubemap quarter res.
         let useCubemap = quality == .low
@@ -1384,10 +1494,10 @@ func main() {
         try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
         let renderer = try M23SnapshotRenderer(
             device: device, library: library, root: root,
-            width: M33SnapshotCatalog.width3D, height: M33SnapshotCatalog.height3D
+            width: M34SnapshotCatalog.width3D, height: M34SnapshotCatalog.height3D
         )
-        var shots = M33SnapshotCatalog.shots
-        var uiShots = M33SnapshotCatalog.uiShots
+        var shots = M34SnapshotCatalog.shots
+        var uiShots = M34SnapshotCatalog.uiShots
         if let only = only {
             shots = shots.filter { $0.id.contains(only) }
             uiShots = uiShots.filter { $0.id.contains(only) }
@@ -1410,7 +1520,7 @@ func main() {
             if shot.debugView == 8 {
                 let lowBytes = try renderer.render(shot: shot, quality: .low, debugView: 0, elapsed: elapsed)
                 let highBytes = try renderer.render(shot: shot, quality: .high, debugView: 0, elapsed: elapsed)
-                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M33SnapshotCatalog.width3D, height: M33SnapshotCatalog.height3D)
+                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M34SnapshotCatalog.width3D, height: M34SnapshotCatalog.height3D)
             } else {
                 let quality = qualityOverride ?? (shot.quality == "low" ? .low : .high)
                 bytes = try renderer.render(shot: shot, quality: quality, debugView: shot.debugView, elapsed: elapsed)
@@ -1433,7 +1543,7 @@ func main() {
             }
             if let focus = hudFocus {
                 bytes = M29HUDDraw.composite(
-                    bytes: bytes, width: M33SnapshotCatalog.width3D, height: M33SnapshotCatalog.height3D,
+                    bytes: bytes, width: M34SnapshotCatalog.width3D, height: M34SnapshotCatalog.height3D,
                     state: M29HUDState.forFocus(focus)
                 )
             }
@@ -1448,7 +1558,7 @@ func main() {
                 return
             }
             let url = outURL.appendingPathComponent(shot.id + ".png")
-            try writePNG(bytes, width: M33SnapshotCatalog.width3D, height: M33SnapshotCatalog.height3D, to: url)
+            try writePNG(bytes, width: M34SnapshotCatalog.width3D, height: M34SnapshotCatalog.height3D, to: url)
             manifest.append([
                 "index": shot.index,
                 "id": shot.id,
@@ -1461,8 +1571,8 @@ func main() {
                 "rain": shot.rain,
                 "quality": shot.quality,
                 "debugView": shot.debugView,
-                "width": M33SnapshotCatalog.width3D,
-                "height": M33SnapshotCatalog.height3D,
+                "width": M34SnapshotCatalog.width3D,
+                "height": M34SnapshotCatalog.height3D,
                 "file": shot.id + ".png"
             ])
             done += 1
@@ -1503,10 +1613,10 @@ func main() {
             }
         }
         let manifestData = try JSONSerialization.data(withJSONObject: [
-            "version": M33Version.marketing,
-            "build": M33Version.build,
-            "width": M33SnapshotCatalog.width3D,
-            "height": M33SnapshotCatalog.height3D,
+            "version": M34Version.marketing,
+            "build": M34Version.build,
+            "width": M34SnapshotCatalog.width3D,
+            "height": M34SnapshotCatalog.height3D,
             "count": manifest.count,
             "shots": manifest
         ], options: [.prettyPrinted, .sortedKeys])

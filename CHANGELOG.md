@@ -4,6 +4,74 @@ All notable changes to Vice are recorded here. Versions follow the M10–M23
 milestone sequence. Every CI run and every fix must add a dated line under the
 current version's **CI run** section.
 
+## [1.24.0] - 2026-12-18
+
+Build 36 · M34 · Vice Engine graphics Phase 1, handling, pursuit, smoke, dents, glass and limbs.
+Clustered dynamic lights, soft shadows, AgX tone mapping, layered paint and
+wet reflections, real deformed dents, attached bumper cover, dark broken
+headlight shards, tinted blended glass, soft non-blooming smoke billboards,
+forgiving handling with self-test, and police that spawn ahead/behind and chase;
+all 254 v1.23.0 shots kept with the same ids and cameras plus 24 M34 shots.
+
+### Added
+
+- `Vice/Core/M34Core.swift` with `M34Version` (1.24.0, build 36, tag v1.24.0),
+  `M34ReleaseRules`, `M34EngineMath` (ACES/AgX/cluster index), `M34ClusterRules`,
+  `M34QualityProfile`, `M34FrameRing`, `M34ResourceTable`, `M34LightTable`,
+  `M34LightRig`, `M34SmokeRules`, `M34SnapshotCatalog` (278 shots) and
+  `M34ChangelogRules`.
+- `Vice/Core/M34Gameplay.swift` with `M34HandlingRules` (headless self-test),
+  `M34PursuitRules`, `M34DentRules`, `M34DamagedVariant`, `M34CrackPlacement`
+  and `M34ChangelogRules` support.
+- `Vice/Renderer/CityMeshesM34.swift` with `addM34HangingBumper`,
+  `addM34BrokenLamp`, `addM34GlassCrack`, `addM34GlassShattered` and shards.
+- 24 new M34 3D shots (`m34_254_smoke_tire_day_close` to
+  `m34_277_handling_stability_frame`).
+- M34 self-tests for version, quality fallbacks, AgX/ACES monotonicity, light
+  clustering, frame ring, resource tables, smoke softness, damage geometry,
+  crack placement, handling self-test, pursuit closing, 278-shot catalog, docs,
+  workflow and changelog.
+
+### Changed
+
+- `VehiclePhysics` now uses M34 throttle ramp, speed-sensitive steering lock,
+  auto-centering, stronger ABS-like brakes, extra grip/downforce, stability
+  assist and softer collision response.
+- `PoliceWorld` spawns units ahead and behind relative to the player, intercepts,
+  rams/PITs, boxes at 4+ stars and deploys officers on foot when the player stops.
+- `Shaders.metal` adds `M34LightTable` clustered lights, AgX tone mapping, wider
+  soft PCF, clearcoat city/neon reflections, SSR composite on paint/glass,
+  stronger wet reflections, `m34GlassFragment` and `m34SmokeVertex`/`m34SmokeFragment`.
+- `Renderer.swift` and `Tools/M23Snapshots/main.swift` add glass and smoke passes,
+  the M34 light table, damaged car prototypes and M34 catalog/metadata.
+- `CityMeshesM5`/`M32` add dented body variants, flag-32 glass and cabin interior;
+  `M9Skinning` thickens arms, legs, joints and hands; `CityPlan` appends 33
+  damaged car prototypes.
+
+### Fixed
+
+- Smoke is now soft alpha-faded billboards with grey-white gradient, depth fade
+  and low emission; night smoke no longer blooms out to white or red.
+- Dents deform real body and roof geometry with smooth concave shading instead
+  of pasted colour patches.
+- Damaged bumper is one attached crumpled cover with a torn edge; broken
+  headlight is a dark housing with reflector bowls, cracked lens frame and flat
+  shards; glass cracks stay on glass and fit inside the pane; side glass is
+  tinted, reflective and blended with a dark cabin visible behind it.
+- Character limbs, elbows, knees, hands and fingers are thicker with natural
+  proportions.
+- Car handling is easier on a phone, and police actually chase, ram and deploy.
+
+### CI run
+
+- 2026-12-18: M34 v1.24.0 implementation patched and queued for GitHub Actions
+  self-test, IPA build and 278-shot snapshot render.
+
+### Build log v1.24.0
+
+- Pending first CI run: toolchain, self-test, IPA build and snapshot timings
+  are filled in from the GitHub Actions logs before release.
+
 ## [1.23.0] - 2026-12-18
 
 Build 35 · M33 · HUD, smoke, crowd and car polish. HUD solver with zero

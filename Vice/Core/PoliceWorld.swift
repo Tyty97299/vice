@@ -816,28 +816,30 @@ struct PoliceWorld {
         player: PolicePlayerContext,
         attempt: Int
     ) -> (point: SIMD2<Float>, yaw: Float) {
-        let offset = 55.0 + Float((salt * 23 + attempt * 17) % 46)
-        let side: Float = ((salt + attempt) % 2 == 0) ? 1.0 : -1.0
-        let zH = CarWorld.nearestRoadLine(player.position.y)
-        let xV = CarWorld.nearestRoadLine(player.position.x)
-        let dH = abs(player.position.y - zH)
-        let dV = abs(player.position.x - xV)
-        let useHorizontal: Bool
-        if (salt + attempt / 3) % 3 == 2 {
-            useHorizontal = dH >= dV
+        // M34: explicit ahead/behind pursuit spawns relative to the player's
+        // heading. Interceptors alternate ahead and behind; patrol units join
+        // from behind. Positions snap to the nearest road axis.
+        let fwdLen = simd_length(player.forward)
+        let pf: SIMD2<Float> = fwdLen > 0.01 ? player.forward / fwdLen : SIMD2<Float>(0.0, 1.0)
+        let slot = (salt + attempt / 4) % 4
+        let aheadSlot = role == .interceptor ? (slot == 0 || attempt % 4 == 0) : (slot == 2 && attempt % 3 == 0)
+        let lead: Float = aheadSlot ? 1.0 : -1.0
+        let baseOffset = aheadSlot
+            ? M34PursuitRules.aheadDistance + Float(attempt % 4) * 3.0
+            : M34PursuitRules.behindDistance + Float(attempt % 4) * 3.0
+        let target = player.position + pf * (lead * baseOffset)
+        let zH = CarWorld.nearestRoadLine(target.y)
+        let xV = CarWorld.nearestRoadLine(target.x)
+        let horizontal = abs(pf.x) >= abs(pf.y)
+        let laneShift = Float((salt + attempt) % 2 == 0 ? 1.0 : -1.0) * CarWorld.trafficLaneOffset
+        if horizontal {
+            let x = min(max(player.position.x + pf.x * lead * baseOffset, -535.0), 535.0)
+            let yaw: Float = pf.x * lead >= 0.0 ? Float.pi * 0.5 : -Float.pi * 0.5
+            return (SIMD2<Float>(x, zH + laneShift), yaw)
         } else {
-            useHorizontal = dH <= dV
-        }
-        if useHorizontal {
-            let laneZ = zH + (side > 0 ? -CarWorld.trafficLaneOffset : CarWorld.trafficLaneOffset)
-            let x = min(max(player.position.x + side * offset, -535.0), 535.0)
-            let yaw: Float = side > 0 ? -Float.pi * 0.5 : Float.pi * 0.5
-            return (SIMD2<Float>(x, laneZ), yaw)
-        } else {
-            let laneX = xV + (side > 0 ? CarWorld.trafficLaneOffset : -CarWorld.trafficLaneOffset)
-            let z = min(max(player.position.y + side * offset, -444.0), 535.0)
-            let yaw: Float = side > 0 ? Float.pi : 0.0
-            return (SIMD2<Float>(laneX, z), yaw)
+            let z = min(max(player.position.y + pf.y * lead * baseOffset, -444.0), 535.0)
+            let yaw: Float = pf.y * lead >= 0.0 ? 0.0 : Float.pi
+            return (SIMD2<Float>(xV + laneShift, z), yaw)
         }
     }
 
@@ -1023,31 +1025,39 @@ struct PoliceWorld {
             let dist = simd_distance(playerCenter, center)
             var target = playerCenter
             if player.inCar && player.carSpeed > 2.0 {
-                target = playerCenter + player.velocity * 0.45
-                // M12 boxing: at four stars and above, patrol cars take the
+                target = playerCenter + player.velocity * M34PursuitRules.interceptLead(playerSpeed: player.carSpeed)
+                // M12/M34 boxing: at four stars and above, patrol cars take the
                 // left and right flanks ahead of the player while interceptors
                 // keep the direct pressure on.
-                if PoliceWorld.desiredComposition(for: stars).boxing && unit.role == .patrol && dist > 8.0 {
+                if M34PursuitRules.wantsBoxing(stars: stars) && unit.role == .patrol && dist > 8.0 {
                     let side: Float = (unit.id % 2 == 0) ? 1.0 : -1.0
                     target = playerCenter + player.forward * 5.0 + player.right * (3.2 * side) + player.velocity * 0.25
                 }
+            }
+            // M34 ram/PIT: close units aim at the player's quarter panel.
+            if M34PursuitRules.wantsRam(role: unit.role, distance: dist, playerInCar: player.inCar, stars: stars) {
+                let side: Float = (unit.id % 2 == 0) ? 1.0 : -1.0
+                target = playerCenter + player.right * (0.9 * side) + player.forward * (unit.role == .interceptor ? -0.4 : 0.2)
             }
             let toTarget = target - center
             let targetDist = simd_length(toTarget)
             let targetYaw: Float = targetDist > 0.001 ? atan2f(toTarget.x, toTarget.y) : unit.state.yaw
             let yawError = VehiclePhysics.wrapAngle(targetYaw - unit.state.yaw)
-            let steerInput = min(max(-yawError * 1.9, -0.85), 0.85)
+            let speedGain = M34PursuitRules.closingSpeed(
+                unitSpeed: abs(unit.state.speed), playerSpeed: player.inCar ? player.carSpeed : 0.0
+            ) > 0 ? 2.35 : 1.9
+            let steerInput = min(max(-yawError * speedGain, -0.95), 0.95)
 
-            let maxSpeed = PoliceWorld.chaseSpeed(for: unit.role)
-            var desired = min(maxSpeed, max(3.2, dist * 0.72))
-            if dist < 8.0 {
-                desired = min(desired, player.inCar ? 3.4 : 1.8)
-            }
-            if dist < 4.2 { desired = 0.0 }
+            var desired = M34PursuitRules.desiredSpeed(
+                role: unit.role, distance: dist, playerSpeed: player.inCar ? player.carSpeed : 0.0,
+                playerInCar: player.inCar, stars: stars
+            )
             if unit.officerSpawned && !player.inCar { desired = 0.0 }
 
             let activeOfficers = officers.filter { $0.active }.count
-            if !player.inCar && dist < 19.0 && activeOfficers < PoliceWorld.maxOfficers
+            if M34PursuitRules.officersDeploy(
+                playerInCar: player.inCar, playerSpeed: player.carSpeed, distance: dist
+            ) && activeOfficers < PoliceWorld.maxOfficers
                 && !unit.officerSpawned && stars > 0 {
                 let right = VehiclePhysics.right(yaw: unit.state.yaw)
                 let side = center + right * 1.35 - VehiclePhysics.forward(yaw: unit.state.yaw) * 0.3

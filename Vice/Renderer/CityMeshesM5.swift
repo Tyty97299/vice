@@ -415,6 +415,8 @@ struct M5CarBuild {
     let leather: SIMD3<Float>
     let leatherParams: SIMD4<Float>
     let cream: SIMD3<Float>
+    // M34 damaged body variant (real deformed geometry, not a pasted patch).
+    var dented: M34DamagedVariant = .none
 }
 
 extension MeshBuilder {
@@ -745,7 +747,7 @@ extension MeshBuilder {
 
     // MARK: - M5 detailed car bodies
 
-    mutating func addM5CarBody(kind: CarKind, livery: M5CarLivery = .civil) {
+    mutating func addM5CarBody(kind: CarKind, livery: M5CarLivery = .civil, damaged: M34DamagedVariant = .none) {
         let def = CarCatalog.definition(for: kind)
         let L = def.halfLength
         let W = def.halfWidth
@@ -844,7 +846,7 @@ extension MeshBuilder {
         let m30Glass = SIMD3<Float>(0.085, 0.120, 0.165)
         // M30: car glass uses flag 30 so clean env reflections are not mixed
         // with SSR/storefront reflection composite speckle.
-        let glassParams = SIMD4<Float>(0.92, 0.028, 0.0, 30.0)
+        let glassParams = SIMD4<Float>(0.92, 0.028, 0.0, 32.0)
         let trim = kind == .sedan ? chrome : paintDark
         let trimParams = kind == .sedan ? chromeParams : paintDarkParams
         let cream = SIMD3<Float>(0.86, 0.82, 0.70)
@@ -858,6 +860,7 @@ extension MeshBuilder {
             trim: trim, trimParams: trimParams,
             leather: leather, leatherParams: leatherParams, cream: cream
         )
+        car.dented = damaged
         let bodyMidY = bottom + lowerH * 0.50
         let bodyRy = lowerH * 0.50
         // M26: modern body with a more upright, squared front (M28 smooths the loft).

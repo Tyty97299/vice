@@ -572,8 +572,9 @@ private struct SkinMeshBuilder {
         let shoulderW = arch.shoulderWidth
         let depth = arch.torsoDepth
         // M33: thicker arm and leg limb radii for natural on-foot proportions.
-        let armR = arch.armThickness
-        let legR = arch.legThickness
+        // M34: thicker limbs plus fuller elbows, knees, shoulders and hands.
+        let armR = arch.armThickness * 1.20
+        let legR = arch.legThickness * 1.16
         let hs = arch.headScale
         let cloth = SkinMeshBuilder.clothParams
         let skin = SkinMeshBuilder.skinParams
@@ -614,19 +615,20 @@ private struct SkinMeshBuilder {
                 M28Ring(center: SIMD3<Float>(side * shoulderW * 0.56, 0.420, 0), rx: shoulderW * 0.40, rz: depth * 0.56, color: arch.top, params: cloth, jointA: 1, jointB: 1, weightB: 0.08),
                 // Rounded shoulder cap: the top stays inside the sleeve line so
                 // the deltoid slopes down into the arm instead of forming a wing.
-                M28Ring(center: SIMD3<Float>(side * shoulderW * 0.76, 0.426, 0), rx: armR * 1.06, rz: armR * 1.02, color: arch.top, params: cloth, jointA: 1, jointB: 4, weightB: 0.26),
+                M28Ring(center: SIMD3<Float>(side * shoulderW * 0.76, 0.426, 0), rx: armR * 1.12, rz: armR * 1.08, color: arch.top, params: cloth, jointA: 1, jointB: 4, weightB: 0.26),
                 M28Ring(center: armCenter(0.055), rx: armR * 1.16, rz: armR * 1.12, color: arch.top, params: cloth, jointA: 4, jointB: 1, weightB: 0.42),
                 // Fitted sleeve down the biceps and rolled hem.
                 M28Ring(center: armCenter(0.130), rx: armR * 1.15, rz: armR * 1.09, color: arch.top, params: cloth, jointA: 4, jointB: 1, weightB: 0.11),
                 M28Ring(center: armCenter(0.190), rx: armR * 1.09, rz: armR * 1.04, color: seamTop, params: cloth, jointA: 4, jointB: 4, weightB: 0.0),
                 // Bare arm: biceps, above elbow, elbow, forearm, wrist.
-                M28Ring(center: armCenter(0.205), rx: armR * 0.96, rz: armR * 0.94, color: arch.skin, params: skin, jointA: 4, jointB: 5, weightB: 0.06),
-                M28Ring(center: armCenter(0.268), rx: armR * 0.92, rz: armR * 0.90, color: arch.skin, params: skin, jointA: 4, jointB: 5, weightB: 0.34),
-                M28Ring(center: armCenter(0.296), rx: armR * 0.91, rz: armR * 0.90, color: arch.skin, params: skin, jointA: 4, jointB: 5, weightB: 0.50),
-                M28Ring(center: armCenter(0.340), rx: armR * 0.90, rz: armR * 0.86, color: arch.skin, params: skin, jointA: 5, jointB: 4, weightB: 0.22),
-                M28Ring(center: armCenter(0.430), rx: armR * 0.83, rz: armR * 0.79, color: arch.skin, params: skin, jointA: 5, jointB: 4, weightB: 0.04),
-                M28Ring(center: armCenter(0.532), rx: armR * 0.72, rz: armR * 0.68, color: arch.skin, params: skin, jointA: 5, jointB: 6, weightB: 0.30),
-                M28Ring(center: armCenter(0.558), rx: armR * 0.76, rz: armR * 0.80, color: arch.skin, params: skin, jointA: 6, jointB: 5, weightB: 0.20)
+                M28Ring(center: armCenter(0.205), rx: armR * 0.99, rz: armR * 0.97, color: arch.skin, params: skin, jointA: 4, jointB: 5, weightB: 0.06),
+                M28Ring(center: armCenter(0.268), rx: armR * 0.97, rz: armR * 0.95, color: arch.skin, params: skin, jointA: 4, jointB: 5, weightB: 0.34),
+                M28Ring(center: armCenter(0.296), rx: armR * 1.02, rz: armR * 1.00, color: arch.skin, params: skin, jointA: 4, jointB: 5, weightB: 0.50),
+                M28Ring(center: armCenter(0.318), rx: armR * 1.00, rz: armR * 0.97, color: arch.skin, params: skin, jointA: 4, jointB: 5, weightB: 0.36),
+                M28Ring(center: armCenter(0.352), rx: armR * 0.96, rz: armR * 0.92, color: arch.skin, params: skin, jointA: 5, jointB: 4, weightB: 0.22),
+                M28Ring(center: armCenter(0.430), rx: armR * 0.88, rz: armR * 0.84, color: arch.skin, params: skin, jointA: 5, jointB: 4, weightB: 0.04),
+                M28Ring(center: armCenter(0.532), rx: armR * 0.78, rz: armR * 0.74, color: arch.skin, params: skin, jointA: 5, jointB: 6, weightB: 0.30),
+                M28Ring(center: armCenter(0.558), rx: armR * 0.82, rz: armR * 0.86, color: arch.skin, params: skin, jointA: 6, jointB: 5, weightB: 0.20)
             ]
             addM28Limb(referenceJoint: 1, rings: rings, sides: 14)
         }
@@ -805,9 +807,10 @@ private struct SkinMeshBuilder {
             let curlSign: Float = (hand == 6) ? 1.0 : -1.0
             let thumbSide: Float = (hand == 6) ? -1.0 : 1.0
             // M26 hand marker. Flattened palm with a slight inward turn.
+            // M34: larger hands and fingers to match the thicker limbs.
             addEllipsoid(
                 bone: hand, center: SIMD3<Float>(0, -0.042, 0.0),
-                radii: SIMD3<Float>(armR * 0.62, 0.056, armR * 0.76),
+                radii: SIMD3<Float>(armR * 0.70, 0.060, armR * 0.84),
                 lonCount: 10, latCount: 5, color: arch.skin, params: skin,
                 otherJoint: 5, otherWeight: 0.16
             )
@@ -818,7 +821,7 @@ private struct SkinMeshBuilder {
                 let z = fingerSpread[f] * spreadScale
                 let len = fingerLengths[f]
                 let baseY: Float = -0.080
-                let r0 = armR * 0.235
+                let r0 = armR * 0.270
                 let fingerRings: [M28Ring] = [
                     M28Ring(center: SIMD3<Float>(0, baseY + 0.010, z), rx: r0, rz: r0 * 0.95, color: arch.skin, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
                     M28Ring(center: SIMD3<Float>(curlSign * armR * 0.035, baseY - len * 0.34, z), rx: r0 * 0.93, rz: r0 * 0.90, color: arch.skin, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
@@ -829,7 +832,7 @@ private struct SkinMeshBuilder {
                 addM28Limb(referenceJoint: hand, rings: fingerRings, sides: 7)
             }
             // Thumb: two tapered segments angled forward from the palm base.
-            let tr = armR * 0.30
+            let tr = armR * 0.34
             let thumbRings: [M28Ring] = [
                 M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.36, -0.026, 0.018), rx: tr, rz: tr * 0.95, color: arch.skin, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
                 M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.50, -0.044, 0.036), rx: tr * 0.86, rz: tr * 0.82, color: arch.skin, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
@@ -848,15 +851,15 @@ private struct SkinMeshBuilder {
                 depthScale: 1.05, sides: 12, rings: 6, color: arch.bottom, params: cloth,
                 otherJoint: 0, otherWeightTop: 0.28, otherWeightBottom: 0.0
             )
-            // Knee joint.
+            // Knee joint (M34: fuller knee cap).
             addEllipsoid(
                 bone: lower, center: SIMD3<Float>(0, 0.0, 0.0),
-                radii: SIMD3<Float>(legR * 1.13, legR * 1.13, legR * 1.15),
+                radii: SIMD3<Float>(legR * 1.32, legR * 1.32, legR * 1.34),
                 lonCount: 10, latCount: 4, color: arch.bottom, params: cloth,
                 otherJoint: upper, otherWeight: 0.45
             )
             addTube(
-                bone: lower, length: 0.45, radiusTop: legR * 1.17, radiusBottom: legR * 0.90,
+                bone: lower, length: 0.45, radiusTop: legR * 1.25, radiusBottom: legR * 0.95,
                 depthScale: 1.0, sides: 12, rings: 6, color: arch.bottom, params: cloth,
                 otherJoint: upper, otherWeightTop: 0.40, otherWeightBottom: 0.0
             )

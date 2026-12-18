@@ -407,6 +407,8 @@ struct M24HeroCar: Equatable {
     var left: Float = 0.0
     var right: Float = 0.0
     var roof: Float = 0.0
+    // M34 police snapshot cars (lights and livery).
+    var police: Bool = false
 }
 
 struct M24HeroPed: Equatable {
