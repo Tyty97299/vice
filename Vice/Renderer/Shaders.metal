@@ -2894,7 +2894,7 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
 // Flag-32 car glass: tinted, Fresnel-weighted environment and city/neon
 // reflection with alpha blending. Opaque pixels in the same prototype are
 // discarded; depth test uses the loaded scene depth with depth write off.
-fragment float4 m34GlassFragment(MeshOut in [[stage_in]],
+fragment SceneOut m34GlassFragment(MeshOut in [[stage_in]],
                                  constant FrameUniforms &frame [[buffer(0)]],
                                  constant M34LightTable &m34Lights [[buffer(1)]],
                                  texturecube<float, access::sample> m23Environment [[texture(0)]]) {
@@ -2947,7 +2947,11 @@ fragment float4 m34GlassFragment(MeshOut in [[stage_in]],
     // dark tinted pane, while 0.4+ turned the glass pale and see-through.
     color = min(color, float3(0.13));
     float alpha = clamp(0.90 + 0.06 * fresnel, 0.88, 0.97);
-    return float4(color, alpha);
+    SceneOut out;
+    out.color = float4(color, alpha);
+    out.mask = float4(0.0);
+    out.indirect = float4(0.0);
+    return out;
 }
 
 // MARK: - M34 soft smoke billboards

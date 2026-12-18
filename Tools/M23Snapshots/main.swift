@@ -234,8 +234,8 @@ final class M23SnapshotRenderer {
             if let indirect = indirect { desc.colorAttachments[2].pixelFormat = indirect }
             if let depth = depth { desc.depthAttachmentPixelFormat = depth }
             if alphaBlend {
-                // M34 glass and smoke: straight alpha blend, destination mask
-                // and indirect buffers stay untouched (mask is nil).
+                // M34 glass and smoke: straight alpha blend; mask and indirect
+                // attachments use zero/one blending so they stay untouched.
                 desc.colorAttachments[0].isBlendingEnabled = true
                 desc.colorAttachments[0].rgbBlendOperation = .add
                 desc.colorAttachments[0].alphaBlendOperation = .add
@@ -320,7 +320,7 @@ final class M23SnapshotRenderer {
         // M27 additive lamp pool pass.
         self.poolPipeline = try makeRenderPipeline("M27 Additive Light Pools", "cityVertex", "meshFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float, additive: true)
         // M34 blended glass pass and soft smoke billboard pass.
-        self.glassPipeline = try makeRenderPipeline("M34 Glass", "cityVertex", "m34GlassFragment", color: .rgba16Float, depth: .depth32Float, mask: nil, indirect: nil, alphaBlend: true)
+        self.glassPipeline = try makeRenderPipeline("M34 Glass", "cityVertex", "m34GlassFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float, alphaBlend: true)
         self.smokePipeline = try makeRenderPipeline("M34 Soft Smoke", "m34SmokeVertex", "m34SmokeFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float, alphaBlend: true)
 
         func makeCompute(_ name: String) throws -> MTLComputePipelineState {

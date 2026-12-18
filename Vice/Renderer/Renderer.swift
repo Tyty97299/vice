@@ -580,7 +580,8 @@ final class Renderer {
             device: device, library: library, label: "M34 Glass Pass",
             vertexFunction: "cityVertex", fragmentFunction: "m34GlassFragment",
             colorPixelFormat: Renderer.scenePixelFormat, depthPixelFormat: Renderer.depthPixelFormat,
-            alphaBlend: true
+            alphaBlend: true, maskPixelFormat: Renderer.sceneMaskPixelFormat,
+            indirectPixelFormat: Renderer.scenePixelFormat
         )
         let smokePipeline = try Renderer.makeRenderPipeline(
             device: device, library: library, label: "M34 Soft Smoke",
@@ -1020,7 +1021,7 @@ final class Renderer {
         }
         if alphaBlend {
             // M34 straight alpha blending for glass and smoke; mask and
-            // indirect attachments stay untouched (nil on these pipelines).
+            // indirect attachments stay untouched (zero/one blend).
             descriptor.colorAttachments[0].isBlendingEnabled = true
             descriptor.colorAttachments[0].rgbBlendOperation = .add
             descriptor.colorAttachments[0].alphaBlendOperation = .add
