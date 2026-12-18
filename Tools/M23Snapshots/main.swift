@@ -850,6 +850,10 @@ final class M23SnapshotRenderer {
             var cascadeIndexValue = UInt32(cascadeIndex)
             encoder.setVertexBytes(&cascadeIndexValue, length: MemoryLayout<UInt32>.stride, index: 3)
             for (proto, matrices) in grouped {
+                // M33 pass 5: smoke and fire never cast shadows; keeping the
+                // soft translucent puffs out of the cascades removes shadow-map
+                // self-acne stripes and heavy blue underside banding.
+                if proto == CityProto.m11Smoke || proto == CityProto.m11Fire { continue }
                 guard proto >= 0, proto < prototypeMeshes.count, let mesh = prototypeMeshes[proto] else { continue }
                 guard let buffer = device.makeBuffer(bytes: matrices, length: MemoryLayout<simd_float4x4>.stride * matrices.count, options: .storageModeShared) else { continue }
                 encoder.setVertexBuffer(mesh.vertexBuffer, offset: 0, index: 0)

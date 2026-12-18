@@ -5853,6 +5853,10 @@ final class Renderer {
             var cascadeIndexValue = UInt32(cascadeIndex)
             encoder.setVertexBytes(&cascadeIndexValue, length: MemoryLayout<UInt32>.stride, index: 3)
             for draw in instanceDrawsBuffer {
+                // M33 pass 5: smoke and fire never cast shadows; keeping the
+                // soft translucent puffs out of the cascades removes shadow-map
+                // self-acne stripes and heavy blue underside banding.
+                if draw.prototype == CityProto.m11Smoke || draw.prototype == CityProto.m11Fire { continue }
                 guard draw.prototype >= 0, draw.prototype < prototypeMeshes.count,
                       let mesh = prototypeMeshes[draw.prototype] else { continue }
                 encoder.setVertexBuffer(mesh.vertexBuffer, offset: 0, index: 0)
