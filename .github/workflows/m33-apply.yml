@@ -21,7 +21,7 @@ jobs:
       - name: Download and apply M33 patch
         run: |
           set -euo pipefail
-          curl -fL -A 'Mozilla/5.0' -o /tmp/m33.patch.gz 'https://tmpfiles.org/dl/1797603876.8d2c578bbc84c4c5/wgAZBcc5iZb1/m33.patch.gz'
+          curl -fL -A 'Mozilla/5.0' -o /tmp/m33.patch.gz 'https://tmpfiles.org/dl/1797603958.0811acf1124b9af7/wvAFBecZCaCw/m33b.patch.gz'
           gunzip -c /tmp/m33.patch.gz > /tmp/m33.patch
           git apply --check /tmp/m33.patch
           git apply /tmp/m33.patch
