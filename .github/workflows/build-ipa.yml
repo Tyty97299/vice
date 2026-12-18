@@ -116,7 +116,7 @@ jobs:
   snapshots-fallback:
     name: M34 offscreen snapshots fallback (macos-26 arm64)
     needs: snapshots-probe
-    if: always() && needs.snapshots-probe.result != 'success'
+    if: always() && !cancelled() && needs.snapshots-probe.result != 'success'
     runs-on: macos-26
     timeout-minutes: 35
     steps: *snapshot_steps
