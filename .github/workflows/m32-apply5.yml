@@ -19,7 +19,10 @@ jobs:
       - name: Download and apply fix pass 5 patch
         run: |
           set -euo pipefail
-          curl -L -A 'Mozilla/5.0' -o /tmp/p.gz 'https://tmpfiles.org/dl/waALBe60z3kH/_m32fix5.patch.gz'
+          page=$(curl -sL -A 'Mozilla/5.0' 'https://tmpfiles.org/waALBe60z3kH/_m32fix5.patch.gz')
+          signed=$(printf '%s' "$page" | grep -o 'https://tmpfiles.org/dl/[^"]*_m32fix5.patch.gz' | head -1)
+          test -n "$signed"
+          curl -sL -A 'Mozilla/5.0' -o /tmp/p.gz "$signed"
           gunzip -c /tmp/p.gz > /tmp/p.patch
           git apply --check /tmp/p.patch
           git apply /tmp/p.patch
