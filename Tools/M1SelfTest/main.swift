@@ -12692,10 +12692,10 @@ for kind in [CarKind.sedan, .coupe, .suv, .police, .taxi, .muscle, .pickup, .van
     }
 }
 check(m32BumperBoundsOK, "M32 damaged bumper stays inside the nose/tail length and width collision bounds above ground \(m32BumperDetail)")
-check(abs(M32BodyCraft.damagedBumperCenterZ(def: m32CoupeDef, front: true) - (m32CoupeDef.halfLength - 0.080)) < 0.0005
+check(abs(M32BodyCraft.damagedBumperCenterZ(def: m32CoupeDef, front: true) - (m32CoupeDef.halfLength - 0.084)) < 0.0005
       && M32BodyCraft.damagedBumperCenterZ(def: m32CoupeDef, front: false) < 0.0
       && abs(M32BodyCraft.damagedBumperY(for: .coupe) - (M32BodyCraft.bodyBottom(for: .coupe) + 0.085)) < 0.0005,
-      "M32 damaged bumper sits at factory bumper height and centres inset 0.080 m from the nose and tail collision faces")
+      "M32 damaged bumper sits at factory bumper height and centres inset 0.084 m from the nose and tail collision faces")
 
 // Smooth concave dent bowl with graded primer and raised creased rim.
 let m32DentMesh = prototypes[CityProto.m11Dent]

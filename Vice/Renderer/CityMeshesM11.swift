@@ -553,10 +553,10 @@ extension MeshBuilder {
         // nose with both outer corners returning along the fenders.
         func coverZ(_ u: Float) -> Float {
             let a = min(abs(u), 1.0)
-            return 0.080 - 0.004 * a * a
+            return 0.080 - 0.008 * a * a
         }
         func leftFaceZ(_ u: Float, _ v: Float) -> Float {
-            let bow = 0.004 * sinf(Float.pi * v) * min(max((u + 1.0) / 0.6, 0.0), 1.0)
+            let bow = 0.004 + 0.006 * sinf(Float.pi * v) * min(max((u + 1.0) / 0.6, 0.0), 1.0)
             return coverZ(u) + bow
         }
 
@@ -574,8 +574,8 @@ extension MeshBuilder {
                 let uEnd = -0.10 + tear
                 let u = -1.0 + (uEnd + 1.0) * t
                 let x = u * 0.52
-                let wave = 0.016 * sinf(Float.pi * 2.0 * t) * v
-                let topWave = 0.009 * sinf(Float.pi * 3.0 * t) * (1.0 - v)
+                let wave = 0.022 * sinf(Float.pi * 2.0 * t) * v
+                let topWave = 0.012 * sinf(Float.pi * 3.0 * t) * (1.0 - v)
                 let yy = y - 0.014 * t * t * t * v + wave + topWave
                 row.append(SIMD3<Float>(x, yy, leftFaceZ(u, v)))
             }
@@ -600,7 +600,7 @@ extension MeshBuilder {
                 let top = 0.074 - 0.050 * d - 0.025 * d * d
                 let bot = -0.066 - 0.105 * d - 0.020 * d * d
                 let y = top + (bot - top) * v
-                let bow = 0.005 * sinf(Float.pi * v) * (1.0 - 0.55 * d)
+                let bow = 0.003 + 0.006 * sinf(Float.pi * v) * (1.0 - 0.55 * d)
                 row.append(SIMD3<Float>(u * 0.52, y, coverZ(u) + bow))
             }
             rightGrid.append(row)
@@ -618,7 +618,7 @@ extension MeshBuilder {
                 for c in 0..<cols {
                     let f = Float(c) / Float(cols - 1)
                     let z = zStart + (-0.085 - zStart) * f
-                    let x = side * (0.522 + 0.012 * f - 0.010 * v)
+                    let x = side * (0.522 + 0.018 * f - 0.010 * v)
                     let y = topY + (botY - topY) * v - 0.006 * f * (1.0 - v)
                     row.append(SIMD3<Float>(x, y, z))
                 }
@@ -626,16 +626,16 @@ extension MeshBuilder {
             }
             addM32Grid(wing, color: cover, params: coverParams, hint: SIMD3<Float>(side, 0.10, 0.0))
         }
-        addBumperWing(side: -1.0, topY: 0.076, botY: -0.076, zStart: coverZ(1.0))
-        addBumperWing(side: 1.0, topY: -0.001, botY: -0.105, zStart: coverZ(1.0) + 0.002)
+        addBumperWing(side: -1.0, topY: 0.076, botY: -0.076, zStart: 0.076)
+        addBumperWing(side: 1.0, topY: -0.001, botY: -0.105, zStart: 0.076)
 
         // Rounded wrap caps at both corners.
         addRoundedBox(
-            center: SIMD3<Float>(-0.505, -0.005, coverZ(0.98) - 0.012), size: SIMD3<Float>(0.034, 0.132, 0.036),
+            center: SIMD3<Float>(-0.505, -0.005, coverZ(0.98) - 0.008), size: SIMD3<Float>(0.034, 0.132, 0.036),
             roundness: 0.50, color: coverEdge, params: coverParams
         )
         addRoundedBox(
-            center: SIMD3<Float>(0.505, -0.088, 0.068), size: SIMD3<Float>(0.032, 0.145, 0.036),
+            center: SIMD3<Float>(0.505, -0.088, 0.060), size: SIMD3<Float>(0.032, 0.145, 0.036),
             roundness: 0.50, color: coverEdge, params: coverParams
         )
         // Dark grille cavity exposed where the cover tore away.

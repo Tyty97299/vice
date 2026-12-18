@@ -229,11 +229,11 @@ enum M32BodyCraft {
     }
 
     /// Z offset of the damaged bumper centre. The prototype's front face
-    /// reaches 0.089 local Z (bent plate); with scaleZ 0.86 and a 0.080 m
-    /// inset the cover ends about 0.004 m inside the nose/tail collision
+    /// reaches 0.094 local Z (bent plate); with scaleZ 0.86 and a 0.084 m
+    /// inset the cover ends about 0.003 m inside the nose/tail collision
     /// bound (halfLength) and sits in front of the recessed factory bumper.
     static func damagedBumperCenterZ(def: CarDefinition, front: Bool) -> Float {
-        let z = def.halfLength - 0.080
+        let z = def.halfLength - 0.084
         return front ? z : -z
     }
 

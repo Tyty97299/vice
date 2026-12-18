@@ -378,7 +378,7 @@ extension MeshBuilder {
             for side in [Float(-1.0), Float(1.0)] {
                 addBeam(
                     SIMD3<Float>(side * wT * 0.94, yRoof + 0.002, zRT - 0.010),
-                    SIMD3<Float>(side * wB * 0.92, yBelt + 0.004, zRear - 0.004),
+                    SIMD3<Float>(side * wB * 0.92, yBelt + 0.004, zRear + 0.010),
                     width: 0.026, thickness: 0.058, color: car.paint, params: car.paintParams
                 )
             }
@@ -388,8 +388,8 @@ extension MeshBuilder {
                 width: 0.028, thickness: 0.042, color: car.paint, params: car.paintParams
             )
             addBeam(
-                SIMD3<Float>(-wB * 0.88, yBelt + 0.006, zRear - 0.006),
-                SIMD3<Float>(wB * 0.88, yBelt + 0.006, zRear - 0.006),
+                SIMD3<Float>(-wB * 0.88, yBelt + 0.006, zRear + 0.008),
+                SIMD3<Float>(wB * 0.88, yBelt + 0.006, zRear + 0.008),
                 width: 0.022, thickness: 0.028, color: car.paint, params: car.paintParams
             )
         }
@@ -424,7 +424,7 @@ extension MeshBuilder {
             )
             addBeam(
                 SIMD3<Float>(side * (wT + 0.010), yRoof + 0.003, zRT - 0.014),
-                SIMD3<Float>(side * (wB + 0.008), yBelt + 0.006, zRear - 0.006),
+                SIMD3<Float>(side * (wB + 0.008), yBelt + 0.006, zRear + 0.022),
                 width: 0.026, thickness: 0.060, color: car.paint, params: car.paintParams
             )
             // Flush B pillar: thin strip in the tumblehome plane, not a box.
@@ -501,8 +501,8 @@ extension MeshBuilder {
             var lRow: [SIMD3<Float>] = []
             for j in 0..<lampCols {
                 let u = Float(j) / Float(lampCols - 1)
-                let z = -L + 0.024 + 0.150 * u
-                let taper = 1.0 - 0.60 * u
+                let z = -L + 0.024 + 0.125 * u
+                let taper = 1.0 - 0.25 * u
                 let endScale = m32EndScale(z, L: L, zHull: car.zHull)
                 let xBase = M32BodyCraft.bodySideX(
                     hw: hw, bottom: car.bottom, lowerH: car.lowerH,
@@ -527,13 +527,13 @@ extension MeshBuilder {
         let bottom = car.bottom
         let y = bottom + 0.080
         addRoundedBox(
-            center: SIMD3<Float>(0, y, L - 0.078),
+            center: SIMD3<Float>(0, y, L - 0.080),
             size: SIMD3<Float>(hw * 1.58, 0.150, 0.100), roundness: 0.52,
             color: car.paint, params: car.paintParams
         )
         for side in [Float(-1.0), Float(1.0)] {
             addRoundedBox(
-                center: SIMD3<Float>(side * hw * 0.82, y, L - 0.105),
+                center: SIMD3<Float>(side * hw * 0.82, y, L - 0.108),
                 size: SIMD3<Float>(0.16, 0.150, 0.150), roundness: 0.58,
                 color: car.paint, params: car.paintParams
             )
@@ -568,52 +568,52 @@ extension MeshBuilder {
         let bottom = car.bottom
         let y = bottom + 0.080
         addRoundedBox(
-            center: SIMD3<Float>(0, y, -(L - 0.068)),
+            center: SIMD3<Float>(0, y, -(L - 0.070)),
             size: SIMD3<Float>(hw * 1.58, 0.150, 0.100), roundness: 0.52,
             color: car.paint, params: car.paintParams
         )
         for side in [Float(-1.0), Float(1.0)] {
             addRoundedBox(
-                center: SIMD3<Float>(side * hw * 0.82, y, -(L - 0.090)),
+                center: SIMD3<Float>(side * hw * 0.82, y, -(L - 0.092)),
                 size: SIMD3<Float>(0.16, 0.150, 0.140), roundness: 0.58,
                 color: car.paint, params: car.paintParams
             )
             addRoundedBox(
-                center: SIMD3<Float>(side * hw * 0.48, bottom + 0.040, -(L - 0.028)),
+                center: SIMD3<Float>(side * hw * 0.48, bottom + 0.040, -(L - 0.030)),
                 size: SIMD3<Float>(0.18, 0.095, 0.020), roundness: 0.35,
                 color: car.dark, params: car.darkParams
             )
         }
         addRoundedBox(
-            center: SIMD3<Float>(0, bottom + 0.018, -(L - 0.058)),
+            center: SIMD3<Float>(0, bottom + 0.018, -(L - 0.060)),
             size: SIMD3<Float>(hw * 1.42, 0.056, 0.078), roundness: 0.45,
             color: car.dark, params: car.darkParams
         )
         for i in -2...2 {
             addRoundedBox(
-                center: SIMD3<Float>(Float(i) * hw * 0.22, bottom + 0.004, -(L - 0.026)),
+                center: SIMD3<Float>(Float(i) * hw * 0.22, bottom + 0.004, -(L - 0.028)),
                 size: SIMD3<Float>(0.028, 0.034, 0.014), roundness: 0.40,
                 color: car.dark, params: car.darkParams
             )
         }
         // M32 recessed plate pocket with dark backing, frame and cream plate.
         addRoundedBox(
-            center: SIMD3<Float>(0, bottom + 0.155, -(L - 0.026)),
+            center: SIMD3<Float>(0, bottom + 0.155, -(L - 0.028)),
             size: SIMD3<Float>(0.48, 0.170, 0.012), roundness: 0.30,
             color: car.dark, params: car.darkParams
         )
         addRoundedBox(
-            center: SIMD3<Float>(0, bottom + 0.155, -(L - 0.024)),
+            center: SIMD3<Float>(0, bottom + 0.155, -(L - 0.026)),
             size: SIMD3<Float>(0.402, 0.120, 0.010), roundness: 0.25,
             color: car.paintDark, params: car.paintDarkParams
         )
         addRoundedBox(
-            center: SIMD3<Float>(0, bottom + 0.155, -(L - 0.020)),
+            center: SIMD3<Float>(0, bottom + 0.155, -(L - 0.022)),
             size: SIMD3<Float>(0.310, 0.098, 0.008), roundness: 0.24,
             color: car.cream, params: SIMD4<Float>(0.05, 0.52, 0.0, 0.0)
         )
         addRoundedBox(
-            center: SIMD3<Float>(0, bottom + 0.244, -(L - 0.034)),
+            center: SIMD3<Float>(0, bottom + 0.244, -(L - 0.036)),
             size: SIMD3<Float>(0.26, 0.014, 0.026), roundness: 0.50,
             color: car.dark, params: car.darkParams
         )
