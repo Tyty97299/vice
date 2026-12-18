@@ -775,19 +775,53 @@ extension MeshBuilder {
 
     mutating func addM11Smoke() {
         // M33: soft billowing puff cluster instead of one dark opaque ellipsoid.
-        // Pass 4: compact three-lobe warm-white matte puff with strong self
-        // light (0.90), so puffs stay warm soft white by day and night with no
-        // blue sky shadow, no shadow-map stripes and no balloon shading.
-        let lobes: [(SIMD3<Float>, SIMD3<Float>, SIMD3<Float>)] = [
-            (SIMD3<Float>(0.00, 0.00, 0.00), SIMD3<Float>(0.30, 0.26, 0.30), SIMD3<Float>(0.96, 0.94, 0.90)),
-            (SIMD3<Float>(0.16, 0.05, 0.07), SIMD3<Float>(0.21, 0.20, 0.21), SIMD3<Float>(0.91, 0.90, 0.87)),
-            (SIMD3<Float>(-0.15, 0.04, -0.06), SIMD3<Float>(0.22, 0.19, 0.22), SIMD3<Float>(0.98, 0.96, 0.92))
-        ]
-        for (center, radii, color) in lobes {
-            addEllipsoid(
-                center: center, radii: radii, rings: 9, sectors: 14,
-                color: color, params: SIMD4<Float>(0.0, 1.0, 0.90, 0.0)
-            )
+        // Pass 6: one closed lumpy puff mesh (broad angular bulges on a smooth
+        // ellipsoid) with warm-white colour and strong self light (0.90).
+        // One shell removes the stacked blue undersides and diagonal bands that
+        // overlapping balls made, so puffs read as soft cloud day and night.
+        let color = SIMD3<Float>(0.97, 0.95, 0.91)
+        let params = SIMD4<Float>(0.0, 1.0, 0.90, 0.0)
+        let rx: Float = 0.35
+        let ry: Float = 0.30
+        let rz: Float = 0.33
+        let rings = 10
+        let sectors = 18
+        var base: [[UInt32]] = []
+        for i in 0...rings {
+            let phi = Float.pi * Float(i) / Float(rings)
+            let sp = sinf(phi)
+            let cp = cosf(phi)
+            var row: [UInt32] = []
+            for k in 0..<sectors {
+                let theta = Float(k) * (2.0 * Float.pi / Float(sectors))
+                let ct = cosf(theta)
+                let st = sinf(theta)
+                let nx = sp * ct
+                let ny = cp
+                let nz = sp * st
+                // Broad low-frequency bulges give a cauliflower cloud outline
+                // without internal overlapping shells or repeated rings.
+                let lumps = 1.0
+                    + 0.12 * sinf(3.0 * theta + 0.6) * sp
+                    + 0.08 * cosf(2.0 * phi + 0.4)
+                    + 0.06 * sinf(2.0 * theta - 0.5) * sp * sp
+                let p = SIMD3<Float>(nx * rx * lumps, ny * ry * lumps, nz * rz * lumps)
+                var n = SIMD3<Float>(nx / rx, ny / ry, nz / rz)
+                n = simd_length_squared(n) < 1.0e-10 ? SIMD3<Float>(0.0, 1.0, 0.0) : simd_normalize(n)
+                row.append(addLoftVertex(p, normal: n, color: color, params: params))
+            }
+            base.append(row)
+        }
+        for i in 0..<rings {
+            for k in 0..<sectors {
+                let k1 = (k + 1) % sectors
+                let a = base[i][k]
+                let b = base[i + 1][k]
+                let c = base[i + 1][k1]
+                let d = base[i][k1]
+                if i > 0 { addTriangle(a, b, d) }
+                if i < rings - 1 { addTriangle(b, c, d) }
+            }
         }
     }
 
