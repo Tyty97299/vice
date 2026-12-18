@@ -1,6 +1,9 @@
 name: M32 fix pass 3 apply
 
 on:
+  push:
+    paths:
+      - '.github/workflows/m32-apply3.yml'
   workflow_dispatch:
 
 permissions:
@@ -18,7 +21,7 @@ jobs:
       - name: Apply and push the fix pass 3 patch
         run: |
           set -euo pipefail
-          page=$(curl -sSL -A "Mozilla/5.0" "https://tmpfiles.org/w3A6B7l0FVm7/_m32fix3.patch.gz")
+          page=$(curl -sSL -A "Mozilla/5.0" "https://tmpfiles.org/wfAjBlleNbt3/_m32fix3.patch.gz")
           url=$(printf '%s' "$page" | grep -oE 'https://tmpfiles.org/dl/[^"<> ]+patch.gz' | head -1)
           test -n "$url"
           curl -sSL -A "Mozilla/5.0" "$url" -o /tmp/m32fix3.patch.gz
