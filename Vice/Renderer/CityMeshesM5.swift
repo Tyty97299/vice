@@ -1157,7 +1157,7 @@ extension MeshBuilder {
             width: 0.034, thickness: 0.044, color: rubber, params: rubberParams
         )
         addBeam(
-            SIMD3<Float>(xT, yRoof - 0.02, zRear + insetRear), SIMD3<Float>(xB, yBelt + 0.02, zRear),
+            SIMD3<Float>(xT, yRoof - 0.02, zRear + insetRear + 0.020), SIMD3<Float>(xB, yBelt + 0.02, zRear + 0.026),
             width: 0.034, thickness: 0.044, color: rubber, params: rubberParams
         )
         // M31: satin dark beltline replaces the pale chrome strip so the
