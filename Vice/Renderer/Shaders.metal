@@ -2901,22 +2901,18 @@ fragment SceneOut m34GlassFragment(MeshOut in [[stage_in]],
     if (!(in.params.w > 31.5 && in.params.w < 32.5)) {
         discard_fragment();
     }
-    if (frame.shadowParams.z > 0.5 && frame.shadowParams.z < 1.5) {
-        SceneOut dbg;
-        dbg.color = float4(1.0, 0.0, 1.0, 1.0);
-        dbg.mask = float4(0.0);
-        dbg.indirect = float4(0.0);
-        return dbg;
-    }
-    float3 normal = normalize(in.worldNormal);
+    float3 wn = in.worldNormal;
+    float wnLen = length(wn);
+    float3 normal = wnLen > 1.0e-4 ? wn / wnLen : float3(0.0, 1.0, 0.0);
     float3 toCamera = frame.cameraPosition.xyz - in.worldPosition;
     float3 viewDir = toCamera / max(length(toCamera), 1.0e-5);
-    float NdotV = saturate(dot(normal, viewDir));
+    float NdotV = clamp(dot(normal, viewDir), 0.0, 1.0);
     float3 R = reflect(-viewDir, normal);
     constexpr sampler envSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
     float3 env = m23Environment.sample(envSampler, R, level(0.25)).rgb;
+    if (!(env.r >= 0.0) || !(env.g >= 0.0) || !(env.b >= 0.0)) { env = float3(0.15, 0.17, 0.20); }
     float night = saturate(frame.cycleParams.x);
-    float fresnel = 0.08 + 0.92 * pow(1.0 - NdotV, 4.0);
+    float fresnel = 0.08 + 0.92 * pow(max(1.0 - NdotV, 0.0), 4.0);
     // Sky / city / neon procedural reflection so glass shows the street.
     float horizon = saturate(1.0 - abs(R.y));
     float skyMix = saturate(R.y * 0.5 + 0.5);
@@ -2950,10 +2946,13 @@ fragment SceneOut m34GlassFragment(MeshOut in [[stage_in]],
     // reflection so glass reads as tinted panes instead of clear plastic.
     float3 tint = in.color * 0.14;
     float3 color = tint + refl * (0.045 + 0.16 * fresnel) + spec * 0.06;
-    // Scene values are linear before AgX/ACES: 0.13 linear already reads as a
-    // dark tinted pane, while 0.4+ turned the glass pale and see-through.
-    color = min(color, float3(0.13));
+    // M34: safe guard against invalid inputs, then a dark tinted pane bound.
+    if (!(color.r >= 0.0) || !(color.g >= 0.0) || !(color.b >= 0.0)) {
+        color = float3(0.020, 0.030, 0.045);
+    }
+    color = clamp(color, float3(0.0), float3(0.15));
     float alpha = clamp(0.90 + 0.06 * fresnel, 0.88, 0.97);
+    if (!(alpha >= 0.5 && alpha <= 1.0)) { alpha = 0.92; }
     SceneOut out;
     out.color = float4(color, alpha);
     out.mask = float4(0.0);
@@ -2991,7 +2990,7 @@ vertex M34SmokeOut m34SmokeVertex(uint vertexID [[vertex_id]],
     float seed = p.params.w;
     float rot = p.params.x + seed * 0.7;
     float2 rc = float2(corner.x * cos(rot) - corner.y * sin(rot), corner.x * sin(rot) + corner.y * cos(rot));
-    float size = p.centerSize.w * 2.05;
+    float size = p.centerSize.w * 1.45;
     // Slight camera-facing squash so puffs feel volumetric, not flat cards.
     float3 right = normalize(frame.cameraRight.xyz);
     float3 up = normalize(frame.cameraUp.xyz);
@@ -3016,18 +3015,15 @@ fragment SceneOut m34SmokeFragment(M34SmokeOut in [[stage_in]],
         discard_fragment();
     }
     // Soft radial falloff + slow wispy noise; no hard edges.
-    float radial = pow(saturate(1.0 - r), 1.65);
-    {
-        SceneOut dbg;
-        dbg.color = float4(0.0, 1.0, 0.0, 0.85);
-        dbg.mask = float4(0.0);
-        dbg.indirect = float4(0.0);
-        return dbg;
-    }
+    float radial = pow(saturate(1.0 - r), 1.25);
     float seed = in.params.w;
-    float2 noiseUV = q * 2.1 + float2(seed * 0.61, seed * 0.37 + in.params.y * 0.8);
+    if (!(seed >= 0.0 && seed <= 64.0)) { seed = 0.37; }
+    float lifeT = in.params.y;
+    if (!(lifeT >= 0.0 && lifeT <= 1.0)) { lifeT = 0.5; }
+    float2 noiseUV = q * 2.1 + float2(seed * 0.61, seed * 0.37 + lifeT * 0.8);
     float n = m34SmokeNoise(noiseUV) * 0.62 + m34SmokeNoise(noiseUV * 2.3 + 4.7) * 0.38;
-    float wisp = 0.55 + 0.45 * n;
+    if (!(n >= 0.0 && n <= 1.0)) { n = 0.7; }
+    float wisp = 0.55 + 0.45 * clamp(n, 0.0, 1.0);
     // Grey-white gradient: lighter top, cooler grey underside.
     float vertical = saturate(q.y * 0.5 + 0.5);
     float3 grey = mix(float3(0.38, 0.40, 0.44), float3(0.58, 0.59, 0.58), vertical);
@@ -3035,11 +3031,17 @@ fragment SceneOut m34SmokeFragment(M34SmokeOut in [[stage_in]],
     // day smoke reads as grey billows and night smoke never blows out white/red.
     float night = saturate(frame.cycleParams.x);
     float selfLight = 0.95 + in.params.z + 0.06 * night;
+    if (!(selfLight >= 0.5 && selfLight <= 1.4)) { selfLight = 0.95 + 0.06 * night; }
     float3 lit = grey * selfLight;
     // Faint warm street-light tint from below at night, kept very low.
     lit += grey * float3(0.05, 0.04, 0.03) * night * (1.0 - vertical);
-    float alpha = in.colorOpacity.a * radial * wisp * depthFade;
-    alpha = clamp(alpha, 0.0, 0.40);
+    if (!(lit.r >= 0.0) || !(lit.g >= 0.0) || !(lit.b >= 0.0)) { lit = grey * 0.95; }
+    lit = clamp(lit, float3(0.20, 0.21, 0.23), float3(0.72, 0.72, 0.70));
+    float opa = in.colorOpacity.a;
+    if (!(opa > 0.0 && opa < 1.0)) { opa = 0.20; }
+    float alpha = opa * 1.55 * radial * wisp * depthFade;
+    if (!(alpha >= 0.0 && alpha <= 1.0)) { alpha = 0.0; }
+    alpha = clamp(alpha, 0.0, 0.42);
     SceneOut out;
     out.color = float4(lit, alpha);
     out.mask = float4(0.0);
