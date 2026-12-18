@@ -56,14 +56,18 @@ enum M34EngineMath {
     /// AgX-style filmic curve: smooth toe, gentle shoulder and highlight
     /// desaturation so lamps and neon roll off instead of clipping.
     static func agx(_ x: SIMD3<Float>) -> SIMD3<Float> {
-        let v = max(x, SIMD3<Float>(repeating: 0.0))
-        let inner = (v * (v * 1.20 + 0.28)) / (v * (v * 1.95 + 0.66) + 0.09)
-        let luma = inner.x * 0.2126 + inner.y * 0.7152 + inner.z * 0.0722
-        let sat = 0.86 + 0.14 / (1.0 + luma * 2.4)
-        var mapped = SIMD3<Float>(repeating: luma) + (inner - SIMD3<Float>(repeating: luma)) * sat
-        let high = max(mapped - SIMD3<Float>(repeating: 0.72), SIMD3<Float>(repeating: 0.0))
+        let zero = SIMD3<Float>(repeating: 0.0)
+        let v = max(x, zero)
+        let num = v * (v * 1.20 + SIMD3<Float>(repeating: 0.28))
+        let den = v * (v * 1.95 + SIMD3<Float>(repeating: 0.66)) + SIMD3<Float>(repeating: 0.09)
+        let inner = num / den
+        let luma: Float = inner.x * 0.2126 + inner.y * 0.7152 + inner.z * 0.0722
+        let sat: Float = 0.86 + 0.14 / (1.0 + luma * 2.4)
+        let lumaV = SIMD3<Float>(repeating: luma)
+        var mapped = lumaV + (inner - lumaV) * sat
+        let high = max(mapped - SIMD3<Float>(repeating: 0.72), zero)
         mapped = mapped - high * high * 0.35
-        return min(max(mapped, SIMD3<Float>(repeating: 0.0)), SIMD3<Float>(repeating: 1.0))
+        return min(max(mapped, zero), SIMD3<Float>(repeating: 1.0))
     }
 
     static func agxScalar(_ x: Float) -> Float {
@@ -136,6 +140,7 @@ struct M34QualityProfile: Equatable {
         case .low: return .low
         case .medium: return .medium
         case .high: return .high
+        case .ultra: return .high
         }
     }
 
