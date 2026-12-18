@@ -67,7 +67,9 @@ bumper; all 227 M31 shots kept unchanged plus 3 M32 close-ups (230 total).
 - 2026-12-18: Temporary helper runs: 50300951279 failed because tmpfiles `/dl/` redirected to an HTML page instead of the gzip; stray build push run 50300951095 was force-cancelled. Downloader fixed in commits 9c256b6/c0e44b9; helper run 50301162073 applied fix pass 5 as commit fe6df12 and removed itself in commit 69c6722; stray push run 50301162091 was force-cancelled.
 - 2026-12-18: Final CI run 50301325934 (commit 69c6722): asset generation, texture cooking and CHANGELOG check passed; snapshot probe green with 230 shots (artifact 17229536274, 208,536,449 bytes); M1–M32 self-test passed 4465 checks in 16m26s; unsigned IPA built (67,587,459 bytes); release job 155168052864 published `Vice_v1.22.0.ipa` and `Vice_v1.22.0_screenshots.zip` on release v1.22.0.
 
-- 2026-12-18: Final ledger helper run 50305400368: applied the completed v1.22.0 CI ledger to CHANGELOG.md and removed the temporary helper workflow in the same commit.
+- 2026-12-18: Final ledger helper run 50305400368: applied the completed v1.22.0 CI ledger to CHANGELOG.md and removed the temporary helper workflow in the same commit; stray build push run 50305400287 was force-cancelled.
+
+- 2026-12-18: Final ledger helper run 50305744346: applied the completed v1.22.0 CI ledger to CHANGELOG.md, force-cancelled stray build push run 50305744204, and removed the temporary helper workflow in the same commit.
 
 ### Build log v1.22.0
 
