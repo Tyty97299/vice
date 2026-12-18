@@ -91,10 +91,12 @@ enum M34HandlingRules {
     }
 
     static func initialPose(definition: CarDefinition, world: CityCollisionWorld) -> VehicleState {
+        // Open coastal road: a long clear straight so the accel, brake, turn
+        // and stability runs are not cut short by the beach boundary.
         VehiclePhysics.initialState(
             definition: definition,
-            position: CityPlan.playerStart,
-            yaw: 0.0,
+            position: SIMD2<Float>(-200.0, -454.0),
+            yaw: Float.pi * 0.5,
             world: world
         )
     }
