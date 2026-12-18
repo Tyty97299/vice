@@ -5776,7 +5776,7 @@ checkEqual(M13Version.build, "32", "M26 build number is 28")
 checkEqual(M13Version.buildNumber, 32, "M26 numeric build number is 29")
 checkEqual(M13Version.releaseTag, "v1.20.0", "M26 release tag is v1.20.0")
 checkEqual(M13Version.ipaName, "Vice_v1.20.0.ipa", "M26 IPA name matches the release")
-check(M13Version.label.contains("1.20.0") && M13Version.settingsLabel.contains("BUILD 31"), "M26 UI labels show 1.20.0 and build 32")
+check(M13Version.label.contains("1.20.0") && M13Version.settingsLabel.contains("BUILD 32"), "M26 UI labels show 1.20.0 and build 32")
 checkEqual(M14Version.marketing, "1.4.0", "M14 version constants remain intact for old checks")
 checkEqual(M14Version.build, 16, "M14 build constant remains intact for old checks")
 checkEqual(M12Version.marketing, "1.2.0", "M12 version constants remain intact for old checks")
@@ -11982,7 +11982,7 @@ if let m28ReleaseBody = try? String(contentsOfFile: m28Root + "/.github/release_
 check(M29Version.marketing == "1.19.0" && M29Version.build == 31 && M29Version.tag == "v1.19.0"
       && M29Version.ipaName == "Vice_v1.19.0.ipa" && M29Version.screenshotsName == "Vice_v1.19.0_screenshots.zip",
       "M29 version is 1.19.0 build 31 with tag v1.19.0 and both release asset names")
-check(M13Version.marketing == "1.20.0" && M13Version.buildNumber == 31 && M13Version.releaseTag == "v1.20.0",
+check(M13Version.marketing == "1.20.0" && M13Version.buildNumber == 32 && M13Version.releaseTag == "v1.20.0",
       "M13Version forwards M29 version 1.20.0 build 32")
 check(M29ReleaseRules.expectedShotCount == 204 && M29ReleaseRules.expectedAssetCount == 39,
       "M29 release rules expect 204 shots and 39 HUD assets")
