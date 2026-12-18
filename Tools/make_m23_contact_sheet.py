@@ -23,7 +23,7 @@ def main():
     files += sorted(glob.glob(os.path.join(shots_dir, "m30_*.png")))
     files += sorted(glob.glob(os.path.join(shots_dir, "m31_*.png")))
     # M33 contact sheet legacy marker: m32_*.png history stays before m33/m34.
-files += sorted(glob.glob(os.path.join(shots_dir, "m32_*.png")))
+    files += sorted(glob.glob(os.path.join(shots_dir, "m32_*.png")))
     files += sorted(glob.glob(os.path.join(shots_dir, "m33_*.png")))
     files += sorted(glob.glob(os.path.join(shots_dir, "m34_*.png")))
     if not files:
