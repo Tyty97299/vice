@@ -21,7 +21,7 @@ jobs:
       - name: Apply and push the M32 patch
         run: |
           set -euo pipefail
-          page=$(curl -sSL -A "Mozilla/5.0" "https://tmpfiles.org/wnA6BRfvnB8I/_m32.patch.gz")
+          page=$(curl -sSL -A "Mozilla/5.0" "https://tmpfiles.org/wuApBDfcL63R/_m32.patch.gz")
           url=$(printf '%s' "$page" | grep -oE 'https://tmpfiles.org/dl/[^"<> ]+patch.gz' | head -1)
           test -n "$url"
           curl -sSL -A "Mozilla/5.0" "$url" -o /tmp/m32.patch.gz
