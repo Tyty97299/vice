@@ -2,6 +2,9 @@ name: M30 patch apply
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/m30-apply.yml
 
 permissions:
   contents: write
