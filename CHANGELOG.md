@@ -26,7 +26,7 @@ all 254 v1.23.0 shots kept with the same ids and cameras plus 24 M34 shots.
 - `Vice/Renderer/CityMeshesM34.swift` with `addM34HangingBumper`,
   `addM34BrokenLamp`, `addM34GlassCrack`, `addM34GlassShattered` and shards.
 - 24 new M34 3D shots (`m34_254_smoke_tire_day_close` to
-  `m34_277_handling_stability_frame`).
+  `m34_277_night_street_rain_neon`).
 - M34 self-tests for version, quality fallbacks, AgX/ACES monotonicity, light
   clustering, frame ring, resource tables, smoke softness, damage geometry,
   crack placement, handling self-test, pursuit closing, 278-shot catalog, docs,

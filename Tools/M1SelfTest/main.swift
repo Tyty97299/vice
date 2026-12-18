@@ -13582,7 +13582,7 @@ check(M34SnapshotCatalog.smokePuffs(for: "m34_255_smoke_tire_night_close").count
 if let m34Core = try? String(contentsOfFile: m28Root + "/Vice/Core/M34Core.swift", encoding: .utf8) {
     check(m34Core.contains("M34Version") && m34Core.contains("M34QualityProfile") && m34Core.contains("M34FrameRing")
           && m34Core.contains("M34ResourceTable") && m34Core.contains("M34LightRig") && m34Core.contains("M34SmokeRules")
-          && m34Core.contains("M34SnapshotCatalog") && m34Core.contains("m34_277_handling_stability_frame"),
+          && m34Core.contains("M34SnapshotCatalog") && m34Core.contains("m34_277_night_street_rain_neon"),
           "M34Core defines version, quality, frame ring, tables, lights, smoke and the 278-shot catalog")
 } else {
     check(false, "M34Core.swift is readable for the M34 check")

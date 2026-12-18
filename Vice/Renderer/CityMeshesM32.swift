@@ -406,27 +406,25 @@ extension MeshBuilder {
         let interiorParams = SIMD4<Float>(0.02, 0.90, 0.0, 0.0)
         let cabinZ = (zFront + zRear) * 0.5
         let cabinW = max(min(wB, wT) - 0.16, 0.45)
+        // Keep every cabin part low enough to stay under the roof skin for
+        // all body styles; nothing may sit on top of the roof.
         addRoundedBox(
-            center: SIMD3<Float>(0, yBelt + 0.065, zFront - 0.14), size: SIMD3<Float>(cabinW * 1.75, 0.13, 0.24),
+            center: SIMD3<Float>(0, yBelt + 0.038, zFront - 0.16), size: SIMD3<Float>(cabinW * 1.70, 0.085, 0.22),
             roundness: 0.30, color: interiorDark * 1.35, params: interiorParams
         )
         for sx in [Float(-0.34), Float(0.34)] {
             addRoundedBox(
-                center: SIMD3<Float>(cabinW * sx, yBelt + 0.16, cabinZ - 0.34), size: SIMD3<Float>(cabinW * 0.60, 0.42, 0.13),
+                center: SIMD3<Float>(cabinW * sx, yBelt + 0.085, cabinZ - 0.34), size: SIMD3<Float>(cabinW * 0.56, 0.26, 0.12),
                 roundness: 0.34, color: interiorDark, params: interiorParams
             )
             addRoundedBox(
-                center: SIMD3<Float>(cabinW * sx, yBelt + 0.055, cabinZ - 0.22), size: SIMD3<Float>(cabinW * 0.62, 0.10, 0.42),
+                center: SIMD3<Float>(cabinW * sx, yBelt + 0.026, cabinZ - 0.22), size: SIMD3<Float>(cabinW * 0.60, 0.062, 0.40),
                 roundness: 0.30, color: interiorDark * 1.15, params: interiorParams
             )
         }
         addRoundedBox(
-            center: SIMD3<Float>(0, yBelt + 0.15, cabinZ + 0.44), size: SIMD3<Float>(cabinW * 1.70, 0.34, 0.14),
+            center: SIMD3<Float>(0, yBelt + 0.068, cabinZ + 0.44), size: SIMD3<Float>(cabinW * 1.66, 0.22, 0.13),
             roundness: 0.30, color: interiorDark, params: interiorParams
-        )
-        addRoundedBox(
-            center: SIMD3<Float>(0, yBelt + 0.40, cabinZ - 0.28), size: SIMD3<Float>(cabinW * 1.72, 0.035, 0.86),
-            roundness: 0.30, color: SIMD3<Float>(0.045, 0.043, 0.046), params: interiorParams
         )
         // Side glass: one curved pane per side, tumblehome toward the roof.
         // M33: lighter reflective blue-grey side glass (flag 0 PBR, not the

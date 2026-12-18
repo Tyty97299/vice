@@ -58,8 +58,8 @@ enum M34EngineMath {
     static func agx(_ x: SIMD3<Float>) -> SIMD3<Float> {
         let zero = SIMD3<Float>(repeating: 0.0)
         let v = max(x, zero)
-        let num = v * (v * 1.20 + SIMD3<Float>(repeating: 0.28))
-        let den = v * (v * 1.95 + SIMD3<Float>(repeating: 0.66)) + SIMD3<Float>(repeating: 0.09)
+        let num = v * (v * 2.10 + SIMD3<Float>(repeating: 0.04))
+        let den = v * (v * 1.95 + SIMD3<Float>(repeating: 0.60)) + SIMD3<Float>(repeating: 0.14)
         let inner = num / den
         let luma: Float = inner.x * 0.2126 + inner.y * 0.7152 + inner.z * 0.0722
         let sat: Float = 0.86 + 0.14 / (1.0 + luma * 2.4)
@@ -365,24 +365,24 @@ struct M34SmokePuffInstance: Equatable {
 
 enum M34SmokeRules {
     static let tire = M34SmokeSpec(
-        kind: .tire, color: SIMD3<Float>(0.72, 0.72, 0.71), baseSize: 0.085,
-        life: 1.55, rise: 1.10, spread: 0.62, drift: SIMD3<Float>(0.32, 0.0, -0.22), puffs: 18, emission: 0.06, maxOpacity: 0.42
+        kind: .tire, color: SIMD3<Float>(0.72, 0.72, 0.71), baseSize: 0.115,
+        life: 1.55, rise: 1.10, spread: 0.62, drift: SIMD3<Float>(0.32, 0.0, -0.22), puffs: 18, emission: 0.08, maxOpacity: 0.42
     )
     static let crash = M34SmokeSpec(
-        kind: .crash, color: SIMD3<Float>(0.66, 0.66, 0.67), baseSize: 0.095,
-        life: 1.80, rise: 1.25, spread: 0.86, drift: SIMD3<Float>(0.25, 0.0, -0.30), puffs: 22, emission: 0.05, maxOpacity: 0.40
+        kind: .crash, color: SIMD3<Float>(0.66, 0.66, 0.67), baseSize: 0.132,
+        life: 1.80, rise: 1.25, spread: 0.86, drift: SIMD3<Float>(0.25, 0.0, -0.30), puffs: 22, emission: 0.08, maxOpacity: 0.40
     )
     static let engine = M34SmokeSpec(
-        kind: .engine, color: SIMD3<Float>(0.58, 0.59, 0.61), baseSize: 0.070,
-        life: 1.65, rise: 1.15, spread: 0.50, drift: SIMD3<Float>(0.20, 0.0, -0.16), puffs: 18, emission: 0.04, maxOpacity: 0.38
+        kind: .engine, color: SIMD3<Float>(0.58, 0.59, 0.61), baseSize: 0.095,
+        life: 1.65, rise: 1.15, spread: 0.50, drift: SIMD3<Float>(0.20, 0.0, -0.16), puffs: 18, emission: 0.07, maxOpacity: 0.38
     )
     static let chimney = M34SmokeSpec(
-        kind: .chimney, color: SIMD3<Float>(0.76, 0.74, 0.72), baseSize: 0.13,
-        life: 2.80, rise: 1.00, spread: 0.46, drift: SIMD3<Float>(0.24, 0.0, -0.08), puffs: 20, emission: 0.04, maxOpacity: 0.34
+        kind: .chimney, color: SIMD3<Float>(0.76, 0.74, 0.72), baseSize: 0.14,
+        life: 2.80, rise: 1.00, spread: 0.46, drift: SIMD3<Float>(0.24, 0.0, -0.08), puffs: 20, emission: 0.08, maxOpacity: 0.34
     )
     static let exhaust = M34SmokeSpec(
-        kind: .exhaust, color: SIMD3<Float>(0.70, 0.70, 0.70), baseSize: 0.055,
-        life: 0.85, rise: 0.45, spread: 0.14, drift: SIMD3<Float>(0.0, 0.0, -0.25), puffs: 8, emission: 0.03, maxOpacity: 0.30
+        kind: .exhaust, color: SIMD3<Float>(0.70, 0.70, 0.70), baseSize: 0.075,
+        life: 0.85, rise: 0.45, spread: 0.14, drift: SIMD3<Float>(0.0, 0.0, -0.25), puffs: 8, emission: 0.06, maxOpacity: 0.30
     )
 
     static func spec(for kind: M33SmokeKind) -> M34SmokeSpec {
@@ -410,7 +410,7 @@ enum M34SmokeRules {
             let phase = Float(seed) * 0.37 + f * 0.61
             let lifeT = min(max((t * 0.42 + rnd * 0.55) / max(spec.life, 0.1), 0.02), 1.0)
             let ageFade = min(max(1.0 - lifeT, 0.0), 1.0)
-            let grow = 0.55 + lifeT * 2.55
+            let grow = 0.75 + lifeT * 2.85
             let angle = phase * 1.7
             let radial = (0.10 + 0.75 * rnd2) * spec.spread * (0.35 + lifeT * 0.85)
             let sideX = cosf(angle) * radial + spec.drift.x * lifeT * (0.5 + rnd)
@@ -434,7 +434,7 @@ enum M34SmokeRules {
     static func instance(kind: M33SmokeKind, position: SIMD3<Float>, age: Float, life: Float, size: Float, seed: Float) -> M34SmokePuffInstance {
         let spec = spec(for: kind)
         let progress = min(max(age / max(life, 0.05), 0.0), 1.0)
-        let grow = 0.6 + progress * 2.7
+        let grow = 0.8 + progress * 3.0
         let opacity = spec.maxOpacity * min(progress * 5.0, 1.0) * powf(max(1.0 - progress, 0.0), 0.85)
         let base = max(size, spec.baseSize) * grow
         let shade = 0.86 + 0.14 * M34EngineMath.hash11(seed + 1.7)
@@ -579,7 +579,7 @@ enum M34SnapshotCatalog {
         // 258-259: real deformed dents, roof and side/front.
         let roofSuv = M24HeroCar(
             x: baseX, z: baseZ, y: 0.0, yaw: 0.0, kind: suvKind,
-            damage: 0.88, front: 0.10, rear: 0.10, left: 0.16, right: 0.12, roof: 0.95
+            damage: 0.16, front: 0.10, rear: 0.10, left: 0.16, right: 0.12, roof: 0.95
         )
         out.append(makeShot(
             index: index, name: "dent_roof_close", group: "m34CloseUp", focus: "m34DentRoof",
@@ -588,7 +588,7 @@ enum M34SnapshotCatalog {
         )); index += 1
         let sideDentSedan = M24HeroCar(
             x: baseX, z: baseZ, y: 0.0, yaw: 0.0, kind: sedanKind,
-            damage: 0.86, front: 0.82, rear: 0.12, left: 0.86, right: 0.70, roof: 0.08
+            damage: 0.18, front: 0.82, rear: 0.12, left: 0.86, right: 0.70, roof: 0.08
         )
         out.append(makeShot(
             index: index, name: "dent_door_hood_close", group: "m34CloseUp", focus: "m34DentDoorHood",
@@ -599,7 +599,7 @@ enum M34SnapshotCatalog {
         // 260-261: attached bumpers and cracked headlight lens.
         let damagedBlue = M24HeroCar(
             x: baseX, z: baseZ, y: 0.0, yaw: 0.0, kind: sedanKind,
-            damage: 0.80, front: 0.92, rear: 0.10, left: 0.22, right: 0.18, roof: 0.10
+            damage: 0.16, front: 0.92, rear: 0.10, left: 0.22, right: 0.18, roof: 0.10
         )
         out.append(makeShot(
             index: index, name: "damaged_bumper_corner", group: "m34CloseUp", focus: "m34DamagedBumper",
@@ -734,8 +734,8 @@ enum M34SnapshotCatalog {
         let neonCar = M24HeroCar(x: -31.4, z: -454.2, y: 0.0, yaw: 0.0, kind: coupeKind)
         out.append(makeShot(
             index: index, name: "night_street_rain_neon", group: "m34Graphics", focus: "m34NightRainNeon",
-            midday: night, rain: 0.8, camera: SIMD3<Float>(-27.8, 1.75, -463.2),
-            target: SIMD3<Float>(-31.2, 1.20, -451.8), fov: 50, cars: [neonCar]
+            midday: night, rain: 0.8, camera: SIMD3<Float>(-34.4, 2.05, -466.8),
+            target: SIMD3<Float>(-30.8, 1.15, -453.6), fov: 48, cars: [neonCar]
         )); index += 1
         return out
     }

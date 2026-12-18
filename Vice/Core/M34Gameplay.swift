@@ -254,8 +254,8 @@ enum M34PursuitRules {
             let speed = PoliceWorld.chaseSpeed(for: role) * (stars >= 4 ? 1.12 : 1.0)
             var dist: Float = behindDistance
             for _ in 0..<180 {
-                let desired = desiredSpeed(role: role, distance: dist, playerSpeed: 11.0, playerInCar: true, stars: stars)
-                dist = max(0.0, dist - max(speed * 0.85 - 11.0, 0.0) / 60.0)
+                let desired = desiredSpeed(role: role, distance: dist, playerSpeed: 8.0, playerInCar: true, stars: stars)
+                dist = max(0.0, dist - max(speed * 0.85 - 8.0, 0.0) / 60.0)
                 if desired < 0.0 { return false }
             }
             if dist >= behindDistance - 8.0 { return false }
@@ -275,9 +275,9 @@ enum M34DentRules {
         let depth: Float
     }
 
-    static let roofDepth: Float = 0.072
-    static let hoodDepth: Float = 0.050
-    static let doorDepth: Float = 0.046
+    static let roofDepth: Float = 0.085
+    static let hoodDepth: Float = 0.060
+    static let doorDepth: Float = 0.058
 
     static func dentSites(kind: CarKind, def: CarDefinition, variant: M34DamagedVariant) -> [Site] {
         var sites: [Site] = []

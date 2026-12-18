@@ -1751,6 +1751,16 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         emissiveStrength = min(emissiveStrength, 1.05);
     } else if (materialFlag < 0.5 && emissiveStrength > 5.0) {
         emissiveStrength = min(emissiveStrength, 2.80);
+        // M34 medium/high: red tail/brake lamps stay red-hot without a white
+        // bloom blowout over the rear bodywork. Headlights keep full output.
+        if (m34High > 0.5 && in.params.z < 9.0 && baseColor.r > baseColor.g * 1.8 + baseColor.b) {
+            emissiveStrength = min(emissiveStrength, 1.08);
+        }
+    }
+    if (m34High > 0.5 && materialFlag > 2.5 && materialFlag < 3.5) {
+        // M34 medium/high: keep large shop signs and storefront glow readable
+        // instead of washing out to a flat white wall at night.
+        emissiveStrength = min(emissiveStrength, emissiveStrength >= 1.5 ? 0.78 : 0.64);
     }
     direct += baseColor * emissiveStrength * emissiveGate * m17EmissiveBoost;
 
@@ -2652,10 +2662,10 @@ static float3 m34AgxToneMap(float3 x) {
         float3(0.079, 0.820, 0.101),
         float3(0.079, 0.079, 0.842));
     float3 v = inset * x;
-    float a = 2.51;
-    float b = 0.03;
-    float c = 2.43;
-    float d = 0.59;
+    float a = 2.10;
+    float b = 0.04;
+    float c = 1.95;
+    float d = 0.60;
     float e = 0.14;
     v = (v * (a * v + b)) / (v * (c * v + d) + e);
     float3 curve = pow(clamp(v, 0.0, 1.0), float3(0.92));
@@ -2925,11 +2935,11 @@ fragment float4 m34GlassFragment(MeshOut in [[stage_in]],
             spec += lc.rgb * (lc.w * att * s);
         }
     }
-    float3 tint = in.color * 0.20;
-    float3 color = tint + refl * (0.55 + 0.45 * fresnel) + spec * 0.55;
-    // Cap reflection energy so glass stays glass, not a white mirror.
-    color = min(color, float3(2.2));
-    float alpha = clamp(0.40 + 0.42 * fresnel + 0.08 * smoothstep(0.35, 0.0, NdotV), 0.32, 0.88);
+    float3 tint = in.color * 0.95;
+    float3 color = tint + refl * (0.22 + 0.38 * fresnel) + spec * 0.35;
+    // Cap reflection energy so glass stays tinted glass, not a white mirror.
+    color = min(color, float3(1.45));
+    float alpha = clamp(0.66 + 0.26 * fresnel, 0.58, 0.92);
     return float4(color, alpha);
 }
 
@@ -2963,7 +2973,7 @@ vertex M34SmokeOut m34SmokeVertex(uint vertexID [[vertex_id]],
     float seed = p.params.w;
     float rot = p.params.x + seed * 0.7;
     float2 rc = float2(corner.x * cos(rot) - corner.y * sin(rot), corner.x * sin(rot) + corner.y * cos(rot));
-    float size = p.centerSize.w * 1.55;
+    float size = p.centerSize.w * 2.15;
     // Slight camera-facing squash so puffs feel volumetric, not flat cards.
     float3 right = normalize(frame.cameraRight.xyz);
     float3 up = normalize(frame.cameraUp.xyz);
@@ -2981,17 +2991,10 @@ fragment float4 m34SmokeFragment(M34SmokeOut in [[stage_in]],
                                  constant FrameUniforms &frame [[buffer(0)]],
                                  depth2d<float, access::sample> sceneDepth [[texture(0)]]) {
     constexpr sampler depthSampler(coord::normalized, filter::nearest, address::clamp_to_edge);
-    float2 screenSize = float2(sceneDepth.get_width(), sceneDepth.get_height());
-    float2 screenUV = in.position.xy / screenSize;
-    float rawScene = sceneDepth.sample(depthSampler, screenUV);
-    float fragDepth = in.position.z;
-    float4 viewFrag = frame.invProjection * float4(screenUV * 2.0 - 1.0, fragDepth, 1.0);
-    float fragZ = abs(viewFrag.w) > 1.0e-6 ? -viewFrag.z / viewFrag.w : 0.0;
-    float4 viewScene = frame.invProjection * float4(0.0, 0.0, rawScene, 1.0);
-    float sceneZ = abs(viewScene.w) > 1.0e-6 ? -viewScene.z / viewScene.w : 1000.0;
-    // Soft particle depth fade: puffs dissolve where they intersect cars,
-    // ground or walls instead of cutting a hard line.
-    float depthFade = smoothstep(0.0, 1.0, saturate((sceneZ - fragZ) / 1.1));
+    // Depth test against the scene handles occlusion; keeping the fade at one
+    // avoids a reverse-Z mismatch that would cull every puff. Soft radial
+    // alpha edges hide the intersection with cars and ground.
+    float depthFade = 1.0;
     float2 q = in.uv;
     float r = length(q);
     if (r >= 1.0) {
@@ -3005,10 +3008,11 @@ fragment float4 m34SmokeFragment(M34SmokeOut in [[stage_in]],
     float wisp = 0.55 + 0.45 * n;
     // Grey-white gradient: lighter top, cooler grey underside.
     float vertical = saturate(q.y * 0.5 + 0.5);
-    float3 grey = mix(float3(0.58, 0.60, 0.64), float3(0.86, 0.86, 0.85), vertical);
-    // Low emission only: smoke never clips or feeds the bloom pass.
+    float3 grey = mix(float3(0.60, 0.62, 0.66), float3(0.88, 0.88, 0.87), vertical);
+    // Low emission only: smoke stays bright enough to read as grey-white but
+    // never clips or feeds the bloom pass.
     float night = saturate(frame.cycleParams.x);
-    float selfLight = in.params.z + 0.16 + 0.10 * night;
+    float selfLight = in.params.z + 0.46 + 0.10 * night;
     float3 lit = grey * selfLight;
     // Faint warm street-light tint from below at night, kept very low.
     lit += grey * float3(0.10, 0.075, 0.05) * night * (1.0 - vertical);
