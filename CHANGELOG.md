@@ -54,11 +54,14 @@ bumper; all 227 M31 shots kept unchanged plus 3 M32 close-ups (230 total).
 
 ### CI run
 
-- 2026-12-18: Pending first M32 CI run.
+- 2026-12-18: CI run 50285588426 (commit f0a8975): snapshot probe rendered 230 shots and uploaded the zip; build job self-test running when close-ups were reviewed.
+- 2026-12-18: CI run 50285588426 review: damaged bumper still read as a wide glossy shelf, rear plate pocket z-fought dark, grille bars floated, roof dents looked like chrome rings and the tail lamp wrap sat proud; fixed in fix pass 2.
 
 ### Build log v1.22.0
 
-- Pending M32 build log.
+- Run 50285588426 (f0a8975): asset generation, texture cooking and CHANGELOG check passed; M32 snapshot probe compiled and rendered all 230 shots (1280x720) in 5.5 min; contact sheet + manifest (`build: 34`, `count: 230`) zipped to a 208,590,413-byte artifact. Build job entered the M1–M32 self-test (about 20 min on macos-15-intel).
+- Review of run 50285588426 close-ups: wheels sit inside the flares on m31_225/m31_226/m32_229 and body/cabin shapes improved; m29_197/m29_198/m31_221/m31_222/m32_227 showed the damaged cover as a wide glossy dark shelf; m32_228/m31_224 showed the rear plate hidden behind the dark pocket; front grille bars sat proud; m31_223 roof dents reflected like chrome rings; wrap tail lens sat proud of the quarter.
+- Fix pass 2: damaged bumper rebuilt as a matte curved wrap-around cover that follows the nose plan curve, scales to 1.62x halfWidth (matching body width), rips open over a dark grille cavity and folds the right corner down; rear plate pocket/frame/plate layered so the cream plate reads in front; grille surround moved back behind a visible dark recess with bars just proud; dent primer/rim materially calmer with matte roughness; wrap tail bezel/lens pulled 1–4 mm closer to the body side.
 
 ## [1.21.0] - 2026-12-18
 

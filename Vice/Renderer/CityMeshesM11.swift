@@ -402,12 +402,12 @@ extension MeshBuilder {
         // a thin raised creased rim ring. No star ridges or crossing beams.
         // M30: small localized impact dent
         // M30 history marker: radii: SIMD3<Float>(0.34, 0.24, 0.34)
-        let metal = SIMD3<Float>(0.20, 0.215, 0.245)
-        let metalParams = SIMD4<Float>(0.55, 0.48, 0.0, 0.0)
-        let rimColor = SIMD3<Float>(0.33, 0.35, 0.38)
-        let rimParams = SIMD4<Float>(0.62, 0.40, 0.0, 0.0)
+        let metal = SIMD3<Float>(0.135, 0.145, 0.165)
+        let metalParams = SIMD4<Float>(0.38, 0.68, 0.0, 0.0)
+        let rimColor = SIMD3<Float>(0.19, 0.20, 0.225)
+        let rimParams = SIMD4<Float>(0.42, 0.62, 0.0, 0.0)
         let primer = SIMD3<Float>(0.050, 0.055, 0.070)
-        let primerParams = SIMD4<Float>(0.30, 0.62, 0.0, 0.0)
+        let primerParams = SIMD4<Float>(0.25, 0.78, 0.0, 0.0)
         let rx: Float = 0.33
         let rz: Float = 0.28
         let depth: Float = -0.130
@@ -486,7 +486,7 @@ extension MeshBuilder {
         // M30 history marker: Bare primer scratches catching the light across the dent.
         // Two fine primer scratches near the bowl edge, kept short.
         let scratch = SIMD3<Float>(0.48, 0.50, 0.53)
-        let scratchParams = SIMD4<Float>(0.14, 0.40, 0.0, 0.0)
+        let scratchParams = SIMD4<Float>(0.14, 0.56, 0.0, 0.0)
         addBeam(SIMD3<Float>(-0.10, 0.001, 0.10), SIMD3<Float>(-0.02, 0.001, 0.13), width: 0.004, thickness: 0.004, color: scratch, params: scratchParams)
         addBeam(SIMD3<Float>(0.06, 0.001, -0.11), SIMD3<Float>(0.13, 0.001, -0.08), width: 0.004, thickness: 0.004, color: scratch, params: scratchParams)
     }
@@ -539,56 +539,51 @@ extension MeshBuilder {
         // M32: wrap-around bent cover grid; attached left half wraps the
         // corner, the middle tears open to show the dark grille cavity and
         // brackets, and the far corner folds down. Stays inside collision bounds.
-        let cover = SIMD3<Float>(0.060, 0.065, 0.076)
-        let coverParams = SIMD4<Float>(0.18, 0.44, 0.0, 0.0)
-        let coverEdge = SIMD3<Float>(0.042, 0.046, 0.055)
-        let recess = SIMD3<Float>(0.024, 0.026, 0.032)
-        let recessParams = SIMD4<Float>(0.05, 0.72, 0.0, 0.0)
-        let steel = SIMD3<Float>(0.095, 0.100, 0.112)
-        let steelParams = SIMD4<Float>(0.55, 0.44, 0.0, 0.0)
-        let plateColor = SIMD3<Float>(0.80, 0.78, 0.70)
+        let cover = SIMD3<Float>(0.026, 0.028, 0.034)
+        let coverParams = SIMD4<Float>(0.16, 0.70, 0.0, 0.0)
+        let coverEdge = SIMD3<Float>(0.036, 0.039, 0.047)
+        let recess = SIMD3<Float>(0.010, 0.011, 0.014)
+        let recessParams = SIMD4<Float>(0.05, 0.82, 0.0, 0.0)
+        let steel = SIMD3<Float>(0.135, 0.142, 0.158)
+        let steelParams = SIMD4<Float>(0.55, 0.46, 0.0, 0.0)
+        let plateColor = SIMD3<Float>(0.78, 0.76, 0.68)
         let plateParams = SIMD4<Float>(0.05, 0.52, 0.0, 0.0)
 
-        func leftZ(_ x: Float, _ y: Float) -> Float {
-            var z: Float
-            if x < -0.40 {
-                let k = min(max((x + 0.52) / 0.12, 0.0), 1.0)
-                z = -0.060 + 0.106 * k * k
-            } else if x < -0.12 {
-                let k = (x + 0.40) / 0.28
-                z = 0.046 + 0.012 * k
-            } else {
-                let k = min(max((x + 0.12) / 0.11, 0.0), 1.0)
-                z = 0.058 - 0.010 * k * k
-            }
-            let bow = sinf(Float.pi * min(max((y + 0.078) / 0.156, 0.0), 1.0))
-            return z + 0.008 * bow * min(max((x + 0.52) / 0.10, 0.0), 1.0)
+        // Plan-view curve of the bumper cover: nose centre sits furthest
+        // forward and both corners sweep back along the fenders.
+        func coverZ(_ u: Float) -> Float {
+            let a = min(abs(u), 1.0)
+            let curve = a * a * (1.40 - 0.40 * a)
+            return 0.070 - 0.120 * curve
         }
-        // Attached left cover: quad grid wrapping the left corner.
+        func leftFaceZ(_ u: Float, _ v: Float) -> Float {
+            let bow = 0.004 * sinf(Float.pi * v) * min(max((u + 1.0) / 0.6, 0.0), 1.0)
+            return coverZ(u) + bow
+        }
+
+        // Attached left half: a curved quad grid wrapping the left corner.
         let leftCols = 11
         let leftRows = 5
         var leftGrid = [[SIMD3<Float>]]()
         for i in 0..<leftRows {
             let v = Float(i) / Float(leftRows - 1)
-            let y = 0.078 - 0.156 * v
+            let y = 0.076 - 0.152 * v
             var row: [SIMD3<Float>] = []
             for j in 0..<leftCols {
                 let t = Float(j) / Float(leftCols - 1)
-                let x = -0.52 + 0.51 * t
-                row.append(SIMD3<Float>(x, y, leftZ(x, y)))
+                let tear = 0.040 * sinf(v * Float.pi * 3.0) - 0.020
+                let uEnd = -0.10 + tear
+                let u = -1.0 + (uEnd + 1.0) * t
+                let x = u * 0.52
+                let yy = y - 0.014 * t * t * t * v
+                row.append(SIMD3<Float>(x, yy, leftFaceZ(u, v)))
             }
             leftGrid.append(row)
         }
         addM32Grid(leftGrid, color: cover, params: coverParams, hint: SIMD3<Float>(0, 0.20, 1))
 
-        func rightDrop(_ x: Float) -> Float {
-            min(max((x - 0.18) / 0.34, 0.0), 1.0)
-        }
-        func rightZ(_ x: Float) -> Float {
-            let d = rightDrop(x)
-            return 0.036 - 0.088 * d * d
-        }
-        // Torn right corner: lowered, folded down and pulled back around the corner.
+        // Torn right piece: starts at the ragged tear, curves around the
+        // right corner and folds progressively down and away.
         let rightCols = 9
         let rightRows = 5
         var rightGrid = [[SIMD3<Float>]]()
@@ -597,13 +592,15 @@ extension MeshBuilder {
             var row: [SIMD3<Float>] = []
             for j in 0..<rightCols {
                 let t = Float(j) / Float(rightCols - 1)
-                let x = 0.18 + 0.34 * t
-                let d = rightDrop(x)
-                let top = 0.072 - 0.045 * d - 0.025 * d * d
-                let bot = -0.070 - 0.110 * d - 0.020 * d * d
+                let tear = 0.045 * sinf(v * Float.pi * 2.5)
+                let uStart = 0.27 + tear
+                let u = uStart + (1.0 - uStart) * t
+                let d = min(max((u - 0.26) / 0.74, 0.0), 1.0)
+                let top = 0.074 - 0.050 * d - 0.025 * d * d
+                let bot = -0.066 - 0.105 * d - 0.020 * d * d
                 let y = top + (bot - top) * v
-                let bow = sinf(Float.pi * v) * (1.0 - 0.55 * d)
-                row.append(SIMD3<Float>(x, y, rightZ(x) + 0.010 * bow))
+                let bow = 0.005 * sinf(Float.pi * v) * (1.0 - 0.55 * d)
+                row.append(SIMD3<Float>(u * 0.52, y, coverZ(u) + bow))
             }
             rightGrid.append(row)
         }
@@ -611,82 +608,90 @@ extension MeshBuilder {
 
         // Rounded wrap caps at both corners.
         addRoundedBox(
-            center: SIMD3<Float>(-0.512, 0.0, -0.048), size: SIMD3<Float>(0.036, 0.132, 0.052),
+            center: SIMD3<Float>(-0.505, -0.005, coverZ(0.98)), size: SIMD3<Float>(0.034, 0.132, 0.060),
             roundness: 0.50, color: coverEdge, params: coverParams
         )
         addRoundedBox(
-            center: SIMD3<Float>(0.512, -0.078, -0.050), size: SIMD3<Float>(0.034, 0.130, 0.056),
+            center: SIMD3<Float>(0.505, -0.088, -0.052), size: SIMD3<Float>(0.032, 0.145, 0.052),
             roundness: 0.50, color: coverEdge, params: coverParams
         )
         // Dark grille cavity exposed where the cover tore away.
         addRoundedBox(
-            center: SIMD3<Float>(0.085, 0.004, 0.010), size: SIMD3<Float>(0.205, 0.100, 0.042),
+            center: SIMD3<Float>(0.085, 0.000, 0.012), size: SIMD3<Float>(0.155, 0.096, 0.036),
             roundness: 0.30, color: recess, params: recessParams
         )
-        for gy in [Float(-0.026), Float(0.014), Float(0.050)] {
+        for gy in [Float(-0.026), Float(0.010), Float(0.046)] {
             addRoundedBox(
-                center: SIMD3<Float>(0.085, gy, 0.034), size: SIMD3<Float>(0.180, 0.015, 0.016),
+                center: SIMD3<Float>(0.085, gy, 0.030), size: SIMD3<Float>(0.130, 0.014, 0.014),
                 roundness: 0.45, color: steel * 0.72, params: steelParams
             )
         }
-        // Vertical grille surround bars and crossmember behind the opening.
+        // Narrow vertical grille bars and crossmember behind the opening.
         addBeam(
-            SIMD3<Float>(-0.012, -0.054, 0.030), SIMD3<Float>(-0.012, 0.060, 0.030),
-            width: 0.020, thickness: 0.022, color: steel, params: steelParams
+            SIMD3<Float>(-0.020, -0.048, 0.024), SIMD3<Float>(-0.020, 0.048, 0.024),
+            width: 0.018, thickness: 0.020, color: steel, params: steelParams
         )
         addBeam(
-            SIMD3<Float>(0.180, -0.054, 0.028), SIMD3<Float>(0.180, 0.056, 0.028),
-            width: 0.020, thickness: 0.022, color: steel, params: steelParams
+            SIMD3<Float>(0.132, -0.048, 0.022), SIMD3<Float>(0.132, 0.048, 0.022),
+            width: 0.018, thickness: 0.020, color: steel, params: steelParams
         )
         addBeam(
-            SIMD3<Float>(-0.020, -0.060, 0.018), SIMD3<Float>(0.190, -0.060, 0.018),
-            width: 0.026, thickness: 0.026, color: steel, params: steelParams
+            SIMD3<Float>(-0.015, -0.054, 0.014), SIMD3<Float>(0.145, -0.054, 0.014),
+            width: 0.022, thickness: 0.022, color: steel, params: steelParams
         )
         // Attached mounting tabs clip back into the body bumper.
         addBeam(
-            SIMD3<Float>(-0.40, 0.052, 0.006), SIMD3<Float>(-0.37, 0.076, -0.020),
-            width: 0.046, thickness: 0.044, color: steel, params: steelParams
+            SIMD3<Float>(-0.40, 0.050, 0.006), SIMD3<Float>(-0.36, 0.072, -0.020),
+            width: 0.040, thickness: 0.038, color: steel, params: steelParams
         )
         addBeam(
-            SIMD3<Float>(-0.14, 0.046, 0.014), SIMD3<Float>(-0.13, 0.072, -0.018),
-            width: 0.040, thickness: 0.040, color: steel, params: steelParams
+            SIMD3<Float>(-0.14, 0.044, 0.022), SIMD3<Float>(-0.13, 0.068, -0.012),
+            width: 0.034, thickness: 0.034, color: steel, params: steelParams
         )
-        // Bent bracket hanging loose under the torn edge.
+        // Bent bracket hanging loose under the torn right edge.
         addBeam(
-            SIMD3<Float>(0.14, -0.050, 0.014), SIMD3<Float>(0.23, -0.132, -0.006),
-            width: 0.036, thickness: 0.034, color: steel, params: steelParams
-        )
-        addBeam(
-            SIMD3<Float>(0.23, -0.132, -0.006), SIMD3<Float>(0.20, -0.176, -0.018),
+            SIMD3<Float>(0.170, -0.050, 0.036), SIMD3<Float>(0.228, -0.108, 0.006),
             width: 0.030, thickness: 0.028, color: steel, params: steelParams
+        )
+        addBeam(
+            SIMD3<Float>(0.228, -0.108, 0.006), SIMD3<Float>(0.192, -0.158, -0.012),
+            width: 0.024, thickness: 0.022, color: steel, params: steelParams
         )
         // Split seam along the torn inner edge of the right piece.
         addBeam(
-            SIMD3<Float>(0.182, 0.060, 0.044), SIMD3<Float>(0.186, -0.068, 0.038),
-            width: 0.016, thickness: 0.012, color: recess, params: recessParams
+            SIMD3<Float>(0.162, 0.054, 0.042), SIMD3<Float>(0.166, -0.058, 0.034),
+            width: 0.014, thickness: 0.010, color: recess, params: recessParams
         )
         // Recessed, slightly bent plate on the attached left half.
-        let plateZ = leftZ(-0.30, -0.040)
+        let plateX: Float = -0.286
+        let plateV: Float = 0.664
+        let plateZ = leftFaceZ(plateX / 0.52, plateV)
         addRoundedBox(
-            center: SIMD3<Float>(-0.30, -0.040, plateZ + 0.003), size: SIMD3<Float>(0.185, 0.064, 0.014),
+            center: SIMD3<Float>(plateX, -0.022, plateZ + 0.004), size: SIMD3<Float>(0.178, 0.062, 0.010),
             roundness: 0.30, color: recess, params: recessParams
         )
         addRoundedBox(
-            center: SIMD3<Float>(-0.30, -0.044, plateZ + 0.012), size: SIMD3<Float>(0.158, 0.050, 0.010),
+            center: SIMD3<Float>(plateX, -0.022, plateZ + 0.009), size: SIMD3<Float>(0.150, 0.046, 0.008),
             roundness: 0.28, color: plateColor, params: plateParams
         )
         // Cover fasteners along the upper attached edge.
-        for fx in [Float(-0.45), Float(-0.36), Float(-0.27), Float(-0.17)] {
-            let fz = leftZ(fx, 0.060) + 0.005
+        for fx in [Float(-0.45), Float(-0.35), Float(-0.24), Float(-0.14)] {
+            let fz = leftFaceZ(fx / 0.52, 0.16) + 0.005
             addEllipsoid(
-                center: SIMD3<Float>(fx, 0.060, fz), radii: SIMD3<Float>(0.013, 0.013, 0.008),
+                center: SIMD3<Float>(fx, 0.052, fz), radii: SIMD3<Float>(0.012, 0.012, 0.007),
                 rings: 5, sectors: 6, color: steel * 1.20, params: steelParams
             )
         }
-        // Lower lip strip on the attached half.
+        // Lower lip strip follows the curved attached half.
         addBeam(
-            SIMD3<Float>(-0.50, -0.086, -0.010), SIMD3<Float>(-0.06, -0.086, 0.046),
-            width: 0.016, thickness: 0.018, color: coverEdge, params: coverParams
+            SIMD3<Float>(-0.48, -0.076, coverZ(-0.923) + 0.004),
+            SIMD3<Float>(-0.27, -0.076, coverZ(-0.519) + 0.004),
+            width: 0.014, thickness: 0.016, color: coverEdge, params: coverParams
+        )
+        addBeam(
+            SIMD3<Float>(-0.27, -0.076, coverZ(-0.519) + 0.004),
+            SIMD3<Float>(-0.11, -0.078, coverZ(-0.212) + 0.004),
+            width: 0.014, thickness: 0.016, color: coverEdge, params: coverParams
         )
     }
 

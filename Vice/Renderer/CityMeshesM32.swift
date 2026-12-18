@@ -509,8 +509,8 @@ extension MeshBuilder {
                     y: y + v * 0.060 * taper, z: z,
                     axleZ: axleZ, wheelRadius: car.R, endScale: endScale
                 )
-                bRow.append(SIMD3<Float>(side * (xBase + 0.004), y + v * 0.075 * taper, z))
-                lRow.append(SIMD3<Float>(side * (xBase + 0.010), y + v * 0.060 * taper, z))
+                bRow.append(SIMD3<Float>(side * (xBase + 0.003), y + v * 0.075 * taper, z))
+                lRow.append(SIMD3<Float>(side * (xBase + 0.006), y + v * 0.060 * taper, z))
             }
             bezelRows.append(bRow)
             lensRows.append(lRow)
@@ -598,18 +598,18 @@ extension MeshBuilder {
         }
         // Recessed plate pocket.
         addRoundedBox(
-            center: SIMD3<Float>(0, bottom + 0.155, -(L - 0.004)),
-            size: SIMD3<Float>(0.48, 0.165, 0.018), roundness: 0.30,
+            center: SIMD3<Float>(0, bottom + 0.155, -(L - 0.010)),
+            size: SIMD3<Float>(0.48, 0.170, 0.014), roundness: 0.30,
             color: car.dark, params: car.darkParams
         )
         addRoundedBox(
-            center: SIMD3<Float>(0, bottom + 0.155, -(L + 0.001)),
-            size: SIMD3<Float>(0.40, 0.118, 0.010), roundness: 0.25,
+            center: SIMD3<Float>(0, bottom + 0.155, -(L - 0.005)),
+            size: SIMD3<Float>(0.402, 0.120, 0.008), roundness: 0.25,
             color: car.paintDark, params: car.paintDarkParams
         )
         addRoundedBox(
-            center: SIMD3<Float>(0, bottom + 0.155, -(L + 0.001)),
-            size: SIMD3<Float>(0.31, 0.098, 0.008), roundness: 0.24,
+            center: SIMD3<Float>(0, bottom + 0.155, -(L - 0.002)),
+            size: SIMD3<Float>(0.310, 0.098, 0.008), roundness: 0.24,
             color: car.cream, params: SIMD4<Float>(0.05, 0.52, 0.0, 0.0)
         )
         addRoundedBox(
