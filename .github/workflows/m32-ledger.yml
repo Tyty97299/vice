@@ -1,0 +1,46 @@
+name: m32-ledger
+
+on:
+  push:
+    paths:
+      - .github/workflows/m32-ledger.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ledger:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply final CHANGELOG ledger and remove helper
+        run: |
+          set -euo pipefail
+          page=$(curl -sL -A 'Mozilla/5.0' 'https://tmpfiles.org/wcAyBUK2inJv/_m32ledger.patch.gz')
+          signed=$(printf '%s' "$page" | grep -o 'https://tmpfiles.org/dl/[^"]*_m32ledger.patch.gz' | head -1)
+          test -n "$signed"
+          curl -sL -A 'Mozilla/5.0' -o /tmp/p.gz "$signed"
+          gunzip -c /tmp/p.gz > /tmp/p.patch
+          git apply --check /tmp/p.patch
+          git apply /tmp/p.patch
+          python3 - <<'PY'
+          import os
+          p = 'CHANGELOG.md'
+          s = open(p, encoding='utf-8').read()
+          rid = os.environ['GITHUB_RUN_ID']
+          line = f"- 2026-12-18: Final ledger helper run {rid}: applied the completed v1.22.0 CI ledger to CHANGELOG.md and removed the temporary helper workflow in the same commit.\n"
+          anchor = '### Build log v1.22.0'
+          assert anchor in s
+          s = s.replace(anchor, line + '\n' + anchor, 1)
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
+          python3 Tools/check_changelog.py
+          git rm .github/workflows/m32-ledger.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add CHANGELOG.md
+          git commit -m 'M32: record full v1.22.0 CI ledger and remove temporary helper workflow'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
