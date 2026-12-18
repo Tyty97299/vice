@@ -1043,7 +1043,7 @@ struct PoliceWorld {
             let targetDist = simd_length(toTarget)
             let targetYaw: Float = targetDist > 0.001 ? atan2f(toTarget.x, toTarget.y) : unit.state.yaw
             let yawError = VehiclePhysics.wrapAngle(targetYaw - unit.state.yaw)
-            let speedGain = M34PursuitRules.closingSpeed(
+            let speedGain: Float = M34PursuitRules.closingSpeed(
                 unitSpeed: abs(unit.state.speed), playerSpeed: player.inCar ? player.carSpeed : 0.0
             ) > 0 ? 2.35 : 1.9
             let steerInput = min(max(-yawError * speedGain, -0.95), 0.95)
