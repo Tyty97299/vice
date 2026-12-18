@@ -635,7 +635,7 @@ final class M23SnapshotRenderer {
             )
             let dentVariant = M34DamagedVariant.variant(for: dmgProbe)
             let heroKind: CarKind = car.police ? .police : kind
-            let bodyProto = CityPlan.damagedCar(kindIndex: heroKind.rawValue, variant: dentVariant)
+            let bodyProto = CityProto.damagedCar(kindIndex: heroKind.rawValue, variant: dentVariant)
                 ?? CityProto.car(kindIndex: heroKind.rawValue)
             grouped[bodyProto, default: []].append(body)
             let shadowMatrix = CityPlan.yawTransform(

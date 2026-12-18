@@ -2684,7 +2684,7 @@ final class Renderer {
             let dentVariant = M34DamagedVariant.variant(for: damage)
             suppressDentOverlays = dentVariant != .none && !car.parked
             let baseBodyProto: Int
-            if !car.parked, let damagedProto = CityPlan.damagedCar(kindIndex: car.kind.rawValue, variant: dentVariant) {
+            if !car.parked, let damagedProto = CityProto.damagedCar(kindIndex: car.kind.rawValue, variant: dentVariant) {
                 baseBodyProto = damagedProto
             } else {
                 baseBodyProto = CityProto.car(kindIndex: car.kind.rawValue)
