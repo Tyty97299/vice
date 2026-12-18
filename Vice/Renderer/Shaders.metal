@@ -2935,11 +2935,11 @@ fragment float4 m34GlassFragment(MeshOut in [[stage_in]],
             spec += lc.rgb * (lc.w * att * s);
         }
     }
-    float3 tint = in.color * 0.95;
-    float3 color = tint + refl * (0.22 + 0.38 * fresnel) + spec * 0.35;
-    // Cap reflection energy so glass stays tinted glass, not a white mirror.
-    color = min(color, float3(1.45));
-    float alpha = clamp(0.66 + 0.26 * fresnel, 0.58, 0.92);
+    float3 tint = in.color * 0.55;
+    float3 color = tint + refl * (0.10 + 0.28 * fresnel) + spec * 0.22;
+    // Cap reflection energy so glass stays dark tinted glass, not a mirror.
+    color = min(color, float3(0.95));
+    float alpha = clamp(0.82 + 0.14 * fresnel, 0.78, 0.96);
     return float4(color, alpha);
 }
 
@@ -2973,7 +2973,7 @@ vertex M34SmokeOut m34SmokeVertex(uint vertexID [[vertex_id]],
     float seed = p.params.w;
     float rot = p.params.x + seed * 0.7;
     float2 rc = float2(corner.x * cos(rot) - corner.y * sin(rot), corner.x * sin(rot) + corner.y * cos(rot));
-    float size = p.centerSize.w * 2.15;
+    float size = p.centerSize.w * 1.90;
     // Slight camera-facing squash so puffs feel volumetric, not flat cards.
     float3 right = normalize(frame.cameraRight.xyz);
     float3 up = normalize(frame.cameraUp.xyz);
@@ -3008,11 +3008,11 @@ fragment float4 m34SmokeFragment(M34SmokeOut in [[stage_in]],
     float wisp = 0.55 + 0.45 * n;
     // Grey-white gradient: lighter top, cooler grey underside.
     float vertical = saturate(q.y * 0.5 + 0.5);
-    float3 grey = mix(float3(0.60, 0.62, 0.66), float3(0.88, 0.88, 0.87), vertical);
+    float3 grey = mix(float3(0.62, 0.64, 0.68), float3(0.90, 0.90, 0.89), vertical);
     // Low emission only: smoke stays bright enough to read as grey-white but
     // never clips or feeds the bloom pass.
     float night = saturate(frame.cycleParams.x);
-    float selfLight = in.params.z + 0.46 + 0.10 * night;
+    float selfLight = in.params.z + 0.42 + 0.10 * night;
     float3 lit = grey * selfLight;
     // Faint warm street-light tint from below at night, kept very low.
     lit += grey * float3(0.10, 0.075, 0.05) * night * (1.0 - vertical);

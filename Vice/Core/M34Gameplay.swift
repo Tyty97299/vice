@@ -275,9 +275,9 @@ enum M34DentRules {
         let depth: Float
     }
 
-    static let roofDepth: Float = 0.085
-    static let hoodDepth: Float = 0.060
-    static let doorDepth: Float = 0.058
+    static let roofDepth: Float = 0.090
+    static let hoodDepth: Float = 0.066
+    static let doorDepth: Float = 0.072
 
     static func dentSites(kind: CarKind, def: CarDefinition, variant: M34DamagedVariant) -> [Site] {
         var sites: [Site] = []
