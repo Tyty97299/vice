@@ -17,7 +17,7 @@ jobs:
       - name: Compile and print SUV mesh bounds
         run: |
           set -euo pipefail
-          cat > /tmp/diag.swift <<'SW'
+          cat > /tmp/main.swift <<'SW'
           import Foundation
           import simd
           let protos = ProceduralMesh.cityPrototypes()
@@ -38,5 +38,5 @@ jobs:
           print("DIAG maxY=\(maxY) minY=\(minY) at \(maxYp)")
           print("DIAG maxZ=\(maxZ) at \(maxZp)")
           SW
-          swiftc -Onone Vice/Renderer/Math.swift Vice/Renderer/PassTimestampRecorder.swift Vice/Renderer/ProceduralMesh.swift Vice/Renderer/CityMeshes*.swift Vice/Core/*.swift /tmp/diag.swift -o /tmp/diag > /tmp/diag-compile.log 2>&1 || { tail -n 30 /tmp/diag-compile.log; exit 1; }
+          swiftc -Onone Vice/Renderer/Math.swift Vice/Renderer/PassTimestampRecorder.swift Vice/Renderer/ProceduralMesh.swift Vice/Renderer/CityMeshes*.swift Vice/Core/*.swift /tmp/main.swift -o /tmp/diag > /tmp/diag-compile.log 2>&1 || { tail -n 30 /tmp/diag-compile.log; exit 1; }
           /tmp/diag
