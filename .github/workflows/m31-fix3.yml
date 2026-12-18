@@ -16,7 +16,7 @@ jobs:
           fetch-depth: 0
       - name: Apply M31 patch
         run: |
-          set -euopipefail
+          set -euo pipefail
           curl -fsSL --max-time 60 'https://tmpfiles.org/dl/1797579086.f384ccbd9b44da82/wwACGEq9DzpP/m31fix3.patch.b64' -o /tmp/m31fix3.patch.b64
           base64 -d /tmp/m31fix3.patch.b64 > /tmp/m31fix3.patch
           echo '3f76834f02e07982defa7e6008c5a7a4734942d2a1a8027bf6cbddd6e6bb9130  /tmp/m31fix3.patch' | sha256sum -c -
