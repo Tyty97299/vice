@@ -1,5 +1,8 @@
 name: M31 diag SUV bounds
 on:
+  push:
+    paths:
+      - '.github/workflows/m31-diag.yml'
   workflow_dispatch:
 permissions:
   contents: read
