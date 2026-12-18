@@ -1,0 +1,34 @@
+name: Apply M34 patch v15
+on:
+  push:
+    paths:
+      - '.github/workflows/m33-08-apply.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: freebuff/ecba618220f35a8fbd15b630
+          fetch-depth: 0
+      - name: Download and apply patch
+        run: |
+          set -euo pipefail
+          curl -sSL -A 'Mozilla/5.0' 'https://tmpfiles.org/dl/1797628399.b993af52e3abaeb9/wRA3Bn7eAVFv/m34n.patch.gz' -o /tmp/m34.patch.gz
+          gzip -dc /tmp/m34.patch.gz > /tmp/m34.patch
+          git apply --whitespace=nowarn /tmp/m34.patch
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'M34 fix 6: handling self-test starts on open coastal road'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
+      - name: Remove apply workflow
+        run: |
+          set -euo pipefail
+          git pull --rebase origin freebuff/ecba618220f35a8fbd15b630
+          git rm .github/workflows/m33-08-apply.yml
+          git commit -m 'Remove M34 apply workflow v15 [skip ci]'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
