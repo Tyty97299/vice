@@ -81,12 +81,13 @@ extension MeshBuilder {
         // Build triangles, skipping a ragged torn opening around u=0.60..0.92
         // so the dark grille cavity and steel crossmember show through while
         // the cover stays one connected piece around it.
-        let base = UInt32(vertices.count)
+        var base: UInt32 = 0
         for i in 0..<rows {
             for j in 0..<cols {
                 let p = grid[i][j]
                 let nrm = simd_normalize(SIMD3<Float>(p.x * 0.25, 0.12, 1.0))
-                _ = addLoftVertex(p, normal: nrm, color: cover, params: coverParams)
+                let vertexIndex = addLoftVertex(p, normal: nrm, color: cover, params: coverParams)
+                if i == 0 && j == 0 { base = vertexIndex }
             }
         }
         func torn(_ i: Int, _ j: Int) -> Bool {
