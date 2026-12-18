@@ -1,0 +1,32 @@
+name: M32 apply patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: freebuff/ecba618220f35a8fbd15b630
+      - name: Apply and push the M32 patch
+        run: |
+          set -euo pipefail
+          page=$(curl -sSL -A "Mozilla/5.0" "https://tmpfiles.org/wnA6BRfvnB8I/_m32.patch.gz")
+          url=$(printf '%s' "$page" | grep -oE 'https://tmpfiles.org/dl/[^"<> ]+patch.gz' | head -1)
+          test -n "$url"
+          curl -sSL -A "Mozilla/5.0" "$url" -o /tmp/m32.patch.gz
+          gunzip -c /tmp/m32.patch.gz > /tmp/m32.patch
+          git apply --whitespace=nowarn /tmp/m32.patch
+          git config user.name "Tyty97299"
+          git config user.email "tyty.dubois.972@gmail.com"
+          git add -A
+          git rm --ignore-unmatch .github/workflows/m32-apply.yml
+          git commit -m "M32: car body shape pass, shots and release plumbing (1.22.0 build 34)"
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
