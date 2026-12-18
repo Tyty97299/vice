@@ -53,7 +53,18 @@ sedan/coupe/SUV meshes and 204 snapshots.
 
 ### CI run
 
-- 2026-12-17: M29 implementation and first CI run pending.
+- 2026-12-17: CI run `50187161913` rendered all 204 M29 snapshots and the contact
+  sheet, then failed 97 of 4377 self-test checks: stale M23-M28 version, file
+  count and workflow markers; `M28` catalog/version checks that must read
+  `M29Version`; M11 car count 10 to 11; M24 glass, M26 wheel marker and M28
+  harness markers; punch cooldown timing; minimap/HUD overlap and bottom-left
+  health check; coupe antenna height and car mesh length bounds. Fixed in
+  `Tools/M1SelfTest/main.swift`, `Vice/Core/M29Core.swift` and
+  `Vice/Renderer/CityMeshesM5.swift` (commit `37a265f3`).
+- 2026-12-18: CI run `50192155660` green: self-test passed all 4377 checks, the
+  unsigned `Vice_v1.19.0.ipa` built and packaged, 204 M29 PNGs plus manifest and
+  contact sheet rendered, and the `v1.19.0` release published with
+  `Vice_v1.19.0.ipa` and `Vice_v1.19.0_screenshots.zip`.
 
 ## [1.18.0] - 2026-12-17
 
