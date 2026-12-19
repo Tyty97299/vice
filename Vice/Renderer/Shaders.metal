@@ -1751,7 +1751,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             // smooth surfaces (roughness < 0.42). It is tightly capped so
             // pillars and paint never draw pink/white streaks.
             float m34NightSpec = smoothstep(0.30, 0.70, night);
-            if (m34NightSpec > 0.01 && roughness < 0.34) {
+            if (m34NightSpec > 0.01 && roughness < 0.34 && m35PaintMask < 0.5) {
                 float3 H = normalize(Ldir + viewDir);
                 float spec = pow(saturate(dot(normal, H)), max(roughness * 320.0, 96.0));
                 m34Spec += radiance * spec * (1.0 - roughness * 0.7) * NdotL * m34NightSpec;
@@ -3112,6 +3112,8 @@ fragment SceneOut m34GlassFragment(MeshOut in [[stage_in]],
     float horizon = clamp(1.0 - abs(R.y), 0.0, 1.0);
     float3 cityCol = float3(1.0, 0.62, 0.36) * (horizon * horizon) * (0.10 + 0.10 * night);
     SceneOut out;
+    out.mask = float4(0.0);
+    out.indirect = float4(0.0);
     if (m35LensGlass) {
         // M35 clear headlight lens: thin pale acrylic over the reflector
         // bowls. Low alpha keeps the bowls, bulb and LED visible.
@@ -3120,17 +3122,41 @@ fragment SceneOut m34GlassFragment(MeshOut in [[stage_in]],
         lensCol = clamp(lensCol, float3(0.0), float3(0.46));
         float alpha = 0.26 + 0.20 * fres;
         out.color = float4(lensCol, alpha);
-        out.mask = float4(0.0);
-        out.indirect = float4(0.0);
         return out;
     }
-    float3 tint = in.color * 0.12;
-    float3 color = tint + skyCol * (0.02 + 0.07 * fres) + cityCol * (0.025 + 0.06 * fres);
-    color = clamp(color, float3(0.0), float3(0.075));
-    float alpha = 0.90;
+    // M34 reflective tinted glass: environment and city/neon reflection with
+    // Fresnel-weighted alpha so windows read as glass instead of open holes.
+    constexpr sampler envSampler(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
+    float3 env = m23Environment.sample(envSampler, R, level(0.25)).rgb;
+    float skyMix = saturate(R.y * 0.5 + 0.5);
+    float neonBand = smoothstep(0.52, 0.95, sin(R.x * 8.0 + R.z * 5.5 + frame.misc.x * 0.25));
+    float3 neonCol = mix(float3(1.0, 0.20, 0.62), float3(0.16, 0.72, 1.0), saturate(R.z * 0.5 + 0.5));
+    float3 cityRefl = float3(1.0, 0.64, 0.34) * (horizon * horizon) * (0.35 + 0.45 * night)
+                  + neonCol * (horizon * neonBand * (0.30 + 0.55 * night));
+    float3 refl = env * (0.30 + 0.55 * fres) + skyCol * (0.16 * skyMix * (1.0 - 0.5 * night))
+                + cityRefl * (0.38 + 0.55 * fres);
+    float3 spec = float3(0.0);
+    if (m34Lights.params.x > 0.5) {
+        for (int li = 0; li < 16; ++li) {
+            if (float(li) >= m34Lights.params.x) { break; }
+            float4 lp = m34Lights.positions[li];
+            float4 lc = m34Lights.colors[li];
+            float radius = max(lp.w, 0.5);
+            float3 delta = lp.xyz - in.worldPosition;
+            float dist = length(delta);
+            if (dist > radius) { continue; }
+            float att = 1.0 - dist / radius;
+            att = att * att;
+            float3 H = normalize(delta / max(dist, 0.05) + viewDir);
+            float s = pow(saturate(dot(normal, H)), 96.0);
+            spec += lc.rgb * (lc.w * att * s);
+        }
+    }
+    float3 tint = in.color * 0.20;
+    float3 color = tint + refl * (0.55 + 0.45 * fres) + spec * 0.55;
+    color = min(color, float3(2.2));
+    float alpha = clamp(0.40 + 0.42 * fres + 0.08 * smoothstep(0.35, 0.0, ndv), 0.32, 0.88);
     out.color = float4(color, alpha);
-    out.mask = float4(0.0);
-    out.indirect = float4(0.0);
     return out;
 }
 

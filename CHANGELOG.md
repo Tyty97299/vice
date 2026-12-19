@@ -52,8 +52,13 @@ shafts/distance fog on Medium/High, and 288 shots (278 inherited plus 10 M35).
 ### Fixed
 
 - Night streaks: clearcoat neon/city glow removed, clustered specular capped
-  at 0.022 with exponent >= 96 and roughness < 0.34, clearcoat highlight and
-  paint SSR reflection damped after dark.
+  at 0.022 with exponent >= 96 and roughness < 0.34 and skipped on car paint
+  at night, clearcoat highlight ×(1−0.90·night), paint cubemap reflection
+  ×(1−0.72·night) and paint SSR weight 0.02 after dark.
+- GI and glass: half-res GI samples clamped to 1.6 and result capped at 0.75
+  so neon panels keep their shape; car glass restored to Fresnel-weighted
+  reflective tinted panes, including the open convertible windshield and side
+  glass.
 - Headlights: clear lens cluster with dark housing, two reflector bowls, bulb,
   LED bars and projector; damaged lamps show cracked lens shards and bowls.
 - Damaged bumper: one continuous cover with wrapped corners, torn edge, dark
