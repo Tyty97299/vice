@@ -139,7 +139,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.25.0
-          name: "Vice 1.25.0 (build 37, unsigned) — M35 update: 90 Swift files, 288 shots"
+          name: "Vice 1.25.0 (build 37, unsigned) — M35 update: graphics overhaul Phase 2, 288 shots"
           body_path: .github/release_body.md
           files: |
             dist/Vice_v1.25.0.ipa
