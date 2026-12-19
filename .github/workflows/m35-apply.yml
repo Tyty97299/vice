@@ -19,7 +19,7 @@ jobs:
       - name: Apply patch
         run: |
           set -euo pipefail
-          curl -fsSL "https://tmpfiles.org/dl/wbAnBvv1cd1j/m35.b64" -o /tmp/m35.b64
+          curl -fsSL "https://tmpfiles.org/dl/1797645012.9506cc3729cfbfd3/wbAnBvv1cd1j/m35.b64" -o /tmp/m35.b64
           echo "767f105b2de2e9f639d7ed1c8fc929442a0f4688e05621c59277665ceb65e5f7  /tmp/m35.b64" | sha256sum -c -
           base64 -d /tmp/m35.b64 | gunzip > /tmp/m35.patch
           git apply --whitespace=nowarn /tmp/m35.patch
