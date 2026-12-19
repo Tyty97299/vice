@@ -17,62 +17,158 @@ extension MeshBuilder {
         let darkParams = car.darkParams
         let chrome = car.chrome
         let chromeParams = car.chromeParams
-        // Tall cargo box with gloss paint and rounded roof edges.
+        // M35: lower cargo body with a full-length M35 closed roof shell
+        // (crowned skin, roof rails, headers and lining), raked windshield,
+        // curved pillars and flush side glazing. No open box top.
+        let yBelt = belt + 0.43
+        let yRoof = belt + 0.84
+        let wB = hw * 0.89
+        let wT = hw * 0.82
         addRoundedBox(
-            center: SIMD3<Float>(0, belt + 0.44, -zNose * 0.04),
-            size: SIMD3<Float>(hw * 1.72, 0.86, zNose * 1.66), roundness: 0.28,
+            center: SIMD3<Float>(0, belt + 0.20, -zNose * 0.04),
+            size: SIMD3<Float>(hw * 1.76, 0.52, zNose * 1.70), roundness: 0.22,
             color: car.paint, params: car.paintParams
         )
-        // Windshield and side/rear windows.
-        addRoundedBox(
-            center: SIMD3<Float>(0, belt + 0.47, zNose * 0.80),
-            size: SIMD3<Float>(hw * 1.34, 0.48, 0.035), roundness: 0.20,
-            color: car.glass, params: glassParams
+        let zFront = zNose * 0.90
+        let zRear = -zNose * 0.86
+        let zFT = zNose * 0.66
+        let zRT = -zNose * 0.84
+        addM35RoofShell(car: car, zFT: zFT, zRT: zRT, wT: wT, yRoof: yRoof, yBelt: yBelt)
+
+        // Curved windshield flush between the A pillars.
+        let frontTop = M35RoofRules.roofPoint(
+            u: 0.0, t: 1.0, zFT: zFT, zRT: zRT, wT: wT, yRoof: yRoof, L: car.L, variant: car.dented
         )
+        let vanGlass = car.glass + (car.paint - car.glass) * 0.15
+        var ws = [[SIMD3<Float>]]()
+        for i in 0..<5 {
+            let v = Float(i) / 4.0
+            var row: [SIMD3<Float>] = []
+            for j in 0..<9 {
+                let xf = Float(j) / 8.0 * 2.0 - 1.0
+                let bow = 1.0 - xf * xf
+                let x = xf * (wB * 0.92 * (1.0 - v) + wT * 0.92 * v)
+                let yBase = yBelt + 0.014
+                let yTop = frontTop.y - 0.014
+                let y = yBase + (yTop - yBase) * v + 0.024 * bow * sinf(Float.pi * v)
+                let z = (zFront - 0.010) + ((zFT + 0.006) - (zFront - 0.010)) * v
+                    + 0.030 * bow * (1.0 - 0.4 * v)
+                row.append(SIMD3<Float>(x, y, z))
+            }
+            ws.append(row)
+        }
+        addM32Grid(ws, color: vanGlass, params: glassParams, hint: simd_normalize(SIMD3<Float>(0, 0.45, 1)))
+        addBeam(
+            SIMD3<Float>(-wT * 0.92, frontTop.y - 0.012, zFT + 0.004),
+            SIMD3<Float>(wT * 0.92, frontTop.y - 0.012, zFT + 0.004),
+            width: 0.034, thickness: 0.040, color: car.paint, params: car.paintParams
+        )
+
+        // Curved A/C pillars and flush side glazing in three bays.
+        let rearTop = M35RoofRules.roofPoint(
+            u: 0.0, t: 0.0, zFT: zFT, zRT: zRT, wT: wT, yRoof: yRoof, L: car.L, variant: car.dented
+        )
+        let beltFrontZ = zFront - 0.035
+        let beltRearZ = zRear + 0.040
+        let roofFrontZ = zFT + 0.040
+        let roofRearZ = zRT - 0.040
+        let paneEdges: [(Float, Float)] = [(0.025, 0.305), (0.345, 0.595), (0.635, 0.965)]
         for side in [Float(-1.0), Float(1.0)] {
-            let x = side * (hw * 0.865 + 0.012)
-            addRoundedBox(
-                center: SIMD3<Float>(x, belt + 0.49, zNose * 0.33),
-                size: SIMD3<Float>(0.03, 0.44, zNose * 0.62), roundness: 0.20,
-                color: car.glass, params: glassParams
+            addM35Pillar(
+                car: car, side: side,
+                base: SIMD3<Float>(side * (wB + 0.008), yBelt + 0.004, beltFrontZ + 0.006),
+                top: SIMD3<Float>(side * wT * 0.985, frontTop.y - 0.006, zFT + 0.002),
+                baseWidth: 0.086, topWidth: 0.092, baseThick: 0.046, topThick: 0.034, bow: 0.008
             )
-            addRoundedBox(
-                center: SIMD3<Float>(x, belt + 0.49, -zNose * 0.48),
-                size: SIMD3<Float>(0.03, 0.44, zNose * 0.56), roundness: 0.20,
-                color: car.glass, params: glassParams
+            addM35Pillar(
+                car: car, side: side,
+                base: SIMD3<Float>(side * (wB + 0.008), yBelt + 0.004, beltRearZ - 0.004),
+                top: SIMD3<Float>(side * wT * 0.985, rearTop.y - 0.006, zRT - 0.002),
+                baseWidth: 0.098, topWidth: 0.104, baseThick: 0.050, topThick: 0.038, bow: 0.006
             )
-            // Chrome side rub strip and roof rail.
+            for bf in [Float(0.325), Float(0.615)] {
+                let bBase = SIMD3<Float>(
+                    side * (wB + 0.006), yBelt + 0.010,
+                    beltFrontZ + (beltRearZ - beltFrontZ) * bf
+                )
+                let bTop = SIMD3<Float>(
+                    side * wT * 0.985, yRoof + 0.004,
+                    roofFrontZ + (roofRearZ - roofFrontZ) * bf
+                )
+                addM35Pillar(
+                    car: car, side: side, base: bBase, top: bTop,
+                    baseWidth: 0.062, topWidth: 0.070, baseThick: 0.040, topThick: 0.030, bow: 0.003
+                )
+            }
+            for (u0, u1) in paneEdges {
+                var pane = [[SIMD3<Float>]]()
+                let rows = 4
+                let cols = 6
+                for i in 0..<rows {
+                    let v = Float(i) / Float(rows - 1)
+                    var row: [SIMD3<Float>] = []
+                    for j in 0..<cols {
+                        let u = u0 + (u1 - u0) * Float(j) / Float(cols - 1)
+                        let zb = beltFrontZ + (beltRearZ - beltFrontZ) * u
+                        let zt = roofFrontZ + (roofRearZ - roofFrontZ) * u
+                        let z = zb + (zt - zb) * v
+                        let edgeScale = M35RoofRules.roofScale(t: 1.0 - u)
+                        let yb = yBelt + 0.014
+                        let yt = yRoof + 0.002
+                        let y = yb + (yt - yb) * v
+                        let xBase = wB * 0.985 + (wT * edgeScale - wB * 0.985) * v
+                        let bow = sinf(Float.pi * min(max((u - u0) / max(u1 - u0, 0.001), 0.0), 1.0))
+                            * sinf(Float.pi * v)
+                        row.append(SIMD3<Float>(side * (xBase + 0.002 + 0.003 * bow), y, z))
+                    }
+                    pane.append(row)
+                }
+                addM32Grid(pane, color: vanGlass, params: glassParams, hint: SIMD3<Float>(side, 0.18, 0.0))
+            }
+            // Slim belt and roof rail seals.
+            addBeam(
+                SIMD3<Float>(side * (wB + 0.004), yBelt + 0.012, beltFrontZ + 0.010),
+                SIMD3<Float>(side * (wB + 0.004), yBelt + 0.012, beltRearZ - 0.010),
+                width: 0.018, thickness: 0.012, color: dark, params: darkParams
+            )
+            addBeam(
+                SIMD3<Float>(side * (wT * 0.985 + 0.003), frontTop.y - 0.010, zFT - 0.010),
+                SIMD3<Float>(side * (wT * 0.985 + 0.003), rearTop.y - 0.010, zRT + 0.010),
+                width: 0.016, thickness: 0.012, color: dark, params: darkParams
+            )
+            // Chrome side rub strip and roof rack rail.
             addRoundedBox(
-                center: SIMD3<Float>(side * (hw * 0.865 + 0.018), belt - 0.06, -zNose * 0.05),
-                size: SIMD3<Float>(0.024, 0.045, zNose * 1.52), roundness: 0.4,
+                center: SIMD3<Float>(side * (hw * 0.885 + 0.004), belt - 0.020, -zNose * 0.04),
+                size: SIMD3<Float>(0.020, 0.040, zNose * 1.56), roundness: 0.4,
                 color: chrome, params: chromeParams
             )
             addBeam(
-                SIMD3<Float>(side * hw * 0.72, belt + 0.955, zNose * 0.68),
-                SIMD3<Float>(side * hw * 0.72, belt + 0.955, -zNose * 0.78),
-                width: 0.045, thickness: 0.045, color: chrome, params: chromeParams
+                SIMD3<Float>(side * wT * 0.80, yRoof + 0.020, zFT - 0.16),
+                SIMD3<Float>(side * wT * 0.80, yRoof + 0.020, zRT + 0.16),
+                width: 0.036, thickness: 0.030, color: chrome, params: chromeParams
             )
         }
+
+        // Rear doors with inset window and seam.
         addRoundedBox(
-            center: SIMD3<Float>(0, belt + 0.49, -zNose * 0.87),
-            size: SIMD3<Float>(hw * 1.24, 0.42, 0.03), roundness: 0.18,
-            color: car.glass, params: glassParams
-        )
-        // Roof panel and rear door seam.
-        addRoundedBox(
-            center: SIMD3<Float>(0, belt + 0.90, -zNose * 0.04),
-            size: SIMD3<Float>(hw * 1.72, 0.10, zNose * 1.66), roundness: 0.34,
+            center: SIMD3<Float>(0, belt + 0.575, -zNose * 0.862),
+            size: SIMD3<Float>(hw * 1.72, 0.44, 0.050), roundness: 0.22,
             color: car.paint, params: car.paintParams
         )
+        addRoundedBox(
+            center: SIMD3<Float>(0, belt + 0.665, -zNose * 0.886),
+            size: SIMD3<Float>(hw * 1.18, 0.245, 0.024), roundness: 0.26,
+            color: vanGlass, params: glassParams
+        )
         addBox(
-            center: SIMD3<Float>(0, belt + 0.44, -zNose * 0.875),
-            size: SIMD3<Float>(0.035, 0.82, 0.025),
+            center: SIMD3<Float>(0, belt + 0.575, -zNose * 0.890),
+            size: SIMD3<Float>(0.032, 0.42, 0.018),
             color: dark, params: darkParams
         )
         // Rear door handles.
         for side in [Float(-1.0), Float(1.0)] {
             addRoundedBox(
-                center: SIMD3<Float>(side * hw * 0.16, belt + 0.10, -zNose * 0.888),
+                center: SIMD3<Float>(side * hw * 0.16, belt + 0.46, -zNose * 0.892),
                 size: SIMD3<Float>(0.12, 0.035, 0.03), roundness: 0.5,
                 color: chrome, params: chromeParams
             )
@@ -80,17 +176,17 @@ extension MeshBuilder {
         // Rear ladder on the tailgate.
         for side in [Float(-1.0), Float(0.0), Float(1.0)] {
             addBeam(
-                SIMD3<Float>(side * hw * 0.42, belt - 0.14, -zNose * 0.90),
-                SIMD3<Float>(side * hw * 0.42, belt + 0.62, -zNose * 0.90),
-                width: 0.032, thickness: 0.032, color: dark, params: darkParams
+                SIMD3<Float>(side * hw * 0.42, belt + 0.36, -zNose * 0.905),
+                SIMD3<Float>(side * hw * 0.42, belt + 0.72, -zNose * 0.905),
+                width: 0.028, thickness: 0.028, color: dark, params: darkParams
             )
         }
-        for rung in 0..<4 {
-            let y = belt - 0.08 + Float(rung) * 0.18
+        for rung in 0..<2 {
+            let y = belt + 0.44 + Float(rung) * 0.16
             addBeam(
-                SIMD3<Float>(-hw * 0.42, y, -zNose * 0.90),
-                SIMD3<Float>(hw * 0.42, y, -zNose * 0.90),
-                width: 0.03, thickness: 0.03, color: chrome, params: chromeParams
+                SIMD3<Float>(-hw * 0.42, y, -zNose * 0.905),
+                SIMD3<Float>(hw * 0.42, y, -zNose * 0.905),
+                width: 0.026, thickness: 0.026, color: chrome, params: chromeParams
             )
         }
     }

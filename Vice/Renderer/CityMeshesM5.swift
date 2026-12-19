@@ -928,21 +928,26 @@ extension MeshBuilder {
             size: SIMD3<Float>(hw * 0.92, 0.185, 0.050), roundness: 0.40,
             color: dark, params: darkParams
         )
-        for slat in [Float(-0.052), Float(0.0), Float(0.052)] {
-            addRoundedBox(
-                center: SIMD3<Float>(0.0, grilleY + slat, L - 0.008),
-                size: SIMD3<Float>(hw * 0.86, 0.015, 0.020), roundness: 0.5,
-                color: SIMD3<Float>(0.11, 0.12, 0.14), params: SIMD4<Float>(0.35, 0.42, 0.0, 0.0)
-            )
-        }
-        // M29: vertical grille mesh bars.
-        for i in -3...3 {
-            let gx = Float(i) * hw * 0.12
-            addRoundedBox(
-                center: SIMD3<Float>(gx, grilleY, L - 0.006),
-                size: SIMD3<Float>(0.013, 0.165, 0.018), roundness: 0.5,
-                color: SIMD3<Float>(0.15, 0.16, 0.18), params: SIMD4<Float>(0.40, 0.40, 0.0, 0.0)
-            )
+        // M35: a damaged body variant tears the factory grille away, so the
+        // slats and mesh bars are only built for intact bodies.
+        let bodyDamaged = damaged == .body || damaged == .roofBody
+        if !bodyDamaged {
+            for slat in [Float(-0.052), Float(0.0), Float(0.052)] {
+                addRoundedBox(
+                    center: SIMD3<Float>(0.0, grilleY + slat, L - 0.008),
+                    size: SIMD3<Float>(hw * 0.86, 0.015, 0.020), roundness: 0.5,
+                    color: SIMD3<Float>(0.11, 0.12, 0.14), params: SIMD4<Float>(0.35, 0.42, 0.0, 0.0)
+                )
+            }
+            // M29: vertical grille mesh bars.
+            for i in -3...3 {
+                let gx = Float(i) * hw * 0.12
+                addRoundedBox(
+                    center: SIMD3<Float>(gx, grilleY, L - 0.006),
+                    size: SIMD3<Float>(0.013, 0.165, 0.018), roundness: 0.5,
+                    color: SIMD3<Float>(0.15, 0.16, 0.18), params: SIMD4<Float>(0.40, 0.40, 0.0, 0.0)
+                )
+            }
         }
 
         // Hood crease lines hug the flat hood and stay subtle and crisp.
@@ -958,31 +963,10 @@ extension MeshBuilder {
         // M31 flush lamp clusters: dark bezel, smooth lens, projectors and a
         // slim daytime strip. Headlights and taillights sit inside +0.009 m.
         for side in [Float(-1.0), Float(1.0)] {
-            let lampX = side * hw * 0.70
-            // M26: flush clear lens over a dark housing.
-            // M24 history marker: color: SIMD3<Float>(0.72, 0.78, 0.86), params: SIMD4<Float>(0.06, 0.08, 0.95, 8.0)
-            addRoundedBox(
-                center: SIMD3<Float>(lampX, def.headlightY, L - 0.026),
-                size: SIMD3<Float>(0.34, 0.140, 0.044), roundness: 0.34,
-                color: dark, params: darkParams
-            )
-            addRoundedBox(
-                center: SIMD3<Float>(lampX, def.headlightY, L - 0.010),
-                size: SIMD3<Float>(0.29, 0.098, 0.018), roundness: 0.30,
-                color: SIMD3<Float>(0.09, 0.13, 0.19), params: SIMD4<Float>(0.20, 0.18, 0.0, 8.0)
-            )
-            for proj in [Float(-0.062), Float(0.062)] {
-                addEllipsoid(
-                    center: SIMD3<Float>(lampX + proj, def.headlightY + 0.006, L - 0.0005),
-                    radii: SIMD3<Float>(0.040, 0.040, 0.008), rings: 6, sectors: 10,
-                    color: SIMD3<Float>(0.44, 0.50, 0.58), params: SIMD4<Float>(0.60, 0.18, 0.04, 0.0)
-                )
-            }
-            addRoundedBox(
-                center: SIMD3<Float>(lampX, def.headlightY - 0.038, L + 0.001),
-                size: SIMD3<Float>(0.23, 0.012, 0.008), roundness: 0.5,
-                color: SIMD3<Float>(0.56, 0.62, 0.70), params: SIMD4<Float>(0.10, 0.24, 0.06, 0.0)
-            )
+            // M35: one shared clear-lens cluster with dark bezel, two
+            // reflector bowls, bulb, lit LED bars and clear outer lens.
+            // M24 history marker: clear lens over a dark housing with two projectors.
+            addM35HeadlightCluster(car: car, side: side, y: def.headlightY, L: L)
             // M32 wrap-around rear lamp: rear face lens plus quarter wrap.
             // M24 history marker: color: SIMD3<Float>(0.62, 0.06, 0.04), params: SIMD4<Float>(0.10, 0.14, 1.3, 8.0)
             addM32TailLamp(car: car, side: side, y: def.taillightY, axleZ: axleZ)
@@ -1157,8 +1141,8 @@ extension MeshBuilder {
         let railParams = SIMD4<Float>(0.45, 0.44, 0.0, 0.0)
         for side in [Float(-1.0), Float(1.0)] {
             addBeam(
-                SIMD3<Float>(side * wT * 0.80, yRoof + 0.036, zFT - 0.03),
-                SIMD3<Float>(side * wT * 0.80, yRoof + 0.036, zRT + 0.03),
+                SIMD3<Float>(side * wT * 0.82, yRoof + 0.019, zFT - 0.03),
+                SIMD3<Float>(side * wT * 0.82, yRoof + 0.019, zRT + 0.03),
                 width: 0.034, thickness: 0.028, color: railColor, params: railParams
             )
         }
@@ -1203,7 +1187,7 @@ extension MeshBuilder {
         )
         // Rear spoiler bridging the curved roof edge.
         addRoundedBox(
-            center: SIMD3<Float>(0, yRoof + 0.010, zRT - 0.035),
+            center: SIMD3<Float>(0, yRoof + 0.006, zRT - 0.035),
             size: SIMD3<Float>(wT * 1.72, 0.045, 0.20), roundness: 0.35,
             color: paint, params: paintParams
         )
@@ -1214,7 +1198,7 @@ extension MeshBuilder {
             color: SIMD3<Float>(0.20, 0.22, 0.25), params: SIMD4<Float>(0.55, 0.34, 0.0, 0.0)
         )
         addRoundedBox(
-            center: SIMD3<Float>(0.0, yRoof + 0.068, zRT + 0.24),
+            center: SIMD3<Float>(0.0, yRoof + 0.042, zRT + 0.24),
             size: SIMD3<Float>(0.045, 0.060, 0.18), roundness: 0.5,
             color: paint, params: paintParams
         )
@@ -1257,15 +1241,18 @@ extension MeshBuilder {
             addRoundedBox(center: SIMD3<Float>(offset, hoodTop + 0.005, zNose * 0.72), size: SIMD3<Float>(0.10, 0.010, zNose * 0.25), roundness: 0.5, color: car.cream, params: stripeParams)
             addRoundedBox(center: SIMD3<Float>(offset, hoodTop + 0.004, zNose * 0.90), size: SIMD3<Float>(0.10, 0.010, zNose * 0.18), roundness: 0.5, color: car.cream, params: stripeParams)
             var stripeRows = [[SIMD3<Float>]]()
-            for i in 0..<7 {
-                let t = Float(i) / 6.0
-                let z = (zFT + zRT) * 0.5 + (zFT - zRT) * 0.43 * (t * 2.0 - 1.0)
-                let crown = sinf(Float.pi * t) * 0.004
-                stripeRows.append([
-                    SIMD3<Float>(offset - 0.05, yRoof + 0.043 + crown, z),
-                    SIMD3<Float>(offset, yRoof + 0.047 + crown, z),
-                    SIMD3<Float>(offset + 0.05, yRoof + 0.043 + crown, z)
-                ])
+            let uLeft = (offset - 0.05) / max(wT, 0.1)
+            let uCentre = offset / max(wT, 0.1)
+            let uRight = (offset + 0.05) / max(wT, 0.1)
+            for i in 0..<9 {
+                let t = 0.06 + 0.88 * Float(i) / 8.0
+                func stripePoint(_ u: Float) -> SIMD3<Float> {
+                    M35RoofRules.roofPoint(
+                        u: u, t: t, zFT: zFT, zRT: zRT, wT: wT, yRoof: yRoof,
+                        L: car.L, variant: car.dented
+                    ) + SIMD3<Float>(0, 0.003, 0)
+                }
+                stripeRows.append([stripePoint(uLeft), stripePoint(uCentre), stripePoint(uRight)])
             }
             addM32Grid(stripeRows, color: car.cream, params: stripeParams, hint: SIMD3<Float>(0, 1, 0))
         }
@@ -1302,7 +1289,7 @@ extension MeshBuilder {
         )
         // Shark-fin antenna and chrome tail trim.
         addEllipsoid(
-            center: SIMD3<Float>(0, yRoof + 0.044, zRT + abs(zFT - zRT) * 0.22),
+            center: SIMD3<Float>(0, yRoof + 0.036, zRT + abs(zFT - zRT) * 0.20),
             radii: SIMD3<Float>(0.026, 0.028, 0.075), rings: 5, sectors: 8,
             color: car.paintDark, params: car.paintDarkParams
         )
@@ -1314,8 +1301,9 @@ extension MeshBuilder {
         let belt = car.belt
         let paint = car.paint
         let paintParams = car.paintParams
-        // M27 SUV/crew-cab: upright boxy cab with flat roof, straight pillars
-        // and a proper cargo bed behind it.
+        // M27 SUV/crew-cab: crew cab with a proper cargo bed behind it.
+        // M35: closed M35 greenhouse with curved pillars, flush glass, roof
+        // lining and interior behind the cab; no open roof panel.
         let yBelt = belt + 0.03
         let yRoof = belt + 0.55
         let zFront = zNose * 0.34
@@ -1326,37 +1314,18 @@ extension MeshBuilder {
         let wT = hw * 0.82
         let zFT = zFront - insetFront
         let zRT = zRear + insetRear
+        addM35Greenhouse(
+            car: car, yBelt: yBelt, yRoof: yRoof, zFront: zFront, zRear: zRear,
+            zFT: zFT, zRT: zRT, wB: wB, wT: wT, rearGlass: false
+        )
+        // Solid cab back wall between the rear side pillars and the bed.
         addRoundedBox(
-            center: SIMD3<Float>(0, yRoof + 0.020, (zFT + zRT) * 0.5),
-            size: SIMD3<Float>(wT * 2.0 + 0.07, 0.080, abs(zFT - zRT) + 0.14), roundness: 0.22,
+            center: SIMD3<Float>(0, (yBelt + yRoof) * 0.5 + 0.015, zRear - 0.012),
+            size: SIMD3<Float>(wB * 1.84, yRoof - yBelt + 0.02, 0.065), roundness: 0.25,
             color: paint, params: paintParams
         )
-        addQuad(
-            SIMD3<Float>(-wB, yBelt, zFront), SIMD3<Float>(wB, yBelt, zFront),
-            SIMD3<Float>(wT, yRoof, zFT), SIMD3<Float>(-wT, yRoof, zFT),
-            normal: simd_normalize(SIMD3<Float>(0, 0.30, 1.0)), color: car.glass, params: car.glassParams
-        )
-        addRoundedBox(
-            center: SIMD3<Float>(0, (yBelt + yRoof) * 0.5 + 0.02, zRear),
-            size: SIMD3<Float>(wB * 1.8, yRoof - yBelt - 0.04, 0.07), roundness: 0.25,
-            color: paint, params: paintParams
-        )
+        // Bed side walls, rails, tailgate and bed floor.
         for side in [Float(-1.0), Float(1.0)] {
-            let pB0 = SIMD3<Float>(side * (wB + 0.004), yBelt + 0.030, zFront - 0.05)
-            let pB1 = SIMD3<Float>(side * (wB + 0.004), yBelt + 0.030, zRear - 0.02)
-            let pT1 = SIMD3<Float>(side * (wT + 0.004), yRoof - 0.030, zRT - 0.02)
-            let pT0 = SIMD3<Float>(side * (wT + 0.004), yRoof - 0.030, zFT - 0.03)
-            let n = SIMD3<Float>(side, 0.09, 0.0)
-            if side > 0 {
-                addQuad(pB0, pB1, pT1, pT0, normal: n, color: car.glass, params: car.glassParams)
-            } else {
-                addQuad(pB1, pB0, pT0, pT1, normal: n, color: car.glass, params: car.glassParams)
-            }
-            addBeam(SIMD3<Float>(side * (wB + 0.010), yBelt, zFront), SIMD3<Float>(side * (wT + 0.010), yRoof, zFT), width: 0.052, thickness: 0.062, color: paint, params: paintParams)
-            addBeam(SIMD3<Float>(side * (wB + 0.012), yBelt, (zFront + zRear) * 0.5), SIMD3<Float>(side * (wT + 0.012), yRoof, (zFT + zRT) * 0.5), width: 0.046, thickness: 0.060, color: paint, params: paintParams)
-            addBeam(SIMD3<Float>(side * (wB + 0.010), yBelt, zRear), SIMD3<Float>(side * (wT + 0.010), yRoof, zRT), width: 0.052, thickness: 0.062, color: paint, params: paintParams)
-            addM27WindowTrim(car: car, side: side, zFront: zFront, zRear: zRear, yBelt: yBelt, yRoof: yRoof, insetFront: insetFront, insetRear: insetRear, halfWidthBottom: wB, halfWidthTop: wT)
-            // Bed side wall and rail.
             addRoundedBox(
                 center: SIMD3<Float>(side * hw * 0.92, belt + 0.12, -zNose * 0.58),
                 size: SIMD3<Float>(0.10, 0.34, zNose * 0.74), roundness: 0.25,
@@ -1368,7 +1337,6 @@ extension MeshBuilder {
                 color: car.paintDark, params: car.paintDarkParams
             )
         }
-        // Tailgate and bed floor.
         addRoundedBox(
             center: SIMD3<Float>(0, belt + 0.12, -zNose * 0.94),
             size: SIMD3<Float>(hw * 1.88, 0.34, 0.08), roundness: 0.25,

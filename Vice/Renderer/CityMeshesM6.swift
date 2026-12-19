@@ -285,33 +285,31 @@ extension MeshBuilder {
         let textInk = SIMD3<Float>(0.025, 0.040, 0.080)
         let textParams = SIMD4<Float>(0.0, 0.48, 0.0, 0.0)
 
-        // M31: white roof panel sits on the longer, lower coupe roof.
+        // M31: white roof panel sits on the coupe/sedan roof.
         // M32: curved white roof patch follows the crowned roof and tumblehome.
-        let yRoof = belt + (kind == .coupe ? 0.42 : 0.52)
+        // M35: matches the closed M35 roof shell exactly (same roof plane,
+        // roof edge and tumblehome) so the white panel never floats.
+        let yRoof = belt + (kind == .coupe ? 0.39 : 0.50)
         let zNose = zHull
-        let zFront = kind == .coupe ? zNose * 0.32 : zNose * 0.33
-        let zRear = kind == .coupe ? -zNose * 0.80 : -zNose * 0.66
-        let insetFront: Float = kind == .coupe ? 0.33 : 0.30
-        let insetRear: Float = kind == .coupe ? 0.34 : 0.24
+        let zFront = kind == .coupe ? zNose * 0.25 : zNose * 0.30
+        let zRear = kind == .coupe ? -zNose * 0.61 : -zNose * 0.58
+        let insetFront: Float = kind == .coupe ? 0.48 : 0.34
+        let insetRear: Float = kind == .coupe ? 0.52 : 0.30
         let zFT = zFront - insetFront
         let zRT = zRear + insetRear
-        let wT = hw * M32BodyCraft.tumblehomeRatio
-        let lo = min(zFT, zRT)
-        let hi = max(zFT, zRT)
+        let wT = hw * (kind == .coupe ? 0.70 : 0.78)
         var roofGrid = [[SIMD3<Float>]]()
-        for i in 0..<7 {
-            let tz = Float(i) / 6.0
-            let z = lo + (hi - lo) * (0.06 + 0.88 * tz)
-            let edge = sinf(Float.pi * tz)
-            let rx = wT * (0.93 + 0.07 * edge)
-            let cy = yRoof - 0.004 + 0.005 * edge
-            let ry: Float = 0.033 + 0.004 * edge
+        let roofRows = 9
+        let roofCols = 13
+        for i in 0..<roofRows {
+            let t = 0.02 + 0.96 * Float(i) / Float(roofRows - 1)
             var row: [SIMD3<Float>] = []
-            for j in 0..<7 {
-                let u = (Float(j) / 6.0 * 2.0 - 1.0) * 0.66
-                let inner = max(1.0 - powf(abs(u), 2.0 / 0.62), 0.0001)
-                let y = cy + ry * powf(inner, 0.62 * 0.5) + 0.002
-                row.append(SIMD3<Float>(u * rx, y, z))
+            for j in 0..<roofCols {
+                let u = (Float(j) / Float(roofCols - 1) * 2.0 - 1.0) * 0.96
+                row.append(M35RoofRules.roofPoint(
+                    u: u, t: t, zFT: zFT, zRT: zRT, wT: wT, yRoof: yRoof,
+                    L: L, variant: .none
+                ) + SIMD3<Float>(0, 0.0025, 0))
             }
             roofGrid.append(row)
         }
@@ -429,7 +427,7 @@ extension MeshBuilder {
         let barY = bar.y
         let lightZ = bar.z
         let halfBar = bar.halfWidth
-        let roofTopY = yRoof + 0.038
+        let roofTopY = yRoof + 0.030
         addRoundedBox(
             center: SIMD3<Float>(0.0, barY, lightZ),
             size: SIMD3<Float>(halfBar * 2.0 + 0.24, 0.062, 0.26), roundness: 0.36,

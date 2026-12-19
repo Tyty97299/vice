@@ -297,10 +297,12 @@ extension MeshBuilder {
             }
         }
         // Lane paint: centre dashes, kerb edge lines, stop bars and zebra crossings.
-        let white = SIMD3<Float>(0.62, 0.62, 0.58)
-        let yellow = SIMD3<Float>(0.72, 0.56, 0.18)
-        let whiteParams = SIMD4<Float>(0.0, 0.56, 0.0, 1.0)
-        let yellowParams = SIMD4<Float>(0.0, 0.56, 0.0, 1.0)
+        // M35: worn thermoplastic white and ochre road paint (the shader adds
+        // wear, chipped mask and damp sheen).
+        let white = SIMD3<Float>(0.72, 0.71, 0.66)
+        let yellow = SIMD3<Float>(0.76, 0.59, 0.20)
+        let whiteParams = SIMD4<Float>(0.0, 0.62, 0.0, 1.0)
+        let yellowParams = SIMD4<Float>(0.0, 0.62, 0.0, 1.0)
         for s in [Float(-1.0), Float(1.0)] {
             // Solid double yellow centre line along the cell seam.
             for offset in [Float(-0.16), Float(0.16)] {
@@ -1304,20 +1306,23 @@ extension MeshBuilder {
     /// Ground fan in front of the car: nine fading strips, always emissive.
     /// The renderer adds these instances only when night lights are on.
     mutating func addCarHeadlightBeam() {
+        // M35: short, soft low beam fan. Shorter reach, narrower spread and
+        // a third of the old strength so night roads get a gentle pool
+        // instead of a long bright streak.
         let strips = 9
-        let startZ: Float = 0.30
-        let endZ: Float = 9.2
-        let beamColor = SIMD3<Float>(0.62, 0.56, 0.42)
+        let startZ: Float = 0.36
+        let endZ: Float = 6.6
+        let beamColor = SIMD3<Float>(0.46, 0.43, 0.35)
         let step = (endZ - startZ) / Float(strips)
         for index in 0..<strips {
             let t0 = Float(index) / Float(strips)
             let t1 = Float(index + 1) / Float(strips)
             let z0 = startZ + step * Float(index)
             let z1 = z0 + step
-            let w0 = 0.34 + t0 * 2.10
-            let w1 = 0.34 + t1 * 2.10
-            let strength0 = max(0.80 * powf(1.0 - t0, 1.35), 0.035)
-            let strength1 = max(0.80 * powf(1.0 - t1, 1.35), 0.035)
+            let w0 = 0.28 + t0 * 1.35
+            let w1 = 0.28 + t1 * 1.35
+            let strength0 = max(0.26 * powf(1.0 - t0, 1.70), 0.018)
+            let strength1 = max(0.26 * powf(1.0 - t1, 1.70), 0.018)
             let p0 = SIMD3<Float>(-w0, 0.0, z0)
             let p1 = SIMD3<Float>(w0, 0.0, z0)
             let p2 = SIMD3<Float>(w1, 0.0, z1)
