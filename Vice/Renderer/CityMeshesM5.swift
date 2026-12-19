@@ -1393,12 +1393,40 @@ extension MeshBuilder {
                 width: 0.050, thickness: 0.050, color: car.chrome, params: car.chromeParams
             )
         }
-        // Low raked windshield with a chrome frame.
-        addRoundedBox(
-            center: SIMD3<Float>(0, belt + 0.20, zNose * 0.30),
-            size: SIMD3<Float>(hw * 1.30, 0.30, 0.030), roundness: 0.20,
-            color: car.glass, params: car.glassParams
-        )
+        // M35 open-top glasshouse: raked windshield and side glass keep the
+        // convertible open while glass reflections still read in close-ups.
+        var ws: [[SIMD3<Float>]] = []
+        for i in 0..<4 {
+            let v = Float(i) / 3.0
+            var row: [SIMD3<Float>] = []
+            for j in 0..<9 {
+                let xf = Float(j) / 8.0 * 2.0 - 1.0
+                let bow = 1.0 - xf * xf
+                let halfW = (hw * 0.80) * (1.0 - v) + (hw * 0.66) * v
+                let x = xf * halfW
+                let y = (belt + 0.045) + (belt + 0.355 - (belt + 0.045)) * v + 0.012 * bow * sinf(Float.pi * v)
+                let z = (zNose * 0.385) + ((zNose * 0.245) - (zNose * 0.385)) * v + 0.014 * bow * (1.0 - 0.5 * v)
+                row.append(SIMD3<Float>(x, y, z))
+            }
+            ws.append(row)
+        }
+        addM32Grid(ws, color: car.glass, params: car.glassParams, hint: SIMD3<Float>(0, 0.45, 1))
+        for side in [Float(-1.0), Float(1.0)] {
+            var pane: [[SIMD3<Float>]] = []
+            for i in 0..<4 {
+                let v = Float(i) / 3.0
+                var row: [SIMD3<Float>] = []
+                for j in 0..<6 {
+                    let u = Float(j) / 5.0
+                    let z = (zNose * 0.23) + ((-zNose * 0.46) - (zNose * 0.23)) * u
+                    let y = (belt + 0.055) + ((belt + 0.325) - (belt + 0.055)) * v
+                    let x = hw * (0.775 - 0.075 * v) + 0.010 * sinf(Float.pi * u) * sinf(Float.pi * v)
+                    row.append(SIMD3<Float>(side * x, y, z))
+                }
+                pane.append(row)
+            }
+            addM32Grid(pane, color: car.glass, params: car.glassParams, hint: SIMD3<Float>(side, 0.18, 0.0))
+        }
         for side in [Float(-1.0), Float(1.0)] {
             addBeam(
                 SIMD3<Float>(side * hw * 0.66, belt + 0.04, zNose * 0.36),

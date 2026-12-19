@@ -1543,7 +1543,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
 
     // M21 car paint: clearcoat layer plus a flake normal/roughness map.
     // M25: gate the flake map to mid-metallic paint so chrome and trim do not sparkle.
+    float m35PaintMask = 0.0;
     if (materialFlag < 0.5 && metallic > 0.25 && metallic < 0.78) {
+        m35PaintMask = 1.0;
         constexpr sampler m21PaintSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat, max_anisotropy(8));
         float2 paintUV = float2(in.worldPosition.x + in.worldPosition.z * 0.37,
                                 in.worldPosition.y * 0.65 + in.worldPosition.z * 0.21) * 0.35;
@@ -1641,7 +1643,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         );
         // M35: damp the razor clearcoat highlight after dark so street lamps
         // draw a soft sheen, not thin pink/white streaks across pillars.
-        float ccNight = 1.0 - 0.72 * saturate(frame.cycleParams.x);
+        float ccNight = 1.0 - 0.92 * saturate(frame.cycleParams.x);
         direct += ccDirect * shadow.visibility * clearcoat * m21ShadowContrast * 0.84 * ccNight;
     }
 
@@ -1653,7 +1655,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     float3 irradiance = m23Environment.sample(m23EnvSampler, N, level(envMip)).rgb;
     float3 prefiltered = m23Environment.sample(m23EnvSampler, R, level(roughness * envMip)).rgb;
     float2 envBRDF = m23EnvBRDF(F0, roughness, NdotV);
-    float3 specularIBL = prefiltered * (F0 * envBRDF.x + envBRDF.y);
+    // M35: damp the sharp night cubemap reflection on car paint so neon
+    // signs do not draw thin pink/white lines along shoulders and pillars.
+    float3 specularIBL = prefiltered * (F0 * envBRDF.x + envBRDF.y) * mix(1.0, 0.28, night * m35PaintMask);
     float3 diffuseIBL = irradiance * diffuseColor;
     float3 indirect = (diffuseIBL + specularIBL) * m23.envParams.x * envEnabled;
 
@@ -1785,7 +1789,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         // M35: clean single clearcoat layer only. The M34 procedural neon
         // band and city glow are removed so paint never draws moving streak
         // lines at night; real lamps, signs and environment supply glints.
-        float coatNight = 1.0 - 0.35 * saturate(frame.cycleParams.x);
+        float coatNight = 1.0 - 0.90 * saturate(frame.cycleParams.x);
         indirect += coatEnv * coatFresnel * clearcoat * 0.62 * coatNight;
     }
 
@@ -2813,7 +2817,7 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
         // M35: paint reflections stay restrained at night so thin body edges
         // do not mirror bright neon into long streaks.
         float carNight = saturate(frame.cycleParams.x);
-        float carWeight = ((maskBits & 4u) != 0u) ? mix(0.78, 0.24, carNight) : mix(0.85, 0.55, carNight);
+        float carWeight = ((maskBits & 4u) != 0u) ? mix(0.78, 0.02, carNight) : mix(0.85, 0.55, carNight);
         reflectMask = max(reflectMask, clamp(wetMask * carWeight, 0.0, 0.85));
     }
     float ao = aoTexture.sample(linearSampler, uv).r;
@@ -3047,7 +3051,7 @@ kernel void m35GIKernel(texture2d<float, access::read> directTex [[texture(0)]],
         uint2 sp = uint2(suv * float2(float(fullW), float(fullH)));
         sp = min(sp, uint2(fullW - 1, fullH - 1));
         float sd = depthTex.read(sp);
-        float3 sc = directTex.read(sp).rgb;
+        float3 sc = min(directTex.read(sp).rgb, float3(1.6));
         float depthW = 1.0 - saturate(abs(sd - centerD) * 22.0);
         float lum = dot(sc, float3(0.25, 0.55, 0.20));
         float w = depthW * saturate(lum * 1.8 + 0.08);
@@ -3056,6 +3060,7 @@ kernel void m35GIKernel(texture2d<float, access::read> directTex [[texture(0)]],
     }
     float3 gi = wsum > 0.001 ? acc / wsum : float3(0.0);
     gi *= saturate(u.params1.z);
+    gi = min(gi, float3(0.75));
     giOut.write(float4(gi, 1.0), gid);
 }
 
