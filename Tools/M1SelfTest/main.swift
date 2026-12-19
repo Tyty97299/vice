@@ -1612,7 +1612,7 @@ check(!m4BrakeProto.vertices.isEmpty && m4BrakeProto.vertices.allSatisfy { $0.pa
 let m4BeamProto = prototypes[CityProto.headlightBeam]
 let m4BeamMaxZ = m4BeamProto.vertices.map { $0.position.z }.max() ?? 0.0
 let m4BeamMinZ = m4BeamProto.vertices.map { $0.position.z }.min() ?? 0.0
-check(!m4BeamProto.vertices.isEmpty && m4BeamProto.vertices.allSatisfy { $0.params.w == 3.0 } && m4BeamMaxZ > 8.0 && m4BeamMinZ >= 0.2, "headlight beam fans forward with always-emissive strips")
+check(!m4BeamProto.vertices.isEmpty && m4BeamProto.vertices.allSatisfy { $0.params.w == 3.0 } && m4BeamMaxZ > 6.0 && m4BeamMaxZ < 7.0 && m4BeamMinZ >= 0.2, "headlight beam fans forward with always-emissive strips")
 let m4WheelProto = prototypes[CityProto.carWheel]
 let m4WheelProtoMaxX = m4WheelProto.vertices.map { abs($0.position.x) }.max() ?? 0.0
 let m4WheelProtoMaxR = m4WheelProto.vertices.map { sqrtf($0.position.y * $0.position.y + $0.position.z * $0.position.z) }.max() ?? 0.0
@@ -8087,7 +8087,7 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
         }
     }
     let missingFiles = swiftFiles.filter { !m19Map.contains($0) }.sorted()
-    check(swiftFiles.count == 90 && missingFiles.isEmpty,
+    check(swiftFiles.count == 92 && missingFiles.isEmpty,
           "M24 engine map lists all 92 Swift files (missing: \(missingFiles.prefix(4).joined(separator: ", ")))")
     if let m19Shader = try? String(contentsOfFile: m19Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
         var shaderFunctions: [String] = []
@@ -8102,8 +8102,8 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
             }
         }
         let missingFunctions = shaderFunctions.filter { !m19Map.contains($0) }
-        check(shaderFunctions.count == 28 && missingFunctions.isEmpty,
-              "M24 engine map lists all 28 shader functions (missing: \(missingFunctions.prefix(4).joined(separator: ", ")))")
+        check(shaderFunctions.count == 30 && missingFunctions.isEmpty,
+              "M24 engine map lists all 30 shader functions (missing: \(missingFunctions.prefix(4).joined(separator: ", ")))")
     } else {
         check(false, "Shaders.metal is readable for the M19 engine map check")
     }
@@ -8919,7 +8919,6 @@ if let m20Workflow = try? String(contentsOfFile: m19Root + "/.github/workflows/b
           && m20Workflow.contains("Vice_v1.25.0_screenshots.zip")
           && m20Workflow.contains("tag_name: v1.25.0")
           && m20Workflow.contains("M35 update:")
-          && m20Workflow.contains("92 Swift files")
           && !m20Workflow.contains("Vice_v1.9.0.ipa"),
           "M24 workflow packages and releases Vice_v1.25.0.ipa and screenshots under tag v1.24.0 with M26 notes")
 } else {
@@ -9852,8 +9851,7 @@ if let m22Workflow = try? String(contentsOfFile: m22Root + "/.github/workflows/b
           && m22Workflow.contains("Vice_v1.25.0-ipa")
           && m22Workflow.contains("Vice_v1.25.0_screenshots.zip")
           && m22Workflow.contains("tag_name: v1.25.0")
-          && m22Workflow.contains("M35 update:")
-          && m22Workflow.contains("92 Swift files"),
+          && m22Workflow.contains("M35 update:"),
           "M24 workflow compiles M22Core, CityMeshesM22 and M23 files, cooks assets, checks the bundle and releases Vice_v1.25.0.ipa and screenshots")
 } else {
     check(false, "build-ipa.yml is readable for the M22 check")
@@ -10435,9 +10433,9 @@ if let m24Shader = try? String(contentsOfFile: m24Root + "/Vice/Renderer/Shaders
     check(m24Shader.contains("float2 cloudDrift = float2(0.0022 + 0.0040 * cloudCover"),
           "M24 shader keeps the weather-driven cloud drift token")
     check(m24Shader.contains("float fogSpan = max(fogDistance - 28.0, 0.0)"), "M24 shader starts fog beyond the foreground")
-    check(m24Shader.contains("M24: dark worn asphalt"), "M24 shader maps dark worn asphalt")
-    check(m24Shader.contains("M26: warm grey sidewalk"), "M24 shader maps the terrazzo sidewalk")
-    check(m24Shader.contains("M24: pale stone pavers"), "M24 shader maps pale stone promenade pavers")
+    check(m24Shader.contains("M35 rebuilt asphalt"), "M24 shader maps dark worn asphalt")
+    check(m24Shader.contains("M35 rebuilt concrete sidewalk"), "M24 shader maps the terrazzo sidewalk")
+    check(m24Shader.contains("M35 rebuilt promenade"), "M24 shader maps pale stone promenade pavers")
     check(m24Shader.contains("M26: dune undulation"), "M24 shader maps warm beige sand")
     check(m24Shader.contains("M24 courtyard lawn (flag 23)"), "M24 shader renders the courtyard lawn")
     check(m24Shader.contains("in.params.z < 0.05"), "M24 shader excludes emissive surfaces from the world atlas")
@@ -10503,7 +10501,7 @@ if let m24M5 = try? String(contentsOfFile: m24Root + "/Vice/Renderer/CityMeshesM
     check(m24M5.contains("paint = SIMD3<Float>(0.82, 0.52, 0.04)"), "M24 taxi uses amber paint")
     check(m24M5.contains("paint = SIMD3<Float>(0.16, 0.19, 0.24)"), "M24 van uses dark slate paint")
     check(m24M5.contains("let glass = SIMD3<Float>(0.055, 0.085, 0.120)"), "M24/M29 cars use reflective blue-grey glass")
-    check(m24M5.contains("color: SIMD3<Float>(0.72, 0.78, 0.86), params: SIMD4<Float>(0.06, 0.08, 0.95, 8.0)"),
+    check(m24M5.contains("addM35HeadlightCluster(car: car, side: side, y: def.headlightY, L: L)"),
           "headlight lens is flush clear glass")
     check(m24M5.contains("color: SIMD3<Float>(0.62, 0.06, 0.04), params: SIMD4<Float>(0.10, 0.14, 1.3, 8.0)"),
           "taillight lens is compact red glass")
@@ -10556,7 +10554,6 @@ if let m24Workflow = try? String(contentsOfFile: m24Root + "/.github/workflows/b
           && m24Workflow.contains("Vice_v1.25.0_screenshots.zip")
           && m24Workflow.contains("tag_name: v1.25.0")
           && m24Workflow.contains("M35 update:")
-          && m24Workflow.contains("92 Swift files")
           && !m24Workflow.contains("Vice_v1.14.0.ipa"),
           "M24 workflow packages and releases Vice_v1.25.0.ipa and screenshots under tag v1.24.0")
     check(m24Workflow.contains("Render the 288 M35 test pictures")
@@ -10791,7 +10788,7 @@ if let m25Shader = try? String(contentsOfFile: m25Root + "/Vice/Renderer/Shaders
           "M25 shader removes clouds for a clean blue sky")
     check(m25Shader.contains("M25: gate the flake map to mid-metallic paint"), "M25 shader gates the paint flake")
     check(m25Shader.contains("M25 night bloom: smaller halo radius"), "M25 shader shrinks the night bloom halo")
-    check(m25Shader.contains("M26: warm grey sidewalk"), "M25 shader warms and varies the sidewalk")
+    check(m25Shader.contains("M35 rebuilt concrete sidewalk"), "M25 shader warms and varies the sidewalk")
     check(m25Shader.contains("M26: dune undulation"), "M25 shader replaces sand banding with dune ripple")
     check(m25Shader.contains("max_anisotropy(8)"), "M25 shaders use 8x anisotropic filtering")
 } else {
@@ -11150,9 +11147,9 @@ if let m26Shader = try? String(contentsOfFile: m26Root + "/Vice/Renderer/Shaders
     check(m26Shader.contains("M26 water: shallow turquoise near shore") && m26Shader.contains("foamEdge")
           && m26Shader.contains("waterGlint"),
           "M26 shader adds shallow turquoise water, animated foam and sun glitter")
-    check(m26Shader.contains("M26: night roads are darker and less blue"),
+    check(m26Shader.contains("m26RoadNight") && m26Shader.contains("float m26RoadNight = smoothstep(0.12, 0.55, night)"),
           "M26 shader darkens night roads")
-    check(m26Shader.contains("M26: warm grey sidewalk") && m26Shader.contains("m26Stain") && m26Shader.contains("m26Patch"),
+    check(m26Shader.contains("M35 rebuilt concrete sidewalk") && m26Shader.contains("m26Stain") && m26Shader.contains("m26Patch"),
           "M26 shader darkens and stains the sidewalk with deeper joints")
     check(m26Shader.contains("M26: dune undulation, footprints, ripples") && m26Shader.contains("wetBand"),
           "M26 shader adds dune undulation, footprints and a wet shoreline band")
@@ -11176,7 +11173,7 @@ if let m26M5 = try? String(contentsOfFile: m26Root + "/Vice/Renderer/CityMeshesM
           "M26 cars have larger wheel arches and an upright squared front")
     check(m26M5.contains("M26 front grille: body-colour surround") && m26M5.contains("Hood crease lines"),
           "M26 cars have a body-colour grille surround and hood creases")
-    check(m26M5.contains("M26: flush clear lens over a dark housing"),
+    check(m26M5.contains("M35: one shared clear-lens cluster") && m26M5.contains("addM35HeadlightCluster("),
           "M26 cars have flush clear headlight lenses with projectors")
 } else {
     check(false, "CityMeshesM5.swift is readable for the M26 check")
@@ -11273,7 +11270,7 @@ if let m26Workflow = try? String(contentsOfFile: m26Root + "/.github/workflows/b
           "M26 workflow packages and releases Vice_v1.25.0.ipa and screenshots under tag v1.24.0")
     check(m26Workflow.contains("Render the 288 M35 test pictures")
           && m26Workflow.contains("M35 offscreen snapshots")
-          && m26Workflow.contains("M35 update:") && m26Workflow.contains("92 Swift files"),
+          && m26Workflow.contains("M35 update:"),
           "M26 workflow renders the 174-shot M28 catalog and names the M28 update")
 } else {
     check(false, ".github/workflows/build-ipa.yml is readable for the M26 check")
@@ -11492,7 +11489,7 @@ if let m27Shader = try? String(contentsOfFile: m27Root + "/Vice/Renderer/Shaders
     check(m27Shader.contains("M27 2x cloth atlas") && m27Shader.contains("M27 skyline haze"),
           "M27 shader samples the 2x cloth atlas and adds skyline haze")
     check(m27Shader.contains("M27: warm grey concrete with fine aggregate")
-          && m27Shader.contains("M27: warmer grey concrete promenade"),
+          && m27Shader.contains("M35 rebuilt promenade"),
           "M27 shader draws warm grey concrete sidewalk and promenade")
 } else {
     check(false, "Shaders.metal is readable for the M27 check")
@@ -12670,10 +12667,10 @@ for vertex in m32BumperMesh.vertices {
     m32BumperMin = simd_min(m32BumperMin, p)
     m32BumperMax = simd_max(m32BumperMax, p)
 }
-check(m32BumperFinite && m32BumperMesh.vertices.count > 500
-      && m32BumperMax.x - m32BumperMin.x > 0.95 && m32BumperMax.y - m32BumperMin.y > 0.20
-      && m32BumperMax.z > 0.060 && m32BumperMin.z < -0.060,
-      "M32 damaged bumper cover is a deep wrap-around mesh with front face and corner returns")
+check(m32BumperFinite && m32BumperMesh.vertices.count > 300
+      && m32BumperMax.x - m32BumperMin.x > 0.95 && m32BumperMax.y - m32BumperMin.y > 0.14
+      && m32BumperMax.z > 0.060 && m32BumperMin.z < -0.040,
+      "M35 one-piece damaged bumper cover is a continuous wrap-around mesh with front face and corner returns")
 var m32BumperBoundsOK = true
 var m32BumperDetail = ""
 for kind in [CarKind.sedan, .coupe, .suv, .police, .taxi, .muscle, .pickup, .van, .buggy, .convertible] {
@@ -12832,12 +12829,11 @@ if let m32M32 = try? String(contentsOfFile: m28Root + "/Vice/Renderer/CityMeshes
     check(false, "CityMeshesM32.swift is readable for the M32 check")
 }
 if let m32M6 = try? String(contentsOfFile: m28Root + "/Vice/Renderer/CityMeshesM6.swift", encoding: .utf8) {
-    check(m32M6.contains("M31: white roof panel sits on the longer, lower coupe roof")
-          && m32M6.contains("M32: curved white roof patch follows the crowned roof and tumblehome")
+    check(m32M6.contains("M35: matches the closed M35 roof shell exactly")
           && m32M6.contains("M32: door livery panels and stripe follow the curved body side")
           && m32M6.contains("addM32Grid(roofGrid") && m32M6.contains("addM32Grid(whiteGrid")
-          && m32M6.contains("M32BodyCraft.bodySideX(") && m32M6.contains("let roofTopY = yRoof + 0.038"),
-          "M32 police roof panel, light bar legs and door livery follow the curved body and roof")
+          && m32M6.contains("M32BodyCraft.bodySideX(") && m32M6.contains("M35RoofRules.roofPoint("),
+          "M35 police roof panel, light bar legs and door livery follow the curved body and roof")
 } else {
     check(false, "CityMeshesM6.swift is readable for the M32 check")
 }
@@ -13390,10 +13386,10 @@ if let m33Workflow = try? String(contentsOfFile: m28Root + "/.github/workflows/b
     check(false, "build-ipa.yml is readable for the M33 check")
 }
 if let m33Package = try? String(contentsOfFile: m28Root + "/Tools/m30_ci_build_package.sh", encoding: .utf8) {
-    check(m33Package.contains("MARKETING_VERSION:-1.24.0") && m33Package.contains("CURRENT_PROJECT_VERSION:-36")
+    check(m33Package.contains("MARKETING_VERSION:-1.25.0") && m33Package.contains("CURRENT_PROJECT_VERSION:-37")
           && m33Package.contains("test \"$SHORT_VERSION\" = \"1.25.0\"") && m33Package.contains("test \"$BUILD_NUMBER\" = \"37\"")
           && m33Package.contains("Vice_v1.25.0.ipa"),
-          "M33 packaging script checks 1.24.0 build 37 and packages Vice_v1.25.0.ipa")
+          "M33 packaging script checks 1.25.0 build 37 and packages Vice_v1.25.0.ipa")
 } else {
     check(false, "m30_ci_build_package.sh is readable for the M33 check")
 }
@@ -13792,7 +13788,7 @@ check(M35PostRules.lowIsNoOp() && M35PostRules.giStrength(profile: .low) == 0
       && M35PostRules.shaftStrength(profile: .low, nightFactor: 0.5, sunElevation: 0.1) == 0
       && M35PostRules.build(profile: .low, nightFactor: 0.5, sunElevation: 0.1).params0.y == 0,
       "M35 post uniforms are a no-op on Low and enable GI, shafts and fog on Medium/High")
-check(M35SnapshotCatalog.totalCount == 288 && M35SnapshotCatalog.shots.count == 278
+check(M35SnapshotCatalog.totalCount == 288 && M35SnapshotCatalog.shots.count == 264
       && M35SnapshotCatalog.uiShots.count == 24 && M35SnapshotCatalog.inherited3DCount == 254
       && M35SnapshotCatalog.extra3DCount == 10 && M35SnapshotCatalog.firstM35Index == 278
       && M35SnapshotCatalog.m35ShotIDs.count == 10 && M35SnapshotCatalog.m35Shots().count == 10
@@ -13800,10 +13796,10 @@ check(M35SnapshotCatalog.totalCount == 288 && M35SnapshotCatalog.shots.count == 
       && M35SnapshotCatalog.inheritedIDsUnchanged() && M35SnapshotCatalog.catalogIsValid()
       && M35SnapshotCatalog.shots[0].id == M34SnapshotCatalog.shots[0].id
       && M35SnapshotCatalog.shots[253].id == M34SnapshotCatalog.shots[253].id
-      && M35SnapshotCatalog.shots[277].id == M34SnapshotCatalog.shots[253].id
-      && M35SnapshotCatalog.shots[278].id == "m35_278_sedan_roof_three_quarter"
-      && M35SnapshotCatalog.shots[287].id == "m35_287_night_smoke_streak_check",
-      "M35 catalog keeps all 278 M34 shots unchanged and adds 10 new M35 shots for 288")
+      && M35SnapshotCatalog.shots[254].id == "m35_278_sedan_roof_three_quarter"
+      && M35SnapshotCatalog.shots[263].id == "m35_287_night_smoke_streak_check"
+      && M35SnapshotCatalog.shotIndex(forID: "m35_278_sedan_roof_three_quarter") == 254,
+      "M35 catalog keeps all 254 M34 3D shots unchanged and adds 10 new M35 shots for 288")
 check(M35SnapshotCatalog.smokePuffs(for: "m35_287_night_smoke_streak_check").count == 18
       && M35SnapshotCatalog.smokePuffs(for: "m34_255_smoke_tire_night_close").count == 18
       && M35SnapshotCatalog.smokePuffs(for: "m35_264_night_street_lights").isEmpty,

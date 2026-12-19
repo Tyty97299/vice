@@ -993,6 +993,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         && !(materialFlag > 16.5 && materialFlag < 18.5)
         && !(materialFlag > 24.5 && materialFlag < 25.5)
         && !(materialFlag > 27.5 && materialFlag < 28.5)
+        && !(materialFlag > 31.5 && materialFlag < 32.5)
         && materialFlag < 21.5;
     if (detailAllowed) {
         // M25: detail map is a subtle breakup, never a speckle source.

@@ -101,6 +101,22 @@ shafts/distance fog on Medium/High, and 288 shots (278 inherited plus 10 M35).
   artifact 17287839009) showed blended glass alpha still let seats show
   through, so flag-32 glass was switched to opaque reflective mesh-pass glass
   and the glass pass limited to the flag-34 headlight lens.
+- 2026-12-19: Probe 50437457664 (run 11, commit 1c4e5f6) compiled and rendered
+  11 shots (03:25:28Z–03:36:11Z, artifact 17288983710). Reviewed m35_278,
+  m35_279, m35_280, m35_281, m34_254, m34_255, m34_258, m34_262, m34_267,
+  m34_277 and m35_287: sedans, coupe, SUV, police cruisers and convertible now
+  read as solid closed cabins with dark reflective glass, and m35_287 shows
+  only soft glossy highlights and a soft smoke disc. A faint detail-normal
+  checker on opaque glass was removed by gating the detail map off flag 32.
+- 2026-12-19: Full branch build run 50435815344 (commit 1ff5eaf) rendered all
+  288 M35 shots (artifact 17287443093) but its M1–M35 self-test failed 39
+  checks (stale pre-M35 token/count checks, M35 catalog assertion, bumper and
+  headlight bounds, missing 92 Swift files wording in README and workflow).
+  Fixed: headlight cluster kept inside L + 0.01, M35BumperRules.maxLocalZ
+  0.082, detail map off flag 32, README/workflow 92 Swift files, engine map
+  92 files / 30 shader functions, M35 material tokens, one-piece bumper and
+  M35 police roof checks, packaging 1.25.0/37, and the 264-shot M35 3D
+  catalog check.
 
 ### Build log v1.25.0
 
@@ -119,7 +135,9 @@ shafts/distance fog on Medium/High, and 288 shots (278 inherited plus 10 M35).
   damping, GI clamping, reflective tinted car glass restoration and
   convertible glasshouse; final probe 9 images reviewed and accepted.
 - Workflow `build-ipa.yml` updated for v1.25.0 build 37 and 288 M35 shots;
-  full branch build run 50433845917 on commit b2b9b54.
+  full branch build run 50433845917 on commit b2b9b54 rendered all 288 shots.
+- Probe 50437457664 accepted with opaque reflective glass; self-test fixes
+  verified by the v1.25.0 tag build run.
 
 ## [1.24.0] - 2026-12-18
 

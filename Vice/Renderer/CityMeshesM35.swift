@@ -378,12 +378,13 @@ extension MeshBuilder {
                 ZLoftSection(z: L - 0.002, cx: cx, cy: cy, rx: 0.046, ry: 0.044, exponent: 1.0)
             ], ringCount: 18, color: reflector, params: reflectorParams)
             // Dark projector core and bulb in the middle of each bowl.
+            // Kept flush so the cluster stays inside L + 0.01.
             addEllipsoid(
-                center: SIMD3<Float>(cx, cy, L + 0.001), radii: SIMD3<Float>(0.017, 0.017, 0.008),
+                center: SIMD3<Float>(cx, cy, L - 0.004), radii: SIMD3<Float>(0.017, 0.017, 0.008),
                 rings: 5, sectors: 10, color: innerBlack, params: innerParams
             )
             addEllipsoid(
-                center: SIMD3<Float>(cx, cy, L + 0.004), radii: SIMD3<Float>(0.011, 0.011, 0.008),
+                center: SIMD3<Float>(cx, cy, L - 0.001), radii: SIMD3<Float>(0.011, 0.011, 0.008),
                 rings: 5, sectors: 10, color: SIMD3<Float>(0.95, 0.90, 0.78),
                 params: SIMD4<Float>(0.0, 0.20, M35HeadlightRules.bulbEmission, 0.0)
             )
@@ -391,7 +392,7 @@ extension MeshBuilder {
         // Slim lit LED shape: two horizontal blades under the bowls.
         for offset in [Float(-0.060), Float(0.060)] {
             addRoundedBox(
-                center: SIMD3<Float>(lampX + offset, y - 0.042, L + 0.004),
+                center: SIMD3<Float>(lampX + offset, y - 0.042, L),
                 size: SIMD3<Float>(0.096, 0.015, 0.010), roundness: 0.48,
                 color: SIMD3<Float>(1.00, 0.92, 0.76),
                 params: SIMD4<Float>(0.0, 0.22, M35HeadlightRules.ledEmission, 0.0)
@@ -399,7 +400,7 @@ extension MeshBuilder {
         }
         // Clear outer lens, drawn transparent on Medium/High (flag 34).
         addRoundedBox(
-            center: SIMD3<Float>(lampX, y, L + 0.009), size: SIMD3<Float>(0.322, 0.112, 0.007),
+            center: SIMD3<Float>(lampX, y, L + 0.003), size: SIMD3<Float>(0.322, 0.112, 0.012),
             roundness: 0.32, color: lensColor, params: lensParams
         )
     }

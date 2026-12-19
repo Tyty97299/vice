@@ -10,7 +10,7 @@ original to this project.
 
 ## Status: v1.25.0 (build 37) — M35 Graphics Overhaul Phase 2 and Visible Fixes
 
-Vice 1.25.0 is the current release. It builds on v1.24.0 (M34 graphics Phase 1, handling and pursuit), v1.23.0 (M33 HUD, smoke, crowd and car polish), v1.22.0 (M32 car body shape
+Vice 1.25.0 is the current release (92 Swift files: 13 App, 57 Core, 22 Renderer; 30 shader functions). It builds on v1.24.0 (M34 graphics Phase 1, handling and pursuit), v1.23.0 (M33 HUD, smoke, crowd and car polish), v1.22.0 (M32 car body shape
 pass), v1.21.0 (M31 vehicle craft pass), v1.20.0 (M30 UI + graphics pass),
 v1.19.0 (M29 gameplay + HUD pass),
 v1.18.0 (M28 quality pass),

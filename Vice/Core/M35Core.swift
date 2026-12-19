@@ -133,7 +133,7 @@ enum M35BumperRules {
     static let cornerReturn: Float = 0.110
     static let maxLocalX: Float = 0.66
     static let minLocalZ: Float = -0.090
-    static let maxLocalZ: Float = 0.095
+    static let maxLocalZ: Float = 0.082
     static let tornMinU: Float = 0.16
     static let tornMaxU: Float = 0.62
 
