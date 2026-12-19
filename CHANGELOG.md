@@ -56,9 +56,10 @@ shafts/distance fog on Medium/High, and 288 shots (278 inherited plus 10 M35).
   at night, clearcoat highlight ×(1−0.90·night), paint cubemap reflection
   ×(1−0.72·night) and paint SSR weight 0.02 after dark.
 - GI and glass: half-res GI samples clamped to 1.6 and result capped at 0.75
-  so neon panels keep their shape; car glass restored to dark, Fresnel-weighted
-  reflective tinted panes so closed cabins read solid, including the open
-  convertible windshield and side glass.
+  so neon panels keep their shape; car glass (flag 32) renders opaque dark
+  reflective panes in the mesh pass on every tier so closed cabins read solid
+  and seats stay hidden; the glass pass only blends the flag-34 clear
+  headlight lens. The open convertible keeps a raked windshield and side glass.
 - Headlights: clear lens cluster with dark housing, two reflector bowls, bulb,
   LED bars and projector; damaged lamps show cracked lens shards and bowls.
 - Damaged bumper: one continuous cover with wrapped corners, torn edge, dark
@@ -96,7 +97,10 @@ shafts/distance fog on Medium/High, and 288 shots (278 inherited plus 10 M35).
   all pictures (02:58:02Z–02:58:52Z, artifact 17287443093); review of
   m35_278..m35_281 showed pale glass let cabin seats show through and made
   roofs look detached, so glass tint and opacity were raised (alpha 0.70–0.94)
-  before the final probe.
+  before the final probe. Probe 50435683669 (run 10, 03:07:28Z–03:17:39Z,
+  artifact 17287839009) showed blended glass alpha still let seats show
+  through, so flag-32 glass was switched to opaque reflective mesh-pass glass
+  and the glass pass limited to the flag-34 headlight lens.
 
 ### Build log v1.25.0
 

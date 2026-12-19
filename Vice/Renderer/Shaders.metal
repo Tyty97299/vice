@@ -882,14 +882,10 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     // day and night and bypasses shadow, AO and detail modulation so the puffs
     // stay smooth and soft without shadow-map ripples or banded undersides.
     float m33Smoke = (materialFlag > 30.5 && materialFlag < 31.5) ? 1.0 : 0.0;
-    // M34: flag 32 car glass. High/medium discard it in the opaque pass so the
-    // separate blended glass pass draws reflection and tint; Low renders it in
-    // the opaque pass (keeps Low close to the legacy workload).
+    // M34: flag 32 car glass. M35 keeps it opaque in the mesh pass on every
+    // tier so closed cabins read solid and seats never show through windows.
     float m34Glass = (materialFlag > 31.5 && materialFlag < 32.5) ? 1.0 : 0.0;
     float m34High = saturate(frame.shadowParams.w);
-    if (m34Glass > 0.5 && m34High > 0.5) {
-        discard_fragment();
-    }
     // M35: flag 34 clear headlight lens. High/medium discard it in the opaque
     // pass and draw it with the blended lens branch; Low draws it opaque with
     // a pale tint and environment sheen.
@@ -3095,7 +3091,9 @@ fragment SceneOut m34GlassFragment(MeshOut in [[stage_in]],
                                  constant M34LightTable &m34Lights [[buffer(1)]],
                                  texturecube<float, access::sample> m23Environment [[texture(0)]]) {
     bool m35LensGlass = in.params.w > 33.5 && in.params.w < 34.5;
-    if (!(in.params.w > 31.5 && in.params.w < 32.5) && !m35LensGlass) {
+    // M35: flag-32 car glass is opaque in the mesh pass; this pass only
+    // blends the flag-34 clear headlight lens.
+    if (!m35LensGlass) {
         discard_fragment();
     }
     float3 wn = in.worldNormal;
