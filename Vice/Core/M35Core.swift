@@ -488,7 +488,7 @@ enum M35PostRules {
     }
 
     static func build(profile: M35QualityProfile, nightFactor: Float, sunElevation: Float) -> M35PostUniforms {
-        let enabled = profile.giTaps > 0 ? 1.0 : 0.0
+        let enabled: Float = profile.giTaps > 0 ? 1.0 : 0.0
         return M35PostUniforms(
             params0: SIMD4<Float>(
                 giStrength(profile: profile), enabled,

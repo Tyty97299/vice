@@ -978,6 +978,106 @@ private struct SkinMeshBuilder {
             )
         }
 
+        // M35 police uniform: tailored duty jacket details over the shared
+        // skinned body. Gold badge and name bar, buttons, epaulettes, collar
+        // pins, a duty belt with buckle and holster, and trouser side stripes.
+        if arch.id == M9ArchetypeCatalog.policeIndex {
+            let gold = SIMD3<Float>(0.88, 0.69, 0.24)
+            let goldParams = SIMD4<Float>(0.86, 0.22, 0.0, 14.0)
+            let leather = SIMD3<Float>(0.022, 0.024, 0.030)
+            let leatherParams = SIMD4<Float>(0.15, 0.42, 0.0, 14.0)
+            let badgeX: Float = 0.074
+            let chestZ = depth * 0.82
+            // Seven-point style shield approximated by a rounded plate and boss.
+            addEllipsoid(
+                bone: 1, center: SIMD3<Float>(badgeX, 0.308, chestZ),
+                radii: SIMD3<Float>(0.026, 0.033, 0.008),
+                lonCount: 8, latCount: 3, color: gold, params: goldParams
+            )
+            addEllipsoid(
+                bone: 1, center: SIMD3<Float>(badgeX, 0.308, chestZ + 0.006),
+                radii: SIMD3<Float>(0.013, 0.017, 0.006),
+                lonCount: 8, latCount: 3, color: gold * 1.10, params: goldParams
+            )
+            // Name bar on the opposite chest.
+            addEllipsoid(
+                bone: 1, center: SIMD3<Float>(-badgeX, 0.334, chestZ),
+                radii: SIMD3<Float>(0.028, 0.008, 0.005),
+                lonCount: 8, latCount: 2, color: gold * 0.92, params: goldParams
+            )
+            // Four gold jacket buttons down the placket.
+            for by in [Float(0.060), Float(0.148), Float(0.236), Float(0.324)] {
+                addEllipsoid(
+                    bone: 1, center: SIMD3<Float>(0.0, by, chestZ + 0.008),
+                    radii: SIMD3<Float>(0.010, 0.010, 0.006),
+                    lonCount: 6, latCount: 3, color: gold, params: goldParams
+                )
+            }
+            // Shoulder epaulettes on the upper arms.
+            for side in [Float(1.0), Float(-1.0)] {
+                addEllipsoid(
+                    bone: 4, center: SIMD3<Float>(side * 0.022, 0.050, 0.0),
+                    radii: SIMD3<Float>(0.044, 0.014, 0.050),
+                    lonCount: 8, latCount: 3, color: arch.top * 0.72, params: cloth,
+                    otherJoint: 1, otherWeight: 0.35
+                )
+                addEllipsoid(
+                    bone: 4, center: SIMD3<Float>(side * 0.046, 0.048, 0.0),
+                    radii: SIMD3<Float>(0.012, 0.012, 0.012),
+                    lonCount: 6, latCount: 3, color: gold, params: goldParams,
+                    otherJoint: 1, otherWeight: 0.35
+                )
+            }
+            // Duty belt with buckle, radio and holster.
+            addTube(
+                bone: 1, length: 0.074, radiusTop: hipW * 1.02, radiusBottom: hipW * 1.04,
+                depthScale: 0.90, sides: 16, rings: 2, color: leather, params: leatherParams,
+                yOffset: 0.036
+            )
+            addEllipsoid(
+                bone: 1, center: SIMD3<Float>(0.0, -0.038, depth * 0.88),
+                radii: SIMD3<Float>(0.036, 0.030, 0.010),
+                lonCount: 8, latCount: 3, color: gold, params: goldParams
+            )
+            addEllipsoid(
+                bone: 0, center: SIMD3<Float>(-hipW * 0.86, 0.010, depth * 0.18),
+                radii: SIMD3<Float>(0.030, 0.064, 0.046),
+                lonCount: 8, latCount: 4, color: leather * 1.5, params: leatherParams
+            )
+            addEllipsoid(
+                bone: 0, center: SIMD3<Float>(hipW * 0.88, 0.024, -depth * 0.12),
+                radii: SIMD3<Float>(0.026, 0.042, 0.036),
+                lonCount: 8, latCount: 3, color: SIMD3<Float>(0.035, 0.038, 0.045), params: leatherParams
+            )
+            // Trouser outer seam stripe.
+            for (joint, side) in [(10, Float(1.0)), (10, Float(-1.0)), (13, Float(1.0)), (13, Float(-1.0))] {
+                addEllipsoid(
+                    bone: joint, center: SIMD3<Float>(side * legR * 1.16, -0.220, 0.0),
+                    radii: SIMD3<Float>(0.008, 0.200, 0.016),
+                    lonCount: 6, latCount: 2, color: arch.top * 1.28, params: cloth
+                )
+            }
+            // White glove cuffs and peaked-cap band with gold cord.
+            for hand in [6, 9] {
+                addEllipsoid(
+                    bone: hand, center: SIMD3<Float>(0, 0.004, 0.0),
+                    radii: SIMD3<Float>(armR * 0.86, 0.020, armR * 0.86),
+                    lonCount: 10, latCount: 3, color: SIMD3<Float>(0.80, 0.80, 0.82), params: cloth,
+                    otherJoint: 5, otherWeight: 0.25
+                )
+            }
+            addEllipsoid(
+                bone: 3, center: SIMD3<Float>(0, 0.150, 0.0),
+                radii: SIMD3<Float>(0.122, 0.014, 0.124),
+                lonCount: 14, latCount: 2, color: gold, params: goldParams
+            )
+            addEllipsoid(
+                bone: 3, center: SIMD3<Float>(0, 0.176, 0.0),
+                radii: SIMD3<Float>(0.119, 0.006, 0.121),
+                lonCount: 14, latCount: 2, color: arch.top * 0.80, params: cloth
+            )
+        }
+
         if arch.hasSkirt {
             addTube(
                 bone: 0, length: 0.34, radiusTop: hipW * 1.08, radiusBottom: hipW * 1.66,
