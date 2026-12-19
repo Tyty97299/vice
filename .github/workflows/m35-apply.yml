@@ -1,0 +1,38 @@
+name: M35 apply patch
+
+on:
+  push:
+    branches: [ freebuff/ecba618220f35a8fbd15b630 ]
+    paths:
+      - '.github/workflows/m35-apply.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: freebuff/ecba618220f35a8fbd15b630
+          fetch-depth: 0
+      - name: Fetch and apply M35 patch
+        run: |
+          set -euo pipefail
+          curl -fsSL 'https://tmpfiles.org/dl/1797642920.54f3c0a3b88eb91d/wIAJBMadjBvu/m35.b64' -o /tmp/p.b64
+          echo 'bf0a8fe3bee47c06596517b60969f1c3b7b1ed5304dd2e8139dcd472b8e17f3a  /tmp/p.b64' | sha256sum -c -
+          base64 -d /tmp/p.b64 | gunzip > /tmp/p.patch
+          git apply --whitespace=nowarn /tmp/p.patch
+          git config user.name 'Freebuff'
+          git config user.email 'freebuff@users.noreply.github.com'
+          git add -A
+          git commit -m 'M35: closed roofs, night streak fix, clear headlights, bumper cover, shaders [skip ci]'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
+      - name: Remove helper workflow
+        run: |
+          set -euo pipefail
+          git rm .github/workflows/m35-apply.yml
+          git commit -m 'Remove M35 helper workflow [skip ci]'
+          git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
