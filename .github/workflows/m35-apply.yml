@@ -19,12 +19,12 @@ jobs:
       - name: Apply patch
         run: |
           set -euo pipefail
-          curl -fsSL "https://tmpfiles.org/dl/1797648673.3544e00b873ae090/wRA3Bb3ZSFJ1/m35.b64" -o /tmp/m35.b64
-          echo "3cde3fcb205ac509b438f4236a2af15778db52eb069df68e07bcf1cb99ab6325  /tmp/m35.b64" | sha256sum -c -
+          curl -fsSL "https://tmpfiles.org/dl/1797649845.6a369b24fa91a943/wgA8BPYfnnnA/m35.b64" -o /tmp/m35.b64
+          echo "d14e849ec04a78667b6b699a651389f7da9a1cc10a31559813d5f9d9bf150b76  /tmp/m35.b64" | sha256sum -c -
           base64 -d /tmp/m35.b64 | gunzip > /tmp/m35.patch
           git apply --whitespace=nowarn /tmp/m35.patch
           git config user.name Tyty
           git config user.email 203925478+Tyty97299@users.noreply.github.com
           git add -A
-          git commit -m "M35 reflective glass, paint specular gate, changelog [skip ci]"
+          git commit -m "M35 darker tinted cabin glass, docs [skip ci]"
           git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
