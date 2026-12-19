@@ -1,5 +1,5 @@
-m34_254
-m35_287_smoke_tire_day_close
+m34_254_smoke_tire_day_close
+m35_287_night_smoke_streak_check
 m34_255_smoke_tire_night_close
 m34_258_dent_roof_close
 m34_260_damaged_bumper_corner
