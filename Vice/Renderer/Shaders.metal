@@ -68,6 +68,36 @@ struct M34LightTable {
     float4 params;
 };
 
+// M35 Phase 2 tables (lockstep with M35Core.swift).
+struct M35Probe {
+    float4 positionRadius;
+    float4 colorStrength;
+};
+
+struct M35ProbeTable {
+    M35Probe probes[8];
+    float4 params;          // x probe count, y ssr steps, z ssr refine, w local probes
+};
+
+struct M35LightShadowTable {
+    float4x4 matrices[4];
+    float4 params[4];       // x light index, y bias, z strength, w enabled
+};
+
+struct M35PostUniforms {
+    float4 params0;         // x GI strength, y GI enabled, z shaft strength, w shaft taps
+    float4 params1;         // x distance fog, y high flag, z/w unused
+};
+
+struct M35GIUniforms {
+    float4x4 invViewProjection;
+    float4x4 viewProjection;
+    float4 cameraPosition;
+    float4 params0;         // x fullW, y fullH, z giW, w giH
+    float4 params1;         // x time, y world radius, z strength, w taps
+    float4 params2;         // x near, y far, z normal bias, w unused
+};
+
 // M34 soft smoke billboard instance (48 bytes).
 struct M34SmokePuff {
     float4 centerSize;
@@ -805,6 +835,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
                                constant M23Uniforms &m23 [[buffer(1)]],
                                constant M28LampUniforms &m28Lamps [[buffer(2)]],
                                constant M34LightTable &m34Lights [[buffer(3)]],
+                               constant M35LightShadowTable &m35Shadows [[buffer(4)]],
                              depth2d<float, access::sample> shadow0 [[texture(0)]],
                              depth2d<float, access::sample> shadow1 [[texture(1)]],
                              depth2d<float, access::sample> shadow2 [[texture(2)]],
@@ -832,7 +863,11 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
                              texture2d<float, access::sample> m23CharacterORM [[texture(24)]],
                              texture2d<float, access::sample> m23AtlasORM [[texture(25)]],
                              texture2d<float, access::sample> m25SignAtlas [[texture(26)]],
-                             texture2d<float, access::sample> m25FaceAtlas [[texture(27)]]) {
+                             texture2d<float, access::sample> m25FaceAtlas [[texture(27)]],
+                             depth2d<float, access::sample> m35Shadow0 [[texture(28)]],
+                             depth2d<float, access::sample> m35Shadow1 [[texture(29)]],
+                             depth2d<float, access::sample> m35Shadow2 [[texture(30)]],
+                             depth2d<float, access::sample> m35Shadow3 [[texture(31)]]) {
     float3 normal = normalize(in.worldNormal);
     float3 toCamera = frame.cameraPosition.xyz - in.worldPosition;
     float3 viewDir = toCamera / max(length(toCamera), 1.0e-5);
@@ -1604,7 +1639,10 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         ccDirect += evaluateDirectLight(
             normal, viewDir, ccF0, float3(0.0), ccRough, NdotVClamped, sunDir, frame.rimLightColor.rgb
         );
-        direct += ccDirect * shadow.visibility * clearcoat * m21ShadowContrast * 0.84;
+        // M35: damp the razor clearcoat highlight after dark so street lamps
+        // draw a soft sheen, not thin pink/white streaks across pillars.
+        float ccNight = 1.0 - 0.72 * saturate(frame.cycleParams.x);
+        direct += ccDirect * shadow.visibility * clearcoat * m21ShadowContrast * 0.84 * ccNight;
     }
 
     // M23 split-sum image-based lighting from the runtime sky cubemap.
@@ -1679,6 +1717,27 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float att = 1.0 - dist / radius;
             att = att * att * (3.0 - 2.0 * att);
             if (att < 0.002) { continue; }
+            // M35 Phase 2: clustered local light shadow tiles (medium/high).
+            if (m35Shadows.params[0].w > 0.5) {
+                constexpr sampler m35ShadowSampler(coord::normalized, filter::linear, address::clamp_to_edge);
+                for (int si = 0; si < 4; ++si) {
+                    float4 sp = m35Shadows.params[si];
+                    if (sp.w < 0.5 || int(sp.x + 0.5) != li) { continue; }
+                    float4 sp4 = m35Shadows.matrices[si] * float4(in.worldPosition, 1.0);
+                    if (sp4.w <= 0.0001) { continue; }
+                    float3 sndc = sp4.xyz / sp4.w;
+                    float2 suv = float2(sndc.x * 0.5 + 0.5, 0.5 - sndc.y * 0.5);
+                    if (suv.x <= 0.0 || suv.x >= 1.0 || suv.y <= 0.0 || suv.y >= 1.0) { continue; }
+                    float sd = 1.0;
+                    if (si == 0) { sd = m35Shadow0.sample(m35ShadowSampler, suv); }
+                    else if (si == 1) { sd = m35Shadow1.sample(m35ShadowSampler, suv); }
+                    else if (si == 2) { sd = m35Shadow2.sample(m35ShadowSampler, suv); }
+                    else { sd = m35Shadow3.sample(m35ShadowSampler, suv); }
+                    if (sndc.z - sp.y > sd + 0.0015) {
+                        att *= (1.0 - clamp(sp.z, 0.0, 1.0));
+                    }
+                }
+            }
             float3 Ldir = delta / max(dist, 0.05);
             float NdotL = saturate(dot(normal, Ldir));
             float wrap = saturate(dot(normal, Ldir) * 0.55 + 0.45);
@@ -1687,14 +1746,14 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             // M35: clustered specular is gated to night and only reaches
             // smooth surfaces (roughness < 0.42). It is tightly capped so
             // pillars and paint never draw pink/white streaks.
-            float m34NightSpec = smoothstep(0.12, 0.50, night);
-            if (m34NightSpec > 0.01 && roughness < 0.42) {
+            float m34NightSpec = smoothstep(0.30, 0.70, night);
+            if (m34NightSpec > 0.01 && roughness < 0.34) {
                 float3 H = normalize(Ldir + viewDir);
-                float spec = pow(saturate(dot(normal, H)), max(roughness * 220.0, 48.0));
+                float spec = pow(saturate(dot(normal, H)), max(roughness * 320.0, 96.0));
                 m34Spec += radiance * spec * (1.0 - roughness * 0.7) * NdotL * m34NightSpec;
             }
         }
-        m34Spec = min(m34Spec, float3(0.10));
+        m34Spec = min(m34Spec, float3(0.022));
         // Medium keeps the light diffuse; High adds a restrained specular
         // glint on wet paint, glass and metal.
         direct += baseColor * m34Diff * (0.28 + 0.14 * m34High);
@@ -1726,7 +1785,8 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         // M35: clean single clearcoat layer only. The M34 procedural neon
         // band and city glow are removed so paint never draws moving streak
         // lines at night; real lamps, signs and environment supply glints.
-        indirect += coatEnv * coatFresnel * clearcoat * 0.62;
+        float coatNight = 1.0 - 0.35 * saturate(frame.cycleParams.x);
+        indirect += coatEnv * coatFresnel * clearcoat * 0.62 * coatNight;
     }
 
     // Neon belts, lamp lanterns, lit windows, and other emissive surfaces.
@@ -2721,7 +2781,10 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
                                 texture2d<float, access::sample> reflectionTexture [[texture(4)]],
                                 texture2d<float, access::sample> depthTexture [[texture(5)]],
                                 texture2d<float, access::sample> maskTexture [[texture(6)]],
-                                texture2d<float, access::sample> indirectTexture [[texture(7)]]) {
+                                texture2d<float, access::sample> indirectTexture [[texture(7)]],
+                                texture2d<float, access::sample> giTexture [[texture(8)]],
+                                constant M35PostUniforms &m35Post [[buffer(1)]],
+                                constant M35ProbeTable &m35Probes [[buffer(2)]]) {
     constexpr sampler linearSampler(coord::normalized, filter::linear, address::clamp_to_edge);
     constexpr sampler nearestSampler(coord::normalized, filter::nearest, address::clamp_to_edge);
 
@@ -2747,7 +2810,11 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     // M34: medium/high also composite SSR/probe reflections on clearcoat car
     // paint and glass (bits 4 and 8); Low keeps the legacy mask set.
     if (frame.shadowParams.w > 0.5 && (maskBits & 12u) != 0u) {
-        reflectMask = max(reflectMask, clamp(wetMask * 0.85, 0.0, 0.85));
+        // M35: paint reflections stay restrained at night so thin body edges
+        // do not mirror bright neon into long streaks.
+        float carNight = saturate(frame.cycleParams.x);
+        float carWeight = ((maskBits & 4u) != 0u) ? mix(0.78, 0.24, carNight) : mix(0.85, 0.55, carNight);
+        reflectMask = max(reflectMask, clamp(wetMask * carWeight, 0.0, 0.85));
     }
     float ao = aoTexture.sample(linearSampler, uv).r;
     // M33 pass 7: soft smoke bypasses SSAO so the rotated kernel leaves no
@@ -2761,6 +2828,16 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     float aoMix = mix(1.0, saturate(ao), aoStrength);
     float aoDirect = mix(1.0, saturate(ao), aoStrength * 0.55);
     float3 hdr = direct * aoDirect + indirect * aoMix;
+    // M35 Phase 2: probe-weighted SSGI from the denoised half-res buffer.
+    if (m35Post.params0.y > 0.5 && m35Post.params0.x > 0.001) {
+        float3 gi = giTexture.sample(linearSampler, uv).rgb;
+        float probeW = 0.65;
+        if (m35Probes.params.w > 0.5 && m35Probes.params.x > 0.5) {
+            probeW = 0.45;
+        }
+        hdr += gi * m35Post.params0.x * probeW;
+        hdr *= 1.0 + 0.15 * m35Post.params1.y;
+    }
     float3 bloom = bloomTexture.sample(linearSampler, uv).rgb;
     float3 reflection = reflectionTexture.sample(linearSampler, uv).rgb;
     float debugView = frame.fogParams.z;
@@ -2854,6 +2931,40 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     float night = saturate(frame.cycleParams.x);
     float rainAmt = saturate(frame.weatherParams.x);
     hdr += reflection * reflectionWeight;
+    // M35 Phase 2: layered distance fog on medium/high only.
+    if (m35Post.params1.x > 0.5) {
+        float sceneDepth = depthTexture.sample(nearestSampler, uv).r;
+        if (sceneDepth < 0.9999) {
+            float4 wndc = float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, sceneDepth, 1.0);
+            float4 wpos = frame.invViewProjection * wndc;
+            float3 wp = wpos.xyz / max(wpos.w, 0.0001);
+            float camDist = length(frame.cameraPosition.xyz - wp);
+            float fogAmt = saturate((camDist - 55.0) / 155.0);
+            fogAmt = fogAmt * fogAmt * (3.0 - 2.0 * fogAmt);
+            float3 fogCol = mix(frame.fogColor.rgb, frame.hazeColor.rgb, saturate(frame.cycleParams.z * 2.0 + 0.25));
+            hdr = mix(hdr, fogCol * (0.35 + 0.25 * frame.cycleParams.w), fogAmt * 0.38);
+        }
+        // Medium keeps the soft radial glow; High adds a restrained sun shaft.
+        if (m35Post.params0.z > 0.001 && m35Post.params1.y > 0.5) {
+            float3 sunW = normalize(frame.sunDirection.xyz);
+            float4 sunClip = frame.viewProjection * float4(frame.cameraPosition.xyz + sunW * 80.0, 1.0);
+            if (sunClip.w > 0.0001) {
+                float2 sunUV = float2(sunClip.x / sunClip.w * 0.5 + 0.5, 0.5 - sunClip.y / sunClip.w * 0.5);
+                float taps = clamp(m35Post.params0.w, 1.0, 10.0);
+                float shaft = 0.0;
+                for (int si = 1; si <= 10; ++si) {
+                    if (float(si) > taps) { break; }
+                    float t = float(si) / taps;
+                    float2 p = clamp(mix(uv, sunUV, t * 0.55), float2(0.001), float2(0.999));
+                    float dep = depthTexture.sample(nearestSampler, p).r;
+                    shaft += step(0.9995, dep) * (1.0 - t * 0.7);
+                }
+                shaft /= taps;
+                float sunFalloff = 1.0 - smoothstep(0.0, 0.55, length(uv - sunUV));
+                hdr += float3(1.0, 0.74, 0.46) * shaft * sunFalloff * m35Post.params0.z * 0.85;
+            }
+        }
+    }
     // M25 night bloom: smaller halo radius and a lower composite weight keep
     // lamp lenses small and lit sign text readable.
     hdr += bloom * max(frame.bloomParams.x, 0.0) * (0.70 + 0.10 * night + 0.04 * night * night + 0.12 * rainAmt);
@@ -2906,6 +3017,67 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     }
 
     return float4(max(mapped, float3(0.0)), 1.0);
+}
+
+// MARK: - M35 Phase 2 GI kernels
+
+kernel void m35GIKernel(texture2d<float, access::read> directTex [[texture(0)]],
+                        depth2d<float, access::read> depthTex [[texture(1)]],
+                        texture2d<float, access::write> giOut [[texture(2)]],
+                        constant M35GIUniforms &u [[buffer(0)]],
+                        uint2 gid [[thread_position_in_grid]]) {
+    uint giW = uint(max(u.params0.z, 1.0));
+    uint giH = uint(max(u.params0.w, 1.0));
+    if (gid.x >= giW || gid.y >= giH) { return; }
+    uint fullW = uint(max(u.params0.x, 1.0));
+    uint fullH = uint(max(u.params0.y, 1.0));
+    float2 uv = (float2(gid) + 0.5) / float2(float(giW), float(giH));
+    uint2 fullPx = uint2(clamp(uv * float2(float(fullW), float(fullH)), float2(0.5), float2(float(fullW) - 1.5, float(fullH) - 1.5)));
+    float centerD = depthTex.read(fullPx);
+    int taps = clamp(int(u.params1.w), 1, 12);
+    float radius = max(u.params1.y, 0.05);
+    float3 acc = float3(0.0);
+    float wsum = 0.0;
+    for (int i = 0; i < 12; ++i) {
+        if (i >= taps) { break; }
+        float ang = 6.2831853 * float(i) / float(taps) + u.params1.x * 0.37 + float(gid.x % 5) * 0.19;
+        float band = 0.45 + 0.55 * float(i % 3) * 0.5;
+        float2 off = float2(cos(ang), sin(ang)) * radius * band;
+        float2 suv = clamp(uv + off / float2(float(fullW), float(fullH)) * 12.0, float2(0.001), float2(0.999));
+        uint2 sp = uint2(suv * float2(float(fullW), float(fullH)));
+        sp = min(sp, uint2(fullW - 1, fullH - 1));
+        float sd = depthTex.read(sp);
+        float3 sc = directTex.read(sp).rgb;
+        float depthW = 1.0 - saturate(abs(sd - centerD) * 22.0);
+        float lum = dot(sc, float3(0.25, 0.55, 0.20));
+        float w = depthW * saturate(lum * 1.8 + 0.08);
+        acc += sc * w;
+        wsum += w;
+    }
+    float3 gi = wsum > 0.001 ? acc / wsum : float3(0.0);
+    gi *= saturate(u.params1.z);
+    giOut.write(float4(gi, 1.0), gid);
+}
+
+kernel void m35GIBlurKernel(texture2d<float, access::read> src [[texture(0)]],
+                            texture2d<float, access::write> dst [[texture(1)]],
+                            constant M35GIUniforms &u [[buffer(0)]],
+                            uint2 gid [[thread_position_in_grid]]) {
+    uint giW = uint(max(u.params0.z, 1.0));
+    uint giH = uint(max(u.params0.w, 1.0));
+    if (gid.x >= giW || gid.y >= giH) { return; }
+    float3 acc = float3(0.0);
+    float wsum = 0.0;
+    for (int dy = -2; dy <= 2; ++dy) {
+        for (int dx = -2; dx <= 2; ++dx) {
+            int2 p = int2(gid) + int2(dx, dy);
+            int2 q = clamp(p, int2(0), int2(int(giW) - 1, int(giH) - 1));
+            float w = (dx == 0 && dy == 0) ? 2.0 : ((abs(dx) <= 1 && abs(dy) <= 1) ? 1.0 : 0.5);
+            acc += src.read(uint2(q)).rgb * w;
+            wsum += w;
+        }
+    }
+    dst.write(float4(acc / max(wsum, 0.001), 1.0), gid);
 }
 
 // MARK: - M34 blended glass pass

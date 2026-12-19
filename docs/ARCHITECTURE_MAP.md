@@ -1,4 +1,4 @@
-# Vice Engine Map (v1.24.0 / M34)
+# Vice Engine Map (v1.25.0 / M35)
 
 This map is the reference for the Phase 1 engine work. It lists every source
 file, the render pass order, the shader functions, the uniform layouts, the
@@ -7,8 +7,8 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 
 ## 1. Source layout
 
-90 Swift files: 13 App, 56 Core, 21 Renderer. One Metal shader file
-(`Vice/Renderer/Shaders.metal`, 25 functions). One self-test
+92 Swift files: 13 App, 57 Core, 22 Renderer. One Metal shader file
+(`Vice/Renderer/Shaders.metal`, 27 functions). One self-test
 (`Tools/M1SelfTest/main.swift`).
 
 ### App (13)
@@ -99,6 +99,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 | `Vice/Renderer/CityMeshesM22.swift` | M22 LOD variants and city life props: palms, lamps, bollards, sea wall, lifeguard tower, dunes, rocks, buoys, shower, foam and car LOD. |
 | `Vice/Renderer/CityMeshesM5.swift` | M5 surface materials and props. |
 | `Vice/Renderer/CityMeshesM34.swift` | M34 attached bumper, broken lamp shards, glass crack overlays. |
+| `Vice/Renderer/CityMeshesM35.swift` | M35 closed roof shell, greenhouse, clear headlight cluster, broken lamp and one-piece damaged bumper. |
 | `Vice/Renderer/CityMeshesM32.swift` | M32 car body shape helpers: smooth body loft, curved greenhouse, character line and door seams, wrap-around tail lamps, shaped front/rear bumpers. |
 | `Vice/Renderer/CityMeshesM6.swift` | M6 traffic and city detail. |
 | `Vice/Renderer/CityMeshesM7.swift` | M7 shops, doors and mission props. |
@@ -764,6 +765,32 @@ flag.
 - **Changelog**: `M33ChangelogRules` and `Tools/check_changelog.py` require
   every version from 1.0.0 to 1.23.0, build 35, a dated CI run log and the
   `### Build log v1.23.0` section.
+
+## 23. M35 Graphics Overhaul Phase 2 and Visible Fixes
+
+- **Version and release**: `M35Version` defines 1.25.0 build 37, tag `v1.25.0`,
+  `Vice_v1.25.0.ipa` and `Vice_v1.25.0_screenshots.zip`; `M13Version` and
+  `M33Version` forward to it. `M35ReleaseRules` holds the release checks
+  (288 shots, 39 assets).
+- **Engine core**: `Vice/Core/M35Core.swift` adds `M35RoofRules`,
+  `M35HeadlightRules`, `M35BumperRules`, `M35QualityProfile` (Low unchanged,
+  Medium/High Phase 2), `M35Probe`/`M35ProbeTable`/`M35ProbeRules`,
+  `M35LightShadowTable`/`M35ShadowRules`, `M35PostUniforms`/`M35PostRules`,
+  `M35GIUniforms` and `M35SnapshotCatalog` (288 shots).
+- **Shaders and renderer**: `Shaders.metal` adds the M35 tables, local shadow
+  sampling in `meshFragment`, GI/fog/light-shaft composite in
+  `toneMapFragment`, `m35GIKernel` and `m35GIBlurKernel`. `Renderer.swift` and
+  `Tools/M23Snapshots/main.swift` add four 256 px local shadow tiles, half-res
+  GI gather/denoise, probe table and post uniforms; Low skips all new passes.
+- **Meshes and characters**: `CityMeshesM35.swift` holds `addM35Pillar`,
+  `addM35RoofShell`, `addM35Greenhouse`, `addM35HeadlightCluster`,
+  `addM35BrokenLamp` and `addM35HangingBumper`; every cabin car uses the closed
+  roof; `M9Skinning.swift` adds the tailored police duty uniform.
+- **Snapshots**: `M35SnapshotCatalog` defines 288 shots: all 278 M34 shots
+  unchanged at the front plus 10 new M35 shots `m35_278_*` to `m35_287_*`.
+- **Changelog and docs**: `Tools/check_changelog.py` requires every version
+  from 1.0.0 to 1.25.0, build 37, a dated CI run log and
+  `### Build log v1.25.0`.
 
 ## 22. M34 Vice Engine graphics Phase 1
 

@@ -26,6 +26,7 @@ def main():
     files += sorted(glob.glob(os.path.join(shots_dir, "m32_*.png")))
     files += sorted(glob.glob(os.path.join(shots_dir, "m33_*.png")))
     files += sorted(glob.glob(os.path.join(shots_dir, "m34_*.png")))
+    files += sorted(glob.glob(os.path.join(shots_dir, "m35_*.png")))
     if not files:
         files = sorted(glob.glob(os.path.join(shots_dir, "m28_*.png")))
     if not files:
@@ -55,7 +56,7 @@ def main():
         draw.text((x + 4, y + thumb_h + 3), label[:44], fill=(220, 220, 230))
     os.makedirs(os.path.dirname(os.path.abspath(out_png)), exist_ok=True)
     sheet.save(out_png, "PNG", optimize=True)
-    print("M34 contact sheet (M33 history): %d shots -> %s (%dx%d)" % (len(files), out_png, sheet.width, sheet.height))
+    print("M35 contact sheet (M34 history): %d shots -> %s (%dx%d)" % (len(files), out_png, sheet.width, sheet.height))
 
 
 if __name__ == "__main__":

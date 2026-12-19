@@ -76,6 +76,9 @@ final class M23SnapshotRenderer {
     let reflectionHighBlur: MTLTexture
     let reflectionLowRaw: MTLTexture
     let reflectionLowBlur: MTLTexture
+    let m35ShadowTiles: [MTLTexture]
+    let m35GIRaw: MTLTexture
+    let m35GIBlur: MTLTexture
     let bloomDown: [MTLTexture]
     let bloomUp: [MTLTexture]
     let exposureA: MTLTexture
@@ -101,6 +104,8 @@ final class M23SnapshotRenderer {
     let reflectionSSRPipeline: MTLComputePipelineState
     let reflectionCubemapPipeline: MTLComputePipelineState
     let reflectionDenoisePipeline: MTLComputePipelineState
+    let m35GIPipeline: MTLComputePipelineState
+    let m35GIBlurPipeline: MTLComputePipelineState
     let skyDepthState: MTLDepthStencilState
     let meshDepthState: MTLDepthStencilState
     let shadowDepthState: MTLDepthStencilState
@@ -192,6 +197,14 @@ final class M23SnapshotRenderer {
         self.reflectionHighBlur = try makeTarget(.rgba16Float, reflHighW, reflHighH, usage: [.shaderRead, .shaderWrite], storage: .private, label: "Reflection High Blur")
         self.reflectionLowRaw = try makeTarget(.rgba16Float, reflLowW, reflLowH, usage: [.shaderRead, .shaderWrite], storage: .private, label: "Reflection Low Raw")
         self.reflectionLowBlur = try makeTarget(.rgba16Float, reflLowW, reflLowH, usage: [.shaderRead, .shaderWrite], storage: .private, label: "Reflection Low Blur")
+        // M35 Phase 2: four local light shadow tiles and half-res GI ping-pong.
+        var m35Tiles: [MTLTexture] = []
+        for tile in 0..<M35ShadowRules.maxLocalLights {
+            m35Tiles.append(try makeTarget(.depth32Float, M35ShadowRules.tileSize, M35ShadowRules.tileSize, usage: [.renderTarget, .shaderRead], storage: .private, label: "M35 Local Shadow \(tile)"))
+        }
+        self.m35ShadowTiles = m35Tiles
+        self.m35GIRaw = try makeTarget(.rgba16Float, halfW, halfH, usage: [.shaderRead, .shaderWrite], storage: .private, label: "M35 GI Raw")
+        self.m35GIBlur = try makeTarget(.rgba16Float, halfW, halfH, usage: [.shaderRead, .shaderWrite], storage: .private, label: "M35 GI Blur")
 
         // Bloom chain: 6 down levels and 5 up levels from half resolution.
         var downs: [MTLTexture] = []
@@ -339,6 +352,8 @@ final class M23SnapshotRenderer {
         self.reflectionSSRPipeline = try makeCompute("reflectionSSRKernel")
         self.reflectionCubemapPipeline = try makeCompute("reflectionCubemapKernel")
         self.reflectionDenoisePipeline = try makeCompute("reflectionDenoiseKernel")
+        self.m35GIPipeline = try makeCompute("m35GIKernel")
+        self.m35GIBlurPipeline = try makeCompute("m35GIBlurKernel")
 
         func makeDepthState(_ label: String, compare: MTLCompareFunction, write: Bool) throws -> MTLDepthStencilState {
             let desc = MTLDepthStencilDescriptor()
@@ -879,6 +894,22 @@ final class M23SnapshotRenderer {
             : 0
 
         // MARK: Frame 1 - full scene and post chain, auto exposure target.
+        let m35Profile = M35QualityProfile.profile(for: quality)
+        let m35ShadowTable = M35ShadowRules.build(
+            lights: carLights + policeLights, camera: eye, count: m35Profile.localShadowLights
+        )
+        let m35ShadowMatrices = [
+            m35ShadowTable.matrices.0, m35ShadowTable.matrices.1,
+            m35ShadowTable.matrices.2, m35ShadowTable.matrices.3
+        ]
+        let m35ShadowParams = [
+            m35ShadowTable.params.0, m35ShadowTable.params.1,
+            m35ShadowTable.params.2, m35ShadowTable.params.3
+        ]
+        var m35Post = M35PostRules.build(
+            profile: m35Profile, nightFactor: night, sunElevation: shot.sunElevation
+        )
+        let m35Probes = M35ProbeRules.build(profile: m35Profile, nightFactor: night, eye: eye)
         guard let commandBuffer = queue.makeCommandBuffer() else {
             throw RendererError.targetAllocationFailed("command buffer")
         }
@@ -926,6 +957,42 @@ final class M23SnapshotRenderer {
                 }
             }
             encoder.endEncoding()
+        }
+
+        // 1b. M35 Phase 2 local light shadow tiles (medium/high only).
+        if m35Profile.localShadowLights > 0 {
+            for tile in 0..<M35ShadowRules.maxLocalLights {
+                let param = m35ShadowParams[tile]
+                if param.w < 0.5 { continue }
+                let tileTexture = m35ShadowTiles[tile]
+                let pass = MTLRenderPassDescriptor()
+                pass.depthAttachment.texture = tileTexture
+                pass.depthAttachment.loadAction = .clear
+                pass.depthAttachment.storeAction = .store
+                pass.depthAttachment.clearDepth = 1.0
+                guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else {
+                    throw RendererError.targetAllocationFailed("m35 shadow encoder")
+                }
+                encoder.label = "M35 Local Shadow \(tile)"
+                encoder.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(tileTexture.width), height: Double(tileTexture.height), znear: 0, zfar: 1))
+                encoder.setScissorRect(MTLScissorRect(x: 0, y: 0, width: tileTexture.width, height: tileTexture.height))
+                encoder.setDepthStencilState(shadowDepthState)
+                encoder.setRenderPipelineState(cityShadowPipeline)
+                var localFrame = frame
+                localFrame.lightViewProjection0 = m35ShadowMatrices[tile]
+                encoder.setVertexBytes(&localFrame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
+                var cascadeZero = UInt32(0)
+                encoder.setVertexBytes(&cascadeZero, length: MemoryLayout<UInt32>.stride, index: 3)
+                for (proto, matrices) in grouped {
+                    if proto == CityProto.m11Smoke || proto == CityProto.m11Fire || CityProto.isLightPool(proto) { continue }
+                    guard proto >= 0, proto < prototypeMeshes.count, let mesh = prototypeMeshes[proto] else { continue }
+                    guard let buffer = device.makeBuffer(bytes: matrices, length: MemoryLayout<simd_float4x4>.stride * matrices.count, options: .storageModeShared) else { continue }
+                    encoder.setVertexBuffer(mesh.vertexBuffer, offset: 0, index: 0)
+                    encoder.setVertexBuffer(buffer, offset: 0, index: 1)
+                    encoder.drawIndexedPrimitives(type: .triangle, indexCount: mesh.indexCount, indexType: .uint32, indexBuffer: mesh.indexBuffer, indexBufferOffset: 0, instanceCount: matrices.count)
+                }
+                encoder.endEncoding()
+            }
         }
 
         // 2. HDR scene pass.
@@ -994,6 +1061,11 @@ final class M23SnapshotRenderer {
         scene.setFragmentBytes(&m23, length: MemoryLayout<M23Uniforms>.stride, index: 1)
         scene.setFragmentBytes(&m28Lamps, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
         scene.setFragmentBytes(&m34Lights, length: MemoryLayout<M34LightTable>.stride, index: 3)
+        scene.setFragmentBytes(&m35ShadowTable, length: MemoryLayout<M35LightShadowTable>.stride, index: 4)
+        let m35ShadowFallback = m35ShadowTiles[0]
+        for tile in 0..<4 {
+            scene.setFragmentTexture(m35ShadowTiles[tile], index: 28 + tile)
+        }
         let fallbackShadow = shadowTextures[cascadeCount - 1]
         for index in 0..<3 {
             scene.setFragmentTexture(index < cascadeCount ? shadowTextures[index] : fallbackShadow, index: index)
@@ -1069,6 +1141,12 @@ final class M23SnapshotRenderer {
             scene.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
             scene.setFragmentBytes(&m28LampOverlay, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
             scene.setFragmentBytes(&m34Lights, length: MemoryLayout<M34LightTable>.stride, index: 3)
+            scene.setFragmentBytes(&m35ShadowTable, length: MemoryLayout<M35LightShadowTable>.stride, index: 4)
+            for tile in 0..<4 {
+                scene.setFragmentTexture(m35ShadowTiles[tile], index: 28 + tile)
+            }
+            let m35PoolFallback = m35ShadowTiles[0]
+            _ = m35PoolFallback
             for (proto, matrices) in poolMatricesList {
                 guard proto >= 0, proto < prototypeMeshes.count, let mesh = prototypeMeshes[proto] else { continue }
                 guard let buffer = device.makeBuffer(bytes: matrices, length: MemoryLayout<simd_float4x4>.stride * matrices.count, options: .storageModeShared) else { continue }
@@ -1129,6 +1207,42 @@ final class M23SnapshotRenderer {
             scene.setDepthStencilState(meshDepthState)
         }
         scene.endEncoding()
+
+        // 2b. M35 Phase 2 SSGI: half-res gather and denoise, medium/high only.
+        if m35Profile.giTaps > 0 {
+            var giU = M35GIUniforms()
+            giU.invViewProjection = invViewProjection
+            giU.viewProjection = viewProjection
+            giU.cameraPosition = SIMD4<Float>(eye.x, eye.y, eye.z, 1.0)
+            giU.params0 = SIMD4<Float>(Float(width), Float(height), Float(m35GIRaw.width), Float(m35GIRaw.height))
+            giU.params1 = SIMD4<Float>(elapsed, 3.5, M35PostRules.giStrength(profile: m35Profile), Float(m35Profile.giTaps))
+            giU.params2 = SIMD4<Float>(0.1, 900.0, 0.02, 0.0)
+            if let enc = commandBuffer.makeComputeCommandEncoder() {
+                enc.label = "M35 SSGI"
+                enc.setComputePipelineState(m35GIPipeline)
+                enc.setTexture(sceneDirect, index: 0)
+                enc.setTexture(depthTexture, index: 1)
+                enc.setTexture(m35GIRaw, index: 2)
+                enc.setBytes(&giU, length: MemoryLayout<M35GIUniforms>.stride, index: 0)
+                enc.dispatchThreadgroups(
+                    MTLSize(width: (m35GIRaw.width + 7) / 8, height: (m35GIRaw.height + 7) / 8, depth: 1),
+                    threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1)
+                )
+                enc.endEncoding()
+            }
+            if let enc = commandBuffer.makeComputeCommandEncoder() {
+                enc.label = "M35 SSGI Denoise"
+                enc.setComputePipelineState(m35GIBlurPipeline)
+                enc.setTexture(m35GIRaw, index: 0)
+                enc.setTexture(m35GIBlur, index: 1)
+                enc.setBytes(&giU, length: MemoryLayout<M35GIUniforms>.stride, index: 0)
+                enc.dispatchThreadgroups(
+                    MTLSize(width: (m35GIBlur.width + 7) / 8, height: (m35GIBlur.height + 7) / 8, depth: 1),
+                    threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1)
+                )
+                enc.endEncoding()
+            }
+        }
 
         // 3. Reflections: High SSR half res, Low cubemap quarter res.
         let useCubemap = quality == .low
@@ -1326,6 +1440,9 @@ final class M23SnapshotRenderer {
         tone.setFragmentTexture(depthTexture, index: 5)
         tone.setFragmentTexture(sceneMask, index: 6)
         tone.setFragmentTexture(sceneIndirect, index: 7)
+        tone.setFragmentTexture(m35GIBlur, index: 8)
+        tone.setFragmentBytes(&m35Post, length: MemoryLayout<M35PostUniforms>.stride, index: 1)
+        tone.setFragmentBytes(&m35Probes, length: MemoryLayout<M35ProbeTable>.stride, index: 2)
         tone.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         tone.endEncoding()
         guard let blit = toneBuffer.makeBlitCommandEncoder() else {

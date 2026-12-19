@@ -156,6 +156,18 @@ Generator: Freebuff generate_image (original art) + Tools/generate_m21_assets.py
   Marisol/Vice work; no real brands, logos, copyrighted characters or
   GTA/Rockstar names or assets are used.
 
+## M35 Graphics Overhaul Phase 2 (v1.25.0, build 37)
+
+- **Art**: no new art files. M35 reuses the 39 original @3x PNGs in
+  `Vice/M29Assets`. Closed roofs, greenhouses, clear headlights, broken lamps,
+  damaged bumper cover, police uniform details, rebuilt world materials, lit
+  windows, SSGI, local shadow tiles, light shafts and distance fog are
+  procedural in `Vice/Core/M35Core.swift`, `Vice/Renderer/CityMeshesM35.swift`,
+  `Shaders.metal`, `Renderer.swift` and `M9Skinning.swift`.
+- **Snapshots**: 10 new M35 3D shots (`m35_278_*` to `m35_287_*`) join the 278
+  v1.24.0 shots for 288 PNGs plus manifest and contact sheet in
+  `Vice_v1.25.0_screenshots.zip`.
+
 ## M34 Vice Engine graphics Phase 1 (v1.24.0, build 36)
 
 - **Art**: no new art files. M34 reuses the 39 original @3x PNGs in

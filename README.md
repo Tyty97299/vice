@@ -8,9 +8,9 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.24.0 (build 36) — M34 Vice Engine Graphics Phase 1, Handling and Pursuit
+## Status: v1.25.0 (build 37) — M35 Graphics Overhaul Phase 2 and Visible Fixes
 
-Vice 1.24.0 is the current release. It builds on v1.23.0 (M33 HUD, smoke, crowd and car polish), v1.22.0 (M32 car body shape
+Vice 1.25.0 is the current release. It builds on v1.24.0 (M34 graphics Phase 1, handling and pursuit), v1.23.0 (M33 HUD, smoke, crowd and car polish), v1.22.0 (M32 car body shape
 pass), v1.21.0 (M31 vehicle craft pass), v1.20.0 (M30 UI + graphics pass),
 v1.19.0 (M29 gameplay + HUD pass),
 v1.18.0 (M28 quality pass),
@@ -26,6 +26,29 @@ sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16 animation and
 street life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14
 look pass), v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13
 combat, firearms and consequences), and keeps every earlier feature.
+
+### M35 update
+
+- **Closed roofs**: `M35Core.swift` adds `M35Version` (1.25.0, build 37),
+  `M35ReleaseRules`, `M35RoofRules`, `M35HeadlightRules`, `M35BumperRules`,
+  `M35QualityProfile`, `M35SnapshotCatalog` (288 shots) and Phase 2 GPU tables.
+  `M13Version` and `M33Version` forward to `M35Version`. Every cabin car
+  (sedan, coupe, muscle, taxi, police, SUV, van, pickup) gets the closed roof
+  shell and greenhouse from `CityMeshesM35.swift`; only the convertible stays
+  open.
+- **Night streaks and headlights**: clearcoat neon glow removed, clustered
+  specular gated to night smooth surfaces and capped; headlight ground fans
+  reduced; clear lens cluster with housing, reflector bowls, LED strip and projector.
+- **Bumper, characters, materials**: one-piece damaged bumper cover; rebuilt
+  skinned police uniform with badge, buttons, epaulettes, duty belt, holster,
+  stripes and gloves; rebuilt road, sidewalk, promenade, lane paint, soft
+  sunset sun and individual lit facade windows.
+- **Phase 2 renderer**: Medium/High add SSGI gather and denoise kernels,
+  probe table, four 256 px local light shadow tiles, light shafts, layered
+  distance fog and AgX tone mapping; Low keeps the exact M34 workload.
+- **Release**: `Vice_v1.25.0.ipa` and `Vice_v1.25.0_screenshots.zip` under tag
+  `v1.25.0`; 288 shots (278 inherited with the same ids and cameras plus
+  `m35_278_*` to `m35_287_*`).
 
 ### M34 update
 

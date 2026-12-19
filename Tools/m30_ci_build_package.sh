@@ -11,8 +11,8 @@ xcodebuild \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY="" \
-  MARKETING_VERSION="${MARKETING_VERSION:-1.24.0}" \
-  CURRENT_PROJECT_VERSION="${CURRENT_PROJECT_VERSION:-36}" \
+  MARKETING_VERSION="${MARKETING_VERSION:-1.25.0}" \
+  CURRENT_PROJECT_VERSION="${CURRENT_PROJECT_VERSION:-37}" \
   build 2>&1 | tee /tmp/xcodebuild.log
 APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name 'Vice.app' -print -quit)
 echo "$APP_PATH" > /tmp/vice_app_path
@@ -46,7 +46,7 @@ test -f "$APP_PATH/M29Assets/source/M29IconPause.png"
 test -f "$APP_PATH/M29Assets/source/M29IconZoneRoof.png"
 test -f "$APP_PATH/M29Assets/source/M29ButtonRound.png"
 strings "$APP_PATH/default.metallib" > /tmp/metallib.strings
-for fn in cityVertex cityShadowVertex skinnedVertex skinnedShadowVertex sprayFragment meshFragment reflectionRTKernel reflectionSSRKernel reflectionCubemapKernel reflectionDenoiseKernel rainVertex rainFragment envCaptureVertex envCaptureFragment; do
+for fn in cityVertex cityShadowVertex skinnedVertex skinnedShadowVertex sprayFragment meshFragment m35GIKernel m35GIBlurKernel reflectionRTKernel reflectionSSRKernel reflectionCubemapKernel reflectionDenoiseKernel rainVertex rainFragment envCaptureVertex envCaptureFragment; do
   if ! grep -q "$fn" /tmp/metallib.strings; then echo "Missing shader function: $fn"; exit 1; fi
 done
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")
@@ -54,13 +54,13 @@ SHORT_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "
 BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")
 echo "Bundle: $BUNDLE_ID version $SHORT_VERSION build $BUILD_NUMBER"
 test "$BUNDLE_ID" = "com.tyty97299.vice"
-test "$SHORT_VERSION" = "1.24.0"
-test "$BUILD_NUMBER" = "36"
-rm -rf Payload Vice_v1.24.0.ipa
+test "$SHORT_VERSION" = "1.25.0"
+test "$BUILD_NUMBER" = "37"
+rm -rf Payload Vice_v1.25.0.ipa
 mkdir -p Payload
 cp -R "$APP_PATH" Payload/
-ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.24.0.ipa
-SIZE=$(stat -f%z Vice_v1.24.0.ipa)
+ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.25.0.ipa
+SIZE=$(stat -f%z Vice_v1.25.0.ipa)
 echo "IPA size in bytes: $SIZE"
 test "$SIZE" -gt 100000
 test "$SIZE" -le 157286400

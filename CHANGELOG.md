@@ -4,6 +4,86 @@ All notable changes to Vice are recorded here. Versions follow the M10–M23
 milestone sequence. Every CI run and every fix must add a dated line under the
 current version's **CI run** section.
 
+## [1.25.0] - 2026-12-19
+
+Build 37 · M35 · Graphics overhaul Phase 2 and visible v1.24.0 fixes.
+Closed roofs on every cabin car, night streak removal, clear headlights,
+one-piece damaged bumper, rebuilt police uniform, rebuilt world materials,
+soft sunset sun, individual lit facade windows, SSGI/local light shadows/light
+shafts/distance fog on Medium/High, and 288 shots (278 inherited plus 10 M35).
+
+### Added
+
+- `Vice/Core/M35Core.swift` with `M35Version` (1.25.0, build 37, tag v1.25.0),
+  `M35ReleaseRules`, `M35RoofRules`, `M35HeadlightRules`, `M35BumperRules`,
+  `M35QualityProfile` (Low unchanged, Medium/High Phase 2), `M35Probe`,
+  `M35ProbeTable`, `M35ProbeRules`, `M35LightShadowTable`, `M35ShadowRules`,
+  `M35PostUniforms`, `M35PostRules`, `M35GIUniforms` and `M35SnapshotCatalog`
+  (288 shots, `m35_278_*` to `m35_287_*`).
+- `Vice/Renderer/CityMeshesM35.swift` with `addM35Pillar`, `addM35RoofShell`,
+  `addM35Greenhouse`, `addM35HeadlightCluster`, `addM35BrokenLamp` and
+  `addM35HangingBumper`.
+- `Shaders.metal`: `M35Probe`/`M35ProbeTable`/`M35LightShadowTable`/
+  `M35PostUniforms`/`M35GIUniforms`, `m35GIKernel`, `m35GIBlurKernel`, local
+  shadow sampling in `meshFragment`, GI/fog/light-shaft composite in
+  `toneMapFragment`.
+- 10 new M35 3D shots (`m35_278_sedan_roof_three_quarter` to
+  `m35_287_night_smoke_streak_check`).
+
+### Changed
+
+- Every cabin car (sedan, coupe, muscle, taxi, police, SUV, van, pickup) uses
+  the closed M35 roof shell and greenhouse; only the convertible stays open.
+- `CityMeshesM5`/`M11`/`M32`/`M34`/`M6` route roofs, pillars, glass, headlights,
+  broken lamps, damaged bumpers and the police white roof through M35 builders.
+- `Shaders.metal` rebuilds road, sidewalk, promenade and lane paint; softens
+  the sunset sun; adds individual lit facade windows; removes clearcoat neon
+  band/city glow; gates clustered specular to night smooth surfaces and caps it.
+- `Renderer.swift` and `Tools/M23Snapshots/main.swift` add four 256 px local
+  shadow tiles, half-res GI gather/denoise, probe table, post uniforms and the
+  288-shot M35 catalog; Low keeps the exact M34 workload.
+- `M9Skinning.swift` adds the tailored police duty uniform: gold badge, name
+  bar, buttons, epaulettes, duty belt, buckle, holster, radio, trouser stripes,
+  white gloves and peaked-cap band.
+- `M33Version` forwards to `M35Version`; `Vice.xcodeproj`, README, docs,
+  release body, build workflow, packaging script, changelog gate and self-test
+  target 1.25.0 build 37 and 288 shots.
+
+### Fixed
+
+- Night streaks: clearcoat neon/city glow removed, clustered specular capped
+  at 0.022 with exponent >= 96 and roughness < 0.34, clearcoat highlight and
+  paint SSR reflection damped after dark.
+- Headlights: clear lens cluster with dark housing, two reflector bowls, bulb,
+  LED bars and projector; damaged lamps show cracked lens shards and bowls.
+- Damaged bumper: one continuous cover with wrapped corners, torn edge, dark
+  cavity and slats; grille and valance omitted behind a damaged cover.
+- Roofs stay closed under dents; roof lining, pillars and glass follow the
+  same roof surface.
+
+### CI run
+
+- 2026-12-19: M35 v1.25.0 implementation patched through GitHub Actions on
+  branch `freebuff/ecba618220f35a8fbd15b630` (apply runs 50423673680,
+  50424633556, 50424633556 retry, 50424633556 fix). Probe run 50425101720
+  compiled shaders and harness (01:25:42Z–01:32:47Z), rendered 15 probe shots
+  (01:32:47Z–01:33:37Z, artifact 17283247990) and reviewed m34_254, m34_255,
+  m35_287, m34_258, m34_260, m34_261, m34_262 and m34_263.
+
+### Build log v1.25.0
+
+- Implementation: added `Vice/Core/M35Core.swift` and
+  `Vice/Renderer/CityMeshesM35.swift`; rebuilt roofs, greenhouses, headlights,
+  broken lamps and damaged bumper in `CityMeshesM5`/`M11`/`M32`/`M34`/`M6`;
+  added Phase 2 SSGI, local shadow tiles, light shafts, distance fog and probe
+  table in `Shaders.metal`, `Renderer.swift` and `Tools/M23Snapshots/main.swift`;
+  rebuilt world materials and lit windows; added police uniform details;
+  updated project, docs, workflow, packaging, changelog gate and self-test.
+- Probe 50425101720: compile succeeded; 15 shots rendered. Review found night
+  paint streaks still visible on the convertible pillar and body edges, so
+  clustered specular, clearcoat highlight and paint SSR reflection were damped
+  further for night; roof and headlight geometry confirmed present.
+
 ## [1.24.0] - 2026-12-18
 
 Build 36 · M34 · Vice Engine graphics Phase 1, handling, pursuit, smoke, dents, glass and limbs.
