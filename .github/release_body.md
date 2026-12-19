@@ -4,8 +4,8 @@ Vice 1.25.0 is an unsigned iPhone build of the M35 pass. It completes Phase 2 of
 
 ## What changed in M35
 
-- **Closed roofs**: every car with a cabin (sedan, coupe, muscle, taxi, police, SUV, van, pickup) uses the new closed roof shell and greenhouse; only the convertible stays open (buggy and motorcycle have no cabin). Dents deform the roof skin, lining and pillars together.
-- **Night streaks**: clearcoat neon band and city glow removed; clustered specular is gated to night, only on smooth surfaces (roughness < 0.34, exponent >= 96) and capped at 0.022; clearcoat highlights and paint SSR reflections are damped after dark. Night smoke streaks are gone.
+- **Closed roofs and glass**: every car with a cabin (sedan, coupe, muscle, taxi, police, SUV, van, pickup) uses the new closed roof shell and greenhouse with Fresnel-weighted reflective tinted glass; only the convertible stays open (buggy and motorcycle have no cabin), with a raked windshield and side glass. Dents deform the roof skin, lining and pillars together.
+- **Night streaks**: clearcoat neon band and city glow removed; clustered specular is gated to night, only on smooth surfaces (roughness < 0.34, exponent >= 96), capped at 0.022 and skipped on car paint after dark; clearcoat highlights are damped ×(1−0.90·night), paint cubemap reflections ×(1−0.72·night) and paint SSR weight is 0.02 after dark. GI samples clamp at 1.6 and GI output at 0.75 so neon panels stay crisp. Night smoke streaks are gone.
 - **Clear headlights**: new headlight cluster geometry with housing, two reflector bowls, LED strip and projector; working lamps use a bright clear lens, damaged lamps use a cracked lens with chips and exposed bowls (flag 34 lens in the glass pass).
 - **Damaged bumper**: one continuous cover shell with wrapped corners, torn edge and dark cavity replaces the old wings, tabs and rim; grille intakes and valance are omitted behind a damaged cover.
 - **Characters and police**: rebuilt skinned police duty uniform with gold badge, name bar, buttons, epaulettes, duty belt, buckle, holster, radio, trouser stripes, white gloves and peaked-cap band.

@@ -56,9 +56,9 @@ shafts/distance fog on Medium/High, and 288 shots (278 inherited plus 10 M35).
   at night, clearcoat highlight ×(1−0.90·night), paint cubemap reflection
   ×(1−0.72·night) and paint SSR weight 0.02 after dark.
 - GI and glass: half-res GI samples clamped to 1.6 and result capped at 0.75
-  so neon panels keep their shape; car glass restored to Fresnel-weighted
-  reflective tinted panes, including the open convertible windshield and side
-  glass.
+  so neon panels keep their shape; car glass restored to dark, Fresnel-weighted
+  reflective tinted panes so closed cabins read solid, including the open
+  convertible windshield and side glass.
 - Headlights: clear lens cluster with dark housing, two reflector bowls, bulb,
   LED bars and projector; damaged lamps show cracked lens shards and bowls.
 - Damaged bumper: one continuous cover with wrapped corners, torn edge, dark
@@ -74,6 +74,29 @@ shafts/distance fog on Medium/High, and 288 shots (278 inherited plus 10 M35).
   compiled shaders and harness (01:25:42Z–01:32:47Z), rendered 15 probe shots
   (01:32:47Z–01:33:37Z, artifact 17283247990) and reviewed m34_254, m34_255,
   m35_287, m34_258, m34_260, m34_261, m34_262 and m34_263.
+- 2026-12-19: Probe 50428168201 (run 7) compiled and rendered 15 shots
+  (artifact 17285850154): big magenta streak slabs gone, but thin pink/white
+  paint lines remained on shoulders, wheel arches and pillars; bus-shelter
+  neon bar over-brightened by GI; convertible open top had no glass. Fix:
+  coatEnv ×(1−0.90·night), paint cubemap ×(1−0.72·night), paint SSR weight
+  0.02, GI sample clamp 1.6 and output cap 0.75, raked convertible windshield
+  and side glass grids.
+- 2026-12-19: Probe 50431139451 (run 8) compiled and rendered 15 shots
+  (02:21:57Z–02:28:20Z, artifact 17285779837). Pillars clean, GI neon bar
+  calmer, but car glass still read as open holes and paint shoulder highlights
+  stayed hot. Fix: restored M34 reflective Fresnel-weighted tinted glass in
+  `m34GlassFragment` (kept M35 flag-34 lens branch) and gated clustered
+  night specular off car paint.
+- 2026-12-19: Probe 50433728907 (run 9) compiled and rendered 15 shots
+  (02:47:32Z–02:53:11Z, artifact 17286234777). Verified m34_254, m34_255,
+  m34_258, m34_262, m34_267, m34_277 and m35_287: reflective glass visible on
+  all greenhouses, open convertible has windshield and side glass, closed SUV
+  and police roofs read solid, night rig shows only soft glossy highlights and
+  the neon tube keeps its shape. Full 288-shot build run 50433845917 rendered
+  all pictures (02:58:02Z–02:58:52Z, artifact 17287443093); review of
+  m35_278..m35_281 showed pale glass let cabin seats show through and made
+  roofs look detached, so glass tint and opacity were raised (alpha 0.70–0.94)
+  before the final probe.
 
 ### Build log v1.25.0
 
@@ -88,6 +111,11 @@ shafts/distance fog on Medium/High, and 288 shots (278 inherited plus 10 M35).
   paint streaks still visible on the convertible pillar and body edges, so
   clustered specular, clearcoat highlight and paint SSR reflection were damped
   further for night; roof and headlight geometry confirmed present.
+- Probes 50428168201, 50431139451 and 50433728907: iterated night paint
+  damping, GI clamping, reflective tinted car glass restoration and
+  convertible glasshouse; final probe 9 images reviewed and accepted.
+- Workflow `build-ipa.yml` updated for v1.25.0 build 37 and 288 M35 shots;
+  full branch build run 50433845917 on commit b2b9b54.
 
 ## [1.24.0] - 2026-12-18
 

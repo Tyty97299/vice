@@ -3152,10 +3152,12 @@ fragment SceneOut m34GlassFragment(MeshOut in [[stage_in]],
             spec += lc.rgb * (lc.w * att * s);
         }
     }
-    float3 tint = in.color * 0.20;
-    float3 color = tint + refl * (0.55 + 0.45 * fres) + spec * 0.55;
-    color = min(color, float3(2.2));
-    float alpha = clamp(0.40 + 0.42 * fres + 0.08 * smoothstep(0.35, 0.0, ndv), 0.32, 0.88);
+    // M35: darker, mostly opaque tinted glass so cabins read as solid closed
+    // bodies and seats stay hidden; Fresnel keeps reflections at the edges.
+    float3 tint = in.color * 0.50;
+    float3 color = tint + refl * (0.16 + 0.28 * fres) + spec * 0.40;
+    color = min(color, float3(0.85));
+    float alpha = clamp(0.74 + 0.20 * fres + 0.05 * smoothstep(0.35, 0.0, ndv), 0.70, 0.94);
     out.color = float4(color, alpha);
     return out;
 }
