@@ -287,6 +287,15 @@ struct M35GIUniforms {
     var params1: SIMD4<Float>
     /// x near, y far, z normal bias, w unused
     var params2: SIMD4<Float>
+
+    init() {
+        invViewProjection = matrix_identity_float4x4
+        viewProjection = matrix_identity_float4x4
+        cameraPosition = SIMD4<Float>(repeating: 0)
+        params0 = SIMD4<Float>(repeating: 0)
+        params1 = SIMD4<Float>(repeating: 0)
+        params2 = SIMD4<Float>(repeating: 0)
+    }
 }
 
 /// Local reflection probe. Lockstep with `M35Probe` in Shaders.metal.

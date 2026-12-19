@@ -894,8 +894,25 @@ final class M23SnapshotRenderer {
             : 0
 
         // MARK: Frame 1 - full scene and post chain, auto exposure target.
+        // M34: per-frame dynamic light table (car headlights and police bars).
+        var carLights: [M34Light] = []
+        var policeLights: [M34Light] = []
+        for car in shot.cars {
+            let fwd = VehiclePhysics.forward(yaw: car.yaw)
+            let f3 = SIMD3<Float>(fwd.x, 0.0, fwd.y)
+            let base = SIMD3<Float>(car.x, car.y + 0.72, car.z)
+            carLights.append(M34Light(
+                position: base + f3 * 1.9 + SIMD3<Float>(0, 0.05, 0), radius: 13.0,
+                color: M34LightRig.headlight, intensity: 0.55 + 0.85 * night
+            ))
+            if car.police {
+                let bar = SIMD3<Float>(base.x, car.y + 2.12, base.z)
+                policeLights.append(M34Light(position: bar + SIMD3<Float>(-0.42, 0, 0), radius: 11.0, color: M34LightRig.policeRed, intensity: 1.15 + 0.65 * night))
+                policeLights.append(M34Light(position: bar + SIMD3<Float>(0.42, 0, 0), radius: 11.0, color: M34LightRig.policeBlue, intensity: 1.15 + 0.65 * night))
+            }
+        }
         let m35Profile = M35QualityProfile.profile(for: quality)
-        let m35ShadowTable = M35ShadowRules.build(
+        var m35ShadowTable = M35ShadowRules.build(
             lights: carLights + policeLights, camera: eye, count: m35Profile.localShadowLights
         )
         let m35ShadowMatrices = [
@@ -909,7 +926,7 @@ final class M23SnapshotRenderer {
         var m35Post = M35PostRules.build(
             profile: m35Profile, nightFactor: night, sunElevation: shot.sunElevation
         )
-        let m35Probes = M35ProbeRules.build(profile: m35Profile, nightFactor: night, eye: eye)
+        var m35Probes = M35ProbeRules.build(profile: m35Profile, nightFactor: night, eye: eye)
         guard let commandBuffer = queue.makeCommandBuffer() else {
             throw RendererError.targetAllocationFailed("command buffer")
         }
@@ -1021,23 +1038,6 @@ final class M23SnapshotRenderer {
         var m28Lamps = M28LampRules.nearest(from: m28LampMatrices, to: eye, nightFactor: night)
         var m28LampOverlay = m28Lamps
         m28LampOverlay.params.w = 1.0
-        // M34: per-frame dynamic light table (car headlights and police bars).
-        var carLights: [M34Light] = []
-        var policeLights: [M34Light] = []
-        for car in shot.cars {
-            let fwd = VehiclePhysics.forward(yaw: car.yaw)
-            let f3 = SIMD3<Float>(fwd.x, 0.0, fwd.y)
-            let base = SIMD3<Float>(car.x, car.y + 0.72, car.z)
-            carLights.append(M34Light(
-                position: base + f3 * 1.9 + SIMD3<Float>(0, 0.05, 0), radius: 13.0,
-                color: M34LightRig.headlight, intensity: 0.55 + 0.85 * night
-            ))
-            if car.police {
-                let bar = SIMD3<Float>(base.x, car.y + 2.12, base.z)
-                policeLights.append(M34Light(position: bar + SIMD3<Float>(-0.42, 0, 0), radius: 11.0, color: M34LightRig.policeRed, intensity: 1.15 + 0.65 * night))
-                policeLights.append(M34Light(position: bar + SIMD3<Float>(0.42, 0, 0), radius: 11.0, color: M34LightRig.policeBlue, intensity: 1.15 + 0.65 * night))
-            }
-        }
         var m34Lights = M34LightRig.build(
             lamps: m28Lamps, eye: eye, nightFactor: night,
             carLights: carLights, policeLights: policeLights, quality: quality

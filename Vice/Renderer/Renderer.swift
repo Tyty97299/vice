@@ -5710,7 +5710,7 @@ final class Renderer {
         let sprayDraw = prepareSprayDraw()
         let cascadeCount = min(shadowTextures.count, settings.quality.shadowCascadeCount)
         let m35Profile = M35QualityProfile.profile(for: settings.quality)
-        let m35ShadowTable = M35ShadowRules.build(
+        var m35ShadowTable = M35ShadowRules.build(
             lights: m34CarLights + m34PoliceLights, camera: camera.eye, count: m35Profile.localShadowLights
         )
         let m35ShadowMatrices = [
@@ -5848,7 +5848,7 @@ final class Renderer {
         var m35Post = M35PostRules.build(
             profile: m35Profile, nightFactor: nightFactor, sunElevation: m14SunElevation
         )
-        let m35Probes = M35ProbeRules.build(profile: m35Profile, nightFactor: nightFactor, eye: camera.eye)
+        var m35Probes = M35ProbeRules.build(profile: m35Profile, nightFactor: nightFactor, eye: camera.eye)
         var frameUniforms = FrameUniforms()
         frameUniforms.viewProjection = viewProjection
         frameUniforms.view = viewMatrix
