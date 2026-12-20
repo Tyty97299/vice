@@ -34,6 +34,32 @@ the follow-up commit or change.
 - Note: the `M36 offscreen snapshots` job in the same run passed and rendered
   all 300 pictures (288 inherited plus 12 new) in 2 min 57 s.
 
+### 2026-12-20 16:25 UTC - M36 cloud UI test run 50643104519 (cancelled at 60 min)
+- Workflow: `.github/workflows/ui-test.yml`, commit `9736a02`.
+- Failing job/step: `Vice v1.26.0 cloud UI test (iOS Simulator)` /
+  `Run the M36 cloud UI test (-m36uitest scenarios)`; the job hit its 60 minute
+  timeout during scenario `gameplay_rain` with 147 screenshots.
+- Errors seen in `uitest-driver.log`: `agent-device install` timed out after
+  180 s; the first `agent-device open` with `--no-snapshot` timed out after
+  90 s while the iOS runner was still building, leaving session
+  `m36_d393_1_boot` holding the device; every later open then failed with
+  `DEVICE_IN_USE: Device is already in use by session "m36_d393_1_boot"`;
+  snapshots failed with `snapshot failed: 1` and `wait_ready` burned about
+  28 s per scenario; presses and swipes had no active agent-device session.
+- Second root cause: simulator screenshots showed the app's Metal error screen,
+  `A pipeline could not be created: City Instanced PBR: texture binding has
+  argument index 31 that is greater than 30`. iOS simulators expose at most
+  31 fragment textures, and M35's four local shadow tiles at indices 28-31
+  pushed the mesh pass to 32.
+- Fix: the mesh shader and both render paths now bind three local shadow tiles
+  (`m35Shadow0..2` at indices 28-30) and the fourth nearby light uses
+  unshadowed local light, keeping the pass at 31 textures. The driver now uses
+  one persistent agent-device session per device, installs through
+  `simctl install`, opens with a 240 s startup budget, skips snapshot polling
+  loops, drives taps/swipes without `--settle` and checks effects with
+  screenshot diffs. The workflow warms the agent-device iOS runner once
+  before the timed driver starts.
+
 ### 2026-12-20 15:20 UTC - Build unsigned IPA run 50643012513 (cancelled)
 - Workflow: `.github/workflows/build-ipa.yml`, commit `f9915a8`.
 - Failing job/step: none; the run was cancelled by the workflow

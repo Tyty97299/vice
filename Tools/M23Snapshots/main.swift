@@ -1063,7 +1063,7 @@ final class M23SnapshotRenderer {
         scene.setFragmentBytes(&m34Lights, length: MemoryLayout<M34LightTable>.stride, index: 3)
         scene.setFragmentBytes(&m35ShadowTable, length: MemoryLayout<M35LightShadowTable>.stride, index: 4)
         let m35ShadowFallback = m35ShadowTiles[0]
-        for tile in 0..<4 {
+        for tile in 0..<3 {
             scene.setFragmentTexture(m35ShadowTiles[tile], index: 28 + tile)
         }
         let fallbackShadow = shadowTextures[cascadeCount - 1]
@@ -1142,7 +1142,7 @@ final class M23SnapshotRenderer {
             scene.setFragmentBytes(&m28LampOverlay, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
             scene.setFragmentBytes(&m34Lights, length: MemoryLayout<M34LightTable>.stride, index: 3)
             scene.setFragmentBytes(&m35ShadowTable, length: MemoryLayout<M35LightShadowTable>.stride, index: 4)
-            for tile in 0..<4 {
+            for tile in 0..<3 {
                 scene.setFragmentTexture(m35ShadowTiles[tile], index: 28 + tile)
             }
             let m35PoolFallback = m35ShadowTiles[0]

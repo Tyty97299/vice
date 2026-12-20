@@ -6225,7 +6225,8 @@ final class Renderer {
         sceneEncoder.setFragmentBytes(&m28LampUniforms, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
         sceneEncoder.setFragmentBytes(&m34Lights, length: MemoryLayout<M34LightTable>.stride, index: 3)
         sceneEncoder.setFragmentBytes(&m35ShadowTable, length: MemoryLayout<M35LightShadowTable>.stride, index: 4)
-        for tile in 0..<4 {
+        // M36: keep the mesh pass inside the 31-texture iOS simulator limit.
+        for tile in 0..<3 {
             sceneEncoder.setFragmentTexture(m35ShadowTiles[tile], index: 28 + tile)
         }
         let fallbackShadow = shadowTextures[cascadeCount - 1]
@@ -6327,7 +6328,7 @@ final class Renderer {
             sceneEncoder.setFragmentBytes(&m28LampOverlay, length: MemoryLayout<M28LampUniforms>.stride, index: 2)
             sceneEncoder.setFragmentBytes(&m34Lights, length: MemoryLayout<M34LightTable>.stride, index: 3)
             sceneEncoder.setFragmentBytes(&m35ShadowTable, length: MemoryLayout<M35LightShadowTable>.stride, index: 4)
-            for tile in 0..<4 {
+            for tile in 0..<3 {
                 sceneEncoder.setFragmentTexture(m35ShadowTiles[tile], index: 28 + tile)
             }
             for draw in instanceDrawsBuffer where isM28OverlayProto(draw.prototype) {

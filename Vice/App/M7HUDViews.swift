@@ -603,6 +603,7 @@ final class LoadingOverlayView: UIView {
         backgroundColor = UIColor(red: 0.012, green: 0.020, blue: 0.040, alpha: 0.94)
         isUserInteractionEnabled = true
         accessibilityViewIsModal = true
+        accessibilityIdentifier = "loading_overlay"
 
         card.cornerRadius = 26
         addSubview(card)

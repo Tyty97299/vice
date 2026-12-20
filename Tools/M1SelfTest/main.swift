@@ -13927,8 +13927,10 @@ if let m36Shader = try? String(contentsOfFile: m28Root + "/Vice/Renderer/Shaders
     check(m36Shader.contains("M36: lift saturation and contrast") && m36Shader.contains("M36: clean car glass")
           && m36Shader.contains("maskBits |= 64u") && m36Shader.contains("M36: damp lamp diffuse and specular")
           && m36Shader.contains("M36: larger, calmer concrete slabs") && m36Shader.contains("M36: darker warm-grey concrete")
-          && m36Shader.contains("M36: night paint keeps a soft key sheen"),
-          "Shaders.metal carries the M36 glass, paint, face and sidewalk fixes")
+          && m36Shader.contains("M36: night paint keeps a soft key sheen")
+          && !m36Shader.contains("[[texture(31)]]")
+          && m36Shader.contains("m35Shadow2 [[texture(30)]]"),
+          "Shaders.metal carries the M36 glass, paint, face and sidewalk fixes within the 31-texture simulator limit")
 } else {
     check(false, "Shaders.metal is readable for the M36 check")
 }

@@ -866,8 +866,10 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
                              texture2d<float, access::sample> m25FaceAtlas [[texture(27)]],
                              depth2d<float, access::sample> m35Shadow0 [[texture(28)]],
                              depth2d<float, access::sample> m35Shadow1 [[texture(29)]],
-                             depth2d<float, access::sample> m35Shadow2 [[texture(30)]],
-                             depth2d<float, access::sample> m35Shadow3 [[texture(31)]]) {
+                             depth2d<float, access::sample> m35Shadow2 [[texture(30)]]) {
+    // M36: iOS simulators expose at most 31 fragment textures (indices 0-30),
+    // so the mesh pass binds three local shadow tiles (28-30) and the fourth
+    // nearby light falls back to unshadowed local light.
     float3 normal = normalize(in.worldNormal);
     float3 toCamera = frame.cameraPosition.xyz - in.worldPosition;
     float3 viewDir = toCamera / max(length(toCamera), 1.0e-5);
@@ -1740,7 +1742,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             // M35 Phase 2: clustered local light shadow tiles (medium/high).
             if (m35Shadows.params[0].w > 0.5) {
                 constexpr sampler m35ShadowSampler(coord::normalized, filter::linear, address::clamp_to_edge);
-                for (int si = 0; si < 4; ++si) {
+                for (int si = 0; si < 3; ++si) {
                     float4 sp = m35Shadows.params[si];
                     if (sp.w < 0.5 || int(sp.x + 0.5) != li) { continue; }
                     float4 sp4 = m35Shadows.matrices[si] * float4(in.worldPosition, 1.0);
@@ -1751,8 +1753,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
                     float sd = 1.0;
                     if (si == 0) { sd = m35Shadow0.sample(m35ShadowSampler, suv); }
                     else if (si == 1) { sd = m35Shadow1.sample(m35ShadowSampler, suv); }
-                    else if (si == 2) { sd = m35Shadow2.sample(m35ShadowSampler, suv); }
-                    else { sd = m35Shadow3.sample(m35ShadowSampler, suv); }
+                    else { sd = m35Shadow2.sample(m35ShadowSampler, suv); }
                     if (sndc.z - sp.y > sd + 0.0015) {
                         att *= (1.0 - clamp(sp.z, 0.0, 1.0));
                     }

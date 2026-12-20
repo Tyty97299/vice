@@ -84,8 +84,14 @@ It keeps all 288 v1.25.0 offscreen shots plus 12 new M36 close-ups for 300.
 - 2026-12-20 15:20 UTC: build run 50643012513 was cancelled by the next push;
   build run 50643104309 ran the self-test (5 of 4600 checks failed) while its
   `M36 offscreen snapshots` job passed with 300 pictures; UI run 50643104519
-  started the simulator app and the cloud UI driver. All failures are logged
-  in `docs/CI-FAILURES.md`.
+  was cancelled at the 60 minute job limit with 147 screenshots because a
+  timed-out first agent-device open held the simulator session and snapshots
+  failed, and the simulator showed a Metal pipeline error for texture index 31.
+  Fixes: three local shadow tiles (indices 28-30) so the mesh pass stays within
+  the simulator's 31-texture limit, one persistent agent-device session per
+  device, simctl install, a long first-open budget, no snapshot polling loops,
+  and a workflow step that warms the iOS runner before the timed test. All
+  failures are logged in `docs/CI-FAILURES.md`.
 
 ## [1.25.0] - 2026-12-19
 

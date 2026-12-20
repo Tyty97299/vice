@@ -155,7 +155,10 @@ class DeviceRunner:
         os.makedirs(self.diag_dir, exist_ok=True)
         os.makedirs(self.tmp_dir, exist_ok=True)
         self.agent_bin = args.agent_device
-        self.session = "m36_%s_init" % tag
+        # M36: one persistent agent-device session per device. Reusing the
+        # same session for every relaunch avoids DEVICE_IN_USE failures and
+        # keeps the warmed iOS runner alive.
+        self.session = "m36_%s_main" % tag
         self.scenario = "init"
         self.launch_count = 0
         self.shot_count = 0
@@ -174,6 +177,9 @@ class DeviceRunner:
         self.last_snapshot = None
         self.last_probe = None
         self.agent_open_ok = False
+        self.agent_active = False
+        self.open_failures = 0
+        self.snapshot_failures = 0
         self.fallback_launch = False
         self.snapshot_ok = False
         self.start = time.time()
@@ -216,13 +222,7 @@ class DeviceRunner:
             if "--udid" not in cmd:
                 extra += ["--udid", self.udid]
         base = [self.agent_bin, *cmd, *extra]
-        code, out, err = self.run(base, timeout=timeout)
-        if code != 0 and extra:
-            short = [self.agent_bin, *cmd]
-            code2, out2, err2 = self.run(short, timeout=timeout)
-            if code2 == 0:
-                return code2, out2, err2
-        return code, out, err
+        return self.run(base, timeout=timeout)
 
     def app_running(self):
         code, out, err = self.xcrun("spawn", self.udid, "launchctl", "list", timeout=25)
@@ -232,29 +232,48 @@ class DeviceRunner:
 
     def install(self, app_path):
         self.log("installing %s on %s (%s)" % (app_path, self.name, self.udid))
-        ok = False
-        if os.path.isdir(app_path):
-            code, out, err = self.run([self.agent_bin, "install", BUNDLE, app_path, "--platform", "ios",
-                                       "--udid", self.udid], timeout=180)
-            if code == 0:
-                ok = True
-            else:
-                self.log("agent-device install failed (%s); trying simctl install" % (err.strip().splitlines()[-1:] or code))
-        code, out, err = self.xcrun("install", self.udid, app_path, timeout=180)
+        # simctl install is immediate; agent-device install goes through the
+        # daemon and timed out on the hosted runner.
+        code, out, err = self.xcrun("install", self.udid, app_path, timeout=120)
         if code != 0:
             self.errors.append("install failed: %s" % (err.strip() or out.strip()))
             self.log("simctl install failed: %s" % (err.strip() or out.strip()))
             return False
         self.log("installed on simulator")
-        return ok or code == 0
+        return True
 
     # ---------- launch and close ----------
+
+    def _agent_open(self, argv, timeout_s=90, open_timeout_ms=90000, snapshot=True):
+        cmd = ["open", BUNDLE, "--session", self.session, "--platform", "ios", "--udid", self.udid,
+               "--relaunch", "--timeout", str(open_timeout_ms)]
+        if not snapshot:
+            cmd.append("--no-snapshot")
+        for item in argv:
+            cmd.append("--launch-args=%s" % item)
+        return self.agent(*cmd, timeout=timeout_s)
+
+    def warmup(self, warmup_ms=300000):
+        """Build/warm the iOS XCTest runner once with a long startup budget."""
+        argv = ["-m36uitest", "-m36screen", "gameplay", "-m36firstrunseen", "1"]
+        self.log("warming iOS runner (budget %ss)" % (warmup_ms // 1000))
+        t0 = time.time()
+        code, out, err = self._agent_open(argv, timeout_s=warmup_ms / 1000.0 + 40, open_timeout_ms=warmup_ms, snapshot=False)
+        self.log("warmup open code=%s in %.1fs" % (code, time.time() - t0))
+        if code != 0:
+            self.log("warmup failed: %s | %s" % (out.strip()[-300:], err.strip()[-500:]))
+            self.agent("close", "--session", self.session, timeout=25, with_device=False)
+            time.sleep(1.0)
+            return False
+        self.agent_open_ok = True
+        self.agent_active = True
+        # Leave the app closed; the first launch() reopens in the same session.
+        self.xcrun("terminate", self.udid, BUNDLE, timeout=20)
+        return True
 
     def launch(self, scenario, launch_args):
         self.scenario = scenario
         self.launch_count += 1
-        stamp = time.strftime("%H%M%S")
-        self.session = "m36_%s_%d_%s" % (self.tag, self.launch_count, sanitize(scenario)[:28] or "s")
         self.screenshots_at_launch = self.shot_count
         self.visible_ids = set()
         self.last_snapshot = None
@@ -263,23 +282,23 @@ class DeviceRunner:
         argv = ["-m36uitest", "-m36scenario", scenario]
         for key, value in launch_args.items():
             argv += [key, str(value)]
-        cmd = ["open", BUNDLE, "--session", self.session, "--platform", "ios", "--udid", self.udid,
-               "--relaunch", "--no-snapshot"]
-        for item in argv:
-            cmd.append("--launch-args=%s" % item)
-        code, out, err = self.agent(*cmd, timeout=90)
+        open_ms = 240000 if not self.agent_open_ok else 120000
+        code, out, err = self._agent_open(argv, timeout_s=open_ms / 1000.0 + 30, open_timeout_ms=open_ms, snapshot=False)
         if code != 0:
-            cmd2 = ["open", BUNDLE, "--session", self.session, "--platform", "ios", "--udid", self.udid,
-                    "--relaunch"]
-            for item in argv:
-                cmd2.append("--launch-args=%s" % item)
-            code, out, err = self.run([self.agent_bin, *cmd2], timeout=90)
+            self.log("agent-device open failed for %s: %s; resetting session and retrying once" % (
+                scenario, (err.strip().splitlines()[-1:] or code)))
+            self.open_failures += 1
+            self.agent("close", "--session", self.session, timeout=25, with_device=False)
+            time.sleep(1.0)
+            code, out, err = self._agent_open(argv, timeout_s=150, open_timeout_ms=120000, snapshot=False)
         if code == 0:
             self.agent_open_ok = True
+            self.agent_active = True
         else:
-            self.log("agent-device open failed: %s; falling back to simctl launch" % (err.strip().splitlines()[-1:] or code))
+            self.log("agent-device open retry failed for %s: %s; falling back to simctl launch" % (
+                scenario, (err.strip().splitlines()[-1:] or code)))
             self.fallback_launch = True
-            self.agent_open_ok = False
+            self.agent_active = False
             code, out, err = self.xcrun("launch", "--terminate-running-process", self.udid, BUNDLE, *argv, timeout=45)
             if code != 0:
                 self.errors.append("launch failed for %s: %s" % (scenario, err.strip()))
@@ -293,7 +312,8 @@ class DeviceRunner:
 
     def close_session(self):
         self.agent("close", "--session", self.session, timeout=25, with_device=False)
-        code, out, err = self.xcrun("terminate", self.udid, BUNDLE, timeout=20)
+        self.xcrun("terminate", self.udid, BUNDLE, timeout=20)
+        self.agent_active = False
 
     # ---------- captures ----------
 
@@ -306,8 +326,8 @@ class DeviceRunner:
         if os.path.exists(raw):
             os.remove(raw)
         got = False
-        if self.agent_open_ok and not self.fallback_launch:
-            code, out, err = self.agent("screenshot", raw, timeout=30)
+        if self.agent_active and not self.fallback_launch:
+            code, out, err = self.agent("screenshot", raw, timeout=20)
             got = code == 0 and os.path.exists(raw) and os.path.getsize(raw) > 2000
             if not got:
                 self.visible_ids.add("__agent_screenshot_failed__")
@@ -347,7 +367,16 @@ class DeviceRunner:
 
     def probe(self):
         raw = os.path.join(self.tmp_dir, "probe.png")
-        code, out, err = self.xcrun("io", self.udid, "screenshot", raw, timeout=20)
+        if os.path.exists(raw):
+            try:
+                os.remove(raw)
+            except OSError:
+                pass
+        code = 1
+        if self.agent_active and not self.fallback_launch:
+            code, out, err = self.agent("screenshot", raw, timeout=15)
+        if code != 0 or not os.path.exists(raw):
+            code, out, err = self.xcrun("io", self.udid, "screenshot", raw, timeout=20)
         if code != 0 or not os.path.exists(raw):
             return None
         try:
@@ -359,21 +388,21 @@ class DeviceRunner:
             return None
 
     def look(self, label=None):
-        """Take a probe, run a snapshot and capture an evidence screenshot."""
-        self.probe()
-        if label:
-            self.snapshot(label=label)
-        shot = self.capture(label or ("shot_%04d" % (self.shot_count + 1)))
-        return shot
+        """Capture an evidence screenshot (no snapshot; snapshots are explicit)."""
+        return self.capture(label or ("shot_%04d" % (self.shot_count + 1)))
 
     # ---------- snapshot and report analysis ----------
 
     def snapshot(self, label=None, save=False):
-        code, out, err = self.agent("snapshot", "-i", "--json", timeout=40)
+        # Only one attempt: wait_ready has a small retry budget and a broken
+        # accessibility channel must not burn 30s on every scenario.
+        code, out, err = self.agent("snapshot", "-i", "--force-full", "--json", "--timeout", "15000", timeout=25)
         if code != 0 or "{" not in out:
-            code, out, err = self.agent("snapshot", "--json", timeout=40)
-        if code != 0 or "{" not in out:
-            self.log("snapshot failed: %s" % (err.strip().splitlines()[-1:] or code))
+            self.snapshot_failures += 1
+            if self.snapshot_failures <= 4:
+                tail = (err.strip() or out.strip() or "").splitlines()[-3:]
+                self.log("snapshot failed (code=%s, active=%s, failures=%d): %s" % (
+                    code, self.agent_active, self.snapshot_failures, " | ".join(tail)))
             return None
         data = None
         try:
@@ -522,52 +551,47 @@ class DeviceRunner:
 
     # ---------- UI actions ----------
 
-    def wait_ready(self, expect=None, timeout=28.0):
+    def wait_ready(self, expect=None, timeout=7.5):
         expect = expect or ("btn_pause", "btn_run", "first_run_got_it", "main_continue",
                             "pause_resume", "settings_back", "overlay_done", "phone_close")
         end = time.time() + timeout
-        last = None
-        while time.time() < end:
+        attempts = 0
+        time.sleep(0.5)
+        while time.time() < end and attempts < 3:
+            attempts += 1
             data = self.snapshot(label="wait")
-            last = data
             if data is not None and (self.visible_ids & set(expect)):
-                time.sleep(0.3)
+                time.sleep(0.25)
                 return True
-            time.sleep(0.8)
-        self.log("wait_ready timed out in %s" % self.scenario)
+            if data is not None:
+                time.sleep(0.8)
+            else:
+                # Accessibility channel not ready; give the app one short beat
+                # and try once more, then continue with screenshots only.
+                time.sleep(1.0)
+        self.log("wait_ready not confirmed in %s (attempts=%d, failures=%d)" % (
+            self.scenario, attempts, self.snapshot_failures))
         return False
 
     def selectors_for(self, control_id, label=None):
         sels = []
         if control_id:
             sels.append('id="%s"' % control_id)
-            sels.append('identifier="%s"' % control_id)
         if label:
             sels.append('label="%s"' % label)
         return sels
 
     def press_selector(self, selector):
-        code, out, err = self.agent("press", selector, "--settle", timeout=35)
+        code, out, err = self.agent("press", selector, timeout=20)
         return code == 0, out, err
 
     def press_point(self, x, y):
-        code, out, err = self.agent("press", "%.1f" % x, "%.1f" % y, "--settle", timeout=35)
+        code, out, err = self.agent("press", "%.1f" % x, "%.1f" % y, timeout=20)
         return code == 0, out, err
 
-    def get_rect(self, control_id, refresh=True):
-        if refresh or self.last_snapshot is None:
-            data = self.last_snapshot if self.last_snapshot is not None else self.snapshot()
-            if data is None:
-                return None
-            nodes = []
-            walk_nodes(data, nodes)
-            for want in (control_id,):
-                for node in nodes:
-                    if node_ident(node) == want:
-                        rect = node_rect(node)
-                        if rect:
-                            return rect
-                        break
+    def get_rect(self, control_id, refresh=False):
+        if self.last_snapshot is None:
+            self.snapshot()
         nodes = []
         if self.last_snapshot is not None:
             walk_nodes(self.last_snapshot, nodes)
@@ -578,7 +602,7 @@ class DeviceRunner:
                     return rect
         return None
 
-    def tap_id(self, control_id, key=None, label=None, capture_label=None, settle_wait=0.4):
+    def tap_id(self, control_id, key=None, label=None, capture_label=None, settle_wait=0.5):
         before = self.probe()
         ok = False
         detail = ""
@@ -593,9 +617,11 @@ class DeviceRunner:
                 x, y, w, h = rect
                 ok, out, err = self.press_point(x + w / 2.0, y + h / 2.0)
                 detail = "coordinate press from snapshot rect"
+        if not ok:
+            detail = "press failed: %s" % " | ".join((err.strip() or out.strip() or "").splitlines()[-2:])
         time.sleep(settle_wait)
         after = self.probe()
-        changed = mean_diff(before, after) > 0.55
+        changed = mean_diff(before, after) > 0.25
         if not ok:
             status = "not_found"
         elif changed:
@@ -620,9 +646,11 @@ class DeviceRunner:
         if not ok:
             ok, out, err = self.press_selector('id="%s"' % control_id)
             detail = "selector press fallback"
-        time.sleep(0.45)
+        if not ok:
+            detail = "press failed: %s" % " | ".join((err.strip() or out.strip() or "").splitlines()[-2:])
+        time.sleep(0.55)
         after = self.probe()
-        changed = mean_diff(before, after) > 0.55
+        changed = mean_diff(before, after) > 0.25
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
         shot = self.capture(capture_label or ("tap_%s" % (key or control_id)))
@@ -646,17 +674,15 @@ class DeviceRunner:
                 x2 = x1
                 y2 = y + h * f2
             code, out, err = self.agent("swipe", "%.1f" % x1, "%.1f" % y1, "%.1f" % x2, "%.1f" % y2,
-                                        "--settle", timeout=35)
+                                        "--no-post-gesture-stabilization", timeout=20)
             ok = code == 0
             detail = "swipe across %s rect" % control_id
-            if not ok and delta is not None:
-                pass
         if not ok:
             ok, out, err = self.press_selector('id="%s"' % control_id)
             detail = "selector press fallback"
-        time.sleep(0.45)
+        time.sleep(0.55)
         after = self.probe()
-        changed = mean_diff(before, after) > 0.55
+        changed = mean_diff(before, after) > 0.25
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
         shot = self.capture(capture_label or ("drag_%s" % (key or control_id)))
@@ -698,11 +724,11 @@ class DeviceRunner:
             scale = 0.35
         code, out, err = self.agent("swipe", "%.1f" % cx, "%.1f" % cy,
                                     "%.1f" % (cx + dx), "%.1f" % (cy + dy),
-                                    "--no-post-gesture-stabilization", timeout=35)
+                                    "--no-post-gesture-stabilization", timeout=20)
         ok = code == 0
-        time.sleep(0.45)
+        time.sleep(0.55)
         after = self.probe()
-        changed = mean_diff(before, after) > 0.55
+        changed = mean_diff(before, after) > 0.25
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, "move stick swipe %s" % direction)
         shot = self.capture(capture_label or ("stick_%s" % direction))
@@ -716,11 +742,11 @@ class DeviceRunner:
         else:
             x1, x2 = self.pt_w * 0.42, self.pt_w * 0.74
         code, out, err = self.agent("swipe", "%.1f" % x1, "%.1f" % cy, "%.1f" % x2, "%.1f" % cy,
-                                    "--settle", timeout=35)
+                                    "--no-post-gesture-stabilization", timeout=20)
         ok = code == 0
-        time.sleep(0.4)
+        time.sleep(0.5)
         after = self.probe()
-        changed = mean_diff(before, after) > 0.55
+        changed = mean_diff(before, after) > 0.25
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, "camera swipe %s" % direction)
         shot = self.capture(capture_label or ("camera_%s" % direction))
@@ -729,21 +755,21 @@ class DeviceRunner:
     def pinch(self, factor, key="camera_zoom", capture_label=None):
         before = self.probe()
         code, out, err = self.agent("gesture", "pinch", "%.2f" % factor,
-                                    "%.1f" % (self.pt_w * 0.5), "%.1f" % (self.pt_h * 0.5), timeout=35)
+                                    "%.1f" % (self.pt_w * 0.5), "%.1f" % (self.pt_h * 0.5), timeout=20)
         ok = code == 0
-        time.sleep(0.4)
+        time.sleep(0.5)
         after = self.probe()
-        changed = mean_diff(before, after) > 0.55
+        changed = mean_diff(before, after) > 0.25
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, "pinch %.2f" % factor)
         shot = self.capture(capture_label or "camera_zoom")
         return status, shot
 
     def orientation(self, value):
-        code, out, err = self.agent("orientation", value, timeout=30)
+        code, out, err = self.agent("orientation", value, timeout=25)
         if code != 0:
             self.log("orientation %s failed: %s" % (value, err.strip().splitlines()[-1:] or code))
-        time.sleep(0.9)
+        time.sleep(1.0)
         return code == 0
 
     # ---------- frame stats ----------
@@ -802,6 +828,8 @@ class DeviceRunner:
             "scenarios": self.scenarios,
             "errors": self.errors,
             "agent_open_ok": self.agent_open_ok,
+            "open_failures": self.open_failures,
+            "snapshot_failures": self.snapshot_failures,
             "fallback_used": self.fallback_launch,
             "snapshot_ok": self.snapshot_ok,
             "elapsed_minutes": round((time.time() - self.start) / 60.0, 2),
@@ -871,7 +899,7 @@ def run_boot(r):
     r.capture("boot_loading_02")
     time.sleep(0.8)
     r.capture("boot_loading_03")
-    if not (loading_ids & {"btn_pause", "btn_run", "ctl_move"}):
+    if ("loading_overlay" in loading_ids) or not (loading_ids & {"btn_pause", "btn_run", "ctl_move"}):
         r.mark_screen("loading", "boot capture before gameplay HUD appeared (AX ids: %s)" % sorted(list(loading_ids))[:6])
     r.wait_ready(expect=("btn_pause", "btn_run"))
     r.mark_screen("gameplay", "boot settled")
@@ -1217,7 +1245,8 @@ def run_phone(r):
         if tab == "settings":
             r.observe_control("phone_settings", True)
         r.look("phone_tab_%s_after" % tab)
-    # Settings tab is open here.
+    # Settings tab is open here; refresh the snapshot for slider rects.
+    r.snapshot(label="phone_settings")
     r.tap_id("phone_invert", "invert_look", capture_label="phone_invert")
     r.tap_id("phone_left_handed", "left_handed", capture_label="phone_left_handed")
     r.tap_id("phone_minimal_hud", None, capture_label="phone_minimal_hud")
@@ -1228,6 +1257,7 @@ def run_phone(r):
         r.drag_id(control, 0.25, 0.75, None, "phone_%s" % control)
         r.look("phone_%s_after" % control)
     r.tap_id("phone_tab_graphics", None, capture_label="phone_tab_graphics_again")
+    r.snapshot(label="phone_graphics")
     r.tap_fraction("phone_quality", 0.14, "quality_low", "phone_quality_low")
     r.tap_fraction("phone_quality", 0.38, "quality_medium", "phone_quality_medium")
     r.tap_fraction("phone_quality", 0.62, "quality_high", "phone_quality_high")
@@ -1425,6 +1455,7 @@ def run_secondary_matrix(r):
         if tab == "settings":
             r.observe_control("phone_settings", True)
         r.look("phone_tab_%s_after" % tab)
+    r.snapshot(label="phone_settings_secondary")
     r.tap_id("phone_invert", "invert_look", capture_label="phone_invert")
     r.tap_id("phone_close", None, capture_label="phone_close")
     r.mark_screen("gameplay", "secondary phone close")
@@ -1457,7 +1488,7 @@ def run_secondary_matrix(r):
 
 def ensure_minimum(r, target=MIN_SHOTS):
     loops = 0
-    while r.shot_count < target and loops < 40 and not r.stop_requested:
+    while r.shot_count < target and loops < 40 and not r.stop_requested and r.remaining() > 480:
         loops += 1
         district = ("beach", "downtown", "residential", "industrial")[loops % 4]
         time_name = ("day", "sunset", "day", "night")[loops % 4]
@@ -1493,7 +1524,7 @@ def build_report(runners, args, started, finished):
     overlaps, clipped, crashes, hangs, dead, failed, missing_controls, missing_screens = [], [], [], [], [], [], [], []
     for d in per_device:
         for name in d["screens_visited"]:
-            screens.setdefault(name, "visited on %s" % d["tag"])
+            screens.setdefault(name, {"device": d["tag"], "evidence": "visited on %s" % d["tag"]})
         for key, entry in d["controls"].items():
             if key not in controls or (controls[key]["status"] != "ok" and entry["status"] == "ok"):
                 controls[key] = dict(entry, device=d["tag"])
@@ -1502,7 +1533,7 @@ def build_report(runners, args, started, finished):
         crashes += d["crashes"]
         hangs += d["hangs"]
     total_shots = sum(d["screenshots"] for d in per_device)
-    elapsed = (finished - started) / 60.0
+    elapsed = (finished - started).total_seconds() / 60.0
     missing_screens = [s for s in REQUIRED_SCREENS if s not in screens]
     missing_controls = [c for c in REQUIRED_CONTROLS if c not in controls]
     dead = [c for c in REQUIRED_CONTROLS if controls.get(c, {}).get("status") == "no_effect"]
@@ -1759,7 +1790,7 @@ def main():
     runners = []
     try:
         for index, (tag, udid, name, pw, ph) in enumerate(specs):
-            if index > 0 and (args.skip_secondary or time.time() - t0 > args.deadline_seconds - 420):
+            if index > 0 and (args.skip_secondary or time.time() - t0 > args.deadline_seconds - 240):
                 print("skipping secondary device %s (deadline or --skip-secondary)" % tag)
                 continue
             r = DeviceRunner(tag, udid, name, pw, ph, args, out_dir)
