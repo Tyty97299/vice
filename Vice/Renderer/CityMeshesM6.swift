@@ -428,34 +428,45 @@ extension MeshBuilder {
         let lightZ = bar.z
         let halfBar = bar.halfWidth
         let roofTopY = yRoof + 0.030
+        // M36: near-black matte roof bar with permanent red and blue lenses.
+        let m36BarColor = SIMD3<Float>(0.018, 0.020, 0.025)
+        let m36BarParams = SIMD4<Float>(0.08, 0.62, 0.0, 0.0)
         addRoundedBox(
             center: SIMD3<Float>(0.0, barY, lightZ),
-            size: SIMD3<Float>(halfBar * 2.0 + 0.24, 0.062, 0.26), roundness: 0.36,
-            color: dark, params: darkParams
+            size: SIMD3<Float>(halfBar * 2.0 + 0.20, 0.052, 0.25), roundness: 0.34,
+            color: m36BarColor, params: m36BarParams
+        )
+        let m36LensY = barY + 0.046
+        addRoundedBox(
+            center: SIMD3<Float>(-halfBar * 0.50 - 0.145, m36LensY, lightZ),
+            size: SIMD3<Float>(0.40, 0.105, 0.21), roundness: 0.34,
+            color: SIMD3<Float>(0.86, 0.045, 0.035),
+            params: SIMD4<Float>(0.10, 0.22, 0.42, 0.0)
+        )
+        addRoundedBox(
+            center: SIMD3<Float>(halfBar * 0.50 + 0.145, m36LensY, lightZ),
+            size: SIMD3<Float>(0.40, 0.105, 0.21), roundness: 0.34,
+            color: SIMD3<Float>(0.04, 0.16, 0.86),
+            params: SIMD4<Float>(0.10, 0.22, 0.42, 0.0)
         )
         for side in [Float(-1.0), Float(1.0)] {
             let legH = max(barY - roofTopY + 0.020, 0.060)
             addRoundedBox(
                 center: SIMD3<Float>(side * halfBar * 0.72, (roofTopY + barY) * 0.5 - 0.004, lightZ),
                 size: SIMD3<Float>(0.090, legH, 0.140), roundness: 0.35,
-                color: steel, params: steelParams
+                color: m36BarColor, params: m36BarParams
             )
             addRoundedBox(
                 center: SIMD3<Float>(side * (halfBar + 0.045), barY + 0.010, lightZ),
                 size: SIMD3<Float>(0.11, 0.090, 0.22), roundness: 0.40,
-                color: dark, params: darkParams
+                color: m36BarColor, params: m36BarParams
             )
         }
         // Centre siren controller / clear lamp block.
         addRoundedBox(
             center: SIMD3<Float>(0.0, barY + 0.036, lightZ),
-            size: SIMD3<Float>(0.22, 0.078, 0.205), roundness: 0.40,
-            color: SIMD3<Float>(0.72, 0.74, 0.77), params: SIMD4<Float>(0.65, 0.22, 0.0, 0.0)
-        )
-        addRoundedBox(
-            center: SIMD3<Float>(0.0, barY + 0.036, lightZ + 0.108),
-            size: SIMD3<Float>(0.14, 0.050, 0.012), roundness: 0.4,
-            color: SIMD3<Float>(0.90, 0.90, 0.86), params: SIMD4<Float>(0.0, 0.18, 0.0, 8.0)
+            size: SIMD3<Float>(0.20, 0.078, 0.205), roundness: 0.40,
+            color: m36BarColor, params: m36BarParams
         )
 
         // Driver spotlight, whip antenna and extra radio dome.

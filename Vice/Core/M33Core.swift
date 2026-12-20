@@ -8,16 +8,16 @@ import simd
 // archive to 254 pictures.
 
 enum M33Version {
-    // M35: version forwarders point at the current release.
-    static let marketing = M35Version.marketing
-    static let build = M35Version.build
-    static let label = M35Version.label
-    static let settingsLabel = M35Version.settingsLabel
-    static let tag = M35Version.tag
-    static let ipaName = M35Version.ipaName
-    static let screenshotsName = M35Version.screenshotsName
-    static let displayName = M35Version.displayName
-    static let assetFolder = M35Version.assetFolder
+    // M36: version forwarders point at the current release.
+    static let marketing = M36Version.marketing
+    static let build = M36Version.build
+    static let label = M36Version.label
+    static let settingsLabel = M36Version.settingsLabel
+    static let tag = M36Version.tag
+    static let ipaName = M36Version.ipaName
+    static let screenshotsName = M36Version.screenshotsName
+    static let displayName = M36Version.displayName
+    static let assetFolder = M36Version.assetFolder
 }
 
 enum M33ReleaseRules {

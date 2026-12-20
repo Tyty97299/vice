@@ -635,11 +635,12 @@ extension MeshBuilder {
                     let offsets: [Float] = [-6.3, 0.0, 6.3]
                     for (k, along) in offsets.enumerated() {
                         let lit = ((floor * 4 + side * 3 + k) % 5) == 1
+                        // M36: calmer warm window light instead of hot beige.
                         let windowColor = lit
-                            ? SIMD3<Float>(1.00, 0.72, 0.38)
+                            ? SIMD3<Float>(0.95, 0.76, 0.52)
                             : SIMD3<Float>(0.045, 0.075, 0.10)
                         let windowParams = lit
-                            ? SIMD4<Float>(0.0, 0.42, 0.85, 0.0)
+                            ? SIMD4<Float>(0.0, 0.42, 0.40, 0.0)
                             : SIMD4<Float>(0.32, 0.16, 0.0, 0.0)
                         addCityFacadePanel(
                             side: side, along: along, y: y0 + 2.0,
@@ -648,26 +649,59 @@ extension MeshBuilder {
                         )
                     }
                 } else {
-                    let offsets: [Float] = [-4.9, 4.9]
-                    for (k, along) in offsets.enumerated() {
-                        let lit = ((floor * 2 + side * 3 + k) % 7) == 2
-                        let glassColor = lit
-                            ? SIMD3<Float>(0.50, 0.80, 0.95)
-                            : SIMD3<Float>(0.06, 0.13, 0.20)
-                        let glassParams = lit
-                            ? SIMD4<Float>(0.35, 0.16, 0.55, 0.0)
-                            : SIMD4<Float>(0.65, 0.12, 0.0, 0.0)
-                        addCityFacadePanel(
-                            side: side, along: along, y: yCenter + 0.15,
-                            width: 7.8, height: 2.25,
-                            color: glassColor, params: glassParams
-                        )
+                    // M36: break the long glazing band into individual panes
+                    // with dark mullions and varied lit states.
+                    for bay in 0..<2 {
+                        let bayAlong: Float = bay == 0 ? -4.9 : 4.9
+                        for pane in 0..<3 {
+                            let key = floor * 7 + side * 3 + bay * 2 + pane
+                            let lit = key % 9 == 2
+                            let glassColor = lit
+                                ? SIMD3<Float>(0.46, 0.70, 0.88)
+                                : SIMD3<Float>(0.06, 0.13, 0.20)
+                            let glassParams = lit
+                                ? SIMD4<Float>(0.35, 0.16, 0.30 + 0.04 * Float(key % 2), 0.0)
+                                : SIMD4<Float>(0.65, 0.12, 0.0, 0.0)
+                            addCityFacadePanel(
+                                side: side, along: bayAlong + (Float(pane) - 1.0) * 2.52,
+                                y: yCenter + 0.15, width: 2.20, height: 1.92,
+                                color: glassColor, params: glassParams
+                            )
+                        }
+                        for mullion in [Float(-1.26), Float(0.0), Float(1.26)] {
+                            addCityFacadePanel(
+                                side: side, along: bayAlong + mullion, y: yCenter + 0.15,
+                                width: 0.14, height: 2.10, half: 10.06,
+                                color: trim, params: trimParams
+                            )
+                        }
                     }
                 }
                 addCityFacadePanel(
                     side: side, along: 0.0, y: y0 + 0.14,
                     width: 19.5, height: 0.28,
                     color: trim, params: trimParams
+                )
+            }
+        }
+        // M36: horizontal floor bands and corner pilasters break the flat
+        // slab walls and give every facade real depth.
+        if f > 1 {
+            for floor in 1..<f {
+                let bandY = Float(floor) * CityPlan.floorHeight
+                for side in 0..<4 {
+                    addCityFacadePanel(
+                        side: side, along: 0.0, y: bandY, width: 20.3, height: 0.22,
+                        half: 10.05, color: trim * 0.92, params: trimParams
+                    )
+                }
+            }
+        }
+        for side in 0..<4 {
+            for corner in [Float(-9.72), Float(9.72)] {
+                addCityFacadePanel(
+                    side: side, along: corner, y: height * 0.5, width: 0.40, height: height,
+                    half: 10.06, color: trim, params: trimParams
                 )
             }
         }
@@ -2797,17 +2831,26 @@ extension MeshBuilder {
                 let lit = code == 3 || (t.grid == 1 && code == 9) || (t.h > 50 && code == 11)
                 let litColor: SIMD3<Float> = (row + index) % 3 == 0
                     ? SIMD3<Float>(0.56, 0.68, 0.84)
-                    : SIMD3<Float>(0.86, 0.62, 0.36)
+                    : SIMD3<Float>(0.78, 0.62, 0.42)
                 let winColor = lit ? litColor : SIMD3<Float>(0.030, 0.046, 0.066)
                 let winParams = lit
                     ? SIMD4<Float>(0.0, 0.42, 0.30 + 0.06 * Float((row + index) % 2), 8.0)
                     : SIMD4<Float>(0.35, 0.22, 0.0, 8.0)
                 switch t.grid {
                 case 0:
-                    // Ribbon windows: two horizontal strips per floor.
-                    for (k, off) in [Float(-0.30), Float(0.30)].enumerated() {
-                        if (row + k + index) % 5 == 0 { continue }
-                        addBox(center: SIMD3<Float>(t.x + off * shaftW, wy, faceZ), size: SIMD3<Float>(shaftW * 0.38, 0.50, 0.05), color: winColor, params: winParams)
+                    // M36: individual framed windows with mullion gaps, never
+                    // long lit ribbons, with varied per-pane light and a
+                    // calmer emission level.
+                    for col in 0..<4 {
+                        let key = row * 4 + col + index
+                        if key % 5 == 0 { continue }
+                        let paneLit = ((key * 7 + t.grid) % 5) < 2
+                        let paneColor = paneLit ? litColor : SIMD3<Float>(0.030, 0.046, 0.066)
+                        let paneParams = paneLit
+                            ? SIMD4<Float>(0.0, 0.42, 0.20 + 0.04 * Float(key % 2), 8.0)
+                            : SIMD4<Float>(0.35, 0.22, 0.0, 8.0)
+                        let wx = t.x + (Float(col) - 1.5) * shaftW * 0.235
+                        addBox(center: SIMD3<Float>(wx, wy, faceZ), size: SIMD3<Float>(shaftW * 0.185, 0.72, 0.05), color: paneColor, params: paneParams)
                     }
                 case 1:
                     // Punched grid: three square-ish windows per floor.
@@ -2832,6 +2875,22 @@ extension MeshBuilder {
                     }
                 }
             }
+            // M36: floor bands and a centre pilaster articulate the slab.
+            for row in 0..<rows {
+                let bandY = 3.2 + Float(row) * 4.1 - 2.05
+                if bandY > 1.2 && bandY < shaftTop {
+                    addBox(
+                        center: SIMD3<Float>(t.x, bandY, faceZ + 0.045),
+                        size: SIMD3<Float>(shaftW * 0.98, 0.16, 0.10),
+                        color: bodyColor * 0.86, params: skylineParams
+                    )
+                }
+            }
+            addBox(
+                center: SIMD3<Float>(t.x, shaftTop * 0.50, faceZ + 0.055),
+                size: SIMD3<Float>(0.40, shaftTop * 0.92, 0.13),
+                color: bodyColor * 1.08, params: skylineParams
+            )
             // Vertical corner piers or fin highlights.
             for sx in [Float(-0.5), Float(0.5)] {
                 addBox(center: SIMD3<Float>(t.x + sx * shaftW, shaftTop * 0.52, faceZ - 0.03), size: SIMD3<Float>(0.46, shaftTop * 0.94, 0.16), color: bodyColor * 1.12, params: skylineParams)

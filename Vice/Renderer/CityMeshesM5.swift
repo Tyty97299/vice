@@ -1223,10 +1223,11 @@ extension MeshBuilder {
         // hood and rear deck, raked screens and strong tumblehome.
         let zFront = zNose * 0.25
         let zRear = -zNose * 0.61
-        let insetFront: Float = 0.48
-        let insetRear: Float = 0.52
-        let wB = hw * 0.88
-        let wT = hw * 0.70
+        // M36: faster windshield and rear-glass rake on a narrower roof.
+        let insetFront: Float = 0.66
+        let insetRear: Float = 0.60
+        let wB = hw * 0.86
+        let wT = hw * 0.64
         let zFT = zFront - insetFront
         let zRT = zRear + insetRear
         addM32Greenhouse(
@@ -1277,10 +1278,11 @@ extension MeshBuilder {
         let yRoof = belt + 0.50
         let zFront = zNose * 0.30
         let zRear = -zNose * 0.58
-        let insetFront: Float = 0.34
-        let insetRear: Float = 0.30
-        let wB = hw * 0.90
-        let wT = hw * 0.78
+        // M36: raked sedan screens and a narrower curved roof.
+        let insetFront: Float = 0.58
+        let insetRear: Float = 0.50
+        let wB = hw * 0.88
+        let wT = hw * 0.66
         let zFT = zFront - insetFront
         let zRT = zRear + insetRear
         addM32Greenhouse(

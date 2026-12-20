@@ -210,6 +210,8 @@ struct WeatherSystem: Equatable {
     private var azimuth: Float = 1.0
     private var serial: Int = 0
     private var elapsed: Float = 0.0
+    // M36 UI test hook: hold a fixed weather state for repeatable shots.
+    private var forced: Bool = false
 
     init(seed: UInt64 = 0x4D39574541544852) {
         rngState = seed == 0 ? 0x4D39574541544852 : seed
@@ -232,6 +234,18 @@ struct WeatherSystem: Equatable {
         return value + (delta > 0.0 ? step : -step)
     }
 
+    /// M36 UI test hook: hold rain, wetness, cloud, darkness and wind fixed.
+    mutating func hold(rain: Float, wetness: Float, cloud: Float, darkness: Float, wind: Float = 0.35) {
+        forced = true
+        self.rain = min(max(rain, 0.0), 1.0)
+        self.wetness = min(max(wetness, 0.0), 1.0)
+        self.cloud = min(max(cloud, 0.0), 1.0)
+        self.darkness = min(max(darkness, 0.0), 1.0)
+        self.wind = min(max(wind, 0.0), 1.0)
+        self.flash = 0.0
+        publish()
+    }
+
     private mutating func startPhase(_ index: Int) {
         phaseCursor = ((index % phaseOrder.count) + phaseOrder.count) % phaseOrder.count
         let kind = phaseOrder[phaseCursor]
@@ -249,6 +263,10 @@ struct WeatherSystem: Equatable {
         let raw = deltaTime.isFinite ? deltaTime : 0.0
         let dt = min(max(raw, 0.0), 0.25)
         guard dt > 0.0 else {
+            publish()
+            return snapshot
+        }
+        if forced {
             publish()
             return snapshot
         }

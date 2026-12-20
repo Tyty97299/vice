@@ -156,6 +156,22 @@ Generator: Freebuff generate_image (original art) + Tools/generate_m21_assets.py
   Marisol/Vice work; no real brands, logos, copyrighted characters or
   GTA/Rockstar names or assets are used.
 
+## M36 Cloud UI Test and Visual Fixes (v1.26.0, build 38)
+
+- **Art**: no new art files. M36 reuses the 39 original @3x PNGs in
+  `Vice/M29Assets`. Glass, paint, faces, hands, arms, police roof bar,
+  damaged lamps, facade windows, car silhouettes and sidewalks are procedural
+  in `Vice/Core/M36Core.swift`, `Shaders.metal`, `Renderer.swift`,
+  `CityMeshes.swift`, `CityMeshesM5.swift`, `CityMeshesM6.swift`,
+  `CityMeshesM32.swift`, `CityMeshesM35.swift`, `M9Skinning.swift`,
+  `CharacterRig.swift`, `M28Core.swift` and `M32Core.swift`.
+- **Snapshots**: 12 new M36 3D shots (`m36_288_*` to `m36_299_*`) join the
+  288 v1.25.0 shots for 300 PNGs plus manifest and contact sheet in
+  `Vice_v1.26.0_screenshots.zip`.
+- **UI evidence**: the cloud UI test saves 500-10,000 UI evidence shots
+  under `ui-shots` and a report (`ui-test-report.json`, `ui-test-report.md`)
+  as `ui-test.yml` artifacts; these are not packed into the offscreen zip.
+
 ## M35 Graphics Overhaul Phase 2 (v1.25.0, build 37)
 
 - **Art**: no new art files. M35 reuses the 39 original @3x PNGs in

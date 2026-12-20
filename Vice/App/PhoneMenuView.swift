@@ -997,6 +997,16 @@ final class PhoneGraphicsTabView: UIView {
         motionBlurSwitch.accessibilityLabel = "Motion blur"
         bloomSwitch.accessibilityLabel = "Bloom"
         shakeSwitch.accessibilityLabel = "Camera shake"
+        qualityControl.accessibilityIdentifier = "phone_quality"
+        skyControl.accessibilityIdentifier = "phone_sky"
+        ssaoSlider.accessibilityIdentifier = "phone_ssao"
+        intensitySlider.accessibilityIdentifier = "phone_intensity"
+        bloomSlider.accessibilityIdentifier = "phone_bloom_threshold"
+        grainSwitch.accessibilityIdentifier = "phone_grain"
+        debugInfoSwitch.accessibilityIdentifier = "phone_debuginfo"
+        motionBlurSwitch.accessibilityIdentifier = "phone_motionblur"
+        bloomSwitch.accessibilityIdentifier = "phone_bloom"
+        shakeSwitch.accessibilityIdentifier = "phone_shake"
 
         func caption(_ text: String) -> UILabel {
             let label = M7Style.label(
@@ -1213,6 +1223,15 @@ final class PhoneSettingsTabView: UIView {
         invertSwitch.accessibilityLabel = "Invert look"
         leftHandedSwitch.accessibilityLabel = "Left-handed touch layout"
         minimalHUDSwitch.accessibilityLabel = "Minimal HUD"
+        invertSwitch.accessibilityIdentifier = "phone_invert"
+        leftHandedSwitch.accessibilityIdentifier = "phone_left_handed"
+        minimalHUDSwitch.accessibilityIdentifier = "phone_minimal_hud"
+        sensitivitySlider.accessibilityIdentifier = "phone_sensitivity"
+        hudScaleSlider.accessibilityIdentifier = "phone_hud_scale"
+        hudOpacitySlider.accessibilityIdentifier = "phone_hud_opacity"
+        closeButton.accessibilityIdentifier = "phone_settings_close"
+        howToButton.accessibilityIdentifier = "phone_how_to"
+        resetButton.accessibilityIdentifier = "phone_reset_save"
         invertSwitch.addAction(UIAction { [weak self] _ in self?.controlChanged() }, for: .valueChanged)
         leftHandedSwitch.addAction(UIAction { [weak self] _ in self?.controlChanged() }, for: .valueChanged)
         minimalHUDSwitch.addAction(UIAction { [weak self] _ in self?.controlChanged() }, for: .valueChanged)
@@ -1464,6 +1483,7 @@ final class PhoneMenuView: UIView {
         header.alignment = .center
         header.spacing = 12
         phoneCard.addSubview(header)
+        closeButton.accessibilityIdentifier = "phone_close"
 
         tabBar.translatesAutoresizingMaskIntoConstraints = false
         tabBar.axis = .horizontal
@@ -1489,6 +1509,7 @@ final class PhoneMenuView: UIView {
             button.titleLabel?.adjustsFontSizeToFitWidth = true
             button.titleLabel?.minimumScaleFactor = 0.7
             button.accessibilityLabel = title.capitalized
+            button.accessibilityIdentifier = "phone_tab_\(title.lowercased())"
             button.layer.cornerRadius = 12
             button.layer.cornerCurve = .continuous
             button.layer.borderWidth = 0.8

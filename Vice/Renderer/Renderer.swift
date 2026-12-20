@@ -420,6 +420,8 @@ final class Renderer {
     private var sprintHeld = false
     private var jumpRequested = false
     private var lastElapsed: Float = 0.0
+    // M36 UI test hook: fixed time of day for repeatable evidence shots.
+    private var testTimeOfDayOverride: Float? = nil
     private let timestampRecorder: PassTimestampRecorder
     private let startTime: CFTimeInterval
     private let logger = Logger(subsystem: "com.tyty97299.vice", category: "Renderer")
@@ -1351,6 +1353,83 @@ final class Renderer {
     // MARK: - M7 pause, money, shops and missions
 
     /// Freezes the whole simulation while the phone or a shop panel is open.
+    // MARK: - M36 UI test scenario hooks
+
+    /// M36 UI test hook: seeds world state from launch arguments so the cloud
+    /// UI test can capture deterministic district, time, weather, damage and
+    /// police evidence through the real app controls. Never runs in normal use.
+    func applyUITestScenario(_ options: M36LaunchOptions) {
+        guard options.isUITest else { return }
+        let timeMap: [String: Float] = ["day": 0.50, "sunset": 0.745, "night": 0.90, "rain": 0.90]
+        let targetTime = timeMap[options.time] ?? 0.50
+        testTimeOfDayOverride = targetTime
+        var offset = targetTime - DayNightCycle.startOffset
+        if offset < 0.0 { offset += 1.0 }
+        lastElapsed = offset * DayNightCycle.cycleDuration
+        switch options.time {
+        case "rain":
+            weatherSystem.hold(rain: 0.85, wetness: 0.95, cloud: 0.90, darkness: 0.18, wind: 0.60)
+        case "night":
+            weatherSystem.hold(rain: 0.0, wetness: 0.30, cloud: 0.25, darkness: 0.10, wind: 0.30)
+        default:
+            weatherSystem.hold(rain: 0.0, wetness: 0.08, cloud: 0.15, darkness: 0.0, wind: 0.25)
+        }
+        let centers: [String: SIMD2<Float>] = [
+            "beach": SIMD2<Float>(-30.0, -472.0),
+            "downtown": SIMD2<Float>(0.0, -96.0),
+            "residential": SIMD2<Float>(-240.0, 260.0),
+            "industrial": SIMD2<Float>(220.0, 80.0)
+        ]
+        let center = centers[options.district] ?? SIMD2<Float>(-30.0, -472.0)
+        let spawnPoint = uiTestClearPoint(near: center)
+        placePlayerOnStreet(spawnPoint, yaw: 0.0)
+        let enterTestCar = options.inCar || options.damage > 0.0 || options.wanted >= 2 || options.roadblock
+        let wantsCar = enterTestCar || options.nearCar
+        if wantsCar {
+            let near = spawnPoint + SIMD2<Float>(0.0, 2.5)
+            if let index = carWorld.spawnParkedCar(kind: .coupe, near: near, yaw: 0.0, world: collisionWorld) {
+                if enterTestCar {
+                    enterCar(at: index)
+                    stolenCarIndices.remove(index)
+                }
+                if options.damage > 0.0 {
+                    let d = options.damage
+                    carWorld.setDamage(index, state: VehicleDamageState(
+                        damage: d, front: min(1.0, d * 1.15), rear: d * 0.35,
+                        side: d * 0.40, glass: d * 0.55, engine: d * 0.60,
+                        left: d * 0.35, right: d * 0.35, roof: d * 0.20
+                    ))
+                }
+            }
+        }
+        if options.wanted > 0 {
+            policeWorld.setWantedForTest(options.roadblock ? max(options.wanted, 6) : options.wanted)
+        } else {
+            policeWorld.clearWanted()
+        }
+        dispatchState.reset()
+    }
+
+    private func uiTestClearPoint(near center: SIMD2<Float>) -> SIMD2<Float> {
+        let limit = CityPlan.worldLimit - 2.0
+        let shore = CityPlan.shoreMinZ + 2.0
+        if PlayerController.isPositionClear(x: center.x, z: center.y, world: collisionWorld) {
+            return center
+        }
+        for radius in stride(from: 4.0, through: 80.0, by: 4.0) {
+            for step in 0..<16 {
+                let angle = Float(step) * (Float.pi * 2.0 / 16.0)
+                let p = center + SIMD2<Float>(cosf(angle), sinf(angle)) * Float(radius)
+                let x = min(max(p.x, -limit), limit)
+                let z = min(max(p.y, shore), limit)
+                if PlayerController.isPositionClear(x: x, z: z, world: collisionWorld) {
+                    return SIMD2<Float>(x, z)
+                }
+            }
+        }
+        return center
+    }
+
     func setPaused(_ value: Bool) {
         guard paused != value else { return }
         paused = value
@@ -2970,7 +3049,7 @@ final class Renderer {
                         ) * Renderer.rotationY(0.06)
                         addDamage(CityProto.m11Dent, body * roofDent)
                     }
-                    if damage.rear >= 0.50 {
+                    if damage.rear >= 0.50 && M36FixRules.drawSeparateDamagedBumper {
                         let bumperLocal = VehiclePhysics.localMatrix(
                             x: 0.0, y: M32BodyCraft.damagedBumperY(for: car.kind),
                             z: M32BodyCraft.damagedBumperCenterZ(def: def, front: false),
@@ -3004,7 +3083,7 @@ final class Renderer {
                     )
                     addDamage(CityProto.m11GlassShattered, body * glassLocal * Renderer.rotationY(Float.pi * 0.5))
                 }
-                if (flags & M11DamageFlags.hangingBumper) != 0 {
+                if (flags & M11DamageFlags.hangingBumper) != 0 && M36FixRules.drawSeparateDamagedBumper {
                     let bumperLocal = VehiclePhysics.localMatrix(
                         x: 0.0, y: M32BodyCraft.damagedBumperY(for: car.kind),
                         z: M32BodyCraft.damagedBumperCenterZ(def: def, front: true),
@@ -5151,7 +5230,7 @@ final class Renderer {
         lastSimulationDeltaTime = deltaTime
         frameCounter &+= 1
         let frameID = frameCounter
-        let timeOfDay = DayNightCycle.timeOfDay(at: elapsed)
+        let timeOfDay = testTimeOfDayOverride ?? DayNightCycle.timeOfDay(at: elapsed)
         let nightFactor = effectiveNightFactor(at: timeOfDay)
         var focusPoint = currentFocusPoint()
         if !paused {

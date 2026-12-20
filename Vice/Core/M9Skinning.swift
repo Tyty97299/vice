@@ -808,37 +808,40 @@ private struct SkinMeshBuilder {
             let thumbSide: Float = (hand == 6) ? -1.0 : 1.0
             // M26 hand marker. Flattened palm with a slight inward turn.
             // M34: larger hands and fingers to match the thicker limbs.
+            // M36: broader, flatter palm so the hand base reads clearly.
             addEllipsoid(
                 bone: hand, center: SIMD3<Float>(0, -0.042, 0.0),
-                radii: SIMD3<Float>(armR * 0.70, 0.060, armR * 0.84),
+                radii: SIMD3<Float>(armR * 0.78, 0.064, armR * 0.96),
                 lonCount: 10, latCount: 5, color: arch.skin, params: skin,
                 otherJoint: 5, otherWeight: 0.16
             )
             // Four tapered fingers, each built as one small continuous limb.
-            let fingerSpread: [Float] = [-0.028, -0.0095, 0.0095, 0.028]
-            let fingerLengths: [Float] = [0.070, 0.082, 0.078, 0.066]
+            // M36: separated fingers with distinct lengths, thicker roots and
+            // a stronger relaxed curl so hands read as hands, not mittens.
+            let fingerSpread: [Float] = [-0.040, -0.014, 0.014, 0.040]
+            let fingerLengths: [Float] = [0.078, 0.092, 0.086, 0.072]
             for f in 0..<4 {
                 let z = fingerSpread[f] * spreadScale
                 let len = fingerLengths[f]
-                let baseY: Float = -0.080
-                let r0 = armR * 0.270
+                let baseY: Float = -0.086
+                let r0 = armR * 0.205
                 let fingerRings: [M28Ring] = [
                     M28Ring(center: SIMD3<Float>(0, baseY + 0.010, z), rx: r0, rz: r0 * 0.95, color: arch.skin, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
-                    M28Ring(center: SIMD3<Float>(curlSign * armR * 0.035, baseY - len * 0.34, z), rx: r0 * 0.93, rz: r0 * 0.90, color: arch.skin, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
-                    M28Ring(center: SIMD3<Float>(curlSign * armR * 0.120, baseY - len * 0.70, z), rx: r0 * 0.82, rz: r0 * 0.80, color: arch.skin * 0.985, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
-                    M28Ring(center: SIMD3<Float>(curlSign * armR * 0.195, baseY - len * 0.94, z), rx: r0 * 0.64, rz: r0 * 0.62, color: arch.skin * 0.97, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
-                    M28Ring(center: SIMD3<Float>(curlSign * armR * 0.215, baseY - len * 1.00, z), rx: r0 * 0.22, rz: r0 * 0.22, color: arch.skin * 0.96, params: skin, jointA: hand, jointB: hand, weightB: 0.0)
+                    M28Ring(center: SIMD3<Float>(curlSign * armR * 0.045, baseY - len * 0.34, z * 1.06), rx: r0 * 0.93, rz: r0 * 0.90, color: arch.skin, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
+                    M28Ring(center: SIMD3<Float>(curlSign * armR * 0.170, baseY - len * 0.70, z * 1.14), rx: r0 * 0.82, rz: r0 * 0.80, color: arch.skin * 0.985, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
+                    M28Ring(center: SIMD3<Float>(curlSign * armR * 0.260, baseY - len * 0.94, z * 1.20), rx: r0 * 0.64, rz: r0 * 0.62, color: arch.skin * 0.97, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
+                    M28Ring(center: SIMD3<Float>(curlSign * armR * 0.290, baseY - len * 1.00, z * 1.22), rx: r0 * 0.22, rz: r0 * 0.22, color: arch.skin * 0.96, params: skin, jointA: hand, jointB: hand, weightB: 0.0)
                 ]
                 addM28Limb(referenceJoint: hand, rings: fingerRings, sides: 7)
             }
             // Thumb: two tapered segments angled forward from the palm base.
-            let tr = armR * 0.34
+            let tr = armR * 0.28
             let thumbRings: [M28Ring] = [
-                M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.36, -0.026, 0.018), rx: tr, rz: tr * 0.95, color: arch.skin, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
-                M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.50, -0.044, 0.036), rx: tr * 0.86, rz: tr * 0.82, color: arch.skin, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
-                M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.58, -0.060, 0.052), rx: tr * 0.74, rz: tr * 0.70, color: arch.skin * 0.985, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
-                M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.62, -0.074, 0.064), rx: tr * 0.50, rz: tr * 0.48, color: arch.skin * 0.97, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
-                M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.635, -0.079, 0.068), rx: tr * 0.18, rz: tr * 0.18, color: arch.skin * 0.96, params: skin, jointA: hand, jointB: hand, weightB: 0.0)
+                M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.42, -0.026, 0.032), rx: tr, rz: tr * 0.95, color: arch.skin, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
+                M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.62, -0.048, 0.062), rx: tr * 0.86, rz: tr * 0.82, color: arch.skin, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
+                M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.78, -0.070, 0.090), rx: tr * 0.74, rz: tr * 0.70, color: arch.skin * 0.985, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
+                M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.86, -0.088, 0.110), rx: tr * 0.50, rz: tr * 0.48, color: arch.skin * 0.97, params: skin, jointA: hand, jointB: hand, weightB: 0.0),
+                M28Ring(center: SIMD3<Float>(thumbSide * armR * 0.885, -0.095, 0.118), rx: tr * 0.18, rz: tr * 0.18, color: arch.skin * 0.96, params: skin, jointA: hand, jointB: hand, weightB: 0.0)
             ]
             addM28Limb(referenceJoint: hand, rings: thumbRings, sides: 8)
         }

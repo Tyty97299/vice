@@ -43,7 +43,8 @@ enum M35RoofRules {
     static func roofCenterCrown(u: Float) -> Float {
         let a = min(abs(u), 1.0)
         let dome = max(1.0 - powf(a, 1.8), 0.0)
-        return 0.040 * powf(dome, 0.80) - 0.022
+        // M36: deeper roof crown so cabins read as curved, not flat slabs.
+        return 0.058 * powf(dome, 0.80) - 0.022
     }
 
     static func roofEdgeLift(t: Float) -> Float {
@@ -53,7 +54,8 @@ enum M35RoofRules {
 
     static func roofScale(t: Float) -> Float {
         let c = min(max(t, 0.0), 1.0)
-        return 0.955 + 0.045 * sinf(Float.pi * c)
+        // M36: stronger roof edge roll-in toward the window frames.
+        return 0.930 + 0.070 * sinf(Float.pi * c)
     }
 
     static func roofPoint(

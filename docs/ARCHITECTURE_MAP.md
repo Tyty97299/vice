@@ -1,4 +1,4 @@
-# Vice Engine Map (v1.25.0 / M35)
+# Vice Engine Map (v1.26.0 / M36)
 
 This map is the reference for the Phase 1 engine work. It lists every source
 file, the render pass order, the shader functions, the uniform layouts, the
@@ -7,7 +7,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 
 ## 1. Source layout
 
-92 Swift files: 13 App, 57 Core, 22 Renderer. One Metal shader file
+93 Swift files: 13 App, 58 Core, 22 Renderer. One Metal shader file
 (`Vice/Renderer/Shaders.metal`, 27 functions). One self-test
 (`Tools/M1SelfTest/main.swift`).
 
@@ -765,6 +765,40 @@ flag.
 - **Changelog**: `M33ChangelogRules` and `Tools/check_changelog.py` require
   every version from 1.0.0 to 1.23.0, build 35, a dated CI run log and the
   `### Build log v1.23.0` section.
+
+## 24. M36 Cloud UI Test and Visible Fixes
+
+- **Version and release**: `M36Version` defines 1.26.0 build 38, tag `v1.26.0`,
+  `Vice_v1.26.0.ipa` and `Vice_v1.26.0_screenshots.zip`; `M13Version` and
+  `M33Version` forward to it. `M36ReleaseRules` holds the release checks
+  (300 offscreen shots, 500-10,000 UI shots, 60-minute job cap, 39 assets);
+  `M36FixRules` and `M36UIRules` hold the visual fix constants and the
+  required screens and controls.
+- **Engine core**: `Vice/Core/M36Core.swift` adds `M36FixRules`, `M36UIRules`,
+  `M36LaunchOptions` (`-m36uitest`, scenario, quality, screen, time, district,
+  wanted, damage, in-car, roadblock and first-run flags) and
+  `M36SnapshotCatalog` (300 shots: 276 3D plus 24 UI, with 12 new
+  `m36_288_*` to `m36_299_*` shots after the M35 history).
+- **Cloud UI test**: `.github/workflows/ui-test.yml` builds the simulator app
+  on `macos-26`, installs `agent-device`, runs `Tools/m36_ui_test.py` and
+  uploads `ui-shots`, `ui-test-report.json` and `ui-test-report.md`.
+  `GameViewController.swift` applies the launch options, latches hold
+  buttons for screenshots and exposes accessibility identifiers on HUD, pause,
+  settings, graphics overlay, phone and first-run controls.
+- **Shaders and renderer**: `Shaders.metal` cleans car glass (reflection
+  composite, SSAO and SSGI skipped, up-vector cubemap reflection, damped lamp
+  specular, clearcoat zero), calms night red paint, lifts face contrast, and
+  darkens sidewalks with larger calmer slabs. `Renderer.swift` gates the
+  separate hanging bumper and seeds UI test scenarios (`applyUITestScenario`).
+- **Meshes and characters**: `CityMeshesM6.swift` rebuilds the police roof
+  bar; `CityMeshesM35.swift` lightens the broken lamp recess;
+  `CityMeshes.swift` breaks long window strips with floor bands and
+  pilasters; `CityMeshesM5.swift`, `CityMeshesM32.swift` and `M32Core.swift`
+  round the coupe and sedan; `M9Skinning.swift` and `CharacterRig.swift`
+  rebuild hands, fingers and idle arm pose.
+- **Snapshots and docs**: `M36SnapshotCatalog` keeps all 288 M35 shots
+  unchanged and appends 12 new close-ups for 300. `docs/CI-FAILURES.md`
+  records failed cloud runs; `Tools/check_changelog.py` gates 1.26.0 build 38.
 
 ## 23. M35 Graphics Overhaul Phase 2 and Visible Fixes
 

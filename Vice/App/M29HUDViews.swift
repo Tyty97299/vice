@@ -289,8 +289,11 @@ final class M29PauseMenuView: UIView {
         menuCard.addSubview(subtitleLabel)
 
         let resume = makeButton("RESUME", color: UIColor(red: 0.30, green: 0.95, blue: 0.66, alpha: 1), action: #selector(resumeTapped))
+        resume.accessibilityIdentifier = "pause_resume"
         let settings = makeButton("SETTINGS", color: UIColor(red: 0.22, green: 0.88, blue: 0.96, alpha: 1), action: #selector(settingsTapped))
+        settings.accessibilityIdentifier = "pause_settings"
         let mainMenu = makeButton("MAIN MENU", color: UIColor(red: 1.0, green: 0.36, blue: 0.30, alpha: 1), action: #selector(mainMenuTapped))
+        mainMenu.accessibilityIdentifier = "pause_main_menu"
         let menuStack = UIStackView(arrangedSubviews: [resume, settings, mainMenu])
         menuStack.translatesAutoresizingMaskIntoConstraints = false
         menuStack.axis = .vertical
@@ -309,6 +312,7 @@ final class M29PauseMenuView: UIView {
         qualityControl.selectedSegmentIndex = 2
         qualityControl.addTarget(self, action: #selector(qualityChanged), for: .valueChanged)
         qualityControl.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        qualityControl.accessibilityIdentifier = "settings_quality"
 
         let audioTitle = makeSection("AUDIO")
         let controlsTitle = makeSection("CONTROLS")
@@ -322,6 +326,13 @@ final class M29PauseMenuView: UIView {
         configureSlider(sfxSlider, minV: 0, maxV: 1, action: #selector(audioSliderChanged))
         configureSlider(sensitivitySlider, minV: ControlSettings.lookSensitivityRange.lowerBound, maxV: ControlSettings.lookSensitivityRange.upperBound, action: #selector(controlSliderChanged))
         configureSlider(hudScaleSlider, minV: ControlSettings.hudScaleRange.lowerBound, maxV: ControlSettings.hudScaleRange.upperBound, action: #selector(controlSliderChanged))
+        masterSlider.accessibilityIdentifier = "settings_master"
+        musicSlider.accessibilityIdentifier = "settings_music"
+        sfxSlider.accessibilityIdentifier = "settings_sfx"
+        sensitivitySlider.accessibilityIdentifier = "settings_sensitivity"
+        hudScaleSlider.accessibilityIdentifier = "settings_hud_scale"
+        leftHandedSwitch.accessibilityIdentifier = "settings_left_handed"
+        invertSwitch.accessibilityIdentifier = "settings_invert"
 
         for sw in [leftHandedSwitch, invertSwitch] {
             sw.addTarget(self, action: #selector(switchChanged), for: .valueChanged)
@@ -341,7 +352,9 @@ final class M29PauseMenuView: UIView {
         let invertRow = makeSwitchRow("Invert look", invertSwitch, height: 26)
 
         let back = makeButton("BACK", color: UIColor(red: 0.22, green: 0.88, blue: 0.96, alpha: 1), action: #selector(backTapped))
+        back.accessibilityIdentifier = "settings_back"
         let resume2 = makeButton("RESUME", color: UIColor(red: 0.30, green: 0.95, blue: 0.66, alpha: 1), action: #selector(resumeTapped))
+        resume2.accessibilityIdentifier = "settings_resume"
         let bottomStack = UIStackView(arrangedSubviews: [back, resume2])
         bottomStack.axis = .horizontal
         bottomStack.spacing = 8
@@ -658,7 +671,9 @@ final class M29MainMenuView: UIView {
         addSubview(subtitleLabel)
 
         let cont = makeButton("CONTINUE", color: UIColor(red: 0.30, green: 0.95, blue: 0.66, alpha: 1), action: #selector(continueTapped))
+        cont.accessibilityIdentifier = "main_continue"
         let settings = makeButton("SETTINGS", color: UIColor(red: 0.22, green: 0.88, blue: 0.96, alpha: 1), action: #selector(settingsTapped))
+        settings.accessibilityIdentifier = "main_settings"
         let stack = UIStackView(arrangedSubviews: [cont, settings])
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.axis = .vertical

@@ -421,8 +421,9 @@ enum M28IdleRules {
             armOut: 0.048 + 0.022 * a,
             armForwardL: 0.035 + 0.085 * b,
             armForwardR: 0.030 - 0.080 * c,
-            elbowBendL: 0.16 + 0.14 * (0.5 + 0.5 * d),
-            elbowBendR: 0.14 + 0.16 * (0.5 + 0.5 * e),
+            // M36: larger relaxed elbow bends so arms never hang stiff.
+            elbowBendL: 0.26 + 0.16 * (0.5 + 0.5 * d),
+            elbowBendR: 0.24 + 0.18 * (0.5 + 0.5 * e),
             wristBendL: 0.10 + 0.18 * (0.5 + 0.5 * f),
             wristBendR: 0.08 + 0.20 * (0.5 + 0.5 * a),
             footForwardL: 0.055 + 0.085 * (0.5 + 0.5 * b),

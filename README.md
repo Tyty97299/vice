@@ -8,9 +8,9 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.25.0 (build 37) — M35 Graphics Overhaul Phase 2 and Visible Fixes
+## Status: v1.26.0 (build 38) — M36 Cloud UI Test and Visible Fixes
 
-Vice 1.25.0 is the current release (92 Swift files: 13 App, 57 Core, 22 Renderer; 30 shader functions). It builds on v1.24.0 (M34 graphics Phase 1, handling and pursuit), v1.23.0 (M33 HUD, smoke, crowd and car polish), v1.22.0 (M32 car body shape
+Vice 1.26.0 is the current release (93 Swift files: 13 App, 58 Core, 22 Renderer; 30 shader functions). It builds on v1.25.0 (M35 graphics Phase 2, closed roofs and clear headlights), v1.24.0 (M34 graphics Phase 1, handling and pursuit), v1.23.0 (M33 HUD, smoke, crowd and car polish), v1.22.0 (M32 car body shape
 pass), v1.21.0 (M31 vehicle craft pass), v1.20.0 (M30 UI + graphics pass),
 v1.19.0 (M29 gameplay + HUD pass),
 v1.18.0 (M28 quality pass),
@@ -26,6 +26,30 @@ sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16 animation and
 street life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14
 look pass), v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13
 combat, firearms and consequences), and keeps every earlier feature.
+
+### M36 update
+
+- **Cloud UI test**: `.github/workflows/ui-test.yml` builds the app for the
+  iPhone simulator on `macos-26`, drives every screen and control with
+  `agent-device`, saves resized PNG screenshots in `ui-shots` (500-10,000
+  shot gate, 60-minute job cap) and writes `ui-test-report.json` plus
+  `ui-test-report.md`. `Tools/m36_ui_test.py` plans and runs the scenario
+  matrix (day, sunset, night, rain; beach, downtown, residential, industrial;
+  landscape and portrait lock evidence; 393 pt and 375 pt devices).
+- **Core**: `M36Core.swift` adds `M36Version` (1.26.0, build 38),
+  `M36ReleaseRules`, `M36FixRules`, `M36UIRules`, `M36LaunchOptions` and
+  `M36SnapshotCatalog` (300 shots). `M13Version` and `M33Version` forward to
+  `M36Version`.
+- **Visual fixes**: clean car glass with no speckle dots, calmer night red
+  paint, brighter faces, larger hands with separated fingers, relaxed arms,
+  no hanging damaged bumper slabs, lighter broken lamp recess, near-black
+  police roof bar with red and blue lenses, framed facade windows with floor
+  bands, rounder coupe and sedan silhouettes, and darker sidewalk concrete
+  with larger slabs. `CityMeshesM35.swift` keeps the M35 roofs and headlights.
+- **Release**: `Vice_v1.26.0.ipa` and `Vice_v1.26.0_screenshots.zip` under tag
+  `v1.26.0`; 300 offscreen shots (288 inherited with the same ids and cameras
+  plus `m36_288_*` to `m36_299_*`).
+- **Docs**: `docs/CI-FAILURES.md` logs every failed cloud run.
 
 ### M35 update
 

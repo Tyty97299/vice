@@ -4,6 +4,81 @@ All notable changes to Vice are recorded here. Versions follow the M10–M23
 milestone sequence. Every CI run and every fix must add a dated line under the
 current version's **CI run** section.
 
+## [1.26.0] - 2026-12-20
+
+Build 38 · M36 · Cloud UI test and visible v1.25.0 fixes.
+A real cloud UI test on GitHub-hosted macOS runners captures 500-10,000
+screenshots with a report, and this build fixes speckled glass, hot red night
+paint, mannequin faces and mitten hands, stiff arms, hanging damaged bumper
+slabs, dark pole lamp recesses, the brown police roof bar, long lit window
+strips, boxy coupe and sedan shapes, and glaring near-white sidewalk slabs.
+It keeps all 288 v1.25.0 offscreen shots plus 12 new M36 close-ups for 300.
+
+### Added
+
+- `Vice/Core/M36Core.swift` with `M36Version` (1.26.0, build 38, tag v1.26.0),
+  `M36ReleaseRules` (300 offscreen shots, 39 assets, 500-10,000 UI shots,
+  60-minute cap), `M36FixRules`, `M36UIRules`, `M36LaunchOptions` and
+  `M36SnapshotCatalog` (300 shots, `m36_288_*` to `m36_299_*`).
+- `.github/workflows/ui-test.yml` and `Tools/m36_ui_test.py`: simulator build
+  on `macos-26`, `agent-device` UI driver, resized PNG screenshots in
+  `ui-shots`, frame log parsing and `ui-test-report.json`/`.md` artifacts.
+- `docs/CI-FAILURES.md` to log every failed cloud run.
+- Launch hooks and accessibility identifiers across `GameViewController.swift`,
+  `M29HUDViews.swift`, `GraphicsSettingsOverlay.swift`, `PhoneMenuView.swift`
+  and `M7HUDViews.swift`.
+
+### Changed
+
+- `Shaders.metal`: glass skips reflection composite, SSAO and SSGI; samples
+  the sky cubemap with an up-vector reflection; lamp specular damped on
+  glass; clearcoat zero on glass; direct and lamp night red paint damped;
+  face texture saturation and contrast lifted; sidewalk concrete darker and
+  warmer with larger slabs, softer joints and lighter normal relief.
+- `M9Skinning.swift` and `CharacterRig.swift`: larger flatter palms, four
+  separated curled fingers, forward thumb, relaxed bent idle elbows and a
+  gentle arm sway; `M28Core.swift` elbow profile softened.
+- `CityMeshesM6.swift`: near-black matte police roof bar with permanent red
+  and blue lenses; `CityMeshesM35.swift` broken lamp recess lightened.
+- `CityMeshes.swift`: long lit window strips split into framed bays and
+  individual panes, floor bands, corner pilasters, calmer window emission and
+  a more varied distant skyline grid.
+- `M32Core.swift`, `CityMeshesM32.swift`, `CityMeshesM5.swift`: raked coupe
+  and sedan cabins, narrower roofs, deeper shoulder roll-in and rocker tuck,
+  fuller fender haunch and rounder roof crown.
+- `M13Version` and `M33Version` forward to `M36Version`; Xcode project, README,
+  docs, release body, build workflow, packaging script, changelog gate and
+  self-test target 1.26.0 build 38 and 300 shots.
+
+### Fixed
+
+- Glass speckle dots on car windows.
+- Hot red rim streaks on night red paint.
+- Featureless mannequin faces, block mitten hands and stiff arms.
+- Damaged front dark hanging slab, detached pieces and dark lamp hole.
+- Dark brown police roof light bar.
+- Long beige lit-window strips and flat slab walls.
+- Boxy 1980s sedan and coupe silhouettes.
+- Too-bright near-white sidewalk slabs with strong grid lines.
+
+### Build log v1.26.0
+
+- Version 1.26.0, build 38, tag `v1.26.0`.
+- Assets: `Vice_v1.26.0.ipa` (unsigned, 39 reused @3x PNGs in
+  `Vice/M29Assets`) and `Vice_v1.26.0_screenshots.zip` (300 offscreen PNGs,
+  manifest, contact sheet).
+- 93 Swift files: 13 App, 58 Core, 22 Renderer; 30 shader functions.
+- Self-test M1 to M36 covers version, release rules, fix rules, UI test rules,
+  launch options, 300-shot catalog, fix markers, docs, workflows and changelog.
+- Low graphics tier stays light; no paid accounts or secrets are used.
+- Cloud UI evidence (`ui-shots`, `ui-test-report.json`, `ui-test-report.md`)
+  is uploaded by `ui-test.yml`, not packed into the offscreen zip.
+
+### CI run
+
+- 2026-12-20: v1.26.0 build and cloud UI test entries are recorded here after
+  each GitHub Actions run (see `docs/CI-FAILURES.md` for failed runs).
+
 ## [1.25.0] - 2026-12-19
 
 Build 37 · M35 · Graphics overhaul Phase 2 and visible v1.24.0 fixes.

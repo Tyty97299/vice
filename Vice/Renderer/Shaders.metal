@@ -1169,7 +1169,13 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             // M26: redrawn face atlas with white sclera, dark iris, upper lid,
             // brows, nose shading and defined lips. Keep in lockstep with
             // M26MaterialRules.faceAtlasMix.
-            baseColor = mix(baseColor, faceColor * float3(1.04, 0.99, 0.93), 0.98);
+            // M36: lift saturation and contrast so brows, eyes, noses and
+            // lips read at gameplay distance and under night lighting.
+            float3 fc = faceColor * float3(1.06, 0.99, 0.92);
+            float fcLum = dot(fc, float3(0.2126, 0.7152, 0.0722));
+            fc = mix(float3(fcLum), fc, 1.26);
+            fc = clamp((fc - 0.5) * 1.28 + 0.5, 0.0, 1.0);
+            baseColor = mix(baseColor, fc, 0.98);
         }
         baseColor = mix(baseColor, cAlb * in.color * 1.18, 0.34 * (1.0 - faceMask));
         normal = normalize(normal + T * cN.x * m23.pbrParams.w * 0.45 * (1.0 - 0.80 * faceMask) + B * cN.y * m23.pbrParams.w * 0.45 * (1.0 - 0.80 * faceMask));
@@ -1287,11 +1293,12 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             baseColor *= 1.0 - 0.14 * (1.0 - course);
             roughness = clamp(roughness + (speck - 0.5) * 0.12, 0.18, 0.95);
         } else if (materialFlag > 9.5 && materialFlag < 10.5) {
-            float2 tile = wp.xz / 1.35;
+            // M36: larger, calmer concrete slabs with softer joints.
+            float2 tile = wp.xz / 1.75;
             float2 cell = floor(tile);
             float2 f = fract(tile);
             float2 edge = min(f, 1.0 - f);
-            float joint = smoothstep(0.0, 0.050, min(edge.x, edge.y));
+            float joint = smoothstep(0.0, 0.030, min(edge.x, edge.y));
             float tone = hash21(cell + float2(3.1, 7.7));
             float m25Warm = fbmNoise(wp.xz * 0.55 + float2(1.7, 4.3));
             // M26: stains, repair patches and deeper expansion joints.
@@ -1300,7 +1307,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float m26Stain = smoothstep(0.55, 0.85, fbmNoise(wp.xz * 0.90 + float2(7.0, 2.0)));
             float m26Patch = smoothstep(0.62, 0.70, fbmNoise(wp.xz * 0.35 + float2(11.0, 5.0)));
             float m27Aggregate = fbmNoise(wp.xz * 11.0 + float2(2.3, 8.1));
-            float m27Joint = smoothstep(0.018, 0.0, min(edge.x, edge.y) * 1.35);
+            float m27Joint = smoothstep(0.012, 0.0, min(edge.x, edge.y) * 1.35);
             // M21 sidewalk PBR: worn slabs, cracks and stains.
             constexpr sampler m21WalkSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat, max_anisotropy(8));
             float2 walkUV = wp.xz * 0.50;
@@ -1311,15 +1318,16 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             // M35 rebuilt concrete sidewalk: pale warm-grey slabs from the
             // packed concrete set with fine aggregate, low-contrast stains
             // and slim expansion joints instead of a dark tile checkerboard.
-            baseColor = mix(baseColor, walkAlbedo * float3(0.97, 0.95, 0.91), 0.88);
-            baseColor *= (0.94 + 0.06 * tone) * (0.96 + 0.04 * joint);
+            // M36: darker warm-grey concrete, thin joints, low normal relief.
+            baseColor = mix(baseColor, walkAlbedo * float3(0.80, 0.77, 0.71), 0.80);
+            baseColor *= (0.94 + 0.06 * tone) * (0.975 + 0.025 * joint);
             baseColor *= 0.97 + 0.04 * m27Aggregate + 0.03 * m25Warm;
-            baseColor *= 1.0 - 0.055 * m26Stain - 0.045 * m27Joint;
+            baseColor *= 1.0 - 0.030 * m26Stain - 0.028 * m27Joint;
             baseColor *= mix(1.0, 0.965, m26Patch);
-            normal = normalize(normal + float3(walkN.x, 0.0, walkN.y) * m23.pbrParams.y * 0.55);
+            normal = normalize(normal + float3(walkN.x, 0.0, walkN.y) * m23.pbrParams.y * 0.32);
             ao = mix(1.0, walkORM.r, 0.75);
             metallic = walkORM.b * 0.5;
-            roughness = clamp(mix(walkORM.g, 0.78, 0.35) + (tone - 0.5) * 0.06, 0.42, 0.95);
+            roughness = clamp(mix(walkORM.g, 0.84, 0.35) + (tone - 0.5) * 0.06, 0.48, 0.95);
         } else if (materialFlag > 10.5 && materialFlag < 11.5) {
             // M26: dune undulation, footprints, ripples and a dark wet band
             // along the shoreline. M27: smooth fine-grained sand with soft
@@ -1352,11 +1360,12 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             roughness = clamp(mix(roughness, 0.22, wetBand * 0.85), 0.12, 1.0);
             normal = normalize(normal + float3((fbmNoise(wp.xz * 0.65 + 1.0) - 0.5) * 0.09, 0.0, (fbmNoise(wp.xz * 0.65 + 5.0) - 0.5) * 0.09) * (1.0 - wetBand * 0.7));
         } else if (materialFlag > 11.5) {
-            float2 tile = wp.xz / 2.2;
+            // M36: wider promenade slabs with softer joints.
+            float2 tile = wp.xz / 2.8;
             float2 cell = floor(tile);
             float2 f = fract(tile);
             float2 edge = min(f, 1.0 - f);
-            float joint = smoothstep(0.0, 0.05, min(edge.x, edge.y));
+            float joint = smoothstep(0.0, 0.034, min(edge.x, edge.y));
             float tone = hash21(cell + float2(11.3, 5.9));
             // M21 promenade PBR: same worn concrete set at a wider scale.
             constexpr sampler m21PromSampler(coord::normalized, filter::linear, mip_filter::linear, address::repeat, max_anisotropy(8));
@@ -1367,13 +1376,14 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float3 promORM = m23SidewalkORM.sample(m21PromSampler, promUV).rgb;
             // M35 rebuilt promenade: the same pale concrete set at a wider
             // slab scale with soft joints and gentle tone drift.
-            baseColor = mix(baseColor, promAlbedo * float3(0.96, 0.94, 0.90), 0.86);
-            baseColor *= (0.95 + 0.05 * tone) * (0.96 + 0.04 * joint);
+            // M36: darker warm concrete, soft joints and gentle relief.
+            baseColor = mix(baseColor, promAlbedo * float3(0.80, 0.77, 0.72), 0.78);
+            baseColor *= (0.95 + 0.05 * tone) * (0.975 + 0.025 * joint);
             baseColor *= 0.96 + 0.05 * fbmNoise(wp.xz * 7.0 + 3.0) + 0.02 * fbmNoise(wp.xz * 0.9);
-            normal = normalize(normal + float3(promN.x, 0.0, promN.y) * m23.pbrParams.y * 0.60);
+            normal = normalize(normal + float3(promN.x, 0.0, promN.y) * m23.pbrParams.y * 0.34);
             ao = mix(1.0, promORM.r, 0.75);
             metallic = promORM.b * 0.5;
-            roughness = clamp(mix(promORM.g, 0.80, 0.30) + (tone - 0.5) * 0.06, 0.45, 0.95);
+            roughness = clamp(mix(promORM.g, 0.84, 0.30) + (tone - 0.5) * 0.06, 0.48, 0.95);
         }
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
@@ -1492,6 +1502,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             roughness = 0.05;
             wetness = postReflect * 0.70;
             glassAmount = 1.0;
+            clearcoat = 0.0;
         }
         NdotV = saturate(dot(normal, viewDir));
         NdotVClamped = max(NdotV, 1.0e-4);
@@ -1540,6 +1551,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
 
     // M21 car paint: clearcoat layer plus a flake normal/roughness map.
     // M25: gate the flake map to mid-metallic paint so chrome and trim do not sparkle.
+    float m36CarGlass = (materialFlag > 31.5 && materialFlag < 32.5) ? 1.0 : 0.0;
     float m35PaintMask = 0.0;
     if (materialFlag < 0.5 && metallic > 0.25 && metallic < 0.78) {
         m35PaintMask = 1.0;
@@ -1626,6 +1638,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         sunDir, frame.rimLightColor.rgb
     );
     direct *= shadow.visibility * m21ShadowContrast;
+    // M36: night paint keeps a soft key sheen instead of hot rim streaks.
+    float m36PaintNight = m35PaintMask * saturate(frame.cycleParams.x);
+    direct *= mix(1.0, 0.84, m36PaintNight);
     if (clearcoat > 0.001) {
         // M30: tighter clearcoat highlight so paint reads glossy, not plastic.
         // M30 history marker: clearcoat * m21ShadowContrast * 1.12
@@ -1697,9 +1712,14 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             float lampWrap = saturate(dot(normal, lampL) * 0.65 + 0.35);
             m28LampLight += lampCol * (lampAtt * lampWrap);
         }
-        indirect += diffuseColor * m28LampLight * m28LampStrength * 0.78 * m28LampCharBoost;
+        // M36: damp lamp diffuse and specular on night paint so red/blue
+        // police lights and warm street lamps leave a soft sheen, not hot
+        // glowing rim streaks, and drop the glint on car glass.
+        float m36LampDiffuseScale = mix(1.0, 0.62, m36PaintNight);
+        float m36LampSpecScale = mix(1.0, 0.16, m36PaintNight) * mix(1.0, 0.20, m36CarGlass);
+        indirect += diffuseColor * m28LampLight * m28LampStrength * 0.78 * m28LampCharBoost * m36LampDiffuseScale;
         // Small warm specular glint on nearby painted or metallic surfaces.
-        indirect += F0 * m28LampLight * m28LampStrength * 0.16 * (1.0 - roughness * 0.6);
+        indirect += F0 * m28LampLight * m28LampStrength * 0.16 * (1.0 - roughness * 0.6) * m36LampSpecScale;
     }
     // M34 clustered dynamic lights: street lamps (warm), neon accents,
     // headlights and red/blue police lights from the 16-light table. Low mode
@@ -1748,7 +1768,7 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             // smooth surfaces (roughness < 0.42). It is tightly capped so
             // pillars and paint never draw pink/white streaks.
             float m34NightSpec = smoothstep(0.30, 0.70, night);
-            if (m34NightSpec > 0.01 && roughness < 0.34 && m35PaintMask < 0.5) {
+            if (m34NightSpec > 0.01 && roughness < 0.34 && m35PaintMask < 0.5 && m36CarGlass < 0.5) {
                 float3 H = normalize(Ldir + viewDir);
                 float spec = pow(saturate(dot(normal, H)), max(roughness * 320.0, 96.0));
                 m34Spec += radiance * spec * (1.0 - roughness * 0.7) * NdotL * m34NightSpec;
@@ -1757,8 +1777,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         m34Spec = min(m34Spec, float3(0.022));
         // Medium keeps the light diffuse; High adds a restrained specular
         // glint on wet paint, glass and metal.
-        direct += baseColor * m34Diff * (0.28 + 0.14 * m34High);
-        indirect += baseColor * m34Diff * 0.26;
+        float m36LightPaintScale = mix(1.0, 0.72, m36PaintNight);
+        direct += baseColor * m34Diff * (0.28 + 0.14 * m34High) * m36LightPaintScale;
+        indirect += baseColor * m34Diff * 0.26 * m36LightPaintScale;
         if (m34High > 0.5) {
             indirect += F0 * m34Spec * 0.10;
         }
@@ -1772,8 +1793,12 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         // M31: lift the blue-grey sky reflection so windshields and side glass
         // read as glazing, not black panels.
         float glassFresnel = 0.09 + 0.91 * pow(1.0 - NdotV, 4.0);
-        float3 glassEnv = m23Environment.sample(m23EnvSampler, R, level(0.30 * envMip)).rgb;
-        indirect += glassEnv * glassFresnel * glassAmount * 1.24 * (0.72 + 0.28 * wetness) * (1.0 + 0.10 * rainAmt);
+        // M36: clean car glass reflects the sky through an up-vector and the
+        // blurred top cubemap mip, so no star or window grid lands on panes.
+        float3 m36GlassR = reflect(-viewDir, float3(0.0, 1.0, 0.0));
+        float3 glassEnv = m23Environment.sample(m23EnvSampler, m36GlassR, level(envMip * 0.85)).rgb;
+        float m36GlassGain = mix(1.24, 0.85, m36CarGlass);
+        indirect += glassEnv * glassFresnel * glassAmount * m36GlassGain * (0.72 + 0.28 * wetness) * (1.0 + 0.10 * rainAmt);
     }
     if (clearcoat > 0.001) {
         // M30: broad, clean environment reflection over the clearcoat.
@@ -1910,11 +1935,15 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
     if (clearcoat > 0.01) {
         maskBits |= 4u;
     }
-    if ((materialFlag > 7.5 && materialFlag < 8.5) || (materialFlag > 29.5 && materialFlag < 30.5) || (materialFlag > 31.5 && materialFlag < 32.5)) {
+    if ((materialFlag > 7.5 && materialFlag < 8.5) || (materialFlag > 29.5 && materialFlag < 30.5)) {
         maskBits |= 8u;
         if (in.worldPosition.y < 4.6) {
             maskBits |= 16u;
         }
+    }
+    // M36: car glass skips the reflection composite, SSAO and SSGI.
+    if (materialFlag > 31.5 && materialFlag < 32.5) {
+        maskBits |= 64u;
     }
     // M33 pass 7: flag the soft smoke material so tone mapping skips SSAO on it.
     if (materialFlag > 30.5 && materialFlag < 31.5) {
@@ -2823,6 +2852,10 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     if ((maskBits & 32u) != 0u) {
         ao = 1.0;
     }
+    // M36: car glass stays clean and never picks up AO speckle.
+    if ((maskBits & 64u) != 0u) {
+        ao = 1.0;
+    }
     float aoStrength = saturate(frame.fogParams.w);
     // M24: SSAO darkens indirect light fully and direct light softly so
     // contact creases read clearly without crushing sunlit faces.
@@ -2830,7 +2863,7 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     float aoDirect = mix(1.0, saturate(ao), aoStrength * 0.55);
     float3 hdr = direct * aoDirect + indirect * aoMix;
     // M35 Phase 2: probe-weighted SSGI from the denoised half-res buffer.
-    if (m35Post.params0.y > 0.5 && m35Post.params0.x > 0.001) {
+    if (m35Post.params0.y > 0.5 && m35Post.params0.x > 0.001 && (maskBits & 64u) == 0u) {
         float3 gi = giTexture.sample(linearSampler, uv).rgb;
         float probeW = 0.65;
         if (m35Probes.params.w > 0.5 && m35Probes.params.x > 0.5) {

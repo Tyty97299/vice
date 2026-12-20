@@ -798,6 +798,7 @@ final class FirstRunCardView: UIView {
         preferredWidth.priority = UILayoutPriority(750)
         preferredWidth.isActive = true
 
+        gotItButton.accessibilityIdentifier = "first_run_got_it"
         gotItButton.addAction(UIAction { [weak self] _ in self?.onDismiss?() }, for: .touchUpInside)
         configure(leftHanded: false)
     }

@@ -274,6 +274,22 @@ struct PoliceWorld {
 
     /// Drops every star and police unit at once. Used when a player respawns
     /// at the safehouse.
+    /// M36 UI test hook: set a wanted level directly without waiting for crimes.
+    mutating func setWantedForTest(_ target: Int) {
+        let s = min(max(target, 0), PoliceWorld.maxStars)
+        if s == 0 {
+            clearWanted()
+            return
+        }
+        m15RulesActive = true
+        stars = s
+        heatScore = max(heatScore, M29WantedRules.heatFloor(forStars: s))
+        starGainCooldown = 0.0
+        hiddenTimer = 0.0
+        m15HiddenTimer = 0.0
+        m29CrimeCooldowns.removeAll()
+    }
+
     mutating func clearWanted() {
         stars = 0
         hiddenTimer = 0.0

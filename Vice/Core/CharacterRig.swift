@@ -488,13 +488,16 @@ enum CharacterRig {
         let armBase = 0.055 * breathWeight + 0.045 * m27Idle * m27ArmAsym
         var armForwardL = armBase - armSwing * cosf(phase) + m28Profile.armForwardL * m28Idle
         var armForwardR = armBase + armSwing * cosf(phase) + m28Profile.armForwardR * m28Idle
-        let m27ElbowBase = 0.22 + 0.115 * m27Idle
-        var elbowBendL = m27ElbowBase + 0.025 * breath * breathWeight + elbowLift * (0.90 + 0.10 * sinf(phase)) + 0.06 * m27Idle * m27ArmAsym + m28Profile.elbowBendL * m28Idle
-        var elbowBendR = m27ElbowBase + 0.025 * breath * breathWeight + elbowLift * (0.90 - 0.10 * sinf(phase)) - 0.06 * m27Idle * m27ArmAsym + m28Profile.elbowBendR * m28Idle
+        // M36: relaxed elbows carry a readable bend at idle.
+        let m27ElbowBase = 0.30 + 0.115 * m27Idle
+        let m36ArmSway = sinf(idleTime * 0.37) * idleW
+        var elbowBendL = m27ElbowBase + 0.025 * breath * breathWeight + elbowLift * (0.90 + 0.10 * sinf(phase)) + 0.06 * m27Idle * m27ArmAsym + m28Profile.elbowBendL * m28Idle + 0.026 * m36ArmSway
+        var elbowBendR = m27ElbowBase + 0.025 * breath * breathWeight + elbowLift * (0.90 - 0.10 * sinf(phase)) - 0.06 * m27Idle * m27ArmAsym + m28Profile.elbowBendR * m28Idle - 0.026 * sinf(idleTime * 0.37 + 0.4) * idleW
         var armOut = mix(0.105, 0.075, clamp01(jog * 0.6 + sprint * 0.4))
         armOut = mix(armOut, 0.062, m27Idle)
         armOut = mix(armOut, m28Profile.armOut, m28Idle)
         armOut = mix(armOut, 0.055, clamp01(animation.phoneBlend) * 0.8)
+        armOut += 0.018 * sinf(idleTime * 0.41 + 0.6) * idleW
 
         // Jump pose: legs tuck, arms lift for balance.
         if air > 0.0001 {

@@ -123,6 +123,18 @@ final class GraphicsSettingsOverlay: UIView {
         qualityControl.accessibilityLabel = "Graphics quality"
         skyControl.accessibilityLabel = "Time of day"
         debugControl.accessibilityLabel = "Debug view"
+        qualityControl.accessibilityIdentifier = "overlay_quality"
+        skyControl.accessibilityIdentifier = "overlay_sky"
+        debugControl.accessibilityIdentifier = "overlay_debug"
+        radiusSlider.accessibilityIdentifier = "overlay_radius"
+        intensitySlider.accessibilityIdentifier = "overlay_intensity"
+        thresholdSlider.accessibilityIdentifier = "overlay_threshold"
+        grainSwitch.accessibilityIdentifier = "overlay_grain"
+        perfSwitch.accessibilityIdentifier = "overlay_perf"
+        debugInfoSwitch.accessibilityIdentifier = "overlay_debuginfo"
+        motionBlurSwitch.accessibilityIdentifier = "overlay_motionblur"
+        bloomSwitch.accessibilityIdentifier = "overlay_bloom"
+        shakeSwitch.accessibilityIdentifier = "overlay_shake"
 
         for control in [qualityControl, skyControl, debugControl] {
             control.selectedSegmentTintColor = UIColor.white.withAlphaComponent(0.22)
@@ -223,6 +235,7 @@ final class GraphicsSettingsOverlay: UIView {
         doneButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
         doneButton.widthAnchor.constraint(equalToConstant: 88).isActive = true
         doneButton.accessibilityLabel = "Close graphics settings"
+        doneButton.accessibilityIdentifier = "overlay_done"
         doneButton.addTarget(self, action: #selector(doneTapped), for: .touchUpInside)
 
         let headerSpacer = UIView()

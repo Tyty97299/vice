@@ -409,10 +409,12 @@ extension MeshBuilder {
     /// housing, two bowls, bulb, LED bar, chipped clear lens shards and dark
     /// crack lines. No chrome blobs.
     mutating func addM35BrokenLamp() {
-        let housing = SIMD3<Float>(0.032, 0.036, 0.044)
-        let housingParams = SIMD4<Float>(0.16, 0.72, 0.0, 0.0)
-        let black = SIMD3<Float>(0.010, 0.012, 0.015)
-        let blackParams = SIMD4<Float>(0.05, 0.90, 0.0, 0.0)
+        // M36: lighter housing and inner recess so a broken lamp reads as
+        // damaged chrome instead of a black hole in the fender.
+        let housing = SIMD3<Float>(0.10, 0.11, 0.13)
+        let housingParams = SIMD4<Float>(0.08, 0.62, 0.0, 0.0)
+        let black = SIMD3<Float>(0.055, 0.060, 0.070)
+        let blackParams = SIMD4<Float>(0.04, 0.72, 0.0, 0.0)
         let reflector = SIMD3<Float>(0.20, 0.225, 0.26)
         let reflectorParams = SIMD4<Float>(0.52, 0.34, 0.0, 0.0)
         let lens = SIMD3<Float>(0.62, 0.72, 0.80)

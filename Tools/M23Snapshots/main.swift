@@ -806,7 +806,7 @@ final class M23SnapshotRenderer {
                     let m = VehiclePhysics.localMatrix(x: -bodyHalfW * 0.90, y: def.headlightY + 0.34, z: -0.18, scaleX: 0.5, scaleY: 0.62, scaleZ: 1.0)
                     grouped[CityProto.m11GlassShattered, default: []].append(body * m)
                 }
-                if car.front >= 0.50 {
+                if car.front >= 0.50 && M36FixRules.drawSeparateDamagedBumper {
                     let m = VehiclePhysics.localMatrix(
                         x: 0.0, y: M32BodyCraft.damagedBumperY(for: kind),
                         z: M32BodyCraft.damagedBumperCenterZ(def: def, front: true),
@@ -816,7 +816,7 @@ final class M23SnapshotRenderer {
                     )
                     grouped[CityProto.m11HangingBumper, default: []].append(body * m)
                 }
-                if car.rear >= 0.50 {
+                if car.rear >= 0.50 && M36FixRules.drawSeparateDamagedBumper {
                     let m = VehiclePhysics.localMatrix(
                         x: 0.0, y: M32BodyCraft.damagedBumperY(for: kind),
                         z: M32BodyCraft.damagedBumperCenterZ(def: def, front: false),
@@ -848,7 +848,7 @@ final class M23SnapshotRenderer {
         }
 
         // M34 deterministic soft smoke billboards (tire, crash, engine, chimney).
-        let smokePuffs = M35SnapshotCatalog.smokePuffs(for: shot.id)
+        let smokePuffs = M36SnapshotCatalog.smokePuffs(for: shot.id)
         // M34: when a car carries a deformed body/roof variant, drop the old
         // pasted m11Dent patches so dents read from real geometry shading only.
         let shotUsesDeformedDents = shot.cars.contains { car in
@@ -1618,10 +1618,10 @@ func main() {
         try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
         let renderer = try M23SnapshotRenderer(
             device: device, library: library, root: root,
-            width: M35SnapshotCatalog.width3D, height: M35SnapshotCatalog.height3D
+            width: M36SnapshotCatalog.width3D, height: M36SnapshotCatalog.height3D
         )
-        var shots = M35SnapshotCatalog.shots
-        var uiShots = M35SnapshotCatalog.uiShots
+        var shots = M36SnapshotCatalog.shots
+        var uiShots = M36SnapshotCatalog.uiShots
         if let only = only {
             shots = shots.filter { $0.id.contains(only) }
             uiShots = uiShots.filter { $0.id.contains(only) }
@@ -1644,7 +1644,7 @@ func main() {
             if shot.debugView == 8 {
                 let lowBytes = try renderer.render(shot: shot, quality: .low, debugView: 0, elapsed: elapsed)
                 let highBytes = try renderer.render(shot: shot, quality: .high, debugView: 0, elapsed: elapsed)
-                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M35SnapshotCatalog.width3D, height: M35SnapshotCatalog.height3D)
+                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M36SnapshotCatalog.width3D, height: M36SnapshotCatalog.height3D)
             } else {
                 let quality = qualityOverride ?? (shot.quality == "low" ? .low : .high)
                 bytes = try renderer.render(shot: shot, quality: quality, debugView: shot.debugView, elapsed: elapsed)
@@ -1667,7 +1667,7 @@ func main() {
             }
             if let focus = hudFocus {
                 bytes = M29HUDDraw.composite(
-                    bytes: bytes, width: M35SnapshotCatalog.width3D, height: M35SnapshotCatalog.height3D,
+                    bytes: bytes, width: M36SnapshotCatalog.width3D, height: M36SnapshotCatalog.height3D,
                     state: M29HUDState.forFocus(focus)
                 )
             }
@@ -1682,7 +1682,7 @@ func main() {
                 return
             }
             let url = outURL.appendingPathComponent(shot.id + ".png")
-            try writePNG(bytes, width: M35SnapshotCatalog.width3D, height: M35SnapshotCatalog.height3D, to: url)
+            try writePNG(bytes, width: M36SnapshotCatalog.width3D, height: M36SnapshotCatalog.height3D, to: url)
             manifest.append([
                 "index": shot.index,
                 "id": shot.id,
@@ -1695,8 +1695,8 @@ func main() {
                 "rain": shot.rain,
                 "quality": shot.quality,
                 "debugView": shot.debugView,
-                "width": M35SnapshotCatalog.width3D,
-                "height": M35SnapshotCatalog.height3D,
+                "width": M36SnapshotCatalog.width3D,
+                "height": M36SnapshotCatalog.height3D,
                 "file": shot.id + ".png"
             ])
             done += 1
@@ -1737,10 +1737,10 @@ func main() {
             }
         }
         let manifestData = try JSONSerialization.data(withJSONObject: [
-            "version": M35Version.marketing,
-            "build": M35Version.build,
-            "width": M35SnapshotCatalog.width3D,
-            "height": M35SnapshotCatalog.height3D,
+            "version": M36Version.marketing,
+            "build": M36Version.build,
+            "width": M36SnapshotCatalog.width3D,
+            "height": M36SnapshotCatalog.height3D,
             "count": manifest.count,
             "shots": manifest
         ], options: [.prettyPrinted, .sortedKeys])

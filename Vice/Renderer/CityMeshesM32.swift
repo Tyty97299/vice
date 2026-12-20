@@ -11,17 +11,19 @@ extension MeshBuilder {
         let rearInner = -zHull * 0.94
         if z <= rearOuter {
             let t = min(max((z - rear) / max(rearOuter - rear, 0.001), 0.0), 1.0)
-            return 0.87 + (0.96 - 0.87) * t
+            // M36: stronger rounded rear corners.
+            return 0.80 + (0.93 - 0.80) * t
         }
         if z <= rearInner {
             let t = min(max((z - rearOuter) / max(rearInner - rearOuter, 0.001), 0.0), 1.0)
-            return 0.96 + (1.0 - 0.96) * t
+            return 0.93 + (1.0 - 0.93) * t
         }
         let frontInner = zHull * 0.94
         let front = L - 0.036
         if z >= frontInner {
             let t = min(max((z - frontInner) / max(front - frontInner, 0.001), 0.0), 1.0)
-            return 1.0 + (0.88 - 1.0) * t
+            // M36: stronger rounded front corners.
+            return 1.0 + (0.80 - 1.0) * t
         }
         return 1.0
     }
@@ -197,7 +199,8 @@ extension MeshBuilder {
                 let angle = Float(k) * (2.0 * Float.pi / Float(rings))
                 let (u, v) = MeshBuilder.superRing(angle: angle, ra: 1.0, rb: 1.0, exponent: exp)
                 // M33 hood/trunk taper: the top deck slopes down toward the nose and trunk while the sill stays level.
-            let topTaper: Float = threeBox ? (0.90 + 0.10 * min(endTaper, 1.0)) : 1.0
+            // M36: lower nose and tail decks on three-box cars.
+            let topTaper: Float = threeBox ? (0.83 + 0.17 * min(endTaper, 1.0)) : 1.0
             let y = cy + v * ry * (v > 0 ? topTaper : 1.0)
                 let sideX = M32BodyCraft.bodySideX(
                     hw: hw, bottom: bottom, lowerH: lowerH, y: y, z: z,

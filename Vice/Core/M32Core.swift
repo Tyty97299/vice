@@ -92,12 +92,14 @@ enum M32BodyCraft {
         // Rounded rocker: tuck only the lower edge in.
         if t < 0.11 {
             let k = (0.11 - t) / 0.11
-            scale -= 0.030 * k * k
+            // M36: deeper rocker tuck for a rounded lower body.
+            scale -= 0.042 * k * k
         }
         // Rounded shoulder: roll the upper edge in toward the hood/trunk.
         if t > shoulderStartFraction {
             let k = (t - shoulderStartFraction) / max(1.0 - shoulderStartFraction, 0.01)
-            scale -= 0.110 * k * k
+            // M36: deeper shoulder roll-in so bodies read rounded.
+            scale -= 0.150 * k * k
         }
         // Gentle barrel through the mid body.
         let barrel = (t - 0.42) / 0.42
@@ -116,7 +118,8 @@ enum M32BodyCraft {
         let dz = dzAxle / max(wheelRadius * 1.65, 0.10)
         let fender = max(0.0, 1.0 - dz * dz)
         let lowerWeight = smoothstep(0.18, 0.68, t)
-        scale += 0.055 * fender * lowerWeight * (1.0 - inOpening)
+        // M36: fuller fender haunch over each wheel.
+        scale += 0.068 * fender * lowerWeight * (1.0 - inOpening)
         scale -= 0.034 * inOpening
         return hw * max(scale, 0.72) * endScale
     }

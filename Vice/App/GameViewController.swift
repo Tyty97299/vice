@@ -202,7 +202,109 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             applyTouchLayout(leftHanded: controlSettings.leftHanded)
             applyHUDScale()
             applyPerformanceOverlayVisibility()
+            configureUITestIdentifiers()
+            let testOptions = M36LaunchOptions.current
+            if testOptions.isUITest {
+                if let q = testOptions.quality {
+                    settings.quality = q
+                    userQuality = q
+                    adaptiveController = AdaptiveQualityController(baseQuality: q)
+                }
+                settings.adaptiveQualityEnabled = false
+                settings.sky = .cycle
+                settings.debugView = .off
+                settings.showDebugInfo = false
+                settings.showPerformanceOverlay = false
+                controlSettings.leftHanded = testOptions.leftHanded ?? false
+                controlSettings.invertLook = testOptions.invertLook ?? false
+                controlSettings.firstRunSeen = testOptions.firstRunSeen
+                renderer?.applyControlSettings(controlSettings)
+                renderer?.applyUITestScenario(testOptions)
+                applySettings(reconfigureDisplay: false)
+                applyTouchLayout(leftHanded: controlSettings.leftHanded)
+                applyHUDScale()
+                phoneMenu.update(settings: settingsForUI())
+                let startScreen = testOptions.screen
+                let startPause = testOptions.scenario.contains("pause")
+                DispatchQueue.main.async { [weak self] in
+                    self?.applyUITestStartScreen(startScreen, pause: startPause)
+                }
+            }
             firstRunCard.configure(leftHanded: controlSettings.leftHanded)
+        }
+    }
+
+    /// M36 cloud UI test: deterministic opening screen from `-m36screen`.
+    private func applyUITestStartScreen(_ screen: String, pause: Bool) {
+        guard M36LaunchOptions.current.isUITest else { return }
+        switch screen {
+        case "main_menu":
+            mainMenuView.isHidden = false
+            view.bringSubviewToFront(mainMenuView)
+            updatePauseState()
+        case "pause":
+            pauseState = .menu
+            pauseMenu.show(state: .menu, settings: settingsForUI(), audio: audioSettings, controls: controlSettings)
+            view.bringSubviewToFront(pauseMenu)
+            updatePauseState()
+        case "settings":
+            pauseState = .settings
+            pauseMenu.show(state: .settings, settings: settingsForUI(), audio: audioSettings, controls: controlSettings)
+            view.bringSubviewToFront(pauseMenu)
+            updatePauseState()
+        case "graphics":
+            openGraphics()
+        case "phone":
+            openPhone()
+        case "first_run":
+            showFirstRunCard()
+        default:
+            if pause {
+                pauseState = .menu
+                pauseMenu.show(state: .menu, settings: settingsForUI(), audio: audioSettings, controls: controlSettings)
+                view.bringSubviewToFront(pauseMenu)
+                updatePauseState()
+            }
+        }
+    }
+
+    /// M36 cloud UI test: stable accessibility identifiers for every control.
+    private func configureUITestIdentifiers() {
+        settingsButton.accessibilityIdentifier = "btn_graphics"
+        phoneButton.accessibilityIdentifier = "btn_phone"
+        pauseButton.accessibilityIdentifier = "btn_pause"
+        carButton.accessibilityIdentifier = "btn_car"
+        jumpButton.accessibilityIdentifier = "btn_jump"
+        runButton.accessibilityIdentifier = "btn_run"
+        sprintButton.accessibilityIdentifier = "btn_sprint"
+        interactButton.accessibilityIdentifier = "btn_interact"
+        hornButton.accessibilityIdentifier = "btn_horn"
+        handbrakeButton.accessibilityIdentifier = "btn_handbrake"
+        punchButton.accessibilityIdentifier = "btn_punch"
+        heavyButton.accessibilityIdentifier = "btn_heavy"
+        aimButton.accessibilityIdentifier = "btn_aim"
+        dodgeButton.accessibilityIdentifier = "btn_dodge"
+        reloadButton.accessibilityIdentifier = "btn_reload"
+        shoulderButton.accessibilityIdentifier = "btn_shoulder"
+        firstRunCard.accessibilityIdentifier = "first_run_card"
+        minimapView.isAccessibilityElement = true
+        minimapView.accessibilityLabel = "Minimap"
+        minimapView.accessibilityIdentifier = "hud_minimap"
+        wantedHUD.isAccessibilityElement = true
+        wantedHUD.accessibilityLabel = "Wanted stars"
+        wantedHUD.accessibilityIdentifier = "hud_wanted"
+        cashHUD.accessibilityIdentifier = "hud_cash"
+        weaponHUDView.accessibilityIdentifier = "hud_weapon"
+        m12HUD.accessibilityIdentifier = "hud_message"
+    }
+
+    /// M36 UI test: a single tap on a hold control keeps it pressed long
+    /// enough for the cloud driver to capture the result, then releases it.
+    private func m36LatchRelease(_ reset: @escaping () -> Void) {
+        if M36LaunchOptions.current.isUITest {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6, execute: reset)
+        } else {
+            reset()
         }
     }
 
@@ -1545,7 +1647,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
 
     @objc private func hornUp() {
         hornButton.alpha = 1.0
-        renderer?.setHornHeld(false)
+        m36LatchRelease { [weak self] in self?.renderer?.setHornHeld(false) }
     }
 
     @objc private func handbrakeDown() {
@@ -1555,7 +1657,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
 
     @objc private func handbrakeUp() {
         handbrakeButton.alpha = 1.0
-        renderer?.setHandbrakeHeld(false)
+        m36LatchRelease { [weak self] in self?.renderer?.setHandbrakeHeld(false) }
     }
 
     @objc private func carToggle() {
@@ -1632,7 +1734,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
 
     @objc private func runUp() {
         runButton.alpha = 1.0
-        renderer?.setRunHeld(false)
+        m36LatchRelease { [weak self] in self?.renderer?.setRunHeld(false) }
     }
 
     @objc private func sprintDown() {
@@ -1642,7 +1744,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
 
     @objc private func sprintUp() {
         sprintButton.alpha = 1.0
-        renderer?.setSprintHeld(false)
+        m36LatchRelease { [weak self] in self?.renderer?.setSprintHeld(false) }
     }
 
     // MARK: - Settings and EDR
@@ -2424,6 +2526,7 @@ final class MoveStickView: UIView {
         backgroundColor = .clear
         isAccessibilityElement = true
         accessibilityLabel = "Move stick"
+        accessibilityIdentifier = "ctl_move"
 
         baseView.isUserInteractionEnabled = false
         // M30: more visible stick over the car, still translucent.
