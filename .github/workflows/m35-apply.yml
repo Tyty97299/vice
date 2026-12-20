@@ -19,12 +19,12 @@ jobs:
       - name: Apply patch
         run: |
           set -euo pipefail
-          curl -fsSL "https://tmpfiles.org/dl/1797783657.d1689036d1bbad11/wqAFhiMNiUdc/m35.b64" -o /tmp/m35.b64
-          echo "145edcae745dc6a0be4c1e15d1d0c21a6adf4d44508eff477f040ef331a9c0b3  /tmp/m35.b64" | sha256sum -c -
+          curl -fsSL "https://tmpfiles.org/dl/1797785866.5339d8314a00ca31/wHA6hJUtm7oR/m35.b64" -o /tmp/m35.b64
+          echo "1d056dcdbb8d4648bea349da31d52fce9c5dfcb3a8b3830671c242be505ec0b4  /tmp/m35.b64" | sha256sum -c -
           base64 -d /tmp/m35.b64 | gunzip > /tmp/m35.patch
           git apply --whitespace=nowarn /tmp/m35.patch
           git config user.name Tyty
           git config user.email 203925478+Tyty97299@users.noreply.github.com
           git add -A
-          git commit -m "M36 self-test fixes, calmer sidewalk and facades, hand framing [skip ci]"
+          git commit -m "M36 simulator texture limit, UI driver session fixes, loading overlay id [skip ci]"
           git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
