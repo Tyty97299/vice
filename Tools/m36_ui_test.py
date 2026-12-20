@@ -277,9 +277,18 @@ class DeviceRunner:
             self.errors.append("app container lookup failed for %s" % self.udid)
             self.log("could not locate the app data container on %s" % self.name)
             return False
-        self.data_dir = container
-        self.cmd_path = os.path.join(container, "m36_cmd.json")
-        self.dump_path = os.path.join(container, "m36_dump.json")
+        docs_dir = os.path.join(container, "Documents")
+        try:
+            os.makedirs(docs_dir, exist_ok=True)
+        except Exception:
+            pass
+        self.data_dir = docs_dir
+        self.cmd_path = os.path.join(docs_dir, "m36_cmd.json")
+        self.dump_path = os.path.join(docs_dir, "m36_dump.json")
+        if not os.path.isdir(self.data_dir):
+            self.errors.append("app Documents folder missing in %s" % container)
+            self.log("app Documents folder missing: %s" % docs_dir)
+            return False
         self.log("installed on simulator; container ready")
         return True
 
