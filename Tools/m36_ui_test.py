@@ -249,8 +249,11 @@ class DeviceRunner:
     # ---------- launch and close ----------
 
     def _agent_open(self, argv, timeout_s=90, open_timeout_ms=90000, snapshot=True):
+        # --no-post-gesture-stabilization also skips the first-screen wait
+        # after launch on a local simulator; without it open blocks on the
+        # continuously rendering game frame until its timeout.
         cmd = ["open", BUNDLE, "--session", self.session, "--platform", "ios", "--udid", self.udid,
-               "--relaunch", "--timeout", str(open_timeout_ms)]
+               "--relaunch", "--no-post-gesture-stabilization", "--timeout", str(open_timeout_ms)]
         if not snapshot:
             cmd.append("--no-snapshot")
         for item in argv:
