@@ -19,13 +19,13 @@ jobs:
       - name: Apply patch
         run: |
           set -euo pipefail
-          curl -fsSL "https://tmpfiles.org/dl/1797788393.b5feeb8faad111ef/wDAShIHaU9ds/m35.b64" -o /tmp/m35.b64
-          echo "1d056dcdbb8d4648bea349da31d52fce9c5dfcb3a8b3830671c242be505ec0b4  /tmp/m35.b64" | sha256sum -c -
+          curl -fsSL "https://tmpfiles.org/dl/1797792367.5e49b2e844cd153b/wUAKhCdQjeBL/m35b.b64" -o /tmp/m35.b64
+          echo "7b86dd5dc76a596b7373ab4166e9188e516329dd0273e8d32dabbe943b9eef56  /tmp/m35.b64" | sha256sum -c -
           base64 -d /tmp/m35.b64 | gunzip > /tmp/m35.patch
           git apply --whitespace=nowarn /tmp/m35.patch
           git config user.name Tyty
           git config user.email 203925478+Tyty97299@users.noreply.github.com
           git add -A
-          git commit -m "M36 simulator texture limit, UI driver session fixes, loading overlay id [skip ci]"
+          git commit -m "M36 UI driver: close holding session, deadline stop, CI failure log [skip ci]"
           git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
-# trigger 3
+# trigger 4
