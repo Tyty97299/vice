@@ -55,6 +55,10 @@ REQUIRED_CONTROLS = [
 PHONE_TABS = ["map", "missions", "money", "weapons", "outfits", "graphics", "audio", "settings"]
 
 
+class DeadlineReached(Exception):
+    """Raised inside long actions so the driver stops before the job limit."""
+
+
 def now_iso():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -272,6 +276,8 @@ class DeviceRunner:
         return True
 
     def launch(self, scenario, launch_args):
+        if time.time() > self.deadline:
+            raise DeadlineReached("deadline reached before launching %s" % scenario)
         self.scenario = scenario
         self.launch_count += 1
         self.screenshots_at_launch = self.shot_count
@@ -288,6 +294,14 @@ class DeviceRunner:
             self.log("agent-device open failed for %s: %s; resetting session and retrying once" % (
                 scenario, (err.strip().splitlines()[-1:] or code)))
             self.open_failures += 1
+            # The warmup step or a prior crash can leave another m36 session
+            # holding the simulator. Close it before retrying.
+            match = re.search(r'already in use by session "([^"]+)"', err + out)
+            if match:
+                holder = match.group(1)
+                self.log("closing holding session %s" % holder)
+                self.agent("close", "--session", holder, timeout=25, with_device=False)
+                time.sleep(0.8)
             self.agent("close", "--session", self.session, timeout=25, with_device=False)
             time.sleep(1.0)
             code, out, err = self._agent_open(argv, timeout_s=150, open_timeout_ms=120000, snapshot=False)
@@ -320,6 +334,8 @@ class DeviceRunner:
     def capture(self, label, expect_landscape=True):
         if self.shot_count >= MAX_SHOTS:
             return None
+        if time.time() > self.deadline:
+            raise DeadlineReached("deadline reached during capture %s" % label)
         self.shot_count += 1
         index = self.shot_count
         raw = os.path.join(self.tmp_dir, "raw_%04d.png" % index)
@@ -1378,6 +1394,8 @@ def safe_run(r, label, fn, *fn_args):
         return
     try:
         fn(r, *fn_args)
+    except DeadlineReached as exc:
+        r.log("deadline reached, stopping scenario %s: %s" % (label, exc))
     except Exception as exc:
         r.log("scenario %s failed: %s" % (label, exc))
         r.errors.append("scenario %s: %s" % (label, exc))
@@ -1495,8 +1513,11 @@ def ensure_minimum(r, target=MIN_SHOTS):
         name = "supplemental_%d" % loops
         args = {"-m36screen": "gameplay", "-m36scenario": name, "-m36time": time_name,
                 "-m36district": district, "-m36quality": "high", "-m36firstrunseen": 1}
-        if not launch_ready(r, name, args, pre_label=name):
-            continue
+        try:
+            if not launch_ready(r, name, args, pre_label=name):
+                continue
+        except DeadlineReached:
+            break
         r.mark_screen("gameplay", "supplemental gameplay loop")
         r.look("%s_view" % name)
         r.stick("up", "move_stick", "%s_stick_up" % name)

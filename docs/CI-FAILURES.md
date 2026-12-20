@@ -34,6 +34,30 @@ the follow-up commit or change.
 - Note: the `M36 offscreen snapshots` job in the same run passed and rendered
   all 300 pictures (288 inherited plus 12 new) in 2 min 57 s.
 
+### 2026-12-20 17:28 UTC - Build unsigned IPA run 50653238311 (1 self-test failure, then cancelled)
+- Workflow: `.github/workflows/build-ipa.yml`, commit `e58df9e`.
+- Failing job/step: `Build Vice_v1.26.0.ipa` / `Run M1 to M36 math self-test`
+  (1 of 4600 checks failed): `M21 workflow cooks assets, checks the bundled
+  M21Assets folder and enforces the 150 MB IPA cap`. The M21 check looks for
+  `test "$SIZE" -le 157286400` in `build-ipa.yml`, but the workflow still had
+  `test "$SIZE" -le 167772160` (160 MiB).
+- Fix: commit `5eeb7e3` restored the 150 MB cap literal in `build-ipa.yml`.
+- Note: `e58df9e` did not contain the simulator texture-limit or UI driver
+  fixes because the helper update commit `2fb89a7` used `[skip ci]` and never
+  triggered the apply workflow. Runs 50656870571 (UI) and 50656870633 (build)
+  on `5eeb7e3` were cancelled as stale; the patch was applied properly as
+  `cefefe7` and runs 50657611725 / 50657611829 were dispatched on it.
+
+### 2026-12-20 17:34 UTC - M35 apply patch run 50657426969 (failure)
+- Workflow: `.github/workflows/m35-apply.yml`, commit `fef8e56`.
+- Failing job/step: `apply` / `Apply patch`.
+- Error: `sha256sum: WARNING: 1 computed checksum did NOT match`; the tmpfiles
+  download URL had expired and returned an HTML page instead of the base64
+  patch.
+- Fix: re-uploaded the patch (sha256 `1d056dcd...` unchanged), verified the
+  fresh download URL returned the exact same 11772 bytes, and updated the
+  helper; run 50657534367 applied the patch as `cefefe7`.
+
 ### 2026-12-20 16:25 UTC - M36 cloud UI test run 50643104519 (cancelled at 60 min)
 - Workflow: `.github/workflows/ui-test.yml`, commit `9736a02`.
 - Failing job/step: `Vice v1.26.0 cloud UI test (iOS Simulator)` /

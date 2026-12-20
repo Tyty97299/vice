@@ -90,8 +90,12 @@ It keeps all 288 v1.25.0 offscreen shots plus 12 new M36 close-ups for 300.
   Fixes: three local shadow tiles (indices 28-30) so the mesh pass stays within
   the simulator's 31-texture limit, one persistent agent-device session per
   device, simctl install, a long first-open budget, no snapshot polling loops,
-  and a workflow step that warms the iOS runner before the timed test. All
-  failures are logged in `docs/CI-FAILURES.md`.
+  and a workflow step that warms the iOS runner before the timed test. Build
+  run 50653238311 failed 1 of 4600 self-test checks because `build-ipa.yml`
+  still had a 160 MiB IPA cap literal while the M21 check expects the 150 MB
+  cap; commit `5eeb7e3` restored it. Helper run 50657426969 failed on an
+  expired tmpfiles URL; the re-uploaded patch was applied as `cefefe7`.
+  All failures are logged in `docs/CI-FAILURES.md`.
 
 ## [1.25.0] - 2026-12-19
 
