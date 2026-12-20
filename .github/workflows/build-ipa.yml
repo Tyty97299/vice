@@ -79,7 +79,7 @@ jobs:
           test "$SHORT_VERSION" = "1.26.0"
           test "$BUILD_NUMBER" = "38"
           SIZE=$(stat -f%z Vice_v1.26.0.ipa)
-          test "$SIZE" -le 167772160
+          test "$SIZE" -le 157286400
       - name: Report build errors
         if: failure()
         run: grep -E "error:|BUILD FAILED" /tmp/xcodebuild.log 2>/dev/null | head -20 || tail -n 20 /tmp/xcodebuild.log 2>/dev/null || true
