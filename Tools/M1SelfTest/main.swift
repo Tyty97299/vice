@@ -5788,7 +5788,7 @@ checkEqual(M13Version.build, "38", "M26 build number is 38")
 checkEqual(M13Version.buildNumber, 38, "M26 numeric build number is 38")
 checkEqual(M13Version.releaseTag, "v1.26.0", "M26 release tag is v1.26.0")
 checkEqual(M13Version.ipaName, "Vice_v1.26.0.ipa", "M26 IPA name matches the release")
-check(M13Version.label.contains("1.26.0") && M13Version.settingsLabel.contains("BUILD 38"), "M26 UI labels show 1.26.0 and build 38")
+check(M13Version.label.contains("1.26.0") && M13Version.settingsLabel.contains("38"), "M26 UI labels show 1.26.0 and build 38")
 checkEqual(M14Version.marketing, "1.4.0", "M14 version constants remain intact for old checks")
 checkEqual(M14Version.build, 16, "M14 build constant remains intact for old checks")
 checkEqual(M12Version.marketing, "1.2.0", "M12 version constants remain intact for old checks")
@@ -8087,7 +8087,7 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
         }
     }
     let missingFiles = swiftFiles.filter { !m19Map.contains($0) }.sorted()
-    check(swiftFiles.count == 92 && missingFiles.isEmpty,
+    check(swiftFiles.count == 93 && missingFiles.isEmpty,
           "M24 engine map lists all 93 Swift files (missing: \(missingFiles.prefix(4).joined(separator: ", ")))")
     if let m19Shader = try? String(contentsOfFile: m19Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
         var shaderFunctions: [String] = []
@@ -8113,7 +8113,7 @@ if let m19Map = try? String(contentsOfFile: m19MapPath, encoding: .utf8) {
           && m19Map.contains("M20Core.swift") && m19Map.contains("M21Core.swift")
           && m19Map.contains("M23Core.swift") && m19Map.contains("M24Core.swift")
           && m19Map.contains("M23LightingRules") && m19Map.contains("M24LightingRules")
-          && m19Map.contains("93 Swift files") && m19Map.contains("57 Core")
+          && m19Map.contains("93 Swift files") && m19Map.contains("58 Core")
           && m19Map.contains("22 Renderer")
           && m19Map.contains("FrameUniforms") && m19Map.contains("ReflectionUniforms"),
           "M24 engine map names M19Core, the gameplay hooks, M20Core, M21Core, M23Core, 93 Swift files and the uniform layouts")

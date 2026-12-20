@@ -1169,13 +1169,12 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             // M26: redrawn face atlas with white sclera, dark iris, upper lid,
             // brows, nose shading and defined lips. Keep in lockstep with
             // M26MaterialRules.faceAtlasMix.
+            baseColor = mix(baseColor, faceColor * float3(1.04, 0.99, 0.93), 0.98);
             // M36: lift saturation and contrast so brows, eyes, noses and
             // lips read at gameplay distance and under night lighting.
-            float3 fc = faceColor * float3(1.06, 0.99, 0.92);
-            float fcLum = dot(fc, float3(0.2126, 0.7152, 0.0722));
-            fc = mix(float3(fcLum), fc, 1.26);
-            fc = clamp((fc - 0.5) * 1.28 + 0.5, 0.0, 1.0);
-            baseColor = mix(baseColor, fc, 0.98);
+            float fcLum = dot(baseColor, float3(0.2126, 0.7152, 0.0722));
+            baseColor = mix(float3(fcLum), baseColor, 1.26);
+            baseColor = clamp((baseColor - 0.5) * 1.28 + 0.5, 0.0, 1.0);
         }
         baseColor = mix(baseColor, cAlb * in.color * 1.18, 0.34 * (1.0 - faceMask));
         normal = normalize(normal + T * cN.x * m23.pbrParams.w * 0.45 * (1.0 - 0.80 * faceMask) + B * cN.y * m23.pbrParams.w * 0.45 * (1.0 - 0.80 * faceMask));
@@ -1319,12 +1318,12 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             // packed concrete set with fine aggregate, low-contrast stains
             // and slim expansion joints instead of a dark tile checkerboard.
             // M36: darker warm-grey concrete, thin joints, low normal relief.
-            baseColor = mix(baseColor, walkAlbedo * float3(0.80, 0.77, 0.71), 0.80);
-            baseColor *= (0.94 + 0.06 * tone) * (0.975 + 0.025 * joint);
-            baseColor *= 0.97 + 0.04 * m27Aggregate + 0.03 * m25Warm;
-            baseColor *= 1.0 - 0.030 * m26Stain - 0.028 * m27Joint;
-            baseColor *= mix(1.0, 0.965, m26Patch);
-            normal = normalize(normal + float3(walkN.x, 0.0, walkN.y) * m23.pbrParams.y * 0.32);
+            baseColor = mix(baseColor, walkAlbedo * float3(0.62, 0.59, 0.54), 0.88);
+            baseColor *= (0.93 + 0.07 * tone) * (0.992 + 0.008 * joint);
+            baseColor *= 0.95 + 0.05 * m27Aggregate + 0.05 * m25Warm;
+            baseColor *= 1.0 - 0.035 * m26Stain - 0.012 * m27Joint;
+            baseColor *= mix(1.0, 0.95, m26Patch);
+            normal = normalize(normal + float3(walkN.x, 0.0, walkN.y) * m23.pbrParams.y * 0.10);
             ao = mix(1.0, walkORM.r, 0.75);
             metallic = walkORM.b * 0.5;
             roughness = clamp(mix(walkORM.g, 0.84, 0.35) + (tone - 0.5) * 0.06, 0.48, 0.95);
@@ -1377,10 +1376,10 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
             // M35 rebuilt promenade: the same pale concrete set at a wider
             // slab scale with soft joints and gentle tone drift.
             // M36: darker warm concrete, soft joints and gentle relief.
-            baseColor = mix(baseColor, promAlbedo * float3(0.80, 0.77, 0.72), 0.78);
-            baseColor *= (0.95 + 0.05 * tone) * (0.975 + 0.025 * joint);
-            baseColor *= 0.96 + 0.05 * fbmNoise(wp.xz * 7.0 + 3.0) + 0.02 * fbmNoise(wp.xz * 0.9);
-            normal = normalize(normal + float3(promN.x, 0.0, promN.y) * m23.pbrParams.y * 0.34);
+            baseColor = mix(baseColor, promAlbedo * float3(0.62, 0.59, 0.55), 0.86);
+            baseColor *= (0.94 + 0.06 * tone) * (0.992 + 0.008 * joint);
+            baseColor *= 0.94 + 0.06 * fbmNoise(wp.xz * 7.0 + 3.0) + 0.03 * fbmNoise(wp.xz * 0.9);
+            normal = normalize(normal + float3(promN.x, 0.0, promN.y) * m23.pbrParams.y * 0.11);
             ao = mix(1.0, promORM.r, 0.75);
             metallic = promORM.b * 0.5;
             roughness = clamp(mix(promORM.g, 0.84, 0.30) + (tone - 0.5) * 0.06, 0.48, 0.95);

@@ -76,8 +76,16 @@ It keeps all 288 v1.25.0 offscreen shots plus 12 new M36 close-ups for 300.
 
 ### CI run
 
-- 2026-12-20: v1.26.0 build and cloud UI test entries are recorded here after
-  each GitHub Actions run (see `docs/CI-FAILURES.md` for failed runs).
+- 2026-12-20 15:16 UTC: helper run 50642658138 passed and applied the M36
+  source, docs and self-test patch to the branch (commit `09930d1`).
+- 2026-12-20 15:18 UTC: helper run 50642871086 failed when its token tried to
+  push workflow files; workflows were committed through the GitHub app
+  instead (logged in `docs/CI-FAILURES.md`).
+- 2026-12-20 15:20 UTC: build run 50643012513 was cancelled by the next push;
+  build run 50643104309 ran the self-test (5 of 4600 checks failed) while its
+  `M36 offscreen snapshots` job passed with 300 pictures; UI run 50643104519
+  started the simulator app and the cloud UI driver. All failures are logged
+  in `docs/CI-FAILURES.md`.
 
 ## [1.25.0] - 2026-12-19
 

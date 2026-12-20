@@ -111,12 +111,12 @@ enum M36FixRules {
 
     /// Sidewalk and promenade concrete: darker warm grey, softer joints and
     /// weaker normal relief.
-    static let walkTint = SIMD3<Float>(0.80, 0.77, 0.71)
-    static let promTint = SIMD3<Float>(0.80, 0.77, 0.72)
-    static let sidewalkJointWidth: Float = 0.030
-    static let sidewalkJointStrength: Float = 0.028
-    static let sidewalkNormalStrength: Float = 0.32
-    static let promenadeNormalStrength: Float = 0.34
+    static let walkTint = SIMD3<Float>(0.62, 0.59, 0.54)
+    static let promTint = SIMD3<Float>(0.62, 0.59, 0.55)
+    static let sidewalkJointWidth: Float = 0.016
+    static let sidewalkJointStrength: Float = 0.010
+    static let sidewalkNormalStrength: Float = 0.10
+    static let promenadeNormalStrength: Float = 0.11
 }
 
 // MARK: - M36 cloud UI test rules
@@ -367,8 +367,8 @@ enum M36SnapshotCatalog {
         let handPed = M24HeroPed(x: baseX, z: baseZ, y: y, yaw: 0.18, style: 3, tint: tint[3])
         out.append(makeShot(
             index: index, name: "hands_close_day", group: "m36Character", focus: "m36HandsClose",
-            midday: day, camera: SIMD3<Float>(baseX + 0.62, 0.94, baseZ + 1.08),
-            target: SIMD3<Float>(baseX + 0.16, 0.88, baseZ), fov: 28, peds: [handPed]
+            midday: day, camera: SIMD3<Float>(baseX + 0.98, 1.00, baseZ + 1.02),
+            target: SIMD3<Float>(baseX + 0.36, 0.92, baseZ + 0.04), fov: 24, peds: [handPed]
         )); index += 1
 
         // 292-293: police roof bar in daylight and under its own night lamps.

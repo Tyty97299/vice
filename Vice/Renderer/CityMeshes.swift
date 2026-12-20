@@ -1573,8 +1573,9 @@ extension MeshBuilder {
             : SIMD4<Float>(0.72, 0.32, 0.0, 6.0)
         let neon = CityProto.neonColor(wordIndex: f)
         let neonParams = SIMD4<Float>(0.0, 0.30, 5.5, 0.0)
-        let warmLit = SIMD3<Float>(1.00, 0.70, 0.38)
-        let coolLit = SIMD3<Float>(0.62, 0.82, 1.00)
+        // M36: calmer amber and cool-blue window light instead of hot beige.
+        let warmLit = SIMD3<Float>(0.84, 0.66, 0.44)
+        let coolLit = SIMD3<Float>(0.58, 0.74, 0.90)
         let glassDark = SIMD3<Float>(0.035, 0.060, 0.085)
         let glassGlassParams = SIMD4<Float>(0.80, 0.08, 0.0, 8.0)
         let shopGlassParams = SIMD4<Float>(0.35, 0.14, 0.34, 8.0)
@@ -1827,28 +1828,44 @@ extension MeshBuilder {
                         let winW: Float = 8.4
                         let winH: Float = 2.38
                         for (k, along) in offsets.enumerated() {
-                            let code = (floor * 3 + side * 5 + k * 2 + f) % 5
-                            let lit = code == 1 || code == 4
-                            let useWarm = (code + side) % 2 == 0
-                            let litColor = useWarm ? warmLit : coolLit
-                            let glassColor = lit ? litColor * 0.88 : SIMD3<Float>(0.040, 0.085, 0.125)
-                            let glassParams = lit
-                                ? SIMD4<Float>(0.28, 0.18, useWarm ? 0.54 : 0.42, 8.0)
-                                : SIMD4<Float>(0.82, 0.06, 0.0, 8.0)
-                            addFacadeQuadM5(
-                                side: side, along: along, y: yCenter + 0.10, width: winW, height: winH,
-                                offset: 0.045, color: glassColor, params: glassParams
-                            )
+                            // M36: break the long modern glazing band into four
+                            // individual panes with varied lit states so no
+                            // floor reads as one long beige lit strip.
+                            for pane in 0..<4 {
+                                let paneAlong = along + (Float(pane) - 1.5) * 2.14
+                                let key = floor * 13 + side * 7 + k * 5 + pane
+                                let lit = key % 5 == 1 || key % 7 == 3
+                                let useWarm = (key + side) % 3 == 0
+                                let litColor = useWarm ? warmLit : coolLit
+                                let glassColor = lit ? litColor * (useWarm ? 0.72 : 0.82) : SIMD3<Float>(0.040, 0.085, 0.125)
+                                let glassParams = lit
+                                    ? SIMD4<Float>(0.26, 0.18, useWarm ? 0.26 : 0.22, 8.0)
+                                    : SIMD4<Float>(0.82, 0.06, 0.0, 8.0)
+                                addFacadeQuadM5(
+                                    side: side, along: paneAlong, y: yCenter + 0.10, width: 2.00, height: winH,
+                                    offset: 0.045, color: glassColor, params: glassParams
+                                )
+                                // Short per-pane interior light bar, never a long ribbon.
+                                if lit && key % 3 == 0 {
+                                    addFacadeQuadM5(
+                                        side: side, along: paneAlong, y: yCenter + 0.10 + winH * 0.30,
+                                        width: 1.05, height: 0.07, offset: 0.075,
+                                        color: useWarm ? SIMD3<Float>(0.80, 0.68, 0.50) : SIMD3<Float>(0.66, 0.78, 0.90),
+                                        params: SIMD4<Float>(0.0, 0.3, 0.34, 8.0)
+                                    )
+                                }
+                            }
                             addWindowFrameM5(
                                 side: side, along: along, y: yCenter + 0.10, width: winW, height: winH,
                                 baseOffset: 0.045, thickness: 0.085, color: frameColor, params: frameParams
                             )
                             // M26: full mullion grid and a transom bar on the
-                            // wide modern glazing.
-                            for extraAlong in [Float(-4.2), Float(-2.1), Float(0.0), Float(2.1), Float(4.2)] {
+                            // wide modern glazing. M36: mullions sit in the
+                            // gaps between the four panes.
+                            for extraAlong in [Float(-3.21), Float(-1.07), Float(1.07), Float(3.21)] {
                                 addFacadeQuadM5(
                                     side: side, along: along + extraAlong, y: yCenter + 0.10,
-                                    width: 0.06, height: winH - 0.10, offset: 0.12, color: frameColor, params: frameParams
+                                    width: 0.14, height: winH - 0.10, offset: 0.12, color: frameColor, params: frameParams
                                 )
                             }
                             addFacadeQuadM5(
@@ -1886,15 +1903,6 @@ extension MeshBuilder {
                                 side: side, along: along, y: yCenter - winH * 0.5 - 0.08, width: winW + 0.12,
                                 height: 0.34, depth: 0.10, outset: -0.02, color: trim, params: trimParams
                             )
-                            // Interior ceiling light strips behind some lit panes.
-                            if lit && (floor + side + k) % 2 == 0 {
-                                addFacadeQuadM5(
-                                    side: side, along: along, y: yCenter + winH * 0.30,
-                                    width: winW - 0.5, height: 0.09, offset: 0.075,
-                                    color: useWarm ? SIMD3<Float>(1.0, 0.86, 0.62) : SIMD3<Float>(0.80, 0.92, 1.0),
-                                    params: SIMD4<Float>(0.0, 0.3, 0.95, 8.0)
-                                )
-                            }
                         }
                         // Glass balcony on some floors.
                         if floor > 0 && floor % 3 == 0 && (side == 0 || side == 2) {
@@ -2327,8 +2335,9 @@ extension MeshBuilder {
             : SIMD4<Float>(0.72, 0.32, 0.0, 6.0)
         let neon = CityProto.neonColor(wordIndex: f + style.rawValue)
         let neonParams = SIMD4<Float>(0.0, 0.30, 5.8, 17.0)
-        let warmLit = SIMD3<Float>(1.00, 0.70, 0.38)
-        let coolLit = SIMD3<Float>(0.62, 0.82, 1.00)
+        // M36: calmer amber and cool-blue tower glazing.
+        let warmLit = SIMD3<Float>(0.86, 0.68, 0.46)
+        let coolLit = SIMD3<Float>(0.58, 0.74, 0.90)
         let glassDark = SIMD3<Float>(0.035, 0.060, 0.085)
         let darkMetal = SIMD3<Float>(0.055, 0.060, 0.07)
         let darkMetalParams = SIMD4<Float>(0.70, 0.40, 0.0, 6.0)
@@ -2490,9 +2499,9 @@ extension MeshBuilder {
                         let lit = code == 1 || code == 4 || (tier == 2 && code == 2)
                         let useWarm = (code + floor) % 2 == 0
                         let litColor = useWarm ? warmLit : coolLit
-                        let glassColor = lit ? litColor * 0.93 : glassDark
+                        let glassColor = lit ? litColor * 0.80 : glassDark
                         let glassParams = lit
-                            ? SIMD4<Float>(0.20, 0.22, useWarm ? 0.66 : 0.50, 8.0)
+                            ? SIMD4<Float>(0.20, 0.22, useWarm ? 0.34 : 0.28, 8.0)
                             : SIMD4<Float>(0.80, 0.07, 0.0, 8.0)
                         addM17FacadeQuad(
                             side: side, half: half, along: along, y: yCenter, width: winW, height: winH,
