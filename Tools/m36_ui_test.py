@@ -19,9 +19,11 @@ required screen and control covered, no crash or hang).
 
 import argparse
 import datetime
+import glob
 import json
 import math
 import os
+import plistlib
 import re
 import shutil
 import subprocess
@@ -230,18 +232,50 @@ class DeviceRunner:
             return None
         return BUNDLE in out
 
+    def find_container(self):
+        base = os.path.expanduser(
+            "~/Library/Developer/CoreSimulator/Devices/%s/data/Containers/Data/Application" % self.udid)
+        for attempt in range(12):
+            try:
+                names = sorted(os.listdir(base))
+            except Exception:
+                names = []
+            for name in names:
+                app_dir = os.path.join(base, name)
+                meta = os.path.join(app_dir, ".com.apple.mobile_container_manager.metadata.plist")
+                try:
+                    with open(meta, "rb") as handle:
+                        info = plistlib.load(handle)
+                    if info.get("MCMMetadataIdentifier") == BUNDLE:
+                        return app_dir
+                except Exception:
+                    pass
+            time.sleep(0.35)
+        return ""
+
     def install(self, app_path):
         self.log("installing %s on %s (%s)" % (app_path, self.name, self.udid))
-        code, out, err = self.xcrun("install", self.udid, app_path, timeout=120)
+        code, out, err = self.xcrun("install", self.udid, app_path, timeout=180)
         if code != 0:
             self.errors.append("install failed: %s" % (err.strip() or out.strip()))
             self.log("simctl install failed: %s" % (err.strip() or out.strip()))
             return False
-        code, out, err = self.xcrun("get_app_container", self.udid, BUNDLE, "data", timeout=30)
-        container = out.strip().splitlines()[-1].strip() if code == 0 and out.strip() else ""
+        container = self.find_container()
+        if not container:
+            for attempt in range(2):
+                code, out, err = self.xcrun("get_app_container", self.udid, BUNDLE, "data", timeout=90)
+                candidate = out.strip().splitlines()[-1].strip() if code == 0 and out.strip() else ""
+                if candidate and os.path.isdir(candidate):
+                    container = candidate
+                    break
+                container = self.find_container()
+                if container:
+                    break
+                self.log("container lookup attempt %d failed: %s" % (attempt + 1, err.strip() or out.strip()))
+                time.sleep(1.5)
         if not container or not os.path.isdir(container):
-            self.errors.append("app container lookup failed: %s" % (err.strip() or out.strip()))
-            self.log("simctl get_app_container failed: %s" % (err.strip() or out.strip()))
+            self.errors.append("app container lookup failed for %s" % self.udid)
+            self.log("could not locate the app data container on %s" % self.name)
             return False
         self.data_dir = container
         self.cmd_path = os.path.join(container, "m36_cmd.json")
@@ -1751,11 +1785,20 @@ def main():
             runners.append(r)
             jobs.append((index, r))
 
-        def drive(index, r):
+        # Install and resolve the app data container before any threads start:
+        # simctl install/get_app_container are slow when two simulators run at once.
+        for index, r in jobs:
             try:
                 ok = r.install(args.app)
                 if not ok:
                     r.errors.append("could not install the app on %s" % r.udid)
+            except Exception as exc:
+                r.errors.append("install exception: %s" % exc)
+                r.log("install exception: %s" % exc)
+
+        def drive(index, r):
+            try:
+                if not r.data_dir:
                     return
                 try:
                     if index == 0:

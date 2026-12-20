@@ -6,6 +6,24 @@ the follow-up commit or change.
 
 ## v1.26.0 (build 38, M36)
 
+### 2026-12-20 22:52 UTC - M36 cloud UI test run 50686983051 (failure, 0 screenshots)
+- Workflow: `.github/workflows/ui-test.yml`, commit `3578cf2`, runner
+  `macos-15-intel`.
+- Failing job/step: simulator build passed (22:40:40-22:43:21) and the two
+  simulators booted (22:43:21-22:50:32), then `Run the M36 cloud UI test`
+  failed after 1.6 minutes and `Upload UI evidence screenshots` failed because
+  no screenshots were written.
+- Error seen in `uitest-driver.log`: the two parallel threads called
+  `simctl install` at the same time and then both `simctl get_app_container`
+  calls timed out after 30 s (`simctl get_app_container failed: TIMEOUT after
+  30s`), so the app data container path was unknown and the host link could
+  not start.
+- Fix: install and resolve the data container serially before starting the
+  two device threads; locate the container directly from the simulator
+  device folder's `Containers/Data/Application/*/.com.apple.mobile_container_manager.metadata.plist`
+  (`MCMMetadataIdentifier == com.tyty97299.vice`) and keep
+  `simctl get_app_container` only as a longer 90 s fallback with retries.
+
 ### 2026-12-20 21:46 UTC - M36 cloud UI test run 50671997277 (timed out, 23 screenshots)
 - Workflow: `.github/workflows/ui-test.yml`, commit `0a5e06a`, runner
   `macos-15-intel`.

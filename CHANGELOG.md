@@ -111,7 +111,11 @@ It keeps all 288 v1.25.0 offscreen shots plus 12 new M36 close-ups for 300.
   driver and app test link were reworked to a host-driven command/layout link
   (`Documents/m36_cmd.json` / `Documents/m36_dump.json` + `simctl` launch and
   screenshots) and both simulators now run in parallel; see
-  `docs/CI-FAILURES.md`.
+  `docs/CI-FAILURES.md`. UI run 50686983051 compiled the new app link and
+  booted both simulators, then failed in 1.6 minutes with 0 shots because
+  parallel `simctl get_app_container` calls timed out after 30 s; the driver
+  now installs each device serially before starting the threads and finds the
+  app data container from the simulator's container metadata plist.
 
 ## [1.25.0] - 2026-12-19
 
