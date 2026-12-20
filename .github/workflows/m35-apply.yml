@@ -19,13 +19,13 @@ jobs:
       - name: Apply patch
         run: |
           set -euo pipefail
-          curl -fsSL "https://tmpfiles.org/dl/1797807761.f09eb699ce8e98e2/waAhhRtOc92n/m35e.b64" -o /tmp/m35.b64
-          echo "b57d4454e854ce80e38fb11ca15eb0f0ae283a887976300bdd697b46dd86ade6  /tmp/m35.b64" | sha256sum -c -
+          curl -fsSL "https://tmpfiles.org/dl/1797807823.00a16b1adc0cc3f7/wVAahXtAM7Ue/m35f.b64" -o /tmp/m35.b64
+          echo "f5fbf789e84d78586e8229c7c5a54d516c64a93e0c7cf73012de621b79352254  /tmp/m35.b64" | sha256sum -c -
           base64 -d /tmp/m35.b64 | gunzip > /tmp/m35.patch
           git apply --whitespace=nowarn /tmp/m35.patch
           git config user.name Tyty
           git config user.email 203925478+Tyty97299@users.noreply.github.com
           git add -A
-          git commit -m "M36 UI driver: serial install and container lookup [skip ci]"
+          git commit -m "M36 UI driver: Documents folder for app link files [skip ci]"
           git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
-# trigger 7
+# trigger 8
