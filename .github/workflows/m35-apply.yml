@@ -19,13 +19,13 @@ jobs:
       - name: Apply patch
         run: |
           set -euo pipefail
-          curl -fsSL "https://tmpfiles.org/dl/1797792367.5e49b2e844cd153b/wUAKhCdQjeBL/m35b.b64" -o /tmp/m35.b64
-          echo "7b86dd5dc76a596b7373ab4166e9188e516329dd0273e8d32dabbe943b9eef56  /tmp/m35.b64" | sha256sum -c -
+          curl -fsSL "https://tmpfiles.org/dl/1797793421.8abb16cb9132de1b/wHAmhxoYLR1G/m35c.b64" -o /tmp/m35.b64
+          echo "4c58c8b5b29e03a5dcfd9fd5ca77bc92a8955b6d46b4f2933f7c1ddd4759d334  /tmp/m35.b64" | sha256sum -c -
           base64 -d /tmp/m35.b64 | gunzip > /tmp/m35.patch
           git apply --whitespace=nowarn /tmp/m35.patch
           git config user.name Tyty
           git config user.email 203925478+Tyty97299@users.noreply.github.com
           git add -A
-          git commit -m "M36 UI driver: close holding session, deadline stop, CI failure log [skip ci]"
+          git commit -m "M36 UI driver: skip open post-gesture stabilization wait [skip ci]"
           git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
-# trigger 4
+# trigger 5
