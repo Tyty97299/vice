@@ -19,12 +19,12 @@ jobs:
       - name: Apply patch
         run: |
           set -euo pipefail
-          curl -fsSL "https://tmpfiles.org/dl/1797652708.c701ce48bcac2221/w8AoBu1ncdSC/m35.b64" -o /tmp/m35.b64
-          echo "00b127472bf1f60025c0c92f2bd32db1078ecdc91f5e483587d5ca1d7bdcf5fe  /tmp/m35.b64" | sha256sum -c -
+          curl -fsSL "https://tmpfiles.org/dl/1797780071.d6639c836b5fea58/w0AfhrgUhp8v/m35.b64" -o /tmp/m35.b64
+          echo "c8b240788100e08eae2286967bf870aed25afdcd5e7e3d30fa52862abdf4c47c  /tmp/m35.b64" | sha256sum -c -
           base64 -d /tmp/m35.b64 | gunzip > /tmp/m35.patch
           git apply --whitespace=nowarn /tmp/m35.patch
           git config user.name Tyty
           git config user.email 203925478+Tyty97299@users.noreply.github.com
           git add -A
-          git commit -m "M35 self-test fixes, flush headlights, smooth opaque glass [skip ci]"
+          git commit -m "M36 core, visual fixes, UI test driver and self-test [skip ci]"
           git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
