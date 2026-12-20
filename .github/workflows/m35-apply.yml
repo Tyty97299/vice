@@ -16,15 +16,15 @@ jobs:
         with:
           ref: freebuff/ecba618220f35a8fbd15b630
           fetch-depth: 0
-      - name: Apply patch
+      - name: Apply workflow patch
         run: |
           set -euo pipefail
-          curl -fsSL "https://tmpfiles.org/dl/1797780071.d6639c836b5fea58/w0AfhrgUhp8v/m35.b64" -o /tmp/m35.b64
-          echo "c8b240788100e08eae2286967bf870aed25afdcd5e7e3d30fa52862abdf4c47c  /tmp/m35.b64" | sha256sum -c -
-          base64 -d /tmp/m35.b64 | gunzip > /tmp/m35.patch
-          git apply --whitespace=nowarn /tmp/m35.patch
+          curl -fsSL "https://tmpfiles.org/dl/1797780207.7a1dac3ee95daba6/wGAqha6bl2ez/m35w.b64" -o /tmp/m35w.b64
+          echo "186475d0d73b8154163f8f837c95ec4df536e227acad9960cf39611b2ac9e45a  /tmp/m35w.b64" | sha256sum -c -
+          base64 -d /tmp/m35w.b64 | gunzip > /tmp/m35w.patch
+          git apply --whitespace=nowarn /tmp/m35w.patch
           git config user.name Tyty
           git config user.email 203925478+Tyty97299@users.noreply.github.com
           git add -A
-          git commit -m "M36 core, visual fixes, UI test driver and self-test [skip ci]"
+          git commit -m "M36 build workflow and cloud UI test workflow [skip ci]"
           git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
