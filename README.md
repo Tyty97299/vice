@@ -30,12 +30,15 @@ combat, firearms and consequences), and keeps every earlier feature.
 ### M36 update
 
 - **Cloud UI test**: `.github/workflows/ui-test.yml` builds the app for the
-  iPhone simulator on `macos-26`, drives every screen and control with
-  `agent-device`, saves resized PNG screenshots in `ui-shots` (500-10,000
-  shot gate, 60-minute job cap) and writes `ui-test-report.json` plus
-  `ui-test-report.md`. `Tools/m36_ui_test.py` plans and runs the scenario
-  matrix (day, sunset, night, rain; beach, downtown, residential, industrial;
-  landscape and portrait lock evidence; 393 pt and 375 pt devices).
+  iPhone simulator on `macos-15-intel`, launches the app with `xcrun simctl`,
+  drives every screen and control through the app's `-m36uitest` host command
+  link (`Documents/m36_cmd.json` in, `Documents/m36_dump.json` layout dump
+  out), captures the screen with `xcrun simctl io screenshot` and saves
+  resized PNG screenshots in `ui-shots` (500-10,000 shot gate, 60-minute job
+  cap) and writes `ui-test-report.json` plus `ui-test-report.md`.
+  `Tools/m36_ui_test.py` plans and runs the scenario matrix (day, sunset,
+  night, rain; beach, downtown, residential, industrial; landscape and
+  portrait lock evidence; 393 pt and 375 pt devices).
 - **Core**: `M36Core.swift` adds `M36Version` (1.26.0, build 38),
   `M36ReleaseRules`, `M36FixRules`, `M36UIRules`, `M36LaunchOptions` and
   `M36SnapshotCatalog` (300 shots). `M13Version` and `M33Version` forward to

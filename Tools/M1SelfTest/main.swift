@@ -14071,12 +14071,12 @@ if let m36Workflow = try? String(contentsOfFile: m28Root + "/.github/workflows/b
     check(false, "build-ipa.yml is readable for the M36 check")
 }
 if let m36UIWorkflow = try? String(contentsOfFile: m28Root + "/.github/workflows/ui-test.yml", encoding: .utf8) {
-    check(m36UIWorkflow.contains("macos-26") && m36UIWorkflow.contains("agent-device")
+    check(m36UIWorkflow.contains("macos-15-intel") && m36UIWorkflow.contains("xcrun simctl")
           && m36UIWorkflow.contains("iphonesimulator") && m36UIWorkflow.contains("Tools/m36_ui_test.py")
           && m36UIWorkflow.contains("ui-shots") && m36UIWorkflow.contains("ui-test-report")
           && m36UIWorkflow.contains("timeout-minutes: 60")
           && m36UIWorkflow.contains("-m36uitest"),
-          "M36 UI workflow builds the simulator app, drives agent-device, saves 500+ shots and a report inside 60 minutes")
+          "M36 UI workflow builds the simulator app, launches it with simctl, drives the app command link, saves 500+ shots and a report inside 60 minutes")
 } else {
     check(false, ".github/workflows/ui-test.yml is readable for the M36 check")
 }
@@ -14145,8 +14145,8 @@ if let m36Changelog = try? String(contentsOfFile: m28Root + "/CHANGELOG.md", enc
 }
 if let m36Driver = try? String(contentsOfFile: m28Root + "/Tools/m36_ui_test.py", encoding: .utf8) {
     check(m36Driver.contains("M36 UI") && m36Driver.contains("ui-test-report.json")
-          && m36Driver.contains("500") && m36Driver.contains("agent-device"),
-          "Tools/m36_ui_test.py drives the cloud UI test and writes the report artifact")
+          && m36Driver.contains("500") && m36Driver.contains("m36_cmd.json") && m36Driver.contains("m36_dump.json"),
+          "Tools/m36_ui_test.py drives the cloud UI test through the app command/layout link and writes the report artifact")
 } else {
     check(false, "Tools/m36_ui_test.py is readable for the M36 check")
 }

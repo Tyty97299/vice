@@ -6,6 +6,35 @@ the follow-up commit or change.
 
 ## v1.26.0 (build 38, M36)
 
+### 2026-12-20 21:46 UTC - M36 cloud UI test run 50671997277 (timed out, 23 screenshots)
+- Workflow: `.github/workflows/ui-test.yml`, commit `0a5e06a`, runner
+  `macos-15-intel`.
+- Failing job/step: `Vice v1.26.0 cloud UI test (iOS Simulator)` hit its
+  60-minute limit in `Run the M36 cloud UI test (-m36uitest scenarios)`; the
+  always-steps still uploaded 23 screenshots and the driver log.
+- Errors seen in `uitest-driver.log`: the app launched and rendered the real
+  game (menu, settings, pause screenshots; the main menu logo overlapped the
+  CONTINUE/SETTINGS buttons in landscape), but every
+  `agent-device snapshot -i --force-full --json` call returned code 1 after
+  about 20 seconds (`snapshot failed (code=1, active=True)`), so control
+  rects were unknown, presses fell back to coordinate waits and each
+  scenario took minutes. `agent-device open` also timed out after 150 s on
+  several launches. The external iOS accessibility bridge is not usable on
+  the headless hosted runner. The runner also queued earlier UI runs
+  50664728309, 50666643360 (cancelled after 41 min queued) and 50671120342
+  (cancelled after 8 min queued) while `macos-26` and then `macos-15-intel`
+  capacity was saturated.
+- Fix: the test link now runs inside the app. `GameViewController.swift`
+  adds `M36UILink`: the driver launches with `xcrun simctl launch`, writes
+  control commands to `Documents/m36_cmd.json`, and reads the app-written
+  on-screen layout dump `Documents/m36_dump.json` (real UIKit frames, texts,
+  values, clipped-text flags) after every action; screenshots come from
+  `xcrun simctl io screenshot`. The app link triggers the real UIButton,
+  UISlider, UISegmentedControl, UISwitch, M33SwitchControl, move-stick,
+  camera-orbit and zoom handlers. The workflow drops the `agent-device`
+  install and 8-minute warmup step, runs both simulators in parallel and
+  stops the driver at 2100 s. Self-test and docs now describe this link.
+
 ### 2026-12-20 15:18 UTC - M35 apply patch run 50642871086 (failure)
 - Workflow: `.github/workflows/m35-apply.yml`, commit `e2c6686`.
 - Failing job/step: `apply` / `Apply workflow patch`.

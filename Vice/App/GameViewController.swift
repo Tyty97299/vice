@@ -317,6 +317,9 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         lastAdaptiveTimestamp = 0.0
         applySettings(reconfigureDisplay: true)
         updateOverlayStatus()
+        if M36LaunchOptions.current.isUITest {
+            m36StartUILink()
+        }
     }
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
@@ -3107,5 +3110,298 @@ final class MinimapView: UIView {
         let nText = "N" as NSString
         let nSize = nText.size(withAttributes: northAttrs)
         nText.draw(at: CGPoint(x: northCenter.x - nSize.width * 0.5, y: northCenter.y + 0.2), withAttributes: northAttrs)
+    }
+}
+
+// MARK: - M36 cloud UI test link
+
+/// Host-driven link for Tools/m36_ui_test.py. The driver writes commands to
+/// Documents/m36_cmd.json inside the simulator app container; the app runs the
+/// real control action on the main thread and writes the current on-screen
+/// view/text inventory to Documents/m36_dump.json. The driver captures the
+/// simulator screen with `xcrun simctl io screenshot`. This works on headless
+/// CI runners where the external accessibility snapshot bridge is unavailable.
+final class M36UILink {
+    static let shared = M36UILink()
+    weak var controller: GameViewController?
+    var timer: Timer?
+    var dir: URL?
+    var lastSeq = -1
+    var stickToken = 0
+}
+
+extension GameViewController {
+    fileprivate func m36StartUILink() {
+        let link = M36UILink.shared
+        if link.controller === self && link.timer != nil { return }
+        link.controller = self
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        link.dir = dir
+        link.lastSeq = -1
+        link.stickToken += 1
+        try? FileManager.default.removeItem(at: dir.appendingPathComponent("m36_cmd.json"))
+        link.timer?.invalidate()
+        m36WriteDump(seq: 0, op: "init", ok: true, detail: "ready")
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            self?.m36PollCommand()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        link.timer = timer
+    }
+
+    fileprivate func m36PollCommand() {
+        guard let dir = M36UILink.shared.dir else { return }
+        let url = dir.appendingPathComponent("m36_cmd.json")
+        guard let data = try? Data(contentsOf: url) else { return }
+        guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let seq = (obj["seq"] as? NSNumber)?.intValue else { return }
+        if seq <= M36UILink.shared.lastSeq { return }
+        M36UILink.shared.lastSeq = seq
+        let op = obj["op"] as? String ?? "dump"
+        var ok = true
+        var detail = ""
+        switch op {
+        case "dump":
+            detail = "dump"
+        case "tap":
+            let ident = obj["id"] as? String ?? ""
+            let result = m36ActivateControl(ident)
+            ok = result.0
+            detail = result.1
+        case "set":
+            let ident = obj["id"] as? String ?? ""
+            let frac = (obj["frac"] as? NSNumber)?.doubleValue ?? 0.5
+            let result = m36SetControlValue(ident, frac: frac)
+            ok = result.0
+            detail = result.1
+        case "stick":
+            let x = (obj["x"] as? NSNumber)?.floatValue ?? 0
+            let y = (obj["y"] as? NSNumber)?.floatValue ?? 0
+            m36ApplyStick(x: x, y: y)
+            detail = "stick x=\(x) y=\(y)"
+        case "release_stick":
+            M36UILink.shared.stickToken += 1
+            moveStick.cancelTouch()
+            detail = "release_stick"
+        case "camera":
+            let dx = (obj["dx"] as? NSNumber)?.floatValue ?? 0
+            let dy = (obj["dy"] as? NSNumber)?.floatValue ?? 0
+            renderer?.addCameraOrbit(deltaX: dx, deltaY: dy)
+            detail = "camera dx=\(dx) dy=\(dy)"
+        case "zoom":
+            let scale = (obj["scale"] as? NSNumber)?.floatValue ?? 1
+            renderer?.adjustCameraZoom(byScale: scale)
+            detail = "zoom \(scale)"
+        default:
+            ok = false
+            detail = "unknown op \(op)"
+        }
+        m36WriteDump(seq: seq, op: op, ok: ok, detail: detail)
+    }
+
+    fileprivate func m36ApplyStick(x: Float, y: Float) {
+        let link = M36UILink.shared
+        link.stickToken += 1
+        let token = link.stickToken
+        moveStick.onChanged?(SIMD2<Float>(x, y))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            if M36UILink.shared.stickToken == token {
+                self?.moveStick.cancelTouch()
+            }
+        }
+    }
+
+    fileprivate func m36FindControl(_ ident: String, checkHit: Bool, includeHidden: Bool = false) -> UIView? {
+        guard let window = view.window, !ident.isEmpty else { return nil }
+        var found: UIView?
+        func walk(_ v: UIView) {
+            if found != nil { return }
+            if !includeHidden && (v.isHidden || v.alpha <= 0.01) { return }
+            if v.accessibilityIdentifier == ident {
+                found = v
+                return
+            }
+            for sub in v.subviews { walk(sub) }
+        }
+        walk(view)
+        guard let target = found else { return nil }
+        if checkHit {
+            let point = target.convert(CGPoint(x: target.bounds.midX, y: target.bounds.midY), to: window)
+            var hit = window.hitTest(point, with: nil)
+            var inside = false
+            while let cur = hit {
+                if cur === target { inside = true; break }
+                hit = cur.superview
+            }
+            if !inside { return nil }
+        }
+        return target
+    }
+
+    fileprivate func m36ActivateControl(_ ident: String) -> (Bool, String) {
+        guard let target = m36FindControl(ident, checkHit: true) else {
+            if m36FindControl(ident, checkHit: false, includeHidden: true) != nil {
+                return (true, "control hidden or covered in this state: \(ident)")
+            }
+            return (false, "control not found: \(ident)")
+        }
+        if let button = target as? UIButton {
+            button.sendActions(for: .touchDown)
+            button.sendActions(for: .touchUpInside)
+            return (true, "UIButton \(ident) touchDown+touchUpInside")
+        }
+        if let sw = target as? UISwitch {
+            sw.setOn(!sw.isOn, animated: false)
+            sw.sendActions(for: .valueChanged)
+            return (true, "UISwitch \(ident) toggled off=\(!sw.isOn)")
+        }
+        if let sw = target as? M33SwitchControl {
+            sw.isOn.toggle()
+            sw.sendActions(for: .valueChanged)
+            return (true, "M33SwitchControl \(ident) toggled")
+        }
+        if let seg = target as? UISegmentedControl {
+            let count = seg.numberOfSegments
+            if count > 0 {
+                seg.selectedSegmentIndex = (seg.selectedSegmentIndex + 1) % count
+                seg.sendActions(for: .valueChanged)
+            }
+            return (true, "UISegmentedControl \(ident) next")
+        }
+        if let slider = target as? UISlider {
+            let span = slider.maximumValue - slider.minimumValue
+            let next = slider.value > (slider.minimumValue + span * 0.5)
+                ? slider.minimumValue + span * 0.25 : slider.minimumValue + span * 0.75
+            slider.setValue(next, animated: false)
+            slider.sendActions(for: .valueChanged)
+            return (true, "UISlider \(ident) moved")
+        }
+        if target is MoveStickView {
+            return (true, "MoveStickView \(ident)")
+        }
+        if let control = target as? UIControl {
+            control.sendActions(for: .touchUpInside)
+            return (true, "UIControl \(ident)")
+        }
+        return (true, "view \(ident) present")
+    }
+
+    fileprivate func m36SetControlValue(_ ident: String, frac: Double) -> (Bool, String) {
+        guard let target = m36FindControl(ident, checkHit: false) else {
+            return (false, "control not found: \(ident)")
+        }
+        let clamped = min(max(frac, 0.0), 1.0)
+        if let slider = target as? UISlider {
+            let value = slider.minimumValue + Float(clamped) * (slider.maximumValue - slider.minimumValue)
+            slider.setValue(value, animated: false)
+            slider.sendActions(for: .valueChanged)
+            return (true, "UISlider \(ident) value=\(value)")
+        }
+        if let seg = target as? UISegmentedControl {
+            let count = seg.numberOfSegments
+            if count > 0 {
+                let idx = min(max(Int((clamped * Double(count - 1)).rounded()), 0), count - 1)
+                seg.selectedSegmentIndex = idx
+                seg.sendActions(for: .valueChanged)
+                return (true, "UISegmentedControl \(ident) index=\(idx)")
+            }
+            return (false, "UISegmentedControl \(ident) has no segments")
+        }
+        if let sw = target as? UISwitch {
+            sw.setOn(clamped > 0.5, animated: false)
+            sw.sendActions(for: .valueChanged)
+            return (true, "UISwitch \(ident) on=\(clamped > 0.5)")
+        }
+        if let sw = target as? M33SwitchControl {
+            sw.isOn = clamped > 0.5
+            sw.sendActions(for: .valueChanged)
+            return (true, "M33SwitchControl \(ident) on=\(clamped > 0.5)")
+        }
+        if let button = target as? UIButton {
+            button.sendActions(for: .touchDown)
+            button.sendActions(for: .touchUpInside)
+            return (true, "UIButton \(ident) touchDown+touchUpInside")
+        }
+        return (false, "control \(ident) is not adjustable")
+    }
+
+    fileprivate func m36WriteDump(seq: Int, op: String, ok: Bool, detail: String) {
+        guard let dir = M36UILink.shared.dir, let window = view.window else { return }
+        let win = window.bounds
+        var items: [[String: Any]] = []
+
+        func textMetrics(_ text: String, font: UIFont?, container: UIView, singleLine: Bool) -> (Double, Double, Bool) {
+            guard let font = font, !text.isEmpty else { return (0, 0, false) }
+            let size = (text as NSString).size(withAttributes: [.font: font])
+            let tw = Double(size.width)
+            let th = Double(size.height)
+            let maxW = Double(container.bounds.width) + 1.0
+            let maxH = Double(container.bounds.height) + 1.5
+            var clipped = tw > maxW + 0.5
+            if singleLine && th > maxH + 0.5 { clipped = true }
+            return (tw, th, clipped)
+        }
+
+        func walk(_ v: UIView) {
+            if v.isHidden || v.alpha <= 0.01 { return }
+            if v is UILabel && v.superview is UIButton { return }
+            let frame = v.convert(v.bounds, to: window)
+            if frame.width < 0.5 || frame.height < 0.5 { return }
+            let ident = v.accessibilityIdentifier ?? ""
+            let aLabel = v.accessibilityLabel ?? ""
+            var text = ""
+            var textW = 0.0
+            var textH = 0.0
+            var clipped = false
+            var value = ""
+            if let l = v as? UILabel, let t = l.text, !t.isEmpty {
+                text = t
+                let m = textMetrics(t, font: l.font, container: l, singleLine: l.numberOfLines == 1)
+                textW = Double(m.0)
+                textH = Double(m.1)
+                clipped = l.numberOfLines == 0 ? false : m.2
+            } else if let b = v as? UIButton {
+                let t = b.title(for: .normal) ?? ""
+                text = t
+                if let tl = b.titleLabel {
+                    let m = textMetrics(t, font: tl.font, container: tl, singleLine: true)
+                    textW = Double(m.0)
+                    textH = Double(m.1)
+                    clipped = m.2
+                }
+            }
+            if let sw = v as? UISwitch { value = sw.isOn ? "On" : "Off" }
+            else if let sw = v as? M33SwitchControl { value = sw.isOn ? "On" : "Off" }
+            else if let sl = v as? UISlider { value = String(format: "%.3f", sl.value) }
+            else if let sg = v as? UISegmentedControl { value = "\(sg.selectedSegmentIndex)" }
+
+            if !ident.isEmpty || !aLabel.isEmpty || !text.isEmpty || !value.isEmpty {
+                var item: [String: Any] = [
+                    "cls": String(describing: type(of: v)),
+                    "x": Double(frame.minX), "y": Double(frame.minY),
+                    "w": Double(frame.width), "h": Double(frame.height),
+                    "clipped": clipped, "textW": textW, "textH": textH,
+                    "enabled": v.isUserInteractionEnabled, "value": value
+                ]
+                if !ident.isEmpty { item["id"] = ident }
+                if !aLabel.isEmpty { item["label"] = aLabel }
+                if !text.isEmpty { item["text"] = text }
+                items.append(item)
+            }
+            for sub in v.subviews { walk(sub) }
+        }
+        walk(view)
+
+        let payload: [String: Any] = [
+            "seq": seq, "op": op, "ok": ok, "detail": detail, "ready": true,
+            "time": Date().timeIntervalSince1970,
+            "scenario": M36LaunchOptions.current.scenario,
+            "window": ["w": Double(win.width), "h": Double(win.height), "scale": Double(window.screen.scale)],
+            "supported_orientations": "landscape",
+            "elements": items
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: payload, options: []) {
+            try? data.write(to: dir.appendingPathComponent("m36_dump.json"), options: .atomic)
+        }
     }
 }

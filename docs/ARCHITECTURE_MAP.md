@@ -780,11 +780,19 @@ flag.
   `M36SnapshotCatalog` (300 shots: 276 3D plus 24 UI, with 12 new
   `m36_288_*` to `m36_299_*` shots after the M35 history).
 - **Cloud UI test**: `.github/workflows/ui-test.yml` builds the simulator app
-  on `macos-26`, installs `agent-device`, runs `Tools/m36_ui_test.py` and
-  uploads `ui-shots`, `ui-test-report.json` and `ui-test-report.md`.
-  `GameViewController.swift` applies the launch options, latches hold
-  buttons for screenshots and exposes accessibility identifiers on HUD, pause,
-  settings, graphics overlay, phone and first-run controls.
+  on `macos-15-intel`, runs `Tools/m36_ui_test.py` and uploads `ui-shots`,
+  `ui-test-report.json` and `ui-test-report.md`. The driver launches the app
+  with `xcrun simctl launch`, writes control commands to
+  `Documents/m36_cmd.json` in the simulator app container, reads the app's
+  on-screen layout dump `Documents/m36_dump.json` (UIKit frames, texts,
+  control values and clipped-text flags) and captures the screen with
+  `xcrun simctl io screenshot`. The app-side link lives in an extension of
+  `GameViewController.swift` (`M36UILink`); it triggers the real UIButton,
+  UISlider, UISegmentedControl, UISwitch, M33SwitchControl, move-stick,
+  camera-orbit and zoom handlers. `GameViewController.swift` also applies the
+  launch options, latches hold buttons for screenshots and exposes
+  accessibility identifiers on HUD, pause, settings, graphics overlay, phone
+  and first-run controls.
 - **Shaders and renderer**: `Shaders.metal` cleans car glass (reflection
   composite, SSAO and SSGI skipped, up-vector cubemap reflection, damped lamp
   specular, clearcoat zero), calms night red paint, lifts face contrast, and

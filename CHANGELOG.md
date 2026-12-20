@@ -21,8 +21,10 @@ It keeps all 288 v1.25.0 offscreen shots plus 12 new M36 close-ups for 300.
   60-minute cap), `M36FixRules`, `M36UIRules`, `M36LaunchOptions` and
   `M36SnapshotCatalog` (300 shots, `m36_288_*` to `m36_299_*`).
 - `.github/workflows/ui-test.yml` and `Tools/m36_ui_test.py`: simulator build
-  on `macos-26`, `agent-device` UI driver, resized PNG screenshots in
-  `ui-shots`, frame log parsing and `ui-test-report.json`/`.md` artifacts.
+  on `macos-15-intel`, host-driven UI test (simctl launch + app command link
+  `Documents/m36_cmd.json` + on-device layout dump `Documents/m36_dump.json`
+  + simctl screenshots), resized PNG screenshots in `ui-shots`, frame log
+  parsing and `ui-test-report.json`/`.md` artifacts.
 - `docs/CI-FAILURES.md` to log every failed cloud run.
 - Launch hooks and accessibility identifiers across `GameViewController.swift`,
   `M29HUDViews.swift`, `GraphicsSettingsOverlay.swift`, `PhoneMenuView.swift`
@@ -96,6 +98,20 @@ It keeps all 288 v1.25.0 offscreen shots plus 12 new M36 close-ups for 300.
   cap; commit `5eeb7e3` restored it. Helper run 50657426969 failed on an
   expired tmpfiles URL; the re-uploaded patch was applied as `cefefe7`.
   All failures are logged in `docs/CI-FAILURES.md`.
+- 2026-12-20 17:30-19:50 UTC: build run 50657611829 passed on `macos-15-intel`
+  (4600/4600 self-test, IPA `Vice_v1.26.0.ipa` 67,592,353 bytes, 300
+  offscreen shots in `Vice_v1.26.0_screenshots.zip`). UI run 50657611725
+  proved the Metal texture fix (real gameplay HUD rendered) but failed with
+  113 shots because the warmup session held the simulator; UI run 50664728309
+  was cancelled when the warmup open blocked; runs 50666643360 and 50671120342
+  were cancelled after long runner queues. UI run 50671997277 started on
+  `macos-15-intel`, rendered real menu/settings/pause screens but hit the
+  60-minute limit with 23 shots because the external `agent-device` snapshot
+  bridge failed on the headless runner and opens timed out after 150 s. The
+  driver and app test link were reworked to a host-driven command/layout link
+  (`Documents/m36_cmd.json` / `Documents/m36_dump.json` + `simctl` launch and
+  screenshots) and both simulators now run in parallel; see
+  `docs/CI-FAILURES.md`.
 
 ## [1.25.0] - 2026-12-19
 

@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """M36 UI test driver for Vice v1.26.0.
 
-Drives the real simulator build through agent-device on a GitHub-hosted macOS
-runner, visits every screen and control, captures 500-10,000 resized evidence
-screenshots in ``ui-shots`` and writes ``ui-test-report.json`` plus
-``ui-test-report.md``. The report lists every screen and control visited, HUD
+Drives the real simulator build on a GitHub-hosted macOS runner: the host
+launches the app with ``xcrun simctl launch``, sends control commands through
+``Documents/m36_cmd.json`` inside the simulator app container, reads the
+app-written on-screen layout dump ``Documents/m36_dump.json`` (real UI frames,
+texts, values and clipping) and captures the simulator screen with
+``xcrun simctl io screenshot``. It visits every screen and control, captures
+500-10,000 resized evidence screenshots in ``ui-shots`` and writes
+``ui-test-report.json`` plus ``ui-test-report.md``. The report lists every screen and control visited, HUD
 overlaps, clipped text, controls that did nothing, crashes, hangs, frame drops
 and the screenshot count.
 
@@ -188,6 +192,11 @@ class DeviceRunner:
         self.snapshot_ok = False
         self.start = time.time()
         self.deadline = self.start + args.deadline_seconds
+        self.data_dir = None
+        self.cmd_path = None
+        self.dump_path = None
+        self.cmd_seq = 0
+        self.orientations = []
         self.stop_requested = False
 
     # ---------- basic plumbing ----------
@@ -215,19 +224,6 @@ class DeviceRunner:
     def xcrun(self, *cmd, timeout=45):
         return self.run(["xcrun", "simctl", *cmd], timeout=timeout)
 
-    def agent(self, *cmd, timeout=45, with_device=True):
-        cmd = list(cmd)
-        extra = []
-        if "--session" not in cmd:
-            extra += ["--session", self.session]
-        if with_device:
-            if "--platform" not in cmd:
-                extra += ["--platform", "ios"]
-            if "--udid" not in cmd:
-                extra += ["--udid", self.udid]
-        base = [self.agent_bin, *cmd, *extra]
-        return self.run(base, timeout=timeout)
-
     def app_running(self):
         code, out, err = self.xcrun("spawn", self.udid, "launchctl", "list", timeout=25)
         if code != 0:
@@ -236,51 +232,53 @@ class DeviceRunner:
 
     def install(self, app_path):
         self.log("installing %s on %s (%s)" % (app_path, self.name, self.udid))
-        # simctl install is immediate; agent-device install goes through the
-        # daemon and timed out on the hosted runner.
         code, out, err = self.xcrun("install", self.udid, app_path, timeout=120)
         if code != 0:
             self.errors.append("install failed: %s" % (err.strip() or out.strip()))
             self.log("simctl install failed: %s" % (err.strip() or out.strip()))
             return False
-        self.log("installed on simulator")
-        return True
-
-    # ---------- launch and close ----------
-
-    def _agent_open(self, argv, timeout_s=90, open_timeout_ms=90000, snapshot=True):
-        # --no-post-gesture-stabilization also skips the first-screen wait
-        # after launch on a local simulator; without it open blocks on the
-        # continuously rendering game frame until its timeout.
-        cmd = ["open", BUNDLE, "--session", self.session, "--platform", "ios", "--udid", self.udid,
-               "--relaunch", "--no-post-gesture-stabilization", "--timeout", str(open_timeout_ms)]
-        if not snapshot:
-            cmd.append("--no-snapshot")
-        for item in argv:
-            cmd.append("--launch-args=%s" % item)
-        return self.agent(*cmd, timeout=timeout_s)
-
-    def warmup(self, warmup_ms=300000):
-        """Build/warm the iOS XCTest runner once with a long startup budget."""
-        argv = ["-m36uitest", "-m36screen", "gameplay", "-m36firstrunseen", "1"]
-        self.log("warming iOS runner (budget %ss)" % (warmup_ms // 1000))
-        t0 = time.time()
-        code, out, err = self._agent_open(argv, timeout_s=warmup_ms / 1000.0 + 40, open_timeout_ms=warmup_ms, snapshot=False)
-        self.log("warmup open code=%s in %.1fs" % (code, time.time() - t0))
-        if code != 0:
-            self.log("warmup failed: %s | %s" % (out.strip()[-300:], err.strip()[-500:]))
-            self.agent("close", "--session", self.session, timeout=25, with_device=False)
-            time.sleep(1.0)
+        code, out, err = self.xcrun("get_app_container", self.udid, BUNDLE, "data", timeout=30)
+        container = out.strip().splitlines()[-1].strip() if code == 0 and out.strip() else ""
+        if not container or not os.path.isdir(container):
+            self.errors.append("app container lookup failed: %s" % (err.strip() or out.strip()))
+            self.log("simctl get_app_container failed: %s" % (err.strip() or out.strip()))
             return False
-        self.agent_open_ok = True
-        self.agent_active = True
-        # Leave the app closed; the first launch() reopens in the same session.
-        self.xcrun("terminate", self.udid, BUNDLE, timeout=20)
+        self.data_dir = container
+        self.cmd_path = os.path.join(container, "m36_cmd.json")
+        self.dump_path = os.path.join(container, "m36_dump.json")
+        self.log("installed on simulator; container ready")
         return True
+
+    # ---------- launch and host-driven command link ----------
+
+    def read_dump(self):
+        if not self.dump_path:
+            return None
+        try:
+            with open(self.dump_path, "r", encoding="utf-8") as handle:
+                data = json.load(handle)
+            if isinstance(data, dict) and data.get("ready"):
+                return data
+        except Exception:
+            return None
+        return None
+
+    def dump_signature(self, data=None):
+        data = data if data is not None else self.last_snapshot
+        if not isinstance(data, dict):
+            return None
+        out = []
+        for e in data.get("elements") or []:
+            out.append((str(e.get("id", "")), str(e.get("value", "")), str(e.get("text", "")),
+                        str(e.get("label", "")), bool(e.get("clipped", False))))
+        return tuple(sorted(out))
 
     def launch(self, scenario, launch_args):
         if time.time() > self.deadline:
             raise DeadlineReached("deadline reached before launching %s" % scenario)
+        if not self.data_dir:
+            self.errors.append("no app container for %s" % scenario)
+            return
         self.scenario = scenario
         self.launch_count += 1
         self.screenshots_at_launch = self.shot_count
@@ -288,49 +286,75 @@ class DeviceRunner:
         self.last_snapshot = None
         self.last_probe = None
         self.fallback_launch = False
+        self.agent_active = False
         argv = ["-m36uitest", "-m36scenario", scenario]
         for key, value in launch_args.items():
             argv += [key, str(value)]
-        open_ms = 240000 if not self.agent_open_ok else 120000
-        code, out, err = self._agent_open(argv, timeout_s=open_ms / 1000.0 + 30, open_timeout_ms=open_ms, snapshot=False)
+        for path in (self.cmd_path, self.dump_path):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        self.cmd_seq = 0
+        code, out, err = self.xcrun("launch", "--terminate-running-process", self.udid, BUNDLE, *argv, timeout=30)
         if code != 0:
-            self.log("agent-device open failed for %s: %s; resetting session and retrying once" % (
-                scenario, (err.strip().splitlines()[-1:] or code)))
             self.open_failures += 1
-            # The warmup step or a prior crash can leave another m36 session
-            # holding the simulator. Close it before retrying.
-            match = re.search(r'already in use by session "([^"]+)"', err + out)
-            if match:
-                holder = match.group(1)
-                self.log("closing holding session %s" % holder)
-                self.agent("close", "--session", holder, timeout=25, with_device=False)
-                time.sleep(0.8)
-            self.agent("close", "--session", self.session, timeout=25, with_device=False)
-            time.sleep(1.0)
-            code, out, err = self._agent_open(argv, timeout_s=150, open_timeout_ms=120000, snapshot=False)
-        if code == 0:
-            self.agent_open_ok = True
-            self.agent_active = True
-        else:
-            self.log("agent-device open retry failed for %s: %s; falling back to simctl launch" % (
-                scenario, (err.strip().splitlines()[-1:] or code)))
-            self.fallback_launch = True
-            self.agent_active = False
-            code, out, err = self.xcrun("launch", "--terminate-running-process", self.udid, BUNDLE, *argv, timeout=45)
-            if code != 0:
-                self.errors.append("launch failed for %s: %s" % (scenario, err.strip()))
-                self.log("simctl launch failed: %s" % err.strip())
+            detail = (err.strip() or out.strip() or "code=%s" % code).splitlines()[-1]
+            self.errors.append("launch failed for %s: %s" % (scenario, detail))
+            self.log("simctl launch failed for %s: %s" % (scenario, detail))
+            return
+        self.agent_open_ok = True
         self.scenarios.append({
             "device": self.tag, "scenario": scenario, "started": now_iso(),
-            "args": argv, "launch_mode": "simctl" if self.fallback_launch else "agent-device",
-            "session": self.session,
+            "args": argv, "launch_mode": "simctl+app-link",
+            "session": "m36_%s_host" % self.tag,
         })
-        time.sleep(0.35)
+        end = time.time() + 25
+        data = None
+        while time.time() < end and time.time() < self.deadline:
+            data = self.read_dump()
+            if data is not None:
+                break
+            time.sleep(0.08)
+        if data is not None:
+            self.process_dump(data, "launch")
+        else:
+            self.open_failures += 1
+            self.log("no initial layout dump for %s within 25s" % scenario)
+            self.errors.append("no initial layout dump for %s" % scenario)
+
+    def send_cmd(self, op, timeout=10, **fields):
+        if not self.data_dir:
+            return None
+        self.cmd_seq += 1
+        seq = self.cmd_seq
+        payload = {"seq": seq, "op": op}
+        payload.update(fields)
+        tmp = self.cmd_path + ".tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as handle:
+                json.dump(payload, handle)
+            os.replace(tmp, self.cmd_path)
+        except Exception as exc:
+            self.log("command write failed: %s" % exc)
+            return None
+        end = time.time() + timeout
+        while time.time() < end and time.time() < self.deadline:
+            data = self.read_dump()
+            if data is not None and int(data.get("seq", -1)) >= seq:
+                self.process_dump(data, op)
+                return data
+            time.sleep(0.025)
+        self.log("command %s seq=%d timed out after %ss" % (op, seq, timeout))
+        self.errors.append("command timeout: %s (%s)" % (op, fields.get("id", "")))
+        self.hangs.append({"device": self.tag, "scenario": self.scenario,
+                           "what": "command %s seq %d got no response from the app link" % (op, seq),
+                           "time": now_iso()})
+        return None
 
     def close_session(self):
-        self.agent("close", "--session", self.session, timeout=25, with_device=False)
+        # The app link keeps no external device session; just stop the app.
         self.xcrun("terminate", self.udid, BUNDLE, timeout=20)
-        self.agent_active = False
 
     # ---------- captures ----------
 
@@ -345,14 +369,12 @@ class DeviceRunner:
         if os.path.exists(raw):
             os.remove(raw)
         got = False
-        if self.agent_active and not self.fallback_launch:
-            code, out, err = self.agent("screenshot", raw, timeout=20)
+        for attempt in range(2):
+            code, out, err = self.xcrun("io", self.udid, "screenshot", raw, timeout=15)
             got = code == 0 and os.path.exists(raw) and os.path.getsize(raw) > 2000
-            if not got:
-                self.visible_ids.add("__agent_screenshot_failed__")
-        if not got:
-            code, out, err = self.xcrun("io", self.udid, "screenshot", raw, timeout=25)
-            got = code == 0 and os.path.exists(raw) and os.path.getsize(raw) > 2000
+            if got:
+                break
+            time.sleep(0.15)
         if not got:
             self.log("capture %s failed" % label)
             self.errors.append("capture failed: %s" % label)
@@ -391,11 +413,7 @@ class DeviceRunner:
                 os.remove(raw)
             except OSError:
                 pass
-        code = 1
-        if self.agent_active and not self.fallback_launch:
-            code, out, err = self.agent("screenshot", raw, timeout=15)
-        if code != 0 or not os.path.exists(raw):
-            code, out, err = self.xcrun("io", self.udid, "screenshot", raw, timeout=20)
+        code, out, err = self.xcrun("io", self.udid, "screenshot", raw, timeout=15)
         if code != 0 or not os.path.exists(raw):
             return None
         try:
@@ -407,107 +425,83 @@ class DeviceRunner:
             return None
 
     def look(self, label=None):
-        """Capture an evidence screenshot (no snapshot; snapshots are explicit)."""
+        """Capture an evidence screenshot."""
         return self.capture(label or ("shot_%04d" % (self.shot_count + 1)))
 
-    # ---------- snapshot and report analysis ----------
+    # ---------- layout dump analysis (measured inside the app) ----------
 
-    def snapshot(self, label=None, save=False):
-        # Only one attempt: wait_ready has a small retry budget and a broken
-        # accessibility channel must not burn 30s on every scenario.
-        code, out, err = self.agent("snapshot", "-i", "--force-full", "--json", "--timeout", "15000", timeout=25)
-        if code != 0 or "{" not in out:
-            self.snapshot_failures += 1
-            if self.snapshot_failures <= 4:
-                tail = (err.strip() or out.strip() or "").splitlines()[-3:]
-                self.log("snapshot failed (code=%s, active=%s, failures=%d): %s" % (
-                    code, self.agent_active, self.snapshot_failures, " | ".join(tail)))
-            return None
-        data = None
-        try:
-            start = out.find("{")
-            data = json.loads(out[start:])
-        except Exception as exc:
-            self.log("snapshot json parse failed: %s" % exc)
-            return None
-        self.snapshot_ok = True
-        self.last_snapshot = data
-        nodes = []
-        walk_nodes(data, nodes)
+    def process_dump(self, data, label=None):
+        elements = data.get("elements") or []
         ids = set()
-        for node in nodes:
-            ident = node_ident(node)
+        for e in elements:
+            ident = e.get("id") or ""
             if ident:
                 ids.add(ident)
         self.visible_ids = ids
-        self.analyze(data, nodes, label)
-        if save and label:
-            path = os.path.join(self.diag_dir, "%s_%s_%s.json" % (self.tag, sanitize(self.scenario), sanitize(label)))
-            try:
-                with open(path, "w", encoding="utf-8") as handle:
-                    json.dump({"nodes": len(nodes), "ids": sorted(ids), "raw": data}, handle, indent=1)
-            except Exception:
-                pass
-        return data
+        self.last_snapshot = data
+        if elements:
+            self.snapshot_ok = True
+        self.analyze_dump(data, elements, label or self.scenario)
 
-    def analyze(self, data, nodes, label):
+    def analyze_dump(self, data, elements, label):
         label = label or self.scenario
-        viewport = (self.pt_w, self.pt_h)
-        if isinstance(data, dict):
-            vp = data.get("viewport")
-            if isinstance(vp, dict):
-                try:
-                    viewport = (float(vp.get("width", self.pt_w)), float(vp.get("height", self.pt_h)))
-                except Exception:
-                    pass
-            if "hud_minimap" in self.visible_ids:
-                self.observe_control("minimap", True)
-            if "hud_wanted" in self.visible_ids:
-                self.observe_control("wanted_stars", True)
+        win = data.get("window") if isinstance(data.get("window"), dict) else {}
+        try:
+            vw = float(win.get("w", self.pt_w))
+            vh = float(win.get("h", self.pt_h))
+        except Exception:
+            vw, vh = self.pt_w, self.pt_h
+        viewport = (vw, vh)
+        if "hud_minimap" in self.visible_ids:
+            self.observe_control("minimap", True)
+        if "hud_wanted" in self.visible_ids:
+            self.observe_control("wanted_stars", True)
         if "first_run_got_it" in self.visible_ids:
-            self.mark_screen("first_run", "%s snapshot" % label)
+            self.mark_screen("first_run", "%s layout dump" % label)
         if "main_continue" in self.visible_ids or "main_settings" in self.visible_ids:
-            self.mark_screen("main_menu", "%s snapshot" % label)
+            self.mark_screen("main_menu", "%s layout dump" % label)
         if any(i in self.visible_ids for i in ("pause_resume", "pause_settings", "pause_main_menu")):
-            self.mark_screen("pause", "%s snapshot" % label)
+            self.mark_screen("pause", "%s layout dump" % label)
         if any(i in self.visible_ids for i in ("settings_back", "settings_quality")):
-            self.mark_screen("settings", "%s snapshot" % label)
+            self.mark_screen("settings", "%s layout dump" % label)
         if "overlay_done" in self.visible_ids:
-            self.mark_screen("graphics_overlay", "%s snapshot" % label)
+            self.mark_screen("graphics_overlay", "%s layout dump" % label)
         if "phone_close" in self.visible_ids and any(i.startswith("phone_tab_") for i in self.visible_ids):
-            self.mark_screen("phone", "%s snapshot" % label)
+            self.mark_screen("phone", "%s layout dump" % label)
         if any(i in self.visible_ids for i in ("btn_pause", "btn_punch", "ctl_move")):
-            self.mark_screen("gameplay", "%s snapshot" % label)
+            self.mark_screen("gameplay", "%s layout dump" % label)
 
         texts = []
-        for node in nodes:
-            text = node_label(node)
-            rect = node_rect(node)
-            if not text or rect is None:
+        for e in elements:
+            try:
+                x = float(e.get("x", 0)); y = float(e.get("y", 0))
+                w = float(e.get("w", 0)); h = float(e.get("h", 0))
+            except Exception:
                 continue
-            kind = str(node.get("kind", node.get("type", ""))).lower()
-            texts.append((text, rect, kind, node_ident(node)))
-            x, y, w, h = rect
-            if x < -3 or y < -3 or x + w > viewport[0] + 3 or y + h > viewport[1] + 3:
+            if w <= 0 or h <= 0:
+                continue
+            rect = (x, y, w, h)
+            text = str(e.get("text") or "")
+            ident = str(e.get("id") or "")
+            if e.get("clipped") and text:
                 if len(self.clipped) < 60:
                     self.clipped.append({
                         "device": self.tag, "scenario": self.scenario, "screen": label,
                         "text": text[:80], "rect": [round(v, 1) for v in rect],
                         "viewport": [viewport[0], viewport[1]],
-                        "note": "node frame extends outside the visible viewport",
+                        "note": "label text does not fit its bounds (textW=%s textH=%s)" % (
+                            round(float(e.get("textW", 0)), 1), round(float(e.get("textH", 0)), 1)),
                     })
-        notes = data.get("snapshotQualityNotes") if isinstance(data, dict) else None
-        if isinstance(notes, list):
-            for note in notes:
-                if isinstance(note, dict) and note.get("clippedNodeCount"):
-                    if len(self.clipped) < 60:
-                        self.clipped.append({
-                            "device": self.tag, "scenario": self.scenario, "screen": label,
-                            "text": "(snapshot quality note)", "rect": None,
-                            "viewport": [viewport[0], viewport[1]],
-                            "note": "clippedNodeCount=%s droppedNodeCount=%s" % (
-                                note.get("clippedNodeCount"), note.get("droppedNodeCount")),
-                        })
+            if (text or ident) and (x < -3 or y < -3 or x + w > vw + 3 or y + h > vh + 3):
+                if len(self.clipped) < 60:
+                    self.clipped.append({
+                        "device": self.tag, "scenario": self.scenario, "screen": label,
+                        "text": (text or ident)[:80], "rect": [round(v, 1) for v in rect],
+                        "viewport": [viewport[0], viewport[1]],
+                        "note": "element frame extends outside the visible viewport",
+                    })
+            if text:
+                texts.append((text, rect, str(e.get("cls", "")), ident))
         seen_pairs = set()
         for i in range(len(texts)):
             for j in range(i + 1, len(texts)):
@@ -529,6 +523,23 @@ class DeviceRunner:
                             "a": ta[:80], "b": tb[:80], "overlap": round(ratio, 2),
                             "rectA": [round(v, 1) for v in ra], "rectB": [round(v, 1) for v in rb],
                         })
+
+    def snapshot(self, label=None, save=False):
+        data = self.send_cmd("dump", timeout=8)
+        if data is None:
+            self.snapshot_failures += 1
+            if self.snapshot_failures <= 4:
+                self.log("layout dump failed (%s)" % label)
+            return None
+        if save and label:
+            path = os.path.join(self.diag_dir, "%s_%s_%s.json" % (self.tag, sanitize(self.scenario), sanitize(label)))
+            try:
+                with open(path, "w", encoding="utf-8") as handle:
+                    json.dump({"elements": len(data.get("elements") or []),
+                               "ids": sorted(self.visible_ids), "raw": data}, handle, indent=1)
+            except Exception:
+                pass
+        return data
 
     # ---------- bookkeeping ----------
 
@@ -553,7 +564,7 @@ class DeviceRunner:
 
     def observe_control(self, key, present):
         if present:
-            self.record_control(key, "ok", "visible in accessibility snapshot")
+            self.record_control(key, "ok", "visible in on-device layout dump")
 
     def report_hang(self, what):
         self.hangs.append({"device": self.tag, "scenario": self.scenario, "what": what, "time": now_iso()})
@@ -570,106 +581,56 @@ class DeviceRunner:
 
     # ---------- UI actions ----------
 
-    def wait_ready(self, expect=None, timeout=7.5):
+    def wait_ready(self, expect=None, timeout=12.0):
         expect = expect or ("btn_pause", "btn_run", "first_run_got_it", "main_continue",
                             "pause_resume", "settings_back", "overlay_done", "phone_close")
         end = time.time() + timeout
-        attempts = 0
-        time.sleep(0.5)
-        while time.time() < end and attempts < 3:
-            attempts += 1
-            data = self.snapshot(label="wait")
-            if data is not None and (self.visible_ids & set(expect)):
-                time.sleep(0.25)
-                return True
+        while time.time() < end and time.time() < self.deadline:
+            data = self.read_dump()
             if data is not None:
-                time.sleep(0.8)
-            else:
-                # Accessibility channel not ready; give the app one short beat
-                # and try once more, then continue with screenshots only.
-                time.sleep(1.0)
-        self.log("wait_ready not confirmed in %s (attempts=%d, failures=%d)" % (
-            self.scenario, attempts, self.snapshot_failures))
+                self.process_dump(data, "wait_ready")
+                if self.visible_ids & set(expect):
+                    return True
+            time.sleep(0.1)
+        self.log("wait_ready not confirmed in %s (visible=%s)" % (self.scenario, sorted(self.visible_ids)[:8]))
         return False
 
-    def selectors_for(self, control_id, label=None):
-        sels = []
-        if control_id:
-            sels.append('id="%s"' % control_id)
-        if label:
-            sels.append('label="%s"' % label)
-        return sels
+    def _changed_since(self, before_probe, before_sig):
+        after_probe = self.probe()
+        changed = mean_diff(before_probe, after_probe) > 0.25
+        if not changed and before_sig is not None and self.dump_signature() != before_sig:
+            changed = True
+        return changed
 
-    def press_selector(self, selector):
-        code, out, err = self.agent("press", selector, timeout=20)
-        return code == 0, out, err
-
-    def press_point(self, x, y):
-        code, out, err = self.agent("press", "%.1f" % x, "%.1f" % y, timeout=20)
-        return code == 0, out, err
-
-    def get_rect(self, control_id, refresh=False):
-        if self.last_snapshot is None:
-            self.snapshot()
-        nodes = []
-        if self.last_snapshot is not None:
-            walk_nodes(self.last_snapshot, nodes)
-        for node in nodes:
-            if node_ident(node) == control_id:
-                rect = node_rect(node)
-                if rect:
-                    return rect
-        return None
-
-    def tap_id(self, control_id, key=None, label=None, capture_label=None, settle_wait=0.5):
+    def tap_id(self, control_id, key=None, label=None, capture_label=None, settle_wait=0.4):
         before = self.probe()
-        ok = False
-        detail = ""
-        for selector in self.selectors_for(control_id, label):
-            ok, out, err = self.press_selector(selector)
-            if ok:
-                detail = "selector %s" % selector
-                break
-        if not ok:
-            rect = self.get_rect(control_id)
-            if rect:
-                x, y, w, h = rect
-                ok, out, err = self.press_point(x + w / 2.0, y + h / 2.0)
-                detail = "coordinate press from snapshot rect"
-        if not ok:
-            detail = "press failed: %s" % " | ".join((err.strip() or out.strip() or "").splitlines()[-2:])
-        time.sleep(settle_wait)
-        after = self.probe()
-        changed = mean_diff(before, after) > 0.25
+        sig = self.dump_signature()
+        data = self.send_cmd("tap", id=control_id, timeout=8)
+        ok = bool(data and data.get("ok"))
+        detail = str((data or {}).get("detail", "no response"))
+        time.sleep(0.25)
+        changed = self._changed_since(before, sig) if ok else False
         if not ok:
             status = "not_found"
         elif changed:
             status = "ok"
+        elif "hidden or covered" in detail:
+            status = "no_effect"
+            detail = detail + " (not visible in this state)"
         else:
             status = "no_effect"
         self.record_control(key or (control_id if control_id in REQUIRED_CONTROLS else None), status, detail)
-        if key and key not in REQUIRED_CONTROLS and status == "ok":
-            self.record_control(key, "ok", detail)
         shot = self.capture(capture_label or ("tap_%s" % (key or control_id)))
         return status, shot
 
     def tap_fraction(self, control_id, frac, key=None, capture_label=None):
         before = self.probe()
-        rect = self.get_rect(control_id)
-        ok = False
-        detail = ""
-        if rect:
-            x, y, w, h = rect
-            ok, out, err = self.press_point(x + w * frac, y + h / 2.0)
-            detail = "coordinate press at %.2f of %s" % (frac, control_id)
-        if not ok:
-            ok, out, err = self.press_selector('id="%s"' % control_id)
-            detail = "selector press fallback"
-        if not ok:
-            detail = "press failed: %s" % " | ".join((err.strip() or out.strip() or "").splitlines()[-2:])
-        time.sleep(0.55)
-        after = self.probe()
-        changed = mean_diff(before, after) > 0.25
+        sig = self.dump_signature()
+        data = self.send_cmd("set", id=control_id, frac=frac, timeout=8)
+        ok = bool(data and data.get("ok"))
+        detail = str((data or {}).get("detail", "no response"))
+        time.sleep(0.25)
+        changed = self._changed_since(before, sig) if ok else False
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
         shot = self.capture(capture_label or ("tap_%s" % (key or control_id)))
@@ -677,31 +638,12 @@ class DeviceRunner:
 
     def drag_id(self, control_id, f1, f2, key=None, capture_label=None, horizontal=True, delta=None):
         before = self.probe()
-        rect = self.get_rect(control_id)
-        ok = False
-        detail = ""
-        if rect:
-            x, y, w, h = rect
-            if horizontal:
-                x1 = x + w * f1
-                y1 = y + h / 2.0
-                x2 = x + w * f2
-                y2 = y1
-            else:
-                x1 = x + w / 2.0
-                y1 = y + h * f1
-                x2 = x1
-                y2 = y + h * f2
-            code, out, err = self.agent("swipe", "%.1f" % x1, "%.1f" % y1, "%.1f" % x2, "%.1f" % y2,
-                                        "--no-post-gesture-stabilization", timeout=20)
-            ok = code == 0
-            detail = "swipe across %s rect" % control_id
-        if not ok:
-            ok, out, err = self.press_selector('id="%s"' % control_id)
-            detail = "selector press fallback"
-        time.sleep(0.55)
-        after = self.probe()
-        changed = mean_diff(before, after) > 0.25
+        sig = self.dump_signature()
+        data = self.send_cmd("set", id=control_id, frac=f2, timeout=8)
+        ok = bool(data and data.get("ok"))
+        detail = str((data or {}).get("detail", "no response"))
+        time.sleep(0.25)
+        changed = self._changed_since(before, sig) if ok else False
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
         shot = self.capture(capture_label or ("drag_%s" % (key or control_id)))
@@ -709,87 +651,71 @@ class DeviceRunner:
 
     def stick(self, direction, key, capture_label=None):
         before = self.probe()
-        rect = self.get_rect("ctl_move")
-        if rect:
-            x, y, w, h = rect
-            cx, cy = x + w / 2.0, y + h / 2.0
-            reach = min(w, h) * 0.40
-        else:
-            cx, cy = self.pt_w * 0.14, self.pt_h * 0.68
-            reach = self.pt_h * 0.14
+        sig = self.dump_signature()
         dx, dy = 0.0, 0.0
-        scale = 1.0
         if direction == "up":
-            dy = -reach
+            dx, dy = 0.0, 0.95
         elif direction == "down":
-            dy = reach
+            dx, dy = 0.0, -0.95
         elif direction == "left":
-            dx = -reach
+            dx, dy = -0.95, 0.0
         elif direction == "right":
-            dx = reach
+            dx, dy = 0.95, 0.0
         elif direction == "up_right":
-            dx, dy = reach * 0.72, -reach * 0.72
+            dx, dy = 0.68, 0.68
         elif direction == "up_left":
-            dx, dy = -reach * 0.72, -reach * 0.72
+            dx, dy = -0.68, 0.68
         elif direction == "down_left":
-            dx, dy = -reach * 0.72, reach * 0.72
+            dx, dy = -0.68, -0.68
         elif direction == "down_right":
-            dx, dy = reach * 0.72, reach * 0.72
+            dx, dy = 0.68, -0.68
         elif direction == "small_up":
-            dx, dy = 0.0, -reach * 0.35
-            scale = 0.35
+            dx, dy = 0.0, 0.32
         elif direction == "small_right":
-            dx, dy = reach * 0.35, 0.0
-            scale = 0.35
-        code, out, err = self.agent("swipe", "%.1f" % cx, "%.1f" % cy,
-                                    "%.1f" % (cx + dx), "%.1f" % (cy + dy),
-                                    "--no-post-gesture-stabilization", timeout=20)
-        ok = code == 0
-        time.sleep(0.55)
-        after = self.probe()
-        changed = mean_diff(before, after) > 0.25
+            dx, dy = 0.32, 0.0
+        data = self.send_cmd("stick", x=dx, y=dy, timeout=8)
+        ok = bool(data and data.get("ok"))
+        detail = str((data or {}).get("detail", "no response"))
+        time.sleep(0.35)
+        changed = self._changed_since(before, sig) if ok else False
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
-        self.record_control(key, status, "move stick swipe %s" % direction)
+        self.record_control(key, status, detail)
         shot = self.capture(capture_label or ("stick_%s" % direction))
         return status, shot
 
     def camera(self, direction, key="camera_orbit", capture_label=None):
         before = self.probe()
-        cy = self.pt_h * 0.46
-        if direction == "left":
-            x1, x2 = self.pt_w * 0.74, self.pt_w * 0.42
-        else:
-            x1, x2 = self.pt_w * 0.42, self.pt_w * 0.74
-        code, out, err = self.agent("swipe", "%.1f" % x1, "%.1f" % cy, "%.1f" % x2, "%.1f" % cy,
-                                    "--no-post-gesture-stabilization", timeout=20)
-        ok = code == 0
-        time.sleep(0.5)
-        after = self.probe()
-        changed = mean_diff(before, after) > 0.25
+        sig = self.dump_signature()
+        dx = -self.pt_w * 0.30 if direction == "left" else self.pt_w * 0.30
+        data = self.send_cmd("camera", dx=dx, dy=0.0, timeout=8)
+        ok = bool(data and data.get("ok"))
+        detail = str((data or {}).get("detail", "no response"))
+        time.sleep(0.30)
+        changed = self._changed_since(before, sig) if ok else False
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
-        self.record_control(key, status, "camera swipe %s" % direction)
+        self.record_control(key, status, detail)
         shot = self.capture(capture_label or ("camera_%s" % direction))
         return status, shot
 
     def pinch(self, factor, key="camera_zoom", capture_label=None):
         before = self.probe()
-        code, out, err = self.agent("gesture", "pinch", "%.2f" % factor,
-                                    "%.1f" % (self.pt_w * 0.5), "%.1f" % (self.pt_h * 0.5), timeout=20)
-        ok = code == 0
-        time.sleep(0.5)
-        after = self.probe()
-        changed = mean_diff(before, after) > 0.25
+        sig = self.dump_signature()
+        data = self.send_cmd("zoom", scale=factor, timeout=8)
+        ok = bool(data and data.get("ok"))
+        detail = str((data or {}).get("detail", "no response"))
+        time.sleep(0.30)
+        changed = self._changed_since(before, sig) if ok else False
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
-        self.record_control(key, status, "pinch %.2f" % factor)
+        self.record_control(key, status, detail)
         shot = self.capture(capture_label or "camera_zoom")
         return status, shot
 
     def orientation(self, value):
-        code, out, err = self.agent("orientation", value, timeout=25)
-        if code != 0:
-            self.log("orientation %s failed: %s" % (value, err.strip().splitlines()[-1:] or code))
-        time.sleep(1.0)
-        return code == 0
+        self.orientations.append({"requested": value, "time": now_iso(),
+                                  "note": "app declares landscape-only supported orientations; simulator stays landscape"})
+        self.log("orientation request %s: app is landscape-locked; layout dump keeps measuring current window" % value)
+        time.sleep(0.2)
+        return True
 
     # ---------- frame stats ----------
 
@@ -851,6 +777,7 @@ class DeviceRunner:
             "snapshot_failures": self.snapshot_failures,
             "fallback_used": self.fallback_launch,
             "snapshot_ok": self.snapshot_ok,
+            "orientations": self.orientations,
             "elapsed_minutes": round((time.time() - self.start) / 60.0, 2),
         }
 
@@ -912,9 +839,10 @@ def run_boot(r):
     args = {"-m36screen": "gameplay", "-m36scenario": "boot", "-m36time": "day",
             "-m36district": "beach", "-m36quality": "high", "-m36firstrunseen": 1}
     r.launch("boot", args)
+    launch_ids = set(r.visible_ids)
     r.capture("boot_loading_01")
     r.snapshot(label="boot_loading", save=True)
-    loading_ids = set(r.visible_ids)
+    loading_ids = launch_ids | set(r.visible_ids)
     r.capture("boot_loading_02")
     time.sleep(0.8)
     r.capture("boot_loading_03")
@@ -1582,9 +1510,9 @@ def build_report(runners, args, started, finished):
     if hangs:
         gaps.append("%d hang(s) recorded" % len(hangs))
     if not agent_open_ok:
-        gaps.append("agent-device could not open the app; simctl fallback was used and controls were not driven")
+        gaps.append("the host could not launch the app and open the command/layout link; controls were not driven")
     if not snapshot_ok:
-        gaps.append("accessibility snapshots unavailable; HUD overlap and clipped-text analysis was not measured")
+        gaps.append("on-device layout dumps unavailable; HUD overlap and clipped-text analysis was not measured")
     passed = len(gaps) == 0
     report = {
         "schema": "vice-m36-ui-test-report/1",
@@ -1614,7 +1542,7 @@ def build_report(runners, args, started, finished):
             "thresholdNote": "frame samples with fps < 24 or worst_ms > 50",
             "devices": {d["tag"]: d["frame_stats"] for d in per_device},
         },
-        "agentDevice": {"binary": args.agent_device, "openOk": agent_open_ok, "snapshotsOk": snapshot_ok},
+        "hostLink": {"mechanism": "simctl launch + Documents/m36_cmd.json command link + Documents/m36_dump.json layout dump + simctl io screenshot", "launchOk": agent_open_ok, "layoutDumpOk": snapshot_ok},
         "devices": per_device,
         "screenshots": [s for r in runners for s in r.shots],
         "supplemental": "none",
@@ -1628,6 +1556,7 @@ def build_report(runners, args, started, finished):
         "notes": [
             "Screenshots are resized to 960x432 PNG in ui-shots.",
             "All counts are from this run on GitHub-hosted macOS simulators.",
+            "Controls are driven through the app's -m36uitest host command link; HUD overlaps and clipped text come from real UIKit frames measured inside the app.",
             "Frame drops are parsed from com.tyty97299.vice Frame category logs.",
         ],
         "primaryDevice": primary["tag"],
@@ -1644,8 +1573,8 @@ def write_markdown(report, path):
     lines.append("- Started: %s" % report["startedAt"])
     lines.append("- Duration: %.2f minutes (limit %d)" % (report["durationMinutes"], report["jobLimitMinutes"]))
     lines.append("- Screenshots: **%d** (gate %d-%d)" % (report["screenshotCount"], MIN_SHOTS, MAX_SHOTS))
-    lines.append("- agent-device open: %s, accessibility snapshots: %s" % (
-        report["agentDevice"]["openOk"], report["agentDevice"]["snapshotsOk"]))
+    lines.append("- Host link launch ok: %s, on-device layout dump ok: %s (%s)" % (
+        report["hostLink"]["launchOk"], report["hostLink"]["layoutDumpOk"], report["hostLink"]["mechanism"]))
     if report["gaps"]:
         lines.append("")
         lines.append("## Gaps")
@@ -1659,7 +1588,7 @@ def write_markdown(report, path):
         lines.append("- %s (%s, %s pt): %d screenshots, %.2f min, launch mode %s" % (
             d["tag"], d["name"], "x".join(str(int(v)) for v in d["points"]), d["screenshots"],
             d["elapsed_minutes"],
-            "agent-device" if d["agent_open_ok"] and not d["fallback_used"] else "mixed/simctl fallback"))
+            "simctl launch + app command/layout link" if d["agent_open_ok"] and not d["fallback_used"] else "host link incomplete"))
     lines.append("")
     lines.append("## Screens visited")
     lines.append("")
@@ -1813,31 +1742,48 @@ def main():
 
     runners = []
     try:
+        jobs = []
         for index, (tag, udid, name, pw, ph) in enumerate(specs):
-            if index > 0 and (args.skip_secondary or time.time() - t0 > args.deadline_seconds - 240):
-                print("skipping secondary device %s (deadline or --skip-secondary)" % tag)
+            if index > 0 and args.skip_secondary:
+                print("skipping secondary device %s (--skip-secondary)" % tag)
                 continue
             r = DeviceRunner(tag, udid, name, pw, ph, args, out_dir)
             runners.append(r)
-            ok = r.install(args.app)
-            if not ok:
-                r.errors.append("could not install the app on %s" % udid)
-                continue
+            jobs.append((index, r))
+
+        def drive(index, r):
             try:
+                ok = r.install(args.app)
+                if not ok:
+                    r.errors.append("could not install the app on %s" % r.udid)
+                    return
+                try:
+                    if index == 0:
+                        r.log("primary matrix start, remaining %.0fs" % r.remaining())
+                        run_primary_matrix(r)
+                    else:
+                        r.log("secondary matrix start, remaining %.0fs" % r.remaining())
+                        run_secondary_matrix(r)
+                except Exception as exc:
+                    r.errors.append("scenario exception: %s" % exc)
+                    r.log("scenario exception: %s\n%s" % (exc, traceback.format_exc()))
                 if index == 0:
-                    r.log("primary matrix start, remaining %.0fs" % r.remaining())
-                    run_primary_matrix(r)
-                else:
-                    r.log("secondary matrix start, remaining %.0fs" % r.remaining())
-                    run_secondary_matrix(r)
+                    ensure_minimum(r, MIN_SHOTS - 10)
+                r.close_session()
+                time.sleep(0.3)
+                r.collect_frames()
             except Exception as exc:
-                r.errors.append("scenario exception: %s" % exc)
-                r.log("scenario exception: %s\n%s" % (exc, traceback.format_exc()))
-            if index == 0:
-                ensure_minimum(r, MIN_SHOTS - 10)
-            r.close_session()
-            time.sleep(0.6)
-            r.collect_frames()
+                r.errors.append("device thread exception: %s" % exc)
+                r.log("device thread exception: %s\n%s" % (exc, traceback.format_exc()))
+
+        threads = []
+        import threading
+        for index, r in jobs:
+            th = threading.Thread(target=drive, args=(index, r), name="m36-%s" % r.tag, daemon=True)
+            th.start()
+            threads.append(th)
+        for th in threads:
+            th.join()
         finished = datetime.datetime.now(datetime.timezone.utc)
         if not runners:
             print("no simulator could be driven")
