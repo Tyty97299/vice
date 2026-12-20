@@ -142,7 +142,7 @@ jobs:
           agent-device open com.tyty97299.vice \
             --session m36_warm \
             --platform ios --udid "$UDID" \
-            --relaunch --no-snapshot --timeout 300000 \
+            --relaunch --no-snapshot --no-post-gesture-stabilization --timeout 300000 \
             --launch-args=-m36uitest --launch-args=-m36screen --launch-args=gameplay \
             --launch-args=-m36firstrunseen --launch-args=1
           echo "warmup open exit: $?"
