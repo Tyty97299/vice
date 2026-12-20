@@ -1,0 +1,207 @@
+name: M36 cloud UI test
+
+on:
+  push:
+    paths-ignore:
+      - '.github/workflows/m35-apply.yml'
+      - '.github/workflows/m35-probe.yml'
+      - '.github/probe/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m36-ui-test-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ui-test:
+    name: Vice v1.26.0 cloud UI test (iOS Simulator)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show toolchain and runtimes
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+      - name: Install Pillow and agent-device
+        run: |
+          set -euo pipefail
+          python3 -m pip --user --break-system-packages pillow || python3 -m pip install --break-system-packages pillow || python3 -m pip install --user pillow
+          python3 -c "import PIL; print('Pillow', PIL.__version__)"
+          npm install -g agent-device@latest
+          agent-device --version || true
+          agent-device doctor || true
+      - name: Generate assets and cook textures
+        run: |
+          set -euo pipefail
+          python3 Tools/make_icon.py
+          python3 Tools/generate_m15_assets.py
+          python3 Tools/generate_m22_assets.py
+          python3 Tools/generate_m23_assets.py
+          python3 Tools/generate_m25_assets.py
+          python3 Tools/generate_m26_assets.py
+          python3 Tools/generate_m27_assets.py
+          python3 Tools/generate_m28_assets.py
+          python3 Tools/generate_m29_assets.py
+          python3 Tools/cook_m21_assets.py
+          python3 Tools/cook_m22_assets.py
+          python3 Tools/cook_m23_assets.py
+      - name: Build the simulator app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project Vice.xcodeproj \
+            -scheme Vice \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION=1.26.0 CURRENT_PROJECT_VERSION=38 \
+            build 2>&1 | tee /tmp/xcodebuild-sim.log
+          APP_PATH=$(find build-sim/Build/Products/Debug-iphonesimulator -maxdepth 1 -name 'Vice.app' -print -quit)
+          test -n "$APP_PATH"
+          test -d "$APP_PATH"
+          test -f "$APP_PATH/Info.plist"
+          test -f "$APP_PATH/default.metallib"
+          SHORT_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")
+          BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")
+          test "$SHORT_VERSION" = "1.26.0"
+          test "$BUILD_NUMBER" = "38"
+          echo "APP_PATH=$APP_PATH" >> "$GITHUB_ENV"
+          echo "Built simulator app $APP_PATH version $SHORT_VERSION build $BUILD_NUMBER"
+      - name: Create and boot 393 pt and 375 pt iPhone simulators
+        id: sims
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, subprocess
+
+          def simctl(*args, check=True):
+              proc = subprocess.run(["xcrun", "simctl", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+              if check and proc.returncode != 0:
+                  raise SystemExit("simctl %s failed: %s" % (" ".join(args), proc.stderr.strip() or proc.stdout.strip()))
+              return proc
+
+          runtimes = json.loads(simctl("list", "runtimes", "-j").stdout).get("runtimes", [])
+          runtime = next((r["identifier"] for r in runtimes if r.get("isAvailable") and "iOS" in r.get("identifier", "")), None)
+          if not runtime:
+              raise SystemExit("no available iOS simulator runtime")
+          print("runtime:", runtime)
+          types = {d["identifier"]: d["name"] for d in json.loads(simctl("list", "devicetypes", "-j").stdout).get("devicetypes", [])}
+
+          devices = json.loads(simctl("list", "devices", "-j").stdout).get("devices", {})
+          for dev_list in devices.values():
+              for dev in dev_list:
+                  if dev.get("name", "").startswith("M36-"):
+                      simctl("delete", dev["udid"], check=False)
+
+          def pick(candidates, prefix):
+              for suffix, points in candidates:
+                  ident = "com.apple.CoreSimulator.SimDeviceType." + suffix
+                  if ident in types:
+                      proc = simctl("create", "M36-" + prefix, ident, runtime, check=False)
+                      if proc.returncode == 0:
+                          udid = proc.stdout.strip().splitlines()[-1].strip()
+                          return udid, types[ident], points
+                      print("create failed for", suffix, proc.stderr.strip())
+              return None, None, None
+
+          c393 = [("iPhone-16-Pro", "852x393"), ("iPhone-16", "852x393"), ("iPhone-15-Pro", "852x393"),
+                  ("iPhone-15", "852x393"), ("iPhone-14-Pro", "852x393")]
+          c375 = [("iPhone-SE-3rd-generation", "667x375"), ("iPhone-13-mini", "667x375"),
+                  ("iPhone-SE-2nd-generation", "667x375"), ("iPhone-8", "667x375"),
+                  ("iPhone-X", "667x375"), ("iPhone-XS", "667x375")]
+          u1, n1, p1 = pick(c393, "393")
+          u2, n2, p2 = pick(c375, "375")
+          if not u1:
+              raise SystemExit("could not create a 393 pt iPhone simulator from %s" % [c[0] for c in c393])
+          if not u2:
+              print("::warning title=375 pt simulator::No 375 pt iPhone device type could be created; using a second 393 pt simulator")
+              u2, n2, p2 = pick(c393, "393b")
+          if not u1 or not u2:
+              raise SystemExit("could not create two iPhone simulators")
+          for udid in (u1, u2):
+              simctl("boot", udid, check=False)
+          for udid in (u1, u2):
+              simctl("bootstatus", udid, "-b")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              handle.write("udid1=%s\nname1=%s\npt1=%s\n" % (u1, n1, p1))
+              handle.write("udid2=%s\nname2=%s\npt2=%s\n" % (u2, n2, p2))
+          print("simulators:", u1, n1, p1, "|", u2, n2, p2)
+          PY
+      - name: Run the M36 cloud UI test (-m36uitest scenarios)
+        id: uitest
+        run: |
+          set -euo pipefail
+          mkdir -p ui-test-out
+          set +e
+          python3 Tools/m36_ui_test.py \
+            --app "$APP_PATH" \
+            --udids "${{ steps.sims.outputs.udid1 }},${{ steps.sims.outputs.udid2 }}" \
+            --device-names "${{ steps.sims.outputs.name1 }},${{ steps.sims.outputs.name2 }}" \
+            --device-points "${{ steps.sims.outputs.pt1 }},${{ steps.sims.outputs.pt2 }}" \
+            --device-tags d393,d375 \
+            --out ui-test-out \
+            --deadline-seconds 2700 \
+            2>&1 | tee ui-test-out/uitest-driver.log
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          echo "uitest_status=$STATUS" >> "$GITHUB_OUTPUT"
+          exit $STATUS
+      - name: Collect simulator frame logs
+        if: always()
+        run: |
+          set +e
+          for pair in "${{ steps.sims.outputs.udid1 }}:d393" "${{ steps.sims.outputs.udid2 }}:d375"; do
+            UDID="${pair%%:*}"
+            TAG="${pair##*:}"
+            test -n "$UDID" || continue
+            xcrun simctl spawn "$UDID" log show --last 70m --info --style compact \
+              --predicate 'subsystem == "com.tyty97299.vice" AND category == "Frame"' \
+              > "ui-test-out/frame-${TAG}.log" 2>&1
+          done
+          ls -lh ui-test-out/frame-*.log 2>/dev/null || true
+      - name: Report UI test summary
+        if: always()
+        run: |
+          set +e
+          if [ -f ui-test-out/ui-test-report.md ]; then
+            head -n 60 ui-test-out/ui-test-report.md
+          else
+            echo "::error title=UI test report::ui-test-report.md was not written"
+            tail -n 40 ui-test-out/uitest-driver.log 2>/dev/null
+          fi
+          SHOTS=$(find ui-test-out/ui-shots -name '*.png' 2>/dev/null | wc -l | tr -d ' ')
+          echo "UI evidence screenshots: $SHOTS"
+      - name: Upload UI evidence screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m36-ui-shots
+          path: ui-test-out/ui-shots
+          if-no-files-found: error
+          retention-days: 90
+      - name: Upload UI test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m36-ui-report
+          path: |
+            ui-test-out/ui-test-report.json
+            ui-test-out/ui-test-report.md
+            ui-test-out/uitest-driver.log
+            ui-test-out/diagnostics
+            ui-test-out/frame-*.log
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Shut down simulators
+        if: always()
+        run: |
+          set +e
+          for UDID in "${{ steps.sims.outputs.udid1 }}" "${{ steps.sims.outputs.udid2 }}"; do
+            test -n "$UDID" && xcrun simctl shutdown "$UDID" || true
+          done
