@@ -54,7 +54,7 @@ combat, firearms and consequences), and keeps every earlier feature.
 - **Release**: `Vice_v1.26.0.ipa` and `Vice_v1.26.0_screenshots.zip` under tag
   `v1.26.0`; 300 offscreen shots (288 inherited with the same ids and cameras
   plus `m36_288_*` to `m36_299_*`).
-- **Docs**: `docs/CI-FAILURES.md` logs every failed cloud run.
+- **Docs**: `docs/CI-FAILURES.md` logs every failed cloud run. Final UI run 50734971552 passed with 570 real screenshots in 21.4 minutes (all 11 screens, 0 dead controls, 0 crashes, 0 hangs); its report lists the remaining overlap and clipped-text findings.
 
 ### M35 update
 

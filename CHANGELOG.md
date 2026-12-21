@@ -151,6 +151,18 @@ It keeps all 288 v1.25.0 offscreen shots plus 12 new M36 close-ups for 300.
   composite is restored, an app `scroll_to` command scrolls each overlay switch
   into view, the secondary app launch is warmed up before its matrix, and
   settings sliders move to 0.35 so the default master volume changes.
+- 2026-12-21 06:16 UTC: UI run 50734971552 **passed** (run 50734971552 on
+  commit `a5535ea`, arm64 `macos-15`, job 26.6 minutes, driver 21.4 minutes)
+  with 570 real PNG screenshots (d393: 499, d375: 71), all 11 screens visited,
+  every required control visited and ok, 0 dead controls, 0 crashes, 0 hangs
+  and 0 gaps. Artifacts: `m36-ui-shots` (17412941261, 570 PNGs, 246.7 MB) and
+  `m36-ui-report` (17412647791). Report findings kept for follow-up: 89 HUD
+  overlap entries and 75 clipped-text / off-viewport entries (main menu logo
+  over buttons, HUD buttons over first-run and graphics cards, phone header
+  over tabs, and graphics overlay toggle rows below the 393 pt fold with
+  9 pt switches until scrolled). Average frame rate 28.3 fps (d393) and
+  28.2 fps (d375). Tag `v1.26.0` carries the release `Vice_v1.26.0.ipa` and
+  `Vice_v1.26.0_screenshots.zip`.
 
 ## [1.25.0] - 2026-12-19
 

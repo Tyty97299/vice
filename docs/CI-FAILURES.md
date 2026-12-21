@@ -6,6 +6,25 @@ the follow-up commit or change.
 
 ## v1.26.0 (build 38, M36)
 
+### 2026-12-21 06:16 UTC - M36 cloud UI test run 50734971552 (PASSED, 570 screenshots, 21.4 min)
+- Workflow: `.github/workflows/ui-test.yml`, commit `a5535ea`, arm64 runner
+  `macos-15`.
+- Result: **PASS**. All steps passed; job ran 26.6 minutes (limit 60).
+  **570 real PNG screenshots** (d393: 499, d375: 71), all 11 required screens
+  and all controls visited, 0 dead controls, 0 crashes, 0 hangs, 0 gaps.
+- Report findings: 89 HUD overlap entries and 75 clipped-text / off-viewport
+  entries. The largest repeated findings are the main menu `VICE`/`MARISOL`
+  logo text overlapping `CONTINUE`/`SETTINGS`, HUD buttons drawn over the
+  first-run and graphics overlay cards, the phone header overlapping the tab
+  bar, and the 393 pt graphics overlay placing its six toggle rows below the
+  fold with 9 pt tall switches until the scroll view is scrolled.
+- Frame rate from simulator logs: d393 avg 28.3 fps (14 samples, 12 slow),
+  d375 avg 28.2 fps (82 samples, 46 slow). In-app frame grab averaged 872 ms
+  per shot on d393 and 319 ms on d375.
+- Artifacts: `m36-ui-shots` (artifact 17412941261, 246.7 MB, 570 PNGs) and
+  `m36-ui-report` (artifact 17412647791); driver log, report JSON/Markdown,
+  diagnostics dumps and `shot_timing.log` files.
+
 ### 2026-12-21 05:18 UTC - M36 cloud UI test run 50730013753 (failure, 569 shots, all screens, 1 hang)
 - Workflow: `.github/workflows/ui-test.yml`, commit `3856ee9`, arm64 runner
   `macos-15`.
