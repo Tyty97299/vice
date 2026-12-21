@@ -8939,7 +8939,7 @@ if let m20Readme = try? String(contentsOfFile: m19Root + "/README.md", encoding:
     check(false, "README.md is readable for the M20 release check")
 }
 if let m20Map = try? String(contentsOfFile: m19Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m20Map.contains("v1.27.0 / M36")
+    check(m20Map.contains("v1.27.0 / M37")
           && m20Map.contains("93 Swift files: 13 App, 58 Core, 22 Renderer")
           && m20Map.contains("Vice/Core/M21Core.swift")
           && m20Map.contains("Vice/Renderer/M21TextureLibrary.swift")
@@ -9872,7 +9872,7 @@ if let m22Readme = try? String(contentsOfFile: m22Root + "/README.md", encoding:
     check(false, "README.md is readable for the M22 check")
 }
 if let m22Map = try? String(contentsOfFile: m22Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m22Map.contains("v1.27.0 / M36")
+    check(m22Map.contains("v1.27.0 / M37")
           && m22Map.contains("93 Swift files: 13 App, 58 Core, 22 Renderer")
           && m22Map.contains("Vice/Core/M22Core.swift")
           && m22Map.contains("Vice/Renderer/CityMeshesM22.swift")
@@ -10578,7 +10578,7 @@ if let m24Readme = try? String(contentsOfFile: m24Root + "/README.md", encoding:
     check(false, "README.md is readable for the M24 check")
 }
 if let m24Map = try? String(contentsOfFile: m24Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m24Map.contains("v1.27.0 / M36")
+    check(m24Map.contains("v1.27.0 / M37")
           && m24Map.contains("93 Swift files: 13 App, 58 Core, 22 Renderer")
           && m24Map.contains("Vice/Core/M24Core.swift")
           && m24Map.contains("M24FogRules") && m24Map.contains("M24CloudRules")
@@ -10899,7 +10899,7 @@ if let m25Readme = try? String(contentsOfFile: m25Root + "/README.md", encoding:
     check(false, "README.md is readable for the M25 check")
 }
 if let m25Map = try? String(contentsOfFile: m25Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m25Map.contains("v1.27.0 / M36")
+    check(m25Map.contains("v1.27.0 / M37")
           && m25Map.contains("93 Swift files: 13 App, 58 Core, 22 Renderer")
           && m25Map.contains("Vice/Core/M25Core.swift")
           && m25Map.contains("M25CloudRules") && m25Map.contains("M25MaterialRules")
@@ -11291,7 +11291,7 @@ if let m26Readme = try? String(contentsOfFile: m26Root + "/README.md", encoding:
     check(false, "README.md is readable for the M26 check")
 }
 if let m26Map = try? String(contentsOfFile: m26Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m26Map.contains("v1.27.0 / M36")
+    check(m26Map.contains("v1.27.0 / M37")
           && m26Map.contains("93 Swift files: 13 App, 58 Core, 22 Renderer")
           && m26Map.contains("Vice/Core/M28Core.swift")
           && m26Map.contains("M28MaterialRules") && m26Map.contains("M28LightingRules")
@@ -11941,7 +11941,7 @@ if let m28Readme = try? String(contentsOfFile: m28Root + "/README.md", encoding:
     check(false, "README.md is readable for the M28 check")
 }
 if let m28Map = try? String(contentsOfFile: m28Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m28Map.contains("v1.27.0 / M36") && m28Map.contains("93 Swift files")
+    check(m28Map.contains("v1.27.0 / M37") && m28Map.contains("93 Swift files")
           && m28Map.contains("M29Core.swift") && m28Map.contains("## 17. M29 gameplay and HUD pass")
           && m28Map.contains("204-shot M29") && m28Map.contains("M29WantedRules")
           && m28Map.contains("M29DamageZones") && m28Map.contains("M29PauseRules")
@@ -12518,7 +12518,7 @@ if let m30Readme = try? String(contentsOfFile: m28Root + "/README.md", encoding:
     check(false, "README.md is readable for the M30 check")
 }
 if let m30Map = try? String(contentsOfFile: m28Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m30Map.contains("v1.27.0 / M36") && m30Map.contains("93 Swift files: 13 App, 58 Core, 22 Renderer")
+    check(m30Map.contains("v1.27.0 / M37") && m30Map.contains("93 Swift files: 13 App, 58 Core, 22 Renderer")
           && m30Map.contains("Vice/Core/M30Core.swift") && m30Map.contains("Vice/Core/M30HUDDraw.swift")
           && m30Map.contains("## 18. M30 UI and graphics pass")
           && m30Map.contains("M30HUDLayout") && m30Map.contains("M30DamageCardLayout")
@@ -12936,7 +12936,7 @@ if let m32Readme = try? String(contentsOfFile: m28Root + "/README.md", encoding:
     check(false, "README.md is readable for the M32 check")
 }
 if let m32Map = try? String(contentsOfFile: m28Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m32Map.contains("v1.27.0 / M36") && m32Map.contains("93 Swift files: 13 App, 58 Core, 22 Renderer")
+    check(m32Map.contains("v1.27.0 / M37") && m32Map.contains("93 Swift files: 13 App, 58 Core, 22 Renderer")
           && m32Map.contains("Vice/Core/M32Core.swift") && m32Map.contains("Vice/Renderer/CityMeshesM32.swift")
           && m32Map.contains("## 20. M32 car body shape pass")
           && m32Map.contains("M32BodyCraft") && m32Map.contains("M32SnapshotCatalog")
@@ -13409,7 +13409,7 @@ if let m33Readme = try? String(contentsOfFile: m28Root + "/README.md", encoding:
     check(false, "README.md is readable for the M33 check")
 }
 if let m33Map = try? String(contentsOfFile: m28Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m33Map.contains("v1.27.0 / M36") && m33Map.contains("93 Swift files: 13 App, 58 Core, 22 Renderer")
+    check(m33Map.contains("v1.27.0 / M37") && m33Map.contains("93 Swift files: 13 App, 58 Core, 22 Renderer")
           && m33Map.contains("Vice/Core/M33Core.swift") && m33Map.contains("Vice/Core/M33HUDDraw.swift")
           && m33Map.contains("## 21. M33 HUD, smoke, crowd and car polish")
           && m33Map.contains("M33HUDLayout") && m33Map.contains("M33SmokeRules") && m33Map.contains("M33CrowdRules")
@@ -13673,7 +13673,7 @@ if let m34Readme = try? String(contentsOfFile: m28Root + "/README.md", encoding:
     check(false, "README.md is readable for the M34 check")
 }
 if let m34Map = try? String(contentsOfFile: m28Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m34Map.contains("v1.27.0 / M36") && m34Map.contains("93 Swift files: 13 App, 58 Core, 22 Renderer")
+    check(m34Map.contains("v1.27.0 / M37") && m34Map.contains("93 Swift files: 13 App, 58 Core, 22 Renderer")
           && m34Map.contains("Vice/Core/M34Core.swift") && m34Map.contains("Vice/Core/M34Gameplay.swift")
           && m34Map.contains("CityMeshesM34.swift") && m34Map.contains("## 22. M34 Vice Engine graphics Phase 1")
           && m34Map.contains("M34LightRig") && m34Map.contains("M34QualityProfile")
