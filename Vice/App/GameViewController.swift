@@ -3230,15 +3230,16 @@ extension GameViewController {
         let format = UIGraphicsImageRendererFormat()
         format.scale = view.window?.screen.scale ?? 2.0
         format.opaque = true
+        // Render the whole UIKit tree once with the Metal view hidden so the
+        // grab keeps the live HUD but does not pay a layer.render call for
+        // every subview (the old loop took ~760 ms per shot).
+        let metalWasHidden = metalView.isHidden
+        metalView.isHidden = true
         let image = UIGraphicsImageRenderer(bounds: bounds, format: format).image { ctx in
             metalImage.draw(in: bounds)
-            for sub in view.subviews where sub !== metalView && !sub.isHidden && sub.alpha > 0.01 {
-                ctx.cgContext.saveGState()
-                ctx.cgContext.translateBy(x: sub.frame.minX, y: sub.frame.minY)
-                sub.layer.render(in: ctx.cgContext)
-                ctx.cgContext.restoreGState()
-            }
+            view.layer.render(in: ctx.cgContext)
         }
+        metalView.isHidden = metalWasHidden
         guard let jpeg = image.jpegData(compressionQuality: 0.82) else {
             M36FrameGrab.shared.handledSeq = seq
             return

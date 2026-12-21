@@ -335,40 +335,53 @@ class DeviceRunner:
         argv = ["-m36uitest", "-m36scenario", scenario]
         for key, value in launch_args.items():
             argv += [key, str(value)]
-        for path in (self.cmd_path, self.dump_path):
-            try:
-                os.remove(path)
-            except OSError:
-                pass
-        self.cmd_seq = 0
-        code, out, err = self.xcrun("launch", "--terminate-running-process", self.udid, BUNDLE, *argv, timeout=60)
-        if code == 124:
-            self.log("simctl launch was slow for %s; polling for the layout dump" % scenario)
-        elif code != 0:
-            self.open_failures += 1
-            detail = (err.strip() or out.strip() or "code=%s" % code).splitlines()[-1]
-            self.errors.append("launch failed for %s: %s" % (scenario, detail))
-            self.log("simctl launch failed for %s: %s" % (scenario, detail))
-            return
         self.scenarios.append({
             "device": self.tag, "scenario": scenario, "started": now_iso(),
             "args": argv, "launch_mode": "simctl+app-link",
             "session": "m36_%s_host" % self.tag,
         })
-        end = time.time() + 110
+        # A simulator can occasionally stall the first launch for minutes.
+        # Wait 32 s for the initial dump; if it is missing, terminate and
+        # relaunch once, then wait up to 65 s more.
         data = None
-        while time.time() < end and time.time() < self.deadline:
-            data = self.read_dump()
-            if data is not None:
+        launch_error = ""
+        for attempt in range(2):
+            for path in (self.cmd_path, self.dump_path):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+            self.cmd_seq = 0
+            code, out, err = self.xcrun("launch", "--terminate-running-process", self.udid, BUNDLE, *argv, timeout=35)
+            if code == 124:
+                self.log("simctl launch was slow for %s (attempt %d); polling for the layout dump" % (scenario, attempt + 1))
+            elif code != 0:
+                launch_error = (err.strip() or out.strip() or "code=%s" % code).splitlines()[-1]
+                self.log("simctl launch failed for %s (attempt %d): %s" % (scenario, attempt + 1, launch_error))
+            wait_s = 32 if attempt == 0 else 65
+            end = time.time() + wait_s
+            while time.time() < end and time.time() < self.deadline:
+                data = self.read_dump()
+                if data is not None:
+                    break
+                time.sleep(0.08)
+            if data is not None or time.time() > self.deadline:
                 break
-            time.sleep(0.08)
+            self.log("no initial layout dump for %s within %ds (attempt %d)" % (scenario, wait_s, attempt + 1))
+            if attempt == 0:
+                self.xcrun("terminate", self.udid, BUNDLE, timeout=15)
+                time.sleep(0.4)
         if data is not None:
             self.agent_open_ok = True
             self.process_dump(data, "launch")
         else:
             self.open_failures += 1
-            self.log("no initial layout dump for %s within 110s" % scenario)
-            self.errors.append("no initial layout dump for %s" % scenario)
+            detail = (" (%s)" % launch_error) if launch_error else ""
+            self.log("no initial layout dump for %s after two launches" % scenario)
+            self.errors.append("no initial layout dump for %s%s" % (scenario, detail))
+            self.hangs.append({"device": self.tag, "scenario": self.scenario,
+                               "what": "app launch produced no layout dump after two attempts",
+                               "time": now_iso()})
 
     def send_cmd(self, op, timeout=12, **fields):
         if not self.data_dir:
@@ -814,9 +827,9 @@ class DeviceRunner:
     # ---------- frame stats ----------
 
     def collect_frames(self):
-        code, out, err = self.xcrun("spawn", self.udid, "log", "show", "--last", "60m", "--info",
+        code, out, err = self.xcrun("spawn", self.udid, "log", "show", "--last", "35m", "--info",
                                     "--style", "compact", "--predicate",
-                                    'subsystem == "com.tyty97299.vice" AND category == "Frame"', timeout=120)
+                                    'subsystem == "com.tyty97299.vice" AND category == "Frame"', timeout=45)
         text = (out or "") + "\n" + (err or "")
         samples = []
         for match in re.finditer(r"frame_stats\s+fps=([0-9.]+)\s+interval_ms=([0-9.]+)\s+worst_ms=([0-9.]+)", text):
@@ -1040,7 +1053,6 @@ def run_controls(r):
                          ("btn_shoulder", "shoulder"), ("btn_interact", "interact"),
                          ("btn_horn", "horn")]:
         r.tap_id(control, key, capture_label="controls_%s" % key)
-        r.look("controls_after_%s" % key)
     r.tap_id("btn_pause", "pause", capture_label="controls_pause")
     r.mark_screen("pause", "btn_pause in controls")
     r.tap_id("pause_settings", None, capture_label="controls_pause_settings")
@@ -1227,12 +1239,10 @@ def run_settings(r):
     r.tap_fraction("settings_quality", 0.14, "quality_low", "settings_quality_low")
     r.tap_fraction("settings_quality", 0.38, "quality_medium", "settings_quality_medium")
     r.tap_fraction("settings_quality", 0.62, "quality_high", "settings_quality_high")
-    r.look("settings_quality_high_after")
     for control, key in [("settings_master", "slider_master"), ("settings_music", "slider_music"),
                          ("settings_sfx", "slider_sfx"), ("settings_sensitivity", "slider_sensitivity"),
                          ("settings_hud_scale", "slider_hud_scale")]:
         r.drag_id(control, 0.20, 0.80, key, "settings_%s" % key)
-        r.look("settings_%s_after" % key)
     r.tap_id("settings_left_handed", "left_handed", capture_label="settings_left_handed")
     r.tap_id("settings_invert", "invert_look", capture_label="settings_invert")
     r.tap_id("settings_left_handed", None, capture_label="settings_left_handed_reset")
@@ -1260,6 +1270,17 @@ def run_graphics(r, quality):
     r.snapshot(label="graphics", save=True)
     r.capture("graphics_%s_01" % quality)
     r.capture("graphics_%s_02" % quality)
+    if quality != "high":
+        # Low and Medium check the overlay opens and switches quality; the
+        # full slider/switch sweep runs once on High to save cloud time.
+        r.tap_fraction("overlay_quality", 0.14 if quality == "low" else 0.38,
+                       "quality_%s" % quality, "graphics_%s_quality" % quality)
+        r.tap_id("overlay_done", "graphics_done", capture_label="graphics_%s_done" % quality)
+        r.mark_screen("gameplay", "overlay_done")
+        r.stick("up", "move_stick", "graphics_%s_move" % quality)
+        r.look("graphics_%s_final" % quality)
+        r.check_crash()
+        return
     r.tap_fraction("overlay_quality", 0.14, "quality_low", "graphics_quality_low")
     r.tap_fraction("overlay_quality", 0.38, "quality_medium", "graphics_quality_medium")
     r.tap_fraction("overlay_quality", 0.62, "quality_high", "graphics_quality_high")
@@ -1272,7 +1293,6 @@ def run_graphics(r, quality):
         st, _ = r.drag_id(control, 0.2, 0.8, None, "graphics_%s" % control)
         if st == "ok":
             r.observe_control("graphics_sliders", True)
-        r.look("graphics_%s_after" % control)
     r.tap_id("overlay_radius", None, capture_label="graphics_radius_tap")
     for control in ("overlay_grain", "overlay_perf", "overlay_debuginfo", "overlay_motionblur",
                     "overlay_bloom", "overlay_shake"):
@@ -1303,7 +1323,6 @@ def run_phone(r):
             r.observe_control("phone_tabs", True)
         if tab == "settings":
             r.observe_control("phone_settings", True)
-        r.look("phone_tab_%s_after" % tab)
     # Settings tab is open here; refresh the snapshot for slider rects.
     r.snapshot(label="phone_settings")
     r.tap_id("phone_invert", "invert_look", capture_label="phone_invert")
@@ -1314,7 +1333,6 @@ def run_phone(r):
     r.tap_id("phone_left_handed", None, capture_label="phone_left_handed_restore")
     for control in ("phone_sensitivity", "phone_hud_scale", "phone_hud_opacity"):
         r.drag_id(control, 0.25, 0.75, None, "phone_%s" % control)
-        r.look("phone_%s_after" % control)
     r.tap_id("phone_tab_graphics", None, capture_label="phone_tab_graphics_again")
     r.snapshot(label="phone_graphics")
     r.tap_fraction("phone_quality", 0.14, "quality_low", "phone_quality_low")
@@ -1451,10 +1469,10 @@ def run_primary_matrix(r):
         ("gameplay_sunset", run_gameplay_scene, ("gameplay_sunset", "gameplay", "sunset", "beach")),
         ("gameplay_night", run_gameplay_scene, ("gameplay_night", "gameplay", "night", "downtown")),
         ("gameplay_rain", run_gameplay_scene, ("gameplay_rain", "gameplay", "rain", "residential")),
-        ("gameplay_beach", run_gameplay_scene, ("gameplay_beach", "gameplay", "day", "beach")),
+        ("gameplay_beach", run_gameplay_scene, ("gameplay_beach", "gameplay", "day", "beach", "high", None, False)),
         ("gameplay_downtown", run_gameplay_scene, ("gameplay_downtown", "gameplay", "day", "downtown")),
-        ("gameplay_residential", run_gameplay_scene, ("gameplay_residential", "gameplay", "day", "residential")),
-        ("gameplay_industrial", run_gameplay_scene, ("gameplay_industrial", "gameplay", "day", "industrial")),
+        ("gameplay_residential", run_gameplay_scene, ("gameplay_residential", "gameplay", "day", "residential", "high", None, False)),
+        ("gameplay_industrial", run_gameplay_scene, ("gameplay_industrial", "gameplay", "day", "industrial", "high", None, False)),
         ("controls", run_controls, ()), ("combat", run_combat, ()), ("vehicle", run_vehicle, ()),
         ("driving", run_driving, ()), ("police", run_police, ()), ("roadblock", run_roadblock, ()),
         ("pause", run_pause, ()), ("settings", run_settings, ()),
@@ -1902,7 +1920,27 @@ def main():
             if len(jobs) > 1:
                 # Keep a slice of the shared deadline for the second device.
                 jobs[0][1].deadline = min(jobs[0][1].deadline, jobs[0][1].start + args.deadline_seconds - 420)
+                # A second booted simulator steals CPU/GPU and makes the
+                # primary launches stall; keep it off until its turn.
+                try:
+                    second = jobs[1][1]
+                    subprocess.run(["xcrun", "simctl", "shutdown", second.udid],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=45)
+                    jobs[0][1].log("secondary simulator %s shut down during the primary run" % second.tag)
+                except Exception as exc:
+                    jobs[0][1].log("could not shut down secondary simulator: %s" % exc)
             for index, r in jobs:
+                if index > 0:
+                    try:
+                        r.log("booting simulator %s for its run" % r.tag)
+                        subprocess.run(["xcrun", "simctl", "boot", r.udid],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+                        subprocess.run(["xcrun", "simctl", "bootstatus", r.udid, "-b"],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=150)
+                        r.log("simulator %s booted" % r.tag)
+                    except Exception as exc:
+                        r.log("could not boot secondary simulator %s: %s" % (r.tag, exc))
+                    r.deadline = r.start + args.deadline_seconds
                 drive(index, r)
         else:
             threads = []

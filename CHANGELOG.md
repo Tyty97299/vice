@@ -137,7 +137,13 @@ It keeps all 288 v1.25.0 offscreen shots plus 12 new M36 close-ups for 300.
   crashes (d393 203, d375 71) but still hit the 35-minute deadline; actions now
   request their frame grab with the same command sequence, the app logs
   per-shot timing to `m36_shot_timing.log`, and the driver logs slow/fallback
-  captures to find the remaining stalls.
+  captures to find the remaining stalls. Run 50722135889 hit 252 shots with 21
+  hangs: the grab was fast inside the app (932 ms average) but two launches
+  stalled for about two minutes, the secondary simulator competed during the
+  primary run, and the duplicate workflow frame-log step took six minutes.
+  The composite now renders the UIKit tree once with the Metal view hidden,
+  launches retry once, the secondary simulator stays shut down until its turn,
+  the workflow drops the extra frame-log step and the shot matrix is trimmed.
 
 ## [1.25.0] - 2026-12-19
 

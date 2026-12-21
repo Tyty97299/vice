@@ -6,6 +6,27 @@ the follow-up commit or change.
 
 ## v1.26.0 (build 38, M36)
 
+### 2026-12-21 04:25 UTC - M36 cloud UI test run 50722135889 (failure, 252 screenshots, 21 hangs)
+- Workflow: `.github/workflows/ui-test.yml`, commit `4128ae5`, arm64 runner
+  `macos-15`.
+- Failing job/step: simulator build and boot passed; `Run the M36 cloud UI
+  test` failed after 38.2 minutes with **252 screenshots** (d393: 247, d375: 5),
+  missing `graphics_overlay`, `first_run`, `hud_damage`, `police_chase` and
+  `roadblock`, and 21 recorded hangs. Frame-grab timing showed the in-app grab
+  itself is fast (231 shots: 932 ms average, 760 ms of that in the main-thread
+  composite), but two app launches stalled for about two minutes (boot and
+  sunset), the secondary device lost its first launch to a stall, and the
+  workflow's separate `Collect simulator frame logs` step plus large artifact
+  upload added 11 minutes after the driver finished.
+- Fix for the next run: the frame composite renders the UIKit layer tree once
+  with the Metal view hidden instead of calling `layer.render` for every
+  subview; launches get one terminate-and-relaunch retry (32 s + 65 s waits);
+  the secondary simulator stays shut down during the primary run and boots just
+  before its turn; redundant gameplay/controls/settings/graphics/phone shots
+  are trimmed to about 540 primary shots; the workflow drops the duplicate
+  frame-log step, uses `--deadline-seconds 1920` and the driver parses frame
+  logs with a 35-minute window and 45-second timeout.
+
 ### 2026-12-21 03:27 UTC - M36 cloud UI test run 50716342216 (failure, 274 screenshots, 35 min deadline)
 - Workflow: `.github/workflows/ui-test.yml`, commit `723b2a3`, arm64 runner
   `macos-15`.
