@@ -20,13 +20,13 @@ jobs:
       - name: Apply patch
         run: |
           set -euo pipefail
-          curl -fsSL "https://tmpfiles.org/dl/1797843565.f09b3e96efd4c7ac/wsAvhYO9IBqZ/y.b64.txt" -o /tmp/m35.b64
-          echo "5fd3b5c9c7e9d2ecc3706464d8eea492c0986bc2cb832720cf86fc91deb54b5b  /tmp/m35.b64" | sha256sum -c -
+          curl -fsSL "https://tmpfiles.org/dl/1797845961.088dc6240a410989/wuAmheSdMnIz/y2.b64.txt" -o /tmp/m35.b64
+          echo "3e975f7df451d25582f37e95406e8f3a8871eb5af410daa9270f01d2f0e7a943  /tmp/m35.b64" | sha256sum -c -
           base64 -d /tmp/m35.b64 | gunzip > /tmp/m35.patch
           git apply --whitespace=nowarn /tmp/m35.patch
           git config user.name Tyty
           git config user.email 203925478+Tyty97299@users.noreply.github.com
           git add -A
-          git commit -m "M37 layout fixes: stack views for overlay and phone, keep modal HUD hidden, test scroll/covered awareness"
+          git commit -m "M37 self-test: expect 1.27.0 build 39, 324 shots, M37 docs, 32 shaders and fixed layout/catalog markers"
           git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
-# trigger 19
+# trigger 20
