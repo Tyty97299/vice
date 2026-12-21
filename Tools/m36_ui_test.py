@@ -200,6 +200,8 @@ class DeviceRunner:
         self.cmd_seq = 0
         self.orientations = []
         self.stop_requested = False
+        self.overlap_keys = set()
+        self.clipped_keys = set()
 
     # ---------- basic plumbing ----------
 
@@ -339,20 +341,21 @@ class DeviceRunner:
             except OSError:
                 pass
         self.cmd_seq = 0
-        code, out, err = self.xcrun("launch", "--terminate-running-process", self.udid, BUNDLE, *argv, timeout=30)
-        if code != 0:
+        code, out, err = self.xcrun("launch", "--terminate-running-process", self.udid, BUNDLE, *argv, timeout=60)
+        if code == 124:
+            self.log("simctl launch was slow for %s; polling for the layout dump" % scenario)
+        elif code != 0:
             self.open_failures += 1
             detail = (err.strip() or out.strip() or "code=%s" % code).splitlines()[-1]
             self.errors.append("launch failed for %s: %s" % (scenario, detail))
             self.log("simctl launch failed for %s: %s" % (scenario, detail))
             return
-        self.agent_open_ok = True
         self.scenarios.append({
             "device": self.tag, "scenario": scenario, "started": now_iso(),
             "args": argv, "launch_mode": "simctl+app-link",
             "session": "m36_%s_host" % self.tag,
         })
-        end = time.time() + 25
+        end = time.time() + 30
         data = None
         while time.time() < end and time.time() < self.deadline:
             data = self.read_dump()
@@ -360,13 +363,14 @@ class DeviceRunner:
                 break
             time.sleep(0.08)
         if data is not None:
+            self.agent_open_ok = True
             self.process_dump(data, "launch")
         else:
             self.open_failures += 1
-            self.log("no initial layout dump for %s within 25s" % scenario)
+            self.log("no initial layout dump for %s within 30s" % scenario)
             self.errors.append("no initial layout dump for %s" % scenario)
 
-    def send_cmd(self, op, timeout=10, **fields):
+    def send_cmd(self, op, timeout=12, **fields):
         if not self.data_dir:
             return None
         self.cmd_seq += 1
@@ -406,14 +410,13 @@ class DeviceRunner:
             return None
         if time.time() > self.deadline:
             raise DeadlineReached("deadline reached during capture %s" % label)
-        self.shot_count += 1
-        index = self.shot_count
+        index = self.shot_count + 1
         raw = os.path.join(self.tmp_dir, "raw_%04d.png" % index)
         if os.path.exists(raw):
             os.remove(raw)
         got = False
         for attempt in range(2):
-            code, out, err = self.xcrun("io", self.udid, "screenshot", raw, timeout=15)
+            code, out, err = self.xcrun("io", self.udid, "screenshot", raw, timeout=20)
             got = code == 0 and os.path.exists(raw) and os.path.getsize(raw) > 2000
             if got:
                 break
@@ -433,6 +436,7 @@ class DeviceRunner:
             stat = ImageStat.Stat(img)
             luma = sum(stat.mean) / 3.0
             self.last_probe = img
+            self.shot_count += 1
             rec = {
                 "file": os.path.join("ui-shots", name), "label": label, "device": self.tag,
                 "scenario": self.scenario, "index": index, "width": SHOT_W, "height": SHOT_H,
@@ -527,7 +531,9 @@ class DeviceRunner:
             text = str(e.get("text") or "")
             ident = str(e.get("id") or "")
             if e.get("clipped") and text:
-                if len(self.clipped) < 60:
+                ckey = (self.tag, text[:50], "fit")
+                if ckey not in self.clipped_keys and len(self.clipped) < 60:
+                    self.clipped_keys.add(ckey)
                     self.clipped.append({
                         "device": self.tag, "scenario": self.scenario, "screen": label,
                         "text": text[:80], "rect": [round(v, 1) for v in rect],
@@ -536,7 +542,9 @@ class DeviceRunner:
                             round(float(e.get("textW", 0)), 1), round(float(e.get("textH", 0)), 1)),
                     })
             if (text or ident) and (x < -3 or y < -3 or x + w > vw + 3 or y + h > vh + 3):
-                if len(self.clipped) < 60:
+                ckey = (self.tag, (text or ident)[:50], "viewport")
+                if ckey not in self.clipped_keys and len(self.clipped) < 60:
+                    self.clipped_keys.add(ckey)
                     self.clipped.append({
                         "device": self.tag, "scenario": self.scenario, "screen": label,
                         "text": (text or ident)[:80], "rect": [round(v, 1) for v in rect],
@@ -545,7 +553,6 @@ class DeviceRunner:
                     })
             if text:
                 texts.append((text, rect, str(e.get("cls", "")), ident))
-        seen_pairs = set()
         for i in range(len(texts)):
             for j in range(i + 1, len(texts)):
                 ta, ra, _, ia = texts[i]
@@ -556,10 +563,10 @@ class DeviceRunner:
                     continue
                 ratio = rect_overlap_ratio(ra, rb)
                 if ratio >= 0.55:
-                    key = (label, ta[:30], tb[:30])
-                    if key in seen_pairs:
+                    key = (self.tag, self.scenario, ta[:30], tb[:30])
+                    if key in self.overlap_keys:
                         continue
-                    seen_pairs.add(key)
+                    self.overlap_keys.add(key)
                     if len(self.overlaps) < 60:
                         self.overlaps.append({
                             "device": self.tag, "scenario": self.scenario, "screen": label,
@@ -568,7 +575,7 @@ class DeviceRunner:
                         })
 
     def snapshot(self, label=None, save=False):
-        data = self.send_cmd("dump", timeout=8)
+        data = self.send_cmd("dump", timeout=12)
         if data is None:
             self.snapshot_failures += 1
             if self.snapshot_failures <= 4:
@@ -648,7 +655,7 @@ class DeviceRunner:
     def tap_id(self, control_id, key=None, label=None, capture_label=None, settle_wait=0.4):
         before = self.probe()
         sig = self.dump_signature()
-        data = self.send_cmd("tap", id=control_id, timeout=8)
+        data = self.send_cmd("tap", id=control_id, timeout=12)
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.25)
@@ -669,7 +676,7 @@ class DeviceRunner:
     def tap_fraction(self, control_id, frac, key=None, capture_label=None):
         before = self.probe()
         sig = self.dump_signature()
-        data = self.send_cmd("set", id=control_id, frac=frac, timeout=8)
+        data = self.send_cmd("set", id=control_id, frac=frac, timeout=12)
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.25)
@@ -682,7 +689,7 @@ class DeviceRunner:
     def drag_id(self, control_id, f1, f2, key=None, capture_label=None, horizontal=True, delta=None):
         before = self.probe()
         sig = self.dump_signature()
-        data = self.send_cmd("set", id=control_id, frac=f2, timeout=8)
+        data = self.send_cmd("set", id=control_id, frac=f2, timeout=12)
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.25)
@@ -716,7 +723,7 @@ class DeviceRunner:
             dx, dy = 0.0, 0.32
         elif direction == "small_right":
             dx, dy = 0.32, 0.0
-        data = self.send_cmd("stick", x=dx, y=dy, timeout=8)
+        data = self.send_cmd("stick", x=dx, y=dy, timeout=12)
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.35)
@@ -730,7 +737,7 @@ class DeviceRunner:
         before = self.probe()
         sig = self.dump_signature()
         dx = -self.pt_w * 0.30 if direction == "left" else self.pt_w * 0.30
-        data = self.send_cmd("camera", dx=dx, dy=0.0, timeout=8)
+        data = self.send_cmd("camera", dx=dx, dy=0.0, timeout=12)
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.30)
@@ -743,7 +750,7 @@ class DeviceRunner:
     def pinch(self, factor, key="camera_zoom", capture_label=None):
         before = self.probe()
         sig = self.dump_signature()
-        data = self.send_cmd("zoom", scale=factor, timeout=8)
+        data = self.send_cmd("zoom", scale=factor, timeout=12)
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.30)
@@ -1480,7 +1487,7 @@ def run_secondary_matrix(r):
 
 def ensure_minimum(r, target=MIN_SHOTS):
     loops = 0
-    while r.shot_count < target and loops < 40 and not r.stop_requested and r.remaining() > 480:
+    while r.shot_count < target and loops < 40 and not r.stop_requested and r.remaining() > 600:
         loops += 1
         district = ("beach", "downtown", "residential", "industrial")[loops % 4]
         time_name = ("day", "sunset", "day", "night")[loops % 4]
@@ -1752,6 +1759,7 @@ def main():
     parser.add_argument("--deadline-seconds", type=int, default=2700)
     parser.add_argument("--max-primary-scenarios", type=int, default=0)
     parser.add_argument("--skip-secondary", action="store_true")
+    parser.add_argument("--sequential", action="store_true", help="Drive the devices one after another (default is parallel)")
     parser.add_argument("--generate-only", action="store_true", help="Write the scenario plan without driving")
     parser.add_argument("--frame-log-dir", default="")
     args = parser.parse_args()
@@ -1828,14 +1836,18 @@ def main():
                 r.errors.append("device thread exception: %s" % exc)
                 r.log("device thread exception: %s\n%s" % (exc, traceback.format_exc()))
 
-        threads = []
-        import threading
-        for index, r in jobs:
-            th = threading.Thread(target=drive, args=(index, r), name="m36-%s" % r.tag, daemon=True)
-            th.start()
-            threads.append(th)
-        for th in threads:
-            th.join()
+        if args.sequential:
+            for index, r in jobs:
+                drive(index, r)
+        else:
+            threads = []
+            import threading
+            for index, r in jobs:
+                th = threading.Thread(target=drive, args=(index, r), name="m36-%s" % r.tag, daemon=True)
+                th.start()
+                threads.append(th)
+            for th in threads:
+                th.join()
         finished = datetime.datetime.now(datetime.timezone.utc)
         if not runners:
             print("no simulator could be driven")

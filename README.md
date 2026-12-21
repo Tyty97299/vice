@@ -30,7 +30,7 @@ combat, firearms and consequences), and keeps every earlier feature.
 ### M36 update
 
 - **Cloud UI test**: `.github/workflows/ui-test.yml` builds the app for the
-  iPhone simulator on `macos-15-intel`, launches the app with `xcrun simctl`,
+  iPhone simulator on the arm64 `macos-15` runner, launches the app with `xcrun simctl`,
   drives every screen and control through the app's `-m36uitest` host command
   link (`Documents/m36_cmd.json` in, `Documents/m36_dump.json` layout dump
   out), captures the screen with `xcrun simctl io screenshot` and saves

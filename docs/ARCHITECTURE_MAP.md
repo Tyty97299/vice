@@ -780,7 +780,8 @@ flag.
   `M36SnapshotCatalog` (300 shots: 276 3D plus 24 UI, with 12 new
   `m36_288_*` to `m36_299_*` shots after the M35 history).
 - **Cloud UI test**: `.github/workflows/ui-test.yml` builds the simulator app
-  on `macos-15-intel`, runs `Tools/m36_ui_test.py` and uploads `ui-shots`,
+  on the arm64 `macos-15` runner, runs `Tools/m36_ui_test.py` with one device at a time
+  (`--sequential`) and uploads `ui-shots`,
   `ui-test-report.json` and `ui-test-report.md`. The driver launches the app
   with `xcrun simctl launch`, writes control commands to
   `Documents/m36_cmd.json` in the simulator app container, reads the app's

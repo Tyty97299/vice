@@ -21,7 +21,8 @@ It keeps all 288 v1.25.0 offscreen shots plus 12 new M36 close-ups for 300.
   60-minute cap), `M36FixRules`, `M36UIRules`, `M36LaunchOptions` and
   `M36SnapshotCatalog` (300 shots, `m36_288_*` to `m36_299_*`).
 - `.github/workflows/ui-test.yml` and `Tools/m36_ui_test.py`: simulator build
-  on `macos-15-intel`, host-driven UI test (simctl launch + app command link
+  on the arm64 `macos-15` runner, devices driven one at a time
+  (`--sequential`), host-driven UI test (simctl launch + app command link
   `Documents/m36_cmd.json` + on-device layout dump `Documents/m36_dump.json`
   + simctl screenshots), resized PNG screenshots in `ui-shots`, frame log
   parsing and `ui-test-report.json`/`.md` artifacts.
@@ -115,7 +116,13 @@ It keeps all 288 v1.25.0 offscreen shots plus 12 new M36 close-ups for 300.
   booted both simulators, then failed in 1.6 minutes with 0 shots because
   parallel `simctl get_app_container` calls timed out after 30 s; the driver
   now installs each device serially before starting the threads and finds the
-  app data container from the simulator's container metadata plist.
+  app data container from the simulator's container metadata plist. Run
+  50691803369 then proved the host link works (layout dumps, real menu,
+  settings, pause and phone screens, no crashes) but two 3D simulators at once
+  starved the Intel runner: 5 fps, repeated 30 s simctl timeouts and only 78
+  saved files (114 counted before the fix). The workflow now uses the arm64
+  `macos-15` runner, drives devices sequentially, raises simctl timeouts and
+  counts only saved screenshots; see `docs/CI-FAILURES.md`.
 
 ## [1.25.0] - 2026-12-19
 

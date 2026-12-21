@@ -14071,11 +14071,11 @@ if let m36Workflow = try? String(contentsOfFile: m28Root + "/.github/workflows/b
     check(false, "build-ipa.yml is readable for the M36 check")
 }
 if let m36UIWorkflow = try? String(contentsOfFile: m28Root + "/.github/workflows/ui-test.yml", encoding: .utf8) {
-    check(m36UIWorkflow.contains("macos-15-intel") && m36UIWorkflow.contains("xcrun simctl")
+    check(m36UIWorkflow.contains("runs-on: macos-15\n") && m36UIWorkflow.contains("xcrun simctl")
           && m36UIWorkflow.contains("iphonesimulator") && m36UIWorkflow.contains("Tools/m36_ui_test.py")
           && m36UIWorkflow.contains("ui-shots") && m36UIWorkflow.contains("ui-test-report")
           && m36UIWorkflow.contains("timeout-minutes: 60")
-          && m36UIWorkflow.contains("-m36uitest"),
+          && m36UIWorkflow.contains("-m36uitest") && m36UIWorkflow.contains("--sequential"),
           "M36 UI workflow builds the simulator app, launches it with simctl, drives the app command link, saves 500+ shots and a report inside 60 minutes")
 } else {
     check(false, ".github/workflows/ui-test.yml is readable for the M36 check")

@@ -6,6 +6,31 @@ the follow-up commit or change.
 
 ## v1.26.0 (build 38, M36)
 
+### 2026-12-20 23:56 UTC - M36 cloud UI test run 50691803369 (failure, 78 files / 114 counted, 78 hangs)
+- Workflow: `.github/workflows/ui-test.yml`, commit `7ea61f6`, runner
+  `macos-15-intel`.
+- Failing job/step: simulator build and simulator boot passed; the new
+  host-driven link worked (launch ok True, layout dump ok True, screens
+  visited: main_menu, gameplay, pause, settings, phone, loading; no crash),
+  but `Run the M36 cloud UI test` failed after 37 minutes with only 78 saved
+  screenshot files, 23 required screens/controls missing and 78 hang entries;
+  the job stopped at the driver deadline.
+- Errors seen in `uitest-driver.log`: the two simulators ran their 3D scenes
+  at the same time on the Intel runner and starved it. `simctl launch`
+  timed out after 30 s on every scenario, most command replies missed their
+  8 s timeout, and many `simctl io screenshot` calls timed out after 30 s (the
+  driver retried once at 15 s). Frame logs show 5.2 fps on d375 at low quality
+  and no samples on d393 while the payload was software rendered. A counter
+  bug also incremented the shot count before a screenshot was saved, so the
+  report counted 114 shots when only 78 files existed.
+- Fix: run the workflow on the arm64 `macos-15` runner (hardware Metal GPU,
+  native simulator), drive the two devices one after another with
+  `--sequential` so only one simulator renders at a time, raise simctl
+  launch/screenshot/command timeouts (60 s launch, 20 s screenshot, 12 s
+  command), keep polling 30 s for the first layout dump when launch is slow,
+  count a shot only after its PNG is saved, and deduplicate overlap and
+  clipped-text entries.
+
 ### 2026-12-20 22:52 UTC - M36 cloud UI test run 50686983051 (failure, 0 screenshots)
 - Workflow: `.github/workflows/ui-test.yml`, commit `3578cf2`, runner
   `macos-15-intel`.
