@@ -20,13 +20,13 @@ jobs:
       - name: Apply patch
         run: |
           set -euo pipefail
-          curl -fsSL "https://tmpfiles.org/dl/1797845961.088dc6240a410989/wuAmheSdMnIz/y2.b64.txt" -o /tmp/m35.b64
-          echo "3e975f7df451d25582f37e95406e8f3a8871eb5af410daa9270f01d2f0e7a943  /tmp/m35.b64" | sha256sum -c -
+          curl -fsSL "https://tmpfiles.org/dl/1797849787.6fe6d72589db8502/wcAvht2I6vTe/y3.b64.txt" -o /tmp/m35.b64
+          echo "e9f93f352cd007ad3cceaae8f97e4f6c1f08c85595f6e85582442d5920f1f7bb  /tmp/m35.b64" | sha256sum -c -
           base64 -d /tmp/m35.b64 | gunzip > /tmp/m35.patch
           git apply --whitespace=nowarn /tmp/m35.patch
           git config user.name Tyty
           git config user.email 203925478+Tyty97299@users.noreply.github.com
           git add -A
-          git commit -m "M37 self-test: expect 1.27.0 build 39, 324 shots, M37 docs, 32 shaders and fixed layout/catalog markers"
+          git commit -m "M37 catalog self-test indices, CHANGELOG CI run log and CI-FAILURES v1.27.0 section"
           git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
-# trigger 20
+# trigger 21
