@@ -122,7 +122,12 @@ It keeps all 288 v1.25.0 offscreen shots plus 12 new M36 close-ups for 300.
   starved the Intel runner: 5 fps, repeated 30 s simctl timeouts and only 78
   saved files (114 counted before the fix). The workflow now uses the arm64
   `macos-15` runner, drives devices sequentially, raises simctl timeouts and
-  counts only saved screenshots; see `docs/CI-FAILURES.md`.
+  counts only saved screenshots; see `docs/CI-FAILURES.md`. On arm64 run
+  50698391077 the app reached 22 fps (d393) and 51 fps (d375), but triple
+  `simctl io screenshot` probes per action still ran out of the 35-minute
+  driver deadline with 111 shots; actions now reuse the saved frame for
+  change detection, cold-start launch is no longer a false crash, and the
+  primary device keeps 7 minutes for the 375 pt device.
 
 ## [1.25.0] - 2026-12-19
 

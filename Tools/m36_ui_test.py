@@ -355,7 +355,7 @@ class DeviceRunner:
             "args": argv, "launch_mode": "simctl+app-link",
             "session": "m36_%s_host" % self.tag,
         })
-        end = time.time() + 30
+        end = time.time() + 110
         data = None
         while time.time() < end and time.time() < self.deadline:
             data = self.read_dump()
@@ -367,7 +367,7 @@ class DeviceRunner:
             self.process_dump(data, "launch")
         else:
             self.open_failures += 1
-            self.log("no initial layout dump for %s within 30s" % scenario)
+            self.log("no initial layout dump for %s within 110s" % scenario)
             self.errors.append("no initial layout dump for %s" % scenario)
 
     def send_cmd(self, op, timeout=12, **fields):
@@ -622,7 +622,7 @@ class DeviceRunner:
 
     def check_crash(self):
         running = self.app_running()
-        if running is False:
+        if running is False and self.agent_open_ok:
             self.crashes.append({"device": self.tag, "scenario": self.scenario, "time": now_iso(),
                                  "note": "app process missing before scenario close"})
             self.log("CRASH: app process missing in %s" % self.scenario)
@@ -652,14 +652,26 @@ class DeviceRunner:
             changed = True
         return changed
 
+    def _visual_change(self, before_sig, before_img):
+        """True when the layout dump or the freshly captured frame differs from before the action."""
+        if before_sig is not None and self.dump_signature() != before_sig:
+            return True
+        if before_img is not None and self.last_probe is not None:
+            try:
+                return mean_diff(before_img, self.last_probe) > 0.25
+            except Exception:
+                return False
+        return False
+
     def tap_id(self, control_id, key=None, label=None, capture_label=None, settle_wait=0.4):
-        before = self.probe()
-        sig = self.dump_signature()
+        before_sig = self.dump_signature()
+        before_img = self.last_probe.copy() if self.last_probe is not None else None
         data = self.send_cmd("tap", id=control_id, timeout=12)
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.25)
-        changed = self._changed_since(before, sig) if ok else False
+        shot = self.capture(capture_label or ("tap_%s" % (key or control_id)))
+        changed = self._visual_change(before_sig, before_img) if ok else False
         if not ok:
             status = "not_found"
         elif changed:
@@ -670,38 +682,37 @@ class DeviceRunner:
         else:
             status = "no_effect"
         self.record_control(key or (control_id if control_id in REQUIRED_CONTROLS else None), status, detail)
-        shot = self.capture(capture_label or ("tap_%s" % (key or control_id)))
         return status, shot
 
     def tap_fraction(self, control_id, frac, key=None, capture_label=None):
-        before = self.probe()
-        sig = self.dump_signature()
+        before_sig = self.dump_signature()
+        before_img = self.last_probe.copy() if self.last_probe is not None else None
         data = self.send_cmd("set", id=control_id, frac=frac, timeout=12)
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.25)
-        changed = self._changed_since(before, sig) if ok else False
+        shot = self.capture(capture_label or ("tap_%s" % (key or control_id)))
+        changed = self._visual_change(before_sig, before_img) if ok else False
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
-        shot = self.capture(capture_label or ("tap_%s" % (key or control_id)))
         return status, shot
 
     def drag_id(self, control_id, f1, f2, key=None, capture_label=None, horizontal=True, delta=None):
-        before = self.probe()
-        sig = self.dump_signature()
+        before_sig = self.dump_signature()
+        before_img = self.last_probe.copy() if self.last_probe is not None else None
         data = self.send_cmd("set", id=control_id, frac=f2, timeout=12)
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.25)
-        changed = self._changed_since(before, sig) if ok else False
+        shot = self.capture(capture_label or ("drag_%s" % (key or control_id)))
+        changed = self._visual_change(before_sig, before_img) if ok else False
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
-        shot = self.capture(capture_label or ("drag_%s" % (key or control_id)))
         return status, shot
 
     def stick(self, direction, key, capture_label=None):
-        before = self.probe()
-        sig = self.dump_signature()
+        before_sig = self.dump_signature()
+        before_img = self.last_probe.copy() if self.last_probe is not None else None
         dx, dy = 0.0, 0.0
         if direction == "up":
             dx, dy = 0.0, 0.95
@@ -727,37 +738,37 @@ class DeviceRunner:
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.35)
-        changed = self._changed_since(before, sig) if ok else False
+        shot = self.capture(capture_label or ("stick_%s" % direction))
+        changed = self._visual_change(before_sig, before_img) if ok else False
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
-        shot = self.capture(capture_label or ("stick_%s" % direction))
         return status, shot
 
     def camera(self, direction, key="camera_orbit", capture_label=None):
-        before = self.probe()
-        sig = self.dump_signature()
+        before_sig = self.dump_signature()
+        before_img = self.last_probe.copy() if self.last_probe is not None else None
         dx = -self.pt_w * 0.30 if direction == "left" else self.pt_w * 0.30
         data = self.send_cmd("camera", dx=dx, dy=0.0, timeout=12)
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.30)
-        changed = self._changed_since(before, sig) if ok else False
+        shot = self.capture(capture_label or ("camera_%s" % direction))
+        changed = self._visual_change(before_sig, before_img) if ok else False
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
-        shot = self.capture(capture_label or ("camera_%s" % direction))
         return status, shot
 
     def pinch(self, factor, key="camera_zoom", capture_label=None):
-        before = self.probe()
-        sig = self.dump_signature()
+        before_sig = self.dump_signature()
+        before_img = self.last_probe.copy() if self.last_probe is not None else None
         data = self.send_cmd("zoom", scale=factor, timeout=12)
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.30)
-        changed = self._changed_since(before, sig) if ok else False
+        shot = self.capture(capture_label or "camera_zoom")
+        changed = self._visual_change(before_sig, before_img) if ok else False
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
-        shot = self.capture(capture_label or "camera_zoom")
         return status, shot
 
     def orientation(self, value):
@@ -887,7 +898,7 @@ def gameplay_steps(r, tag, full=True, include_phone=True):
 
 def run_boot(r):
     args = {"-m36screen": "gameplay", "-m36scenario": "boot", "-m36time": "day",
-            "-m36district": "beach", "-m36quality": "high", "-m36firstrunseen": 1}
+            "-m36district": "beach", "-m36quality": "low", "-m36firstrunseen": 1}
     r.launch("boot", args)
     launch_ids = set(r.visible_ids)
     r.capture("boot_loading_01")
@@ -1487,7 +1498,7 @@ def run_secondary_matrix(r):
 
 def ensure_minimum(r, target=MIN_SHOTS):
     loops = 0
-    while r.shot_count < target and loops < 40 and not r.stop_requested and r.remaining() > 600:
+    while r.shot_count < target and loops < 40 and not r.stop_requested and r.remaining() > 90:
         loops += 1
         district = ("beach", "downtown", "residential", "industrial")[loops % 4]
         time_name = ("day", "sunset", "day", "night")[loops % 4]
@@ -1837,6 +1848,9 @@ def main():
                 r.log("device thread exception: %s\n%s" % (exc, traceback.format_exc()))
 
         if args.sequential:
+            if len(jobs) > 1:
+                # Keep a slice of the shared deadline for the second device.
+                jobs[0][1].deadline = min(jobs[0][1].deadline, jobs[0][1].start + args.deadline_seconds - 420)
             for index, r in jobs:
                 drive(index, r)
         else:

@@ -6,6 +6,28 @@ the follow-up commit or change.
 
 ## v1.26.0 (build 38, M36)
 
+### 2026-12-21 01:02 UTC - M36 cloud UI test run 50698391077 (failure, 111 screenshots, 35 min deadline)
+- Workflow: `.github/workflows/ui-test.yml`, commit `495cb4a`, arm64 runner
+  `macos-15`.
+- Failing job/step: simulator build (1m15s) and simulator boot (2m16s) passed
+  and one simulator ran at a time, but `Run the M36 cloud UI test` hit the
+  35-minute driver deadline with 111 screenshots (d393: 109 on boot, menu,
+  gameplay day/sunset/night; d375: 2 because it only started with 39 s left),
+  1 false crash entry on the cold-start `boot` launch, 7 command timeouts and
+  missing screens/controls.
+- Errors seen in `uitest-driver.log`: the app ran at 22.3 fps on iPhone 16 Pro
+  (high quality) and 51.4 fps on iPhone SE, and screenshots worked, but every
+  action still took 2 extra full-screen `simctl io screenshot` probes (before
+  and after the action) plus the saved shot. Several probes timed out after
+  15 s (camera orbit and zoom took 32-112 s each), so gameplay scenes used
+  7-20 s per shot. The cold-start `boot` launch took over 90 s before the app
+  link answered, so the scenario recorded a crash before any layout dump.
+- Fix: actions now compare the layout dump and the new saved frame against
+  the previous frame, so each action takes only the saved screenshot; the
+  cold-start launch only counts as a crash after the app link answered; the
+  primary device deadline keeps 7 minutes for the secondary device; the shot
+  top-up loop uses the time left before the primary deadline.
+
 ### 2026-12-20 23:56 UTC - M36 cloud UI test run 50691803369 (failure, 78 files / 114 counted, 78 hangs)
 - Workflow: `.github/workflows/ui-test.yml`, commit `7ea61f6`, runner
   `macos-15-intel`.
