@@ -1,0 +1,9 @@
+# CI failures (Vice) - 2026-12-21 12:41 UTC, merge into docs/CI-FAILURES.md
+
+Merge this section into docs/CI-FAILURES.md at the top (newest first), then delete this file.
+
+## 2026-12-21 12:41 UTC - tag v1.27.0 (commit fa9a88f), run 50782650386
+
+| Run | UTC | Workflow | Failed step | What failed and how to fix |
+| --- | --- | --- | --- | --- |
+| 50782650386 | 12:41 | Build unsigned IPA | Run M1 to M37 math self-test | Ran 2 h 17 s. "M37 offscreen snapshots (macos-15-intel probe)" passed, then the self-test failed: "self-test FAILED: 12 of 4626 checks", and "Build and package the unsigned IPA", "Upload the IPA artifact" and "Publish v1.27.0 release assets" were skipped, so no IPA came from this run. All 12 failures are stale version expectations inside the self-test, not engine logic: each FAIL line is an old check that still asserts Info.plist "1.24.0 build 39" (the M21/M22/M23/M24 workflow checks, M24Core and M25/M26 checks, M30/M32/M33/M34 workflow checks, the M33 packaging script that should check 1.27.0 build 39, and the M24 release check that should name Vice_v1.27.0.ipa). Commit fa9a88f already moved the M37 engine-map checks to v1.27.0, so these are the ones left behind. Fixes: (1) in Tools/M1SelfTest/main.swift replace every hard-coded "1.24.0" and "build 39" pair with the current version read once from Config/Reelmix-style helper (one `let currentVersion = "1.27.0"` constant used by all workflow/packaging checks) so the next version bump is a one-line change; (2) make the checks name the expected IPA file from that constant (`Vice_\(currentVersion).ipa`); (3) grep the self-test source for the old version string and for "1.24.0" before pushing: `grep -rn "1\\.24\\.0" Tools/ Vice/` must return nothing; (4) run `bash Tools/m30_ci_selftest.sh` locally, then rerun the workflow. |
