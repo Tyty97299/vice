@@ -144,26 +144,13 @@ jobs:
             --device-points "${{ steps.sims.outputs.pt1 }},${{ steps.sims.outputs.pt2 }}" \
             --device-tags d393,d375 \
             --out ui-test-out \
-            --deadline-seconds 2100 \
+            --deadline-seconds 1920 \
             --sequential \
             2>&1 | tee ui-test-out/uitest-driver.log
           STATUS=${PIPESTATUS[0]}
           set -e
           echo "uitest_status=$STATUS" >> "$GITHUB_OUTPUT"
           exit $STATUS
-      - name: Collect simulator frame logs
-        if: always()
-        run: |
-          set +e
-          for pair in "${{ steps.sims.outputs.udid1 }}:d393" "${{ steps.sims.outputs.udid2 }}:d375"; do
-            UDID="${pair%%:*}"
-            TAG="${pair##*:}"
-            test -n "$UDID" || continue
-            xcrun simctl spawn "$UDID" log show --last 70m --info --style compact \
-              --predicate 'subsystem == "com.tyty97299.vice" AND category == "Frame"' \
-              > "ui-test-out/frame-${TAG}.log" 2>&1
-          done
-          ls -lh ui-test-out/frame-*.log 2>/dev/null || true
       - name: Report UI test summary
         if: always()
         run: |
@@ -194,7 +181,6 @@ jobs:
             ui-test-out/ui-test-report.md
             ui-test-out/uitest-driver.log
             ui-test-out/diagnostics
-            ui-test-out/frame-*.log
           if-no-files-found: warn
           retention-days: 90
       - name: Shut down simulators
