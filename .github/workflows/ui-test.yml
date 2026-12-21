@@ -1,4 +1,4 @@
-name: M36 cloud UI test
+name: M37 cloud UI test
 
 on:
   push:
@@ -12,12 +12,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: m36-ui-test-${{ github.ref }}
+  group: m37-ui-test-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   ui-test:
-    name: Vice v1.26.0 cloud UI test (iOS Simulator)
+    name: Vice v1.27.0 cloud UI test (iOS Simulator)
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -58,7 +58,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build-sim \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=1.26.0 CURRENT_PROJECT_VERSION=38 \
+            MARKETING_VERSION=1.27.0 CURRENT_PROJECT_VERSION=39 \
             build 2>&1 | tee /tmp/xcodebuild-sim.log
           APP_PATH=$(find build-sim/Build/Products/Debug-iphonesimulator -maxdepth 1 -name 'Vice.app' -print -quit)
           test -n "$APP_PATH"
@@ -67,8 +67,8 @@ jobs:
           test -f "$APP_PATH/default.metallib"
           SHORT_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")
           BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")
-          test "$SHORT_VERSION" = "1.26.0"
-          test "$BUILD_NUMBER" = "38"
+          test "$SHORT_VERSION" = "1.27.0"
+          test "$BUILD_NUMBER" = "39"
           echo "APP_PATH=$APP_PATH" >> "$GITHUB_ENV"
           echo "Built simulator app $APP_PATH version $SHORT_VERSION build $BUILD_NUMBER"
       - name: Create and boot 393 pt and 375 pt iPhone simulators
@@ -94,14 +94,14 @@ jobs:
           devices = json.loads(simctl("list", "devices", "-j").stdout).get("devices", {})
           for dev_list in devices.values():
               for dev in dev_list:
-                  if dev.get("name", "").startswith("M36-"):
+                  if dev.get("name", "").startswith("M37-"):
                       simctl("delete", dev["udid"], check=False)
 
           def pick(candidates, prefix):
               for suffix, points in candidates:
                   ident = "com.apple.CoreSimulator.SimDeviceType." + suffix
                   if ident in types:
-                      proc = simctl("create", "M36-" + prefix, ident, runtime, check=False)
+                      proc = simctl("create", "M37-" + prefix, ident, runtime, check=False)
                       if proc.returncode == 0:
                           udid = proc.stdout.strip().splitlines()[-1].strip()
                           return udid, types[ident], points
@@ -131,7 +131,7 @@ jobs:
               handle.write("udid2=%s\nname2=%s\npt2=%s\n" % (u2, n2, p2))
           print("simulators:", u1, n1, p1, "|", u2, n2, p2)
           PY
-      - name: Run the M36 cloud UI test (-m36uitest scenarios)
+      - name: Run the M37 cloud UI test (-m36uitest scenarios)
         id: uitest
         run: |
           set -euo pipefail
@@ -144,7 +144,7 @@ jobs:
             --device-points "${{ steps.sims.outputs.pt1 }},${{ steps.sims.outputs.pt2 }}" \
             --device-tags d393,d375 \
             --out ui-test-out \
-            --deadline-seconds 2100 \
+            --deadline-seconds 1500 \
             --sequential \
             2>&1 | tee ui-test-out/uitest-driver.log
           STATUS=${PIPESTATUS[0]}
@@ -167,7 +167,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: m36-ui-shots
+          name: m37-ui-shots
           path: ui-test-out/ui-shots
           if-no-files-found: error
           retention-days: 90
@@ -175,7 +175,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: m36-ui-report
+          name: m37-ui-report
           path: |
             ui-test-out/ui-test-report.json
             ui-test-out/ui-test-report.md
