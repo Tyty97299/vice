@@ -4,6 +4,12 @@ Every GitHub Actions failure notice is written here with what failed and how to 
 
 Sections are newest first.
 
+## 2026-12-21 - branch freebuff/ecba618220f35a8fbd15b630 (v1.27.0, build 39, M37)
+
+| Run | UTC | Workflow | Failed step | What failed and how to fix |
+| --- | --- | --- | --- | --- |
+| 50753155201 | 08:35 | M37 cloud UI test | Run the M37 cloud UI test (-m36uitest scenarios) | The job took 55 min 16 s and the UI gate failed: 596 screenshots, passed=False, dead=1, overlaps=82, clipped=49, crashes=0, hangs=0, and two gaps: `controls never attempted: graphics_sliders, graphics_switches`. Report artifact m37-ui-report (id 17420562221), shots artifact m37-ui-shots (id 17420991625, 244,895,898 bytes). Split by device: d393 (393 pt) rendered 499 shots in 30.67 min, d375 (375 pt) only 97 shots in 9.78 min at avg 23.68 fps with 108 slow frames, and the d375 pass kept losing time: `simctl terminate ... timed out after 20 seconds` before the secondary matrix started, plus "simctl launch was slow" and "no initial layout dump within 32s" retries on boot and settings. Fixes: (1) raise the 20 s `simctl terminate` timeout and ignore a failed terminate instead of spending budget on it; (2) make the d375 pass start after the app is confirmed idle, and skip the relaunch-per-screen retries that cost 30 s each; (3) cut d375 to targeted shots only so both devices finish inside one 60 min job, or split d393 and d375 into two jobs; (4) the driver never opened the graphics sliders and switches rows, so add explicit steps that scroll the graphics overlay and drive `graphics_sliders` and `graphics_switches` and add the matching hooks; (5) fix the 1 dead control and the 82 overlaps plus 49 clipped labels that the sharper M37 dump now measures (menu stack, phone title row, graphics overlay at 375 pt), then rerun. No IPA or release came from this run. |
+
 ## 2026-12-20 - branch freebuff/ecba618220f35a8fbd15b630 (v1.26.0, build 38, M36)
 
 | Run | UTC | Workflow | Failed step | What failed and how to fix |
