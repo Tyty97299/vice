@@ -3483,15 +3483,36 @@ extension GameViewController {
         let win = window.bounds
         var items: [[String: Any]] = []
 
-        func textMetrics(_ text: String, font: UIFont?, container: UIView, singleLine: Bool) -> (Double, Double, Bool) {
+        // M37: measure what the label actually renders. Wrapped labels are
+        // checked by wrapped height (not raw one-line width) and shrinking
+        // labels only count as clipped when they cannot fit at minScale.
+        func textMetrics(_ text: String, font: UIFont?, container: UIView,
+                         numberOfLines: Int, adjustsFont: Bool = false,
+                         minScale: CGFloat = 1.0) -> (Double, Double, Bool) {
             guard let font = font, !text.isEmpty else { return (0, 0, false) }
             let size = (text as NSString).size(withAttributes: [.font: font])
             let tw = Double(size.width)
             let th = Double(size.height)
-            let maxW = Double(container.bounds.width) + 1.0
+            let maxW = max(Double(container.bounds.width), 1.0)
             let maxH = Double(container.bounds.height) + 1.5
-            var clipped = tw > maxW + 0.5
-            if singleLine && th > maxH + 0.5 { clipped = true }
+            var clipped = false
+            if numberOfLines == 0 {
+                clipped = false
+            } else if numberOfLines == 1 {
+                if adjustsFont {
+                    clipped = tw > (maxW + 0.5) / Double(max(minScale, 0.1))
+                } else {
+                    clipped = tw > maxW + 0.5
+                }
+                if th > maxH + 0.5 { clipped = true }
+            } else {
+                let bounded = (text as NSString).boundingRect(
+                    with: CGSize(width: maxW, height: 10_000.0),
+                    options: [.usesLineFragmentOrigin, .usesFontLeading],
+                    attributes: [.font: font], context: nil
+                )
+                clipped = Double(ceil(bounded.height)) > maxH + 0.5
+            }
             return (tw, th, clipped)
         }
 
@@ -3509,15 +3530,17 @@ extension GameViewController {
             var value = ""
             if let l = v as? UILabel, let t = l.text, !t.isEmpty {
                 text = t
-                let m = textMetrics(t, font: l.font, container: l, singleLine: l.numberOfLines == 1)
+                let m = textMetrics(t, font: l.font, container: l, numberOfLines: l.numberOfLines,
+                                    adjustsFont: l.adjustsFontSizeToFitWidth, minScale: l.minimumScaleFactor)
                 textW = Double(m.0)
                 textH = Double(m.1)
-                clipped = l.numberOfLines == 0 ? false : m.2
+                clipped = m.2
             } else if let b = v as? UIButton {
                 let t = b.title(for: .normal) ?? ""
                 text = t
                 if let tl = b.titleLabel {
-                    let m = textMetrics(t, font: tl.font, container: tl, singleLine: true)
+                    let m = textMetrics(t, font: tl.font, container: tl, numberOfLines: tl.numberOfLines,
+                                        adjustsFont: tl.adjustsFontSizeToFitWidth, minScale: tl.minimumScaleFactor)
                     textW = Double(m.0)
                     textH = Double(m.1)
                     clipped = m.2
