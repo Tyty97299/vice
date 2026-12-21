@@ -3207,6 +3207,11 @@ extension GameViewController {
             let scale = (obj["scale"] as? NSNumber)?.floatValue ?? 1
             renderer?.adjustCameraZoom(byScale: scale)
             detail = "zoom \(scale)"
+        case "scroll_to":
+            let ident = obj["id"] as? String ?? ""
+            let result = m36ScrollToControl(ident)
+            ok = result.0
+            detail = result.1
         case "shot":
             detail = "shot \(seq)"
         default:
@@ -3230,16 +3235,18 @@ extension GameViewController {
         let format = UIGraphicsImageRendererFormat()
         format.scale = view.window?.screen.scale ?? 2.0
         format.opaque = true
-        // Render the whole UIKit tree once with the Metal view hidden so the
-        // grab keeps the live HUD but does not pay a layer.render call for
-        // every subview (the old loop took ~760 ms per shot).
-        let metalWasHidden = metalView.isHidden
-        metalView.isHidden = true
+        // Draw each visible overlay subview on top of the Metal frame. The
+        // root layer render paints the view's black background over the 3D
+        // frame, so keep the per-subview loop here.
         let image = UIGraphicsImageRenderer(bounds: bounds, format: format).image { ctx in
             metalImage.draw(in: bounds)
-            view.layer.render(in: ctx.cgContext)
+            for sub in view.subviews where sub !== metalView && !sub.isHidden && sub.alpha > 0.01 {
+                ctx.cgContext.saveGState()
+                ctx.cgContext.translateBy(x: sub.frame.minX, y: sub.frame.minY)
+                sub.layer.render(in: ctx.cgContext)
+                ctx.cgContext.restoreGState()
+            }
         }
-        metalView.isHidden = metalWasHidden
         guard let jpeg = image.jpegData(compressionQuality: 0.82) else {
             M36FrameGrab.shared.handledSeq = seq
             return
@@ -3267,6 +3274,25 @@ extension GameViewController {
             }
         }
         M36FrameGrab.shared.handledSeq = seq
+    }
+
+    fileprivate func m36ScrollToControl(_ ident: String) -> (Bool, String) {
+        guard let target = m36FindControl(ident, checkHit: false, includeHidden: true) else {
+            return (false, "scroll target not found: \(ident)")
+        }
+        var cur: UIView? = target.superview
+        while let v = cur {
+            if let scroll = v as? UIScrollView {
+                view.layoutIfNeeded()
+                let rect = target.convert(target.bounds, to: scroll).insetBy(dx: 0, dy: -36)
+                scroll.scrollRectToVisible(rect, animated: false)
+                view.layoutIfNeeded()
+                let maxY = max(0, scroll.contentSize.height - scroll.bounds.height)
+                return (true, "scrolled \(ident) offset=\(Int(scroll.contentOffset.y)) max=\(Int(maxY))")
+            }
+            cur = v.superview
+        }
+        return (false, "no scroll view for \(ident)")
     }
 
     fileprivate func m36ApplyStick(x: Float, y: Float) {

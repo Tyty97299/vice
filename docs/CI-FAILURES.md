@@ -6,6 +6,31 @@ the follow-up commit or change.
 
 ## v1.26.0 (build 38, M36)
 
+### 2026-12-21 05:18 UTC - M36 cloud UI test run 50730013753 (failure, 569 shots, all screens, 1 hang)
+- Workflow: `.github/workflows/ui-test.yml`, commit `3856ee9`, arm64 runner
+  `macos-15`.
+- Failing job/step: simulator build and boot passed; `Run the M36 cloud UI
+  test` failed after 30.4 minutes with **569 real screenshots** (d393: 498,
+  d375: 71), **all 11 screens visited** (including `roadblock`,
+  `police_chase`, `hud_damage`, `first_run`, `graphics_overlay`), 0 crashes,
+  and only two gaps: `graphics_switches` never attempted and 1 hang.
+- Real UI finding: the 393 pt graphics overlay places the six toggle rows below
+  the visible viewport and compresses each switch to 9 pt tall (y=410-484 on a
+  393 pt screen); taps miss them until the overlay scroll view is scrolled.
+- Regression found by the screenshots: rendering the root UIKit layer in one
+  pass painted the view's black background over the Metal frame, so the 3D
+  scene was black in every shot and image-difference checks marked `run`,
+  `sprint`, `jump`, `enter_car`, `drive_handbrake` and `camera_zoom` as
+  `no_effect`. The hang was the first launch of the freshly re-booted secondary
+  simulator (about 2.5 minutes), which still finished its reduced matrix.
+- Fix for the next run: restore the per-subview HUD composite over the Metal
+  frame; add an app `scroll_to` command (`scrollRectToVisible` in the nearest
+  scroll view) and scroll each overlay switch into view before tapping it;
+  warm up the secondary simulator's first app launch before its matrix; change
+  settings sliders to 0.35 so the default 0.8 master volume really moves;
+  restore `--deadline-seconds 2100` (the run finished in 35.6 minutes and the
+  93.8 MB shots upload took 7 seconds).
+
 ### 2026-12-21 04:25 UTC - M36 cloud UI test run 50722135889 (failure, 252 screenshots, 21 hangs)
 - Workflow: `.github/workflows/ui-test.yml`, commit `4128ae5`, arm64 runner
   `macos-15`.

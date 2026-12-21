@@ -144,6 +144,13 @@ It keeps all 288 v1.25.0 offscreen shots plus 12 new M36 close-ups for 300.
   The composite now renders the UIKit tree once with the Metal view hidden,
   launches retry once, the secondary simulator stays shut down until its turn,
   the workflow drops the extra frame-log step and the shot matrix is trimmed.
+  Run 50730013753 then produced 569 shots, all 11 screens, 0 crashes and one
+  gap (the graphics overlay switches sit below the fold on 393 pt); it also
+  exposed a composite regression that painted the root view's black background
+  over the Metal frame and a cold-boot secondary launch stall. The per-subview
+  composite is restored, an app `scroll_to` command scrolls each overlay switch
+  into view, the secondary app launch is warmed up before its matrix, and
+  settings sliders move to 0.35 so the default master volume changes.
 
 ## [1.25.0] - 2026-12-19
 

@@ -1242,7 +1242,8 @@ def run_settings(r):
     for control, key in [("settings_master", "slider_master"), ("settings_music", "slider_music"),
                          ("settings_sfx", "slider_sfx"), ("settings_sensitivity", "slider_sensitivity"),
                          ("settings_hud_scale", "slider_hud_scale")]:
-        r.drag_id(control, 0.20, 0.80, key, "settings_%s" % key)
+        # 0.35 changes every slider away from its default (master defaults to 0.8).
+        r.drag_id(control, 0.20, 0.35, key, "settings_%s" % key)
     r.tap_id("settings_left_handed", "left_handed", capture_label="settings_left_handed")
     r.tap_id("settings_invert", "invert_look", capture_label="settings_invert")
     r.tap_id("settings_left_handed", None, capture_label="settings_left_handed_reset")
@@ -1294,13 +1295,24 @@ def run_graphics(r, quality):
         if st == "ok":
             r.observe_control("graphics_sliders", True)
     r.tap_id("overlay_radius", None, capture_label="graphics_radius_tap")
+    # On a 393 pt tall screen the switch rows sit below the fold inside the
+    # overlay scroll view; scroll each one into view as a user would.
+    r.send_cmd("scroll_to", id="overlay_grain", timeout=4)
+    time.sleep(0.15)
+    r.look("graphics_switches_scrolled")
     for control in ("overlay_grain", "overlay_perf", "overlay_debuginfo", "overlay_motionblur",
                     "overlay_bloom", "overlay_shake"):
+        r.send_cmd("scroll_to", id=control, timeout=4)
+        time.sleep(0.12)
         st, _ = r.tap_id(control, None, capture_label="graphics_%s" % control)
         if st == "ok":
             r.observe_control("graphics_switches", True)
     r.look("graphics_switches_after")
+    r.send_cmd("scroll_to", id="overlay_grain", timeout=4)
+    time.sleep(0.12)
     r.tap_id("overlay_grain", None, capture_label="graphics_grain_restore")
+    r.send_cmd("scroll_to", id="overlay_done", timeout=4)
+    time.sleep(0.12)
     r.tap_id("overlay_done", "graphics_done", capture_label="graphics_done")
     r.mark_screen("gameplay", "overlay_done")
     r.stick("up", "move_stick", "graphics_gameplay_move")
@@ -1937,7 +1949,35 @@ def main():
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
                         subprocess.run(["xcrun", "simctl", "bootstatus", r.udid, "-b"],
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=150)
-                        r.log("simulator %s booted" % r.tag)
+                        r.log("simulator %s booted; warming up the app launch" % r.tag)
+                        # The first app launch after a simulator boot can take
+                        # 2+ minutes; warm it up outside the scenario matrix so
+                        # it is not counted as a hang.
+                        warm_args = ["-m36uitest", "-m36scenario", "warmup", "-m36screen", "main_menu",
+                                     "-m36time", "day", "-m36district", "beach", "-m36quality", "low",
+                                     "-m36firstrunseen", "1"]
+                        for wf in (r.cmd_path, r.dump_path):
+                            try:
+                                os.remove(wf)
+                            except OSError:
+                                pass
+                        try:
+                            subprocess.run(["xcrun", "simctl", "launch", "--terminate-running-process", r.udid,
+                                            BUNDLE, *warm_args],
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+                        except Exception:
+                            r.log("warm-up launch still running after 120s; waiting for its layout dump")
+                        warm_end = time.time() + 90
+                        warm_ok = False
+                        while time.time() < warm_end:
+                            if r.read_dump() is not None:
+                                warm_ok = True
+                                break
+                            time.sleep(0.25)
+                        r.log("warm-up launch layout dump: %s" % ("ok" if warm_ok else "missing"))
+                        subprocess.run(["xcrun", "simctl", "terminate", r.udid, BUNDLE],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+                        time.sleep(0.5)
                     except Exception as exc:
                         r.log("could not boot secondary simulator %s: %s" % (r.tag, exc))
                     r.deadline = r.start + args.deadline_seconds
