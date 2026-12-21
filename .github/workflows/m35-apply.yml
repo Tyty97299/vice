@@ -19,13 +19,13 @@ jobs:
       - name: Apply patch
         run: |
           set -euo pipefail
-          curl -fsSL "https://tmpfiles.org/dl/1797828415.9231cf281f0ddbf5/wqA2hf1fEsMz/m35k.b64" -o /tmp/m35.b64
-          echo "ec3517e17fc8cdeee46160481e6ee5d5145d2f44e7c90e900cfb2a64cf39d1ec  /tmp/m35.b64" | sha256sum -c -
+          curl -fsSL "https://tmpfiles.org/dl/1797830917.0cb03506e9e61c21/wGArhUuypAmL/m35m.b64" -o /tmp/m35.b64
+          echo "dd8a3d2a2f587b2bc246cd0c6904e30d53e340a6f8bd7a961ab7b878fbed50ac  /tmp/m35.b64" | sha256sum -c -
           base64 -d /tmp/m35.b64 | gunzip > /tmp/m35.patch
           git apply --whitespace=nowarn /tmp/m35.patch
           git config user.name Tyty
           git config user.email 203925478+Tyty97299@users.noreply.github.com
           git add -A
-          git commit -m "M36 UI test: fast frame composite, launch retry, single-sim primary, trimmed shot matrix [skip ci]"
+          git commit -m "M36 UI test: restore 3D composite, scroll overlay switches into view, warm secondary launch [skip ci]"
           git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
-# trigger 13
+# trigger 14
