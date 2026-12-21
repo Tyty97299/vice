@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/m35-apply.yml'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -19,13 +20,13 @@ jobs:
       - name: Apply patch
         run: |
           set -euo pipefail
-          curl -fsSL "https://tmpfiles.org/dl/1797838894.bfbaf878cbf3e34a/wwA7hiRSGMj9/x.b64.txt" -o /tmp/m35.b64
-          echo "d7ad84cdff4455a7b623c0643259b3b934fb5fc9c4b514768829bb903ea14124  /tmp/m35.b64" | sha256sum -c -
+          curl -fsSL "https://tmpfiles.org/dl/1797839600.cc0c16c76d0a9748/wQAIhgIuUuhl/y.b64.txt" -o /tmp/m35.b64
+          echo "cdcfecd2bf7672aeedb81bb16f9c30a0c132c4242a13c834ad04b29ffee9e035  /tmp/m35.b64" | sha256sum -c -
           base64 -d /tmp/m35.b64 | gunzip > /tmp/m35.patch
           git apply --whitespace=nowarn /tmp/m35.patch
           git config user.name Tyty
           git config user.email 203925478+Tyty97299@users.noreply.github.com
           git add -A
-          git commit -m "M37: layout and control hooks, CI merge, FXAA/golden-hour graphics pass and 324-shot catalog"
+          git commit -m "M37 layout dump: measure wrapped and shrinking labels truthfully"
           git push origin HEAD:freebuff/ecba618220f35a8fbd15b630
-# trigger 17
+# trigger 18
