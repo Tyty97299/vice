@@ -393,6 +393,10 @@ class DeviceRunner:
                 return data
             time.sleep(0.025)
         self.log("command %s seq=%d timed out after %ss" % (op, seq, timeout))
+        if op == "shot":
+            # A shot is a frame grab request; when the link is not ready the
+            # caller falls back to simctl io screenshot, so this is not a hang.
+            return None
         self.errors.append("command timeout: %s (%s)" % (op, fields.get("id", "")))
         self.hangs.append({"device": self.tag, "scenario": self.scenario,
                            "what": "command %s seq %d got no response from the app link" % (op, seq),
@@ -411,16 +415,30 @@ class DeviceRunner:
         if time.time() > self.deadline:
             raise DeadlineReached("deadline reached during capture %s" % label)
         index = self.shot_count + 1
-        raw = os.path.join(self.tmp_dir, "raw_%04d.png" % index)
+        raw = os.path.join(self.tmp_dir, "raw_%04d.jpg" % index)
         if os.path.exists(raw):
             os.remove(raw)
         got = False
-        for attempt in range(2):
+        # Fast path: ask the app for an in-process frame grab (Metal drawable +
+        # UIKit overlay layers) and copy the JPEG from the app container.
+        data = self.send_cmd("shot", timeout=8)
+        if data is not None and self.data_dir:
+            seq = self.cmd_seq
+            shot_file = os.path.join(self.data_dir, "m36_shot_%d.jpg" % seq)
+            end = time.time() + 6.0
+            while time.time() < end and time.time() < self.deadline:
+                if os.path.exists(shot_file) and os.path.getsize(shot_file) > 2000:
+                    try:
+                        os.replace(shot_file, raw)
+                        got = True
+                        break
+                    except Exception:
+                        pass
+                time.sleep(0.04)
+        if not got:
+            # Fallback: CoreSimulator screenshot service.
             code, out, err = self.xcrun("io", self.udid, "screenshot", raw, timeout=20)
             got = code == 0 and os.path.exists(raw) and os.path.getsize(raw) > 2000
-            if got:
-                break
-            time.sleep(0.15)
         if not got:
             self.log("capture %s failed" % label)
             self.errors.append("capture failed: %s" % label)
@@ -1603,7 +1621,7 @@ def build_report(runners, args, started, finished):
             "thresholdNote": "frame samples with fps < 24 or worst_ms > 50",
             "devices": {d["tag"]: d["frame_stats"] for d in per_device},
         },
-        "hostLink": {"mechanism": "simctl launch + Documents/m36_cmd.json command link + Documents/m36_dump.json layout dump + simctl io screenshot", "launchOk": agent_open_ok, "layoutDumpOk": snapshot_ok},
+        "hostLink": {"mechanism": "simctl launch + Documents/m36_cmd.json command link + Documents/m36_dump.json layout dump + in-app Metal/UIKit frame grab (Documents/m36_shot_<seq>.jpg) with simctl io screenshot fallback", "launchOk": agent_open_ok, "layoutDumpOk": snapshot_ok},
         "devices": per_device,
         "screenshots": [s for r in runners for s in r.shots],
         "supplemental": "none",

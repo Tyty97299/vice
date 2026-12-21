@@ -341,7 +341,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         metalView.colorPixelFormat = renderer?.outputPixelFormat ?? Renderer.sdrPixelFormat
         metalView.depthStencilPixelFormat = .invalid
         metalView.clearColor = MTLClearColor(red: 0.012, green: 0.010, blue: 0.026, alpha: 1.0)
-        metalView.framebufferOnly = true
+        // M36 UI test reads the drawable for in-process frame grabs.
+        metalView.framebufferOnly = false
         metalView.autoResizeDrawable = true
         metalView.preferredFramesPerSecond = 60
         metalView.enableSetNeedsDisplay = false
@@ -3121,6 +3122,16 @@ final class MinimapView: UIView {
 /// view/text inventory to Documents/m36_dump.json. The driver captures the
 /// simulator screen with `xcrun simctl io screenshot`. This works on headless
 /// CI runners where the external accessibility snapshot bridge is unavailable.
+/// Frame grabs (op `shot`) copy the presented Metal drawable, composite the
+/// UIKit overlay layers and write Documents/m36_shot_<seq>.jpg so screenshots
+/// do not depend on the slow CoreSimulator screenshot service.
+final class M36FrameGrab {
+    static let shared = M36FrameGrab()
+    var pendingSeq = 0
+    var handledSeq = 0
+    var handler: ((Int, CGImage) -> Void)?
+}
+
 final class M36UILink {
     static let shared = M36UILink()
     weak var controller: GameViewController?
@@ -3139,6 +3150,9 @@ extension GameViewController {
         link.dir = dir
         link.lastSeq = -1
         link.stickToken += 1
+        M36FrameGrab.shared.handler = { [weak self] seq, image in
+            self?.m36DeliverShot(seq: seq, metalImage: image)
+        }
         try? FileManager.default.removeItem(at: dir.appendingPathComponent("m36_cmd.json"))
         link.timer?.invalidate()
         m36WriteDump(seq: 0, op: "init", ok: true, detail: "ready")
@@ -3192,11 +3206,46 @@ extension GameViewController {
             let scale = (obj["scale"] as? NSNumber)?.floatValue ?? 1
             renderer?.adjustCameraZoom(byScale: scale)
             detail = "zoom \(scale)"
+        case "shot":
+            M36FrameGrab.shared.pendingSeq = seq
+            detail = "shot \(seq)"
         default:
             ok = false
             detail = "unknown op \(op)"
         }
         m36WriteDump(seq: seq, op: op, ok: ok, detail: detail)
+    }
+
+    fileprivate func m36DeliverShot(seq: Int, metalImage cgImage: CGImage) {
+        guard let dir = M36UILink.shared.dir else { return }
+        let metalImage = UIImage(cgImage: cgImage)
+        let bounds = view.bounds
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = view.window?.screen.scale ?? 2.0
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(bounds: bounds, format: format).image { ctx in
+            metalImage.draw(in: bounds)
+            for sub in view.subviews where sub !== metalView && !sub.isHidden && sub.alpha > 0.01 {
+                ctx.cgContext.saveGState()
+                ctx.cgContext.translateBy(x: sub.frame.minX, y: sub.frame.minY)
+                sub.layer.render(in: ctx.cgContext)
+                ctx.cgContext.restoreGState()
+            }
+        }
+        guard let jpeg = image.jpegData(compressionQuality: 0.82) else {
+            M36FrameGrab.shared.handledSeq = seq
+            return
+        }
+        let tmp = dir.appendingPathComponent("m36_shot_\(seq).tmp")
+        let dst = dir.appendingPathComponent("m36_shot_\(seq).jpg")
+        do {
+            try jpeg.write(to: tmp, options: .atomic)
+            try? FileManager.default.removeItem(at: dst)
+            try FileManager.default.moveItem(at: tmp, to: dst)
+        } catch {
+            // The driver falls back to simctl io screenshot when the file is missing.
+        }
+        M36FrameGrab.shared.handledSeq = seq
     }
 
     fileprivate func m36ApplyStick(x: Float, y: Float) {

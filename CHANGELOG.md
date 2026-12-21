@@ -127,7 +127,12 @@ It keeps all 288 v1.25.0 offscreen shots plus 12 new M36 close-ups for 300.
   `simctl io screenshot` probes per action still ran out of the 35-minute
   driver deadline with 111 shots; actions now reuse the saved frame for
   change detection, cold-start launch is no longer a false crash, and the
-  primary device keeps 7 minutes for the 375 pt device.
+  primary device keeps 7 minutes for the 375 pt device. A slow-GPU arm64
+  runner (run 50705486210, 11-15 fps) then made `simctl io screenshot` time
+  out after 20 s on most shots, so screenshots now use an in-process frame
+  grab (`Renderer.draw` blits the Metal drawable into a shared texture,
+  `m36DeliverShot` composites the UIKit layers and writes
+  `Documents/m36_shot_<seq>.jpg`); `simctl io screenshot` stays as fallback.
 
 ## [1.25.0] - 2026-12-19
 

@@ -6,6 +6,29 @@ the follow-up commit or change.
 
 ## v1.26.0 (build 38, M36)
 
+### 2026-12-21 02:37 UTC - M36 cloud UI test run 50705486210 (failure, 57 screenshots, 35 min deadline)
+- Workflow: `.github/workflows/ui-test.yml`, commit `5cf82f9`, arm64 runner
+  `macos-15`.
+- Failing job/step: simulator build and boot passed, the app link worked and
+  the main menu controls passed (`continue`, `main_settings`, `pause`,
+  `resume`, `main_menu`, `settings_back`, `settings_resume` all ok, 0 false
+  crashes), but `Run the M36 cloud UI test` hit the 35-minute driver deadline
+  with 57 screenshots, 5 missing screens and most controls unreached.
+- Errors seen in `uitest-driver.log`: this arm64 runner had a slow GPU
+  (d393 15.6 fps, d375 11.0 fps; installs took 1-2 minutes) and nearly every
+  `simctl io screenshot` call timed out after 20 s, so the driver spent 40 s
+  per failed capture (attempt plus retry) and finished only the boot, main
+  menu, gameplay day and part of gameplay sunset scenarios. This is runner
+  variance, not app behaviour: the previous arm64 run reached 51 fps on d375.
+- Fix: screenshots no longer depend on the CoreSimulator screenshot service.
+  The app's `M36FrameGrab` hook makes `Renderer.draw` blit the finished Metal
+  drawable into a shared texture when the host sends `shot`; a completion
+  handler reads it back, the main thread composites the UIKit overlay layers
+  (`m36DeliverShot`), writes `Documents/m36_shot_<seq>.jpg`, and the driver
+  resizes that JPEG to a 960x432 PNG. `simctl io screenshot` remains only as
+  a fallback. `metalView.framebufferOnly` is now false so the drawable can be
+  read. Shot requests never record false hangs.
+
 ### 2026-12-21 01:02 UTC - M36 cloud UI test run 50698391077 (failure, 111 screenshots, 35 min deadline)
 - Workflow: `.github/workflows/ui-test.yml`, commit `495cb4a`, arm64 runner
   `macos-15`.

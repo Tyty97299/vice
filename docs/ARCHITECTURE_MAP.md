@@ -786,8 +786,12 @@ flag.
   with `xcrun simctl launch`, writes control commands to
   `Documents/m36_cmd.json` in the simulator app container, reads the app's
   on-screen layout dump `Documents/m36_dump.json` (UIKit frames, texts,
-  control values and clipped-text flags) and captures the screen with
-  `xcrun simctl io screenshot`. The app-side link lives in an extension of
+  control values and clipped-text flags) and asks the app for an in-process
+  frame grab: `Renderer.draw` blits the finished Metal drawable into a shared
+  texture when `M36FrameGrab` has a pending sequence, and `m36DeliverShot`
+  composites the UIKit overlay layers, writes `Documents/m36_shot_<seq>.jpg`
+  and the driver resizes it to a 960x432 PNG (with `xcrun simctl io
+  screenshot` as fallback). The app-side link lives in an extension of
   `GameViewController.swift` (`M36UILink`); it triggers the real UIButton,
   UISlider, UISegmentedControl, UISwitch, M33SwitchControl, move-stick,
   camera-orbit and zoom handlers. `GameViewController.swift` also applies the

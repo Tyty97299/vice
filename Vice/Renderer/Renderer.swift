@@ -5168,6 +5168,8 @@ final class Renderer {
 
     // MARK: - Draw
 
+    private var m36GrabTexture: MTLTexture?
+
     func draw(in view: MTKView) {
         guard let drawable = view.currentDrawable,
               let presentPass = view.currentRenderPassDescriptor else {
@@ -6798,6 +6800,39 @@ final class Renderer {
         presentEncoder.endEncoding()
         cpuTimes[.toneMap] = (CACurrentMediaTime() - toneCPUStart) * 1000.0
 
+        // M36 UI test: when a frame grab is pending, copy the finished drawable
+        // to a shared texture so the app can write a JPEG on the next callback.
+        var m36GrabSeq = 0
+        let m36PendingSeq = M36FrameGrab.shared.pendingSeq
+        if m36PendingSeq > 0 && M36FrameGrab.shared.handledSeq != m36PendingSeq {
+            let sourceTexture = drawable.texture
+            if m36GrabTexture == nil || m36GrabTexture?.width != sourceTexture.width
+                || m36GrabTexture?.height != sourceTexture.height
+                || m36GrabTexture?.pixelFormat != sourceTexture.pixelFormat {
+                let grabDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+                    pixelFormat: sourceTexture.pixelFormat,
+                    width: sourceTexture.width,
+                    height: sourceTexture.height,
+                    mipmapped: false
+                )
+                grabDescriptor.usage = [.shaderRead]
+                grabDescriptor.storageMode = .shared
+                m36GrabTexture = device.makeTexture(descriptor: grabDescriptor)
+            }
+            if let destinationTexture = m36GrabTexture, let blit = commandBuffer.makeBlitCommandEncoder() {
+                blit.copy(
+                    from: sourceTexture, sourceSlice: 0, sourceLevel: 0,
+                    sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                    sourceSize: MTLSize(width: sourceTexture.width, height: sourceTexture.height, depth: 1),
+                    to: destinationTexture, destinationSlice: 0, destinationLevel: 0,
+                    destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0)
+                )
+                blit.endEncoding()
+                m36GrabSeq = m36PendingSeq
+                M36FrameGrab.shared.handledSeq = m36PendingSeq
+            }
+        }
+
         let totalCPU = (CACurrentMediaTime() - drawStart) * 1000.0
         let passes = PassKind.allCases.map { kind in
             PassTiming(kind: kind, cpuMs: cpuTimes[kind] ?? 0.0, gpuMs: nil)
@@ -6842,6 +6877,36 @@ final class Renderer {
                     telemetryBuffer: telemetryBuffer,
                     rtCounters: rtCounters
                 )
+            }
+        }
+        if m36GrabSeq > 0, let grabTexture = m36GrabTexture {
+            commandBuffer.addCompletedHandler { completed in
+                guard completed.status == .completed else { return }
+                let width = grabTexture.width
+                let height = grabTexture.height
+                let bytesPerRow = width * 4
+                var pixels = [UInt8](repeating: 0, count: bytesPerRow * height)
+                pixels.withUnsafeMutableBytes { raw in
+                    if let base = raw.baseAddress {
+                        grabTexture.getBytes(
+                            base, bytesPerRow: bytesPerRow,
+                            from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0
+                        )
+                    }
+                }
+                let colorSpace = CGColorSpaceCreateDeviceRGB()
+                let bitmapInfo = CGBitmapInfo(
+                    rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+                )
+                guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+                      let image = CGImage(
+                        width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                        bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: bitmapInfo,
+                        provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+                      ) else { return }
+                DispatchQueue.main.async {
+                    M36FrameGrab.shared.handler?(m36GrabSeq, image)
+                }
             }
         }
         renderedFrameCount &+= 1
