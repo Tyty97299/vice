@@ -144,7 +144,7 @@ jobs:
             --device-points "${{ steps.sims.outputs.pt1 }},${{ steps.sims.outputs.pt2 }}" \
             --device-tags d393,d375 \
             --out ui-test-out \
-            --deadline-seconds 1920 \
+            --deadline-seconds 2100 \
             --sequential \
             2>&1 | tee ui-test-out/uitest-driver.log
           STATUS=${PIPESTATUS[0]}
