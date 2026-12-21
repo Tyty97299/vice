@@ -21,6 +21,63 @@ Merged from `CI-FAILURES-2026-12-20.md`, `CI-FAILURES-2026-12-21.md`, `CI-FAILUR
 | 2026-12-20 | 50657426969 | 17:34 | 17:34 | M35 apply patch (branch freebuff/ecba618220f35a8fbd15b630, commit fef8e56) | The job failed a few seconds in, on the input to `git apply`, before any code was touched: it downloads `m35.b64` from tmpfiles.org, checks it against a hard-coded sha256 and unzips it into `/tmp/m35.patch`. The check failed (`sha256sum: WARNING: 1 computed checksum did NOT match`, `/tmp/m35.b64: FAILED`), so `git apply`, the commit and the push never ran. The patch file is the problem, not the repo: the link had expired or the temp host changed the bytes after the checksum was written. How to fix: do not stage patches through a public temp file host with a pinned checksum. Commit the patch into the repo (for example `patches/m35.patch.gz`) or upload it as a workflow artifact, then apply it from there. If a temp host must be used, download first, verify, and re-upload a fresh copy with a checksum computed from the same bytes in one step. The runner image and checkout are fine (ubuntu-26.04, git 2.56.1, actions/checkout@v4; the Node.js 20 deprecation warning is harmless). |
 | 2026-12-20 | 50643104309 | 16:06 | 16:06 | Build unsigned IPA (branch freebuff/ecba61822..., commit 9736a02) | The M36 build failed 5 of 4600 self-test checks, so "Build and package the unsigned IPA", the IPA artifact upload and "Publish v1.26.0 release assets" were all skipped. The "M36 offscreen snapshots (macos-15-intel probe)" job succeeded on the same run. Failures: (1) `FAIL: M26 UI labels show 1.26.0 and build 38` - a version label still shows an older version or build; set every UI label to 1.26.0 build 38. (2) `FAIL: M24 engine map lists all 93 Swift files (missing: )` - the engine map in docs/ does not match the 93 Swift files (the report prints an empty missing list, so the count logic and the docs disagree); regenerate the engine map or fix the count so the number and the file names match. (3) `FAIL: M24 engine map names M19Core, the gameplay hooks, M20Core, M21Core, M23Core, 93 Swift files and the uniform layouts` - the same engine map must name every module and list the uniform layouts; add the M36 files and layouts. (4) `FAIL: M21 workflow cooks assets, checks the bundled M21Assets folder and enforces the 150 MB IPA cap` - after the M36 workflow edits, the asset cook step, the bundled M21Assets check or the 150 MB IPA cap check no longer matches the workflow; update the check or the workflow so both agree. (5) `FAIL: M26 shader blends the redrawn face atlas` - the face atlas blend changed in M36, so either the shader blend or the check is wrong; restore the blend or update the check to the new atlas. How to fix: run the M1 to M36 self-test locally, fix each failing check or the value it expects, then push. The Node.js 20 deprecation warning for actions/checkout@v4 is harmless. |
 
+
+## v1.27.0 (build 39, M37)
+
+### 2026-12-21 08:35 UTC - M37 cloud UI test run 50753155201 (FAIL, 596 screenshots)
+
+- Workflow: `.github/workflows/ui-test.yml`, commit `82192d7`, runner
+  `macos-15`.
+- Failing gate: `passed=False shots=596 dead=1 overlaps=82 clipped=49
+  crashes=0 hangs=0 gaps=['controls never attempted: graphics_sliders,
+  graphics_switches']` after 30.67 minutes. `graphics_debug` was reported as a
+  dead control.
+- Real layout causes: `viceActivateConstraints` in `Vice/App/LayoutSafety.swift`
+  skips constraints between sibling views, so the graphics overlay scroll view
+  had zero height and the phone status row and tab bar collapsed onto the
+  header; per-frame HUD alpha writes undid the modal hide and left HUD chips
+  visible under the first-run, settings, phone and graphics cards.
+- Fix in commit `9b3286a`: the graphics overlay and phone card now put header,
+  scroll view and status/tab rows in `UIStackView` containers; the HUD alpha
+  is gated through `hudHiddenForModal` with `reapplyModalHUDVisibility()`;
+  the layout dump marks elements as `covered` under modal overlays and `scroll`
+  inside scroll views; M12 toasts allow 3 lines. Tools/m36_ui_test.py ignores
+  covered elements and skips viewport bounds for scroll content.
+
+### 2026-12-21 08:34 UTC - Build unsigned IPA run 50754898587 (compile error)
+
+- Workflow: `.github/workflows/build-ipa.yml`, commit `d10418c`.
+- Failing step: `Run M1 to M37 math self-test` failed to compile
+  `Tools/M1SelfTest/main.swift` on the invalid escape `phone_tab_\(`.
+  Fixed in commit `9b3286a` to the literal `phone_tab_`.
+
+### 2026-12-21 09:22 UTC - Build unsigned IPA run 50764648926 (85 self-test failures)
+
+- Workflow: `.github/workflows/build-ipa.yml`, commit `9b3286a`, job
+  `156652260408`.
+- Failing step: `Run M1 to M37 math self-test` finished after 20.5 minutes with
+  `self-test FAILED: 85 of 4626 checks`. The historical release, docs,
+  workflow and changelog checks still expected 1.26.0 build 38, M36 labels and
+  300 shots; the M17 overlay check looked for the removed `fitHeight` marker,
+  the M24 map check expected 30 shader functions instead of 32, the M33/M34
+  contact-sheet checks expected the old M36 label, and the M37 catalog check
+  compared `inherited3DCount` with 300 instead of 276.
+- Fix in commit `5941447`: updated the current-release expectations to 1.27.0
+  build 39, 324 shots, M37 docs/workflows/release body and 32 shader functions,
+  changed `fitHeight` to `rootStack`, pointed the contact-sheet checks at
+  `M37 contact sheet`/`m37_*.png`, fixed the M37 `inherited3DCount == 276`
+  check and kept the historical `M36Version`/`M36SnapshotCatalog` checks
+  unchanged.
+
+### 2026-12-21 10:14 UTC - M37 offscreen snapshots and build run 50771354294
+
+- Workflow: `.github/workflows/build-ipa.yml`, commit `5941447`.
+- `M37 offscreen snapshots (macos-15-intel probe)` job `156674589508`
+  succeeded in 5.7 minutes and rendered all 324 PNGs plus the contact sheet
+  (`m37-screenshots`, artifact `17427771236`, 302 MB).
+- The `Build Vice_v1.27.0.ipa` job started at 10:14 UTC after the snapshots
+  runner was released and ran the M1 to M37 self-test on the fixed commit.
+
 ## v1.26.0 (build 38, M36)
 
 ### 2026-12-21 06:16 UTC - M36 cloud UI test run 50734971552 (PASSED, 570 screenshots, 21.4 min)

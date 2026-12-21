@@ -88,7 +88,39 @@ cameras and adds 24 M37 feature shots for 324.
 
 ### CI run
 
-- 2026-12-21: M37 branch prep, then CI runs recorded below as they complete.
+- 2026-12-21 08:35 UTC: M37 cloud UI test run 50753155201 (commit 82192d7)
+  finished FAIL after 30.67 min with 596 screenshots (d393 499, d375 97,
+  11/11 screens), gaps `graphics_sliders` and `graphics_switches` never
+  attempted, dead control `graphics_debug`, 82 HUD overlaps, 49 clipped text
+  entries, 0 crashes and 0 hangs. Fixed in commit 9b3286a: the graphics
+  overlay and phone card use stack-view containers so `viceActivateConstraints`
+  keeps their sibling constraints, modal HUD alpha is gated through
+  `hudHiddenForModal` with `reapplyModalHUDVisibility()`, the layout dump marks
+  covered and scroll-view elements, and long M12 toasts use 3 lines.
+- 2026-12-21 08:34 UTC: Build unsigned IPA run 50754898587 (commit d10418c)
+  failed at the self-test compile on an invalid string escape in
+  `Tools/M1SelfTest/main.swift` (`phone_tab_\(`); fixed in commit 9b3286a.
+- 2026-12-21 09:22 UTC: Build unsigned IPA run 50764648926 (commit 9b3286a)
+  failed the M1 to M37 self-test with 85 of 4626 checks: historical release,
+  docs and workflow assertions still expected 1.26.0 build 38, M36 labels and
+  300 shots, plus the M17 overlay marker, 30 shader functions, M36 contact
+  sheet label and M37 inherited-shot count. Fixed in commit 5941447; the
+  selftest now expects 1.27.0 build 39, 324 shots, 32 shader functions and the
+  M37 docs and contact sheet while keeping the M36 constant checks intact.
+- 2026-12-21 10:14 UTC: Build unsigned IPA run 50771354294 (commit 5941447):
+  the M37 offscreen snapshots job succeeded in 5.7 min and uploaded
+  `m37-screenshots` (artifact 17427771236, 302 MB, 324 PNGs plus manifest and
+  contact sheet); the IPA build job started at 10:14 UTC after the snapshot
+  runner was released.
+- 2026-12-21 10:07 UTC: M37 cloud UI test run 50764648707 (commit 9b3286a)
+  finished PASS after 22.30 min with 596 screenshots (d393 499, d375 97,
+  11/11 screens, 51/51 controls) and no gaps, dead controls, crashes or hangs.
+  `graphics_sliders`, `graphics_switches` and `graphics_debug` all passed;
+  `slider_master`, `run` and `sprint` returned `hook-ok`; 31 overlap and 4
+  clipped-text findings remain in the report (launch transitions, scroll
+  content under the sticky header and two long single-line labels). Artifacts:
+  `m37-ui-shots` (17427396489, 237.8 MB, 596 PNGs) and `m37-ui-report`
+  (17427312746, 79.7 KB).
 
 ## [1.26.0] - 2026-12-20
 

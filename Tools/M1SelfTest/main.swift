@@ -14189,16 +14189,16 @@ check(M37SnapshotCatalog.totalCount == 324 && M37SnapshotCatalog.shots.count == 
       && M37SnapshotCatalog.allImageIDs().count == 324 && M37SnapshotCatalog.allIDsAreUnique()
       && M37SnapshotCatalog.inheritedIDsUnchanged() && M37SnapshotCatalog.catalogIsValid()
       && M37SnapshotCatalog.shots[0].id == M36SnapshotCatalog.shots[0].id
-      && M37SnapshotCatalog.shots[299].id == M36SnapshotCatalog.shots[299].id
-      && M37SnapshotCatalog.shots[300].id == "m37_300_ocean_drive_day"
-      && M37SnapshotCatalog.shots[323].id == "m37_323_marina_wetNight"
-      && M37SnapshotCatalog.shotIndex(forID: "m37_300_ocean_drive_day") == 300
-      && M37SnapshotCatalog.shot(at: 300)?.id == "m37_300_ocean_drive_day"
+      && M37SnapshotCatalog.shots[275].id == M36SnapshotCatalog.shots[275].id
+      && M37SnapshotCatalog.shots[276].id == "m37_300_ocean_drive_day"
+      && M37SnapshotCatalog.shots[299].id == "m37_323_marina_wetNight"
+      && M37SnapshotCatalog.shotIndex(forID: "m37_300_ocean_drive_day") == 276
+      && M37SnapshotCatalog.shot(at: 276)?.id == "m37_300_ocean_drive_day"
       && M37SnapshotCatalog.conditionNames == ["day", "goldenHour", "dusk", "night", "rain", "wetNight"]
       && M37SnapshotCatalog.featureDistricts.count == 4
       && M37SnapshotCatalog.shots(inGroup: "m37Feature").count == 24
       && M37SnapshotCatalog.uiShots.map { $0.id } == M36SnapshotCatalog.uiShots.map { $0.id }
-      && M37SnapshotCatalog.shots[300...323].allSatisfy { $0.camera != $0.target && $0.fovDegrees > 10.0 && $0.id.hasPrefix("m37_") },
+      && M37SnapshotCatalog.shots[276...299].allSatisfy { $0.camera != $0.target && $0.fovDegrees > 10.0 && $0.id.hasPrefix("m37_") },
       "M37 catalog keeps all 300 M36 shots unchanged and appends 24 feature shots across six conditions and four districts")
 if let m37Core = try? String(contentsOfFile: m28Root + "/Vice/Core/M36Core.swift", encoding: .utf8) {
     check(m37Core.contains("enum M37Version") && m37Core.contains("enum M37ReleaseRules")
