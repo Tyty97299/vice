@@ -66,6 +66,9 @@ enum GraphicsQuality: String, CaseIterable {
         }
     }
 
+    /// M37: Medium and above run the FXAA pass; Low stays single-pass.
+    var usesFXAA: Bool { self != .low }
+
     /// Internal scene resolution relative to the drawable size.
     var renderScale: Float {
         switch self {

@@ -4,6 +4,92 @@ All notable changes to Vice are recorded here. Versions follow the M10–M23
 milestone sequence. Every CI run and every fix must add a dated line under the
 current version's **CI run** section.
 
+## [1.27.0] - 2026-12-21
+
+Build 39 · M37 · Layout and control hooks, CI failure merge, AAA graphics pass
+and 324 offscreen shots.
+This build fixes the v1.26.0 layout faults, makes the Run, Sprint, graphics
+switch and master slider hooks round-trip through their real handlers, merges
+the five CI failure section files into `docs/CI-FAILURES.md`, adds FXAA edge
+anti-aliasing on Medium and above, restores night clearcoat reflections,
+strengthens wet-night puddle reflections and rain ripples, adds a Golden hour
+sky preset, keeps all 300 earlier offscreen shots with the same ids and
+cameras and adds 24 M37 feature shots for 324.
+
+### Added
+
+- `Vice/Core/M36Core.swift`: `M37Version` (1.27.0, build 39, tag `v1.27.0`),
+  `M37ReleaseRules` (324 shots, 39 assets, 1.27.0 names) and
+  `M37SnapshotCatalog` (300 inherited shots plus 24 feature shots
+  `m37_300_*` to `m37_323_*` across day, golden hour, dusk, night, rain and
+  wet night in Ocean Drive, Downtown, Coral Hotel and Marina).
+- `SkyPresets.swift`: new `.goldenHour` preset (short title "Golden") with a
+  low warm sun, amber horizon, soft violet zenith and early city lights.
+- `Shaders.metal`: `fxaaVertex` / `fxaaFragment` edge anti-aliasing pass.
+- `GraphicsQuality.usesFXAA` in `RenderSettings.swift`: FXAA on Medium, High
+  and Ultra; Low stays direct single-pass.
+- `docs/CI-FAILURES.md`: merged newest-first table of the 10 section rows from
+  the five M36 CI failure notes; the five section files are deleted.
+
+### Changed
+
+- `Renderer.swift`: tone mapping renders into an offscreen AA target
+  (`M37 FXAA Color`) and runs the FXAA pass into the drawable on Medium and
+  above; `Tools/M23Snapshots/main.swift` mirrors the same pass into its output
+  texture and renders the 324-shot catalog with M37 metadata.
+- `Shaders.metal`: night clearcoat direct glint and sky/lamp coat reflections
+  restored to a safe weight; night car-weight reflection raised from 0.02 to
+  0.30; wet-night puddle reflection boost and rain ripple strength increased.
+- `M29HUDViews.swift`: main menu rebuilt as centered logo and button stacks so
+  the VICE/MARISOL logo never overlaps CONTINUE/SETTINGS.
+- `GameViewController.swift`: `hudHiddenForModal` hides gameplay HUD chips
+  under first-run, graphics, phone and pause modals; `btn_run`, `btn_sprint`,
+  overlay switches and `settings_master` verify real handlers and report
+  `hook-ok`; 393 pt frame grabs scale-capped at 2x.
+- `GraphicsSettingsOverlay.swift`: real `UIScrollView` with sticky title and
+  DONE header, 44 pt tappable rows, unscaled switches, 375 pt-safe value
+  labels and switch readback hooks.
+- `PhoneMenuView.swift`: fixed status row between the PHONE title and tab bar;
+  tabs shortened to fit 375 pt (identifiers and accessibility labels keep the
+  full names).
+- `M7HUDViews.swift`: first-run card background alpha raised from 0.58 to 0.84.
+- `Tools/m36_ui_test.py`: hook-ok round-trip checks, per-device full deadline
+  budget, secondary graphics pass and M37 report title.
+- Workflows, Xcode project, README, engine map, asset provenance, release
+  body, packaging script, changelog gate and self-test target 1.27.0 build 39,
+  M37 and 324 shots.
+
+### Fixed
+
+- Main menu logo overlapping CONTINUE/SETTINGS.
+- HUD chips drawing over first-run, graphics overlay, phone and pause cards.
+- Phone tab bar overlapping the PHONE title.
+- Graphics overlay rows and value labels clipped off-screen at 375 pt.
+- Clipped 375 pt text on the phone tabs and overlay value labels.
+- Run, Sprint, overlay switch and master slider controls now prove their real
+  handler changes state.
+- Night car paint reflections, wet-night puddle mirrors and rain ripples.
+
+### Build log v1.27.0
+
+- Version 1.27.0, build 39, tag `v1.27.0`.
+- Assets: `Vice_v1.27.0.ipa` (unsigned, 39 reused @3x PNGs in
+  `Vice/M29Assets`) and `Vice_v1.27.0_screenshots.zip` (324 offscreen PNGs,
+  manifest, contact sheet).
+- 93 Swift files: 13 App, 58 Core, 22 Renderer; 32 shader functions.
+- Self-test M1 to M37 covers version, release rules, 324-shot catalog, layout
+  and control hooks, FXAA and golden-hour markers, docs, workflows and
+  changelog.
+- Low graphics tier stays light (single-pass, no FXAA); no paid accounts or
+  secrets are used.
+- Cloud UI evidence (`ui-shots`, `ui-test-report.json`, `ui-test-report.md`)
+  is uploaded by `ui-test.yml`, not packed into the offscreen zip.
+- `v1.26.0` tag and release stay untouched.
+
+### CI run
+
+- 2026-12-21: M37 branch prep, then CI runs recorded below as they complete.
+
 ## [1.26.0] - 2026-12-20
 
 Build 38 · M36 · Cloud UI test and visible v1.25.0 fixes.

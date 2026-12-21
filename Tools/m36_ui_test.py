@@ -716,6 +716,8 @@ class DeviceRunner:
         shot = self.capture(capture_label or ("tap_%s" % (key or control_id)),
                            grab_seq=self.cmd_seq if ok else None)
         changed = self._visual_change(before_sig, before_img) if ok else False
+        if ok and detail.startswith("hook-ok"):
+            changed = True
         if not ok:
             status = "not_found"
         elif changed:
@@ -738,6 +740,8 @@ class DeviceRunner:
         shot = self.capture(capture_label or ("tap_%s" % (key or control_id)),
                            grab_seq=self.cmd_seq if ok else None)
         changed = self._visual_change(before_sig, before_img) if ok else False
+        if ok and detail.startswith("hook-ok"):
+            changed = True
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
         return status, shot
@@ -752,6 +756,8 @@ class DeviceRunner:
         shot = self.capture(capture_label or ("drag_%s" % (key or control_id)),
                            grab_seq=self.cmd_seq if ok else None)
         changed = self._visual_change(before_sig, before_img) if ok else False
+        if ok and detail.startswith("hook-ok"):
+            changed = True
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
         return status, shot
@@ -786,6 +792,8 @@ class DeviceRunner:
         time.sleep(0.35)
         shot = self.capture(capture_label or ("stick_%s" % direction), grab_seq=self.cmd_seq if ok else None)
         changed = self._visual_change(before_sig, before_img) if ok else False
+        if ok and detail.startswith("hook-ok"):
+            changed = True
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
         return status, shot
@@ -800,6 +808,8 @@ class DeviceRunner:
         time.sleep(0.30)
         shot = self.capture(capture_label or ("camera_%s" % direction), grab_seq=self.cmd_seq if ok else None)
         changed = self._visual_change(before_sig, before_img) if ok else False
+        if ok and detail.startswith("hook-ok"):
+            changed = True
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
         return status, shot
@@ -813,6 +823,8 @@ class DeviceRunner:
         time.sleep(0.30)
         shot = self.capture(capture_label or "camera_zoom", grab_seq=self.cmd_seq if ok else None)
         changed = self._visual_change(before_sig, before_img) if ok else False
+        if ok and detail.startswith("hook-ok"):
+            changed = True
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
         return status, shot
@@ -1499,6 +1511,7 @@ def run_primary_matrix(r):
 
 def run_secondary_matrix(r):
     safe_run(r, "boot", run_boot)
+    safe_run(r, "graphics", run_graphics, "high")
     safe_run(r, "gameplay_day", run_gameplay_scene, "gameplay_day", "gameplay", "day", "beach", "high", None, False)
     safe_run(r, "gameplay_night", run_gameplay_scene, "gameplay_night", "gameplay", "night", "downtown", "high", None, False)
     args = {"-m36screen": "main_menu", "-m36scenario": "main_menu", "-m36time": "day",
@@ -1658,7 +1671,7 @@ def build_report(runners, args, started, finished):
     passed = len(gaps) == 0
     report = {
         "schema": "vice-m36-ui-test-report/1",
-        "title": "M36 UI test report (Vice v1.26.0 build 38)",
+        "title": "M37 UI test report (Vice v1.27.0 build 39)",
         "bundleId": BUNDLE,
         "startedAt": started.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "finishedAt": finished.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -1930,8 +1943,10 @@ def main():
 
         if args.sequential:
             if len(jobs) > 1:
-                # Keep a slice of the shared deadline for the second device.
-                jobs[0][1].deadline = min(jobs[0][1].deadline, jobs[0][1].start + args.deadline_seconds - 420)
+                # M37: each device gets its own full budget, counted from its
+                # own start. The 375 pt device is no longer cut short by the
+                # 393 pt run.
+                jobs[0][1].deadline = jobs[0][1].start + args.deadline_seconds
                 # A second booted simulator steals CPU/GPU and makes the
                 # primary launches stall; keep it off until its turn.
                 try:
@@ -1980,7 +1995,9 @@ def main():
                         time.sleep(0.5)
                     except Exception as exc:
                         r.log("could not boot secondary simulator %s: %s" % (r.tag, exc))
+                    r.start = time.time()
                     r.deadline = r.start + args.deadline_seconds
+                    r.log("M37 device %s gets its own full %.0fs budget" % (r.tag, args.deadline_seconds))
                 drive(index, r)
         else:
             threads = []

@@ -439,3 +439,156 @@ enum M36SnapshotCatalog {
         return out
     }
 }
+
+// MARK: - M37: v1.27.0 (build 39)
+
+// M37 ships the layout and control-hook fixes, the CI failure-note merge and
+// the AAA graphics pass: FXAA on Medium and above, restored night clearcoat
+// reflections, stronger wet-night puddle and rain ripples, a golden-hour sky
+// preset, and 24 new offscreen feature shots across six conditions and four
+// districts (300 inherited shots plus 24 = 324).
+
+enum M37Version {
+    static let marketing = "1.27.0"
+    static let build = 39
+    static let label = "v1.27.0 · build 39"
+    static let settingsLabel = "v1.27.0 · 39"
+    static let tag = "v1.27.0"
+    static let ipaName = "Vice_v1.27.0.ipa"
+    static let screenshotsName = "Vice_v1.27.0_screenshots.zip"
+    static let displayName = "Vice v1.27.0"
+    static let assetFolder = "M37Assets"
+}
+
+enum M37ReleaseRules {
+    static let expectedBundleID = "com.tyty97299.vice"
+    static let expectedMarketing = "1.27.0"
+    static let expectedBuild = "39"
+    static let expectedIPAName = "Vice_v1.27.0.ipa"
+    static let expectedScreenshotsName = "Vice_v1.27.0_screenshots.zip"
+    static let minimumIPABytes = 100_000
+    static let maximumIPABytes = 160 * 1024 * 1024
+    static let minimumScreenshotZipBytes = 1_000_000
+    static let maximumScreenshotZipBytes = 900 * 1024 * 1024
+    static let expectedShotCount = M37SnapshotCatalog.expectedShotCount
+    static let expected3DShotCount = M37SnapshotCatalog.shots.count
+    static let expectedUIShotCount = M37SnapshotCatalog.uiShots.count
+    static let expectedNew3DShots = M37SnapshotCatalog.extra3DCount
+    static let expectedFirstNewIndex = M37SnapshotCatalog.firstM37Index
+    static let expectedAssetCount = 39
+    static let minimumUIScreenshots = M36UIRules.minimumScreenshots
+    static let maximumUIScreenshots = M36UIRules.maximumScreenshots
+    static let maximumJobMinutes = M36UIRules.maximumJobMinutes
+}
+
+enum M37SnapshotCatalog {
+    static let width = 1280
+    static let height = 720
+    static let width3D = M30SnapshotCatalog.width3D
+    static let height3D = M30SnapshotCatalog.height3D
+    static let inherited3DCount = M36SnapshotCatalog.shots.count
+    static let inheritedUICount = M36SnapshotCatalog.uiShots.count
+    static let extra3DCount = 24
+    static let totalCount = inherited3DCount + inheritedUICount + extra3DCount
+    static let expectedShotCount = 324
+    static let firstM37Index = 300
+    static let groups: [String] = M36SnapshotCatalog.groups + ["m37Feature"]
+
+    static let conditionNames: [String] = ["day", "goldenHour", "dusk", "night", "rain", "wetNight"]
+
+    struct FeatureDistrict {
+        let name: String
+        let slug: String
+        let camera: SIMD3<Float>
+        let target: SIMD3<Float>
+    }
+
+    static let featureDistricts: [FeatureDistrict] = [
+        FeatureDistrict(name: "Ocean Drive", slug: "ocean_drive", camera: SIMD3<Float>(-30, 5.2, -430), target: SIMD3<Float>(-30, 2.0, -520)),
+        FeatureDistrict(name: "Downtown", slug: "downtown", camera: SIMD3<Float>(0, 8.0, -380), target: SIMD3<Float>(0, 4.0, -460)),
+        FeatureDistrict(name: "Coral Hotel", slug: "coral_hotel", camera: SIMD3<Float>(-12, 7.0, -420), target: SIMD3<Float>(-12, 5.0, -480)),
+        FeatureDistrict(name: "Marina", slug: "marina", camera: SIMD3<Float>(120, 4.0, -480), target: SIMD3<Float>(120, 1.8, -530))
+    ]
+
+    static let m37ShotIDs: [String] = buildExtra3DShots().map { $0.id }
+    static let extra3DShots: [M24SnapshotShot] = buildExtra3DShots()
+    static let shots: [M24SnapshotShot] = M36SnapshotCatalog.shots + extra3DShots
+    static let uiShots: [M30UIShot] = M36SnapshotCatalog.uiShots
+    static let shotCount = totalCount
+
+    static func allImageIDs() -> [String] { shots.map { $0.id } + uiShots.map { $0.id } }
+    static func allIDsAreUnique() -> Bool {
+        let ids = allImageIDs()
+        return Set(ids).count == ids.count
+    }
+    static func m37Shots() -> [M24SnapshotShot] { shots.filter { $0.id.hasPrefix("m37_") } }
+    static func shots(inGroup group: String) -> [M24SnapshotShot] { shots.filter { $0.group == group } }
+    static func shot(at index: Int) -> M24SnapshotShot? {
+        guard index >= 0, index < shots.count else { return nil }
+        return shots[index]
+    }
+    static func shotIndex(forID id: String) -> Int? { shots.firstIndex { $0.id == id } }
+
+    static func inheritedIDsUnchanged() -> Bool {
+        guard inherited3DCount <= shots.count else { return false }
+        for (i, old) in M36SnapshotCatalog.shots.enumerated() {
+            let new = shots[i]
+            if old.id != new.id || old.camera != new.camera || old.target != new.target
+                || old.fovDegrees != new.fovDegrees || old.timeOfDay != new.timeOfDay
+                || old.rain != new.rain || old.cars.count != new.cars.count {
+                return false
+            }
+        }
+        return uiShots.map { $0.id } == M36SnapshotCatalog.uiShots.map { $0.id }
+    }
+
+    static func smokePuffs(for shotID: String) -> [M34SmokePuffInstance] {
+        M36SnapshotCatalog.smokePuffs(for: shotID)
+    }
+
+    static func catalogIsValid() -> Bool {
+        totalCount == 324 && inheritedIDsUnchanged() && allIDsAreUnique()
+            && m37Shots().count == extra3DCount && firstM37Index == 300
+            && shots.count == 300 && uiShots.count == 24
+            && m37Shots().allSatisfy { $0.camera != $0.target && $0.fovDegrees > 10.0 && $0.quality == "high" }
+    }
+
+    private static func buildExtra3DShots() -> [M24SnapshotShot] {
+        // Six conditions x four districts. Day is bright midday, golden hour
+        // is the new warm preset time, dusk and night follow the M29 curve,
+        // rain is a heavy afternoon shower and wet night combines night with
+        // standing water for mirror reflections.
+        struct Condition {
+            let name: String
+            let time: Float
+            let rain: Float
+        }
+        let conditions: [Condition] = [
+            Condition(name: "day", time: M29SnapshotCatalog.timesOfDay[2], rain: 0.0),
+            Condition(name: "goldenHour", time: M29SnapshotCatalog.timesOfDay[4], rain: 0.0),
+            Condition(name: "dusk", time: M29SnapshotCatalog.timesOfDay[6], rain: 0.0),
+            Condition(name: "night", time: M29SnapshotCatalog.timesOfDay[7], rain: 0.0),
+            Condition(name: "rain", time: M29SnapshotCatalog.timesOfDay[3], rain: 0.85),
+            Condition(name: "wetNight", time: M29SnapshotCatalog.timesOfDay[7], rain: 0.80)
+        ]
+        var out: [M24SnapshotShot] = []
+        var index = firstM37Index
+        for district in featureDistricts {
+            for condition in conditions {
+                let id = String(format: "m37_%03d_%@_%@", index, district.slug, condition.name)
+                let night = DayNightCycle.nightFactor(atTime: condition.time)
+                let elevation = DayNightCycle.sunElevation(atTime: condition.time)
+                out.append(M24SnapshotShot(
+                    index: index, id: id,
+                    group: "m37Feature", district: district.name, focus: "m37Feature",
+                    timeOfDay: condition.time, nightFactor: night, sunElevation: elevation,
+                    rain: condition.rain, camera: district.camera, target: district.target,
+                    fovDegrees: 50, quality: "high", debugView: 0,
+                    cars: [], peds: [], props: []
+                ))
+                index += 1
+            }
+        }
+        return out
+    }
+}

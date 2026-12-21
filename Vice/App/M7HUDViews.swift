@@ -705,7 +705,7 @@ final class FirstRunCardView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
-        backgroundColor = UIColor.black.withAlphaComponent(0.58)
+        backgroundColor = UIColor.black.withAlphaComponent(0.84)
         isHidden = true
         isUserInteractionEnabled = true
         accessibilityViewIsModal = true

@@ -298,6 +298,14 @@ final class Renderer {
     private let toneMapPipelineSDR: MTLRenderPipelineState
     private let toneMapPipelineEDR: MTLRenderPipelineState
     private var toneMapPipeline: MTLRenderPipelineState
+    // M37: FXAA pipelines and offscreen LDR target for Medium/High/Ultra.
+    private let fxaaPipelineSDR: MTLRenderPipelineState
+    private let fxaaPipelineEDR: MTLRenderPipelineState
+    private var fxaaPipeline: MTLRenderPipelineState
+    private var aaColorTexture: MTLTexture?
+    private var aaTargetWidth = 0
+    private var aaTargetHeight = 0
+    private var aaTargetFormat: MTLPixelFormat = Renderer.sdrPixelFormat
     private let ssaoPipeline: MTLComputePipelineState
     private let ssaoBlurPipeline: MTLComputePipelineState
     private let bloomDownsamplePipeline: MTLComputePipelineState
@@ -634,6 +642,19 @@ final class Renderer {
             vertexFunction: "toneMapVertex", fragmentFunction: "toneMapFragment",
             colorPixelFormat: Renderer.edrPixelFormat, depthPixelFormat: nil
         )
+        let fxaaSDR = try Renderer.makeRenderPipeline(
+            device: device, library: library, label: "M37 FXAA SDR",
+            vertexFunction: "fxaaVertex", fragmentFunction: "fxaaFragment",
+            colorPixelFormat: Renderer.sdrPixelFormat, depthPixelFormat: nil
+        )
+        let fxaaEDR = try Renderer.makeRenderPipeline(
+            device: device, library: library, label: "M37 FXAA EDR",
+            vertexFunction: "fxaaVertex", fragmentFunction: "fxaaFragment",
+            colorPixelFormat: Renderer.edrPixelFormat, depthPixelFormat: nil
+        )
+        self.fxaaPipelineSDR = fxaaSDR
+        self.fxaaPipelineEDR = fxaaEDR
+        self.fxaaPipeline = fxaaSDR
         self.cityShadowPipeline = shadowPipeline
         self.skyPipeline = skyPipeline
         self.cityPipeline = meshPipeline
@@ -1235,6 +1256,9 @@ final class Renderer {
         // M19: both tone-map pipelines are precompiled at init, so this is a
         // pointer swap with no shader compile and no frame hitch.
         toneMapPipeline = format == Renderer.edrPixelFormat ? toneMapPipelineEDR : toneMapPipelineSDR
+        fxaaPipeline = format == Renderer.edrPixelFormat ? fxaaPipelineEDR : fxaaPipelineSDR
+        aaTargetWidth = 0
+        aaTargetHeight = 0
         outputPixelFormat = format
         return true
     }
@@ -5182,6 +5206,22 @@ final class Renderer {
         let renderWidth = max(1, Int((Float(outputWidth) * settings.quality.renderScale).rounded()))
         let renderHeight = max(1, Int((Float(outputHeight) * settings.quality.renderScale).rounded()))
         guard ensureTargets(width: renderWidth, height: renderHeight) else { return }
+        let useFXAA = settings.quality.usesFXAA
+        if useFXAA {
+            if aaColorTexture == nil || aaTargetWidth != outputWidth || aaTargetHeight != outputHeight
+                || aaTargetFormat != outputPixelFormat {
+                let aaDesc = MTLTextureDescriptor.texture2DDescriptor(
+                    pixelFormat: outputPixelFormat, width: outputWidth, height: outputHeight, mipmapped: false
+                )
+                aaDesc.usage = [.renderTarget, .shaderRead]
+                aaDesc.storageMode = .private
+                aaColorTexture = device.makeTexture(descriptor: aaDesc)
+                aaColorTexture?.label = "M37 FXAA Color"
+                aaTargetWidth = outputWidth
+                aaTargetHeight = outputHeight
+                aaTargetFormat = outputPixelFormat
+            }
+        }
         let m35GIW = max(1, renderWidth / 2)
         let m35GIH = max(1, renderHeight / 2)
         if m35GIRaw == nil || m35GIRaw?.width != m35GIW || m35GIRaw?.height != m35GIH {
@@ -6768,20 +6808,29 @@ final class Renderer {
         cpuTimes[.exposure] = (CACurrentMediaTime() - exposureCPUStart) * 1000.0
         exposureReadIndex = exposureWriteIndex
 
-        // 7. Tone map, composite, and present.
+        // 7. Tone map, composite, FXAA (Medium+) and present.
         let toneCPUStart = CACurrentMediaTime()
+        let runFXAA = useFXAA && aaColorTexture != nil
+        var tonePass = presentPass
+        if runFXAA, let aaTexture = aaColorTexture {
+            let aaPass = MTLRenderPassDescriptor()
+            aaPass.colorAttachments[0].texture = aaTexture
+            aaPass.colorAttachments[0].loadAction = .dontCare
+            aaPass.colorAttachments[0].storeAction = .store
+            tonePass = aaPass
+        }
         if let stampBuffer = stampBuffer {
             Renderer.attachRenderTimestamps(
-                presentPass,
+                tonePass,
                 buffer: stampBuffer,
                 start: PassStamp.toneStart,
                 end: PassStamp.toneEnd,
                 useVertexEnd: false
             )
         } else {
-            Renderer.clearRenderTimestamps(presentPass)
+            Renderer.clearRenderTimestamps(tonePass)
         }
-        guard let presentEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: presentPass) else { return }
+        guard let presentEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: tonePass) else { return }
         presentEncoder.label = "Tone Map"
         presentEncoder.setRenderPipelineState(toneMapPipeline)
         presentEncoder.setFragmentBytes(&frameUniforms, length: uniformStride, index: 0)
@@ -6798,6 +6847,18 @@ final class Renderer {
         presentEncoder.setFragmentBytes(&m35Probes, length: MemoryLayout<M35ProbeTable>.stride, index: 2)
         presentEncoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         presentEncoder.endEncoding()
+        if runFXAA, let aaTexture = aaColorTexture {
+            guard let fxaaEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: presentPass) else { return }
+            fxaaEncoder.label = "M37 FXAA"
+            fxaaEncoder.setRenderPipelineState(fxaaPipeline)
+            fxaaEncoder.setFragmentTexture(aaTexture, index: 0)
+            var fxaaParams = SIMD4<Float>(
+                1.0 / Float(max(outputWidth, 1)), 1.0 / Float(max(outputHeight, 1)), 1.0, 0.0
+            )
+            fxaaEncoder.setFragmentBytes(&fxaaParams, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+            fxaaEncoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            fxaaEncoder.endEncoding()
+        }
         cpuTimes[.toneMap] = (CACurrentMediaTime() - toneCPUStart) * 1000.0
 
         // M36 UI test: when a frame grab is pending, copy the finished drawable

@@ -68,6 +68,7 @@ final class M23SnapshotRenderer {
     let ssaoRaw: MTLTexture
     let ssaoBlur: MTLTexture
     let outputTexture: MTLTexture
+    let aaTexture: MTLTexture
     let readbackBuffer: MTLBuffer
     let detailTexture: MTLTexture
 
@@ -90,6 +91,7 @@ final class M23SnapshotRenderer {
     let meshPipeline: MTLRenderPipelineState
     let skinnedPipeline: MTLRenderPipelineState
     let toneMapPipeline: MTLRenderPipelineState
+    let fxaaPipeline: MTLRenderPipelineState
     let cityShadowPipeline: MTLRenderPipelineState
     let skinnedShadowPipeline: MTLRenderPipelineState
     let rainPipeline: MTLRenderPipelineState
@@ -159,6 +161,7 @@ final class M23SnapshotRenderer {
         self.ssaoRaw = try makeTarget(.r8Unorm, halfW, halfH, usage: [.shaderRead, .shaderWrite], storage: .private, label: "SSAO Raw")
         self.ssaoBlur = try makeTarget(.r8Unorm, halfW, halfH, usage: [.shaderRead, .shaderWrite], storage: .private, label: "SSAO Blur")
         self.outputTexture = try makeTarget(.rgba8Unorm_srgb, width, height, usage: [.renderTarget, .shaderRead], storage: .private, label: "Snapshot Output")
+        self.aaTexture = try makeTarget(.rgba8Unorm_srgb, width, height, usage: [.renderTarget, .shaderRead], storage: .private, label: "M37 FXAA Color")
         guard let readback = device.makeBuffer(length: width * height * 4, options: .storageModeShared) else {
             throw RendererError.targetAllocationFailed("readback buffer")
         }
@@ -327,6 +330,7 @@ final class M23SnapshotRenderer {
         self.meshPipeline = try makeRenderPipeline("M24 Mesh", "cityVertex", "meshFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float)
         self.skinnedPipeline = try makeRenderPipeline("M24 Skinned", "skinnedVertex", "meshFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float)
         self.toneMapPipeline = try makeRenderPipeline("M24 Tone Map", "toneMapVertex", "toneMapFragment", color: .rgba8Unorm_srgb, depth: nil, mask: nil, indirect: nil)
+        self.fxaaPipeline = try makeRenderPipeline("M37 FXAA", "fxaaVertex", "fxaaFragment", color: .rgba8Unorm_srgb, depth: nil, mask: nil, indirect: nil)
         self.cityShadowPipeline = try makeDepthOnlyPipeline("M24 City Shadow", "cityShadowVertex")
         self.skinnedShadowPipeline = try makeDepthOnlyPipeline("M24 Skinned Shadow", "skinnedShadowVertex")
         self.rainPipeline = try makeRenderPipeline("M24 Rain", "rainVertex", "rainFragment", color: .rgba16Float, depth: .depth32Float, mask: .r8Unorm, indirect: .rgba16Float, additive: true)
@@ -848,7 +852,7 @@ final class M23SnapshotRenderer {
         }
 
         // M34 deterministic soft smoke billboards (tire, crash, engine, chimney).
-        let smokePuffs = M36SnapshotCatalog.smokePuffs(for: shot.id)
+        let smokePuffs = M37SnapshotCatalog.smokePuffs(for: shot.id)
         // M34: when a car carries a deformed body/roof variant, drop the old
         // pasted m11Dent patches so dents read from real geometry shading only.
         let shotUsesDeformedDents = shot.cars.contains { car in
@@ -1421,8 +1425,9 @@ final class M23SnapshotRenderer {
             throw RendererError.targetAllocationFailed("tone command buffer")
         }
         seedExposure(targetExposure, texture: exposureA, commandBuffer: toneBuffer)
+        let useFXAA = quality != .low
         let present = MTLRenderPassDescriptor()
-        present.colorAttachments[0].texture = outputTexture
+        present.colorAttachments[0].texture = useFXAA ? aaTexture : outputTexture
         present.colorAttachments[0].loadAction = .clear
         present.colorAttachments[0].storeAction = .store
         present.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
@@ -1445,6 +1450,22 @@ final class M23SnapshotRenderer {
         tone.setFragmentBytes(&m35Probes, length: MemoryLayout<M35ProbeTable>.stride, index: 2)
         tone.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         tone.endEncoding()
+        if useFXAA {
+            let fx = MTLRenderPassDescriptor()
+            fx.colorAttachments[0].texture = outputTexture
+            fx.colorAttachments[0].loadAction = .dontCare
+            fx.colorAttachments[0].storeAction = .store
+            guard let fxEnc = toneBuffer.makeRenderCommandEncoder(descriptor: fx) else {
+                throw RendererError.targetAllocationFailed("M37 FXAA encoder")
+            }
+            fxEnc.label = "M37 FXAA"
+            fxEnc.setRenderPipelineState(fxaaPipeline)
+            fxEnc.setFragmentTexture(aaTexture, index: 0)
+            var fxParams = SIMD4<Float>(1.0 / Float(max(width, 1)), 1.0 / Float(max(height, 1)), 1.0, 0.0)
+            fxEnc.setFragmentBytes(&fxParams, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+            fxEnc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            fxEnc.endEncoding()
+        }
         guard let blit = toneBuffer.makeBlitCommandEncoder() else {
             throw RendererError.targetAllocationFailed("readback blit encoder")
         }
@@ -1618,10 +1639,10 @@ func main() {
         try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
         let renderer = try M23SnapshotRenderer(
             device: device, library: library, root: root,
-            width: M36SnapshotCatalog.width3D, height: M36SnapshotCatalog.height3D
+            width: M37SnapshotCatalog.width3D, height: M37SnapshotCatalog.height3D
         )
-        var shots = M36SnapshotCatalog.shots
-        var uiShots = M36SnapshotCatalog.uiShots
+        var shots = M37SnapshotCatalog.shots
+        var uiShots = M37SnapshotCatalog.uiShots
         if let only = only {
             shots = shots.filter { $0.id.contains(only) }
             uiShots = uiShots.filter { $0.id.contains(only) }
@@ -1644,7 +1665,7 @@ func main() {
             if shot.debugView == 8 {
                 let lowBytes = try renderer.render(shot: shot, quality: .low, debugView: 0, elapsed: elapsed)
                 let highBytes = try renderer.render(shot: shot, quality: .high, debugView: 0, elapsed: elapsed)
-                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M36SnapshotCatalog.width3D, height: M36SnapshotCatalog.height3D)
+                bytes = combineLowHigh(low: lowBytes, high: highBytes, width: M37SnapshotCatalog.width3D, height: M37SnapshotCatalog.height3D)
             } else {
                 let quality = qualityOverride ?? (shot.quality == "low" ? .low : .high)
                 bytes = try renderer.render(shot: shot, quality: quality, debugView: shot.debugView, elapsed: elapsed)
@@ -1667,7 +1688,7 @@ func main() {
             }
             if let focus = hudFocus {
                 bytes = M29HUDDraw.composite(
-                    bytes: bytes, width: M36SnapshotCatalog.width3D, height: M36SnapshotCatalog.height3D,
+                    bytes: bytes, width: M37SnapshotCatalog.width3D, height: M37SnapshotCatalog.height3D,
                     state: M29HUDState.forFocus(focus)
                 )
             }
@@ -1682,7 +1703,7 @@ func main() {
                 return
             }
             let url = outURL.appendingPathComponent(shot.id + ".png")
-            try writePNG(bytes, width: M36SnapshotCatalog.width3D, height: M36SnapshotCatalog.height3D, to: url)
+            try writePNG(bytes, width: M37SnapshotCatalog.width3D, height: M37SnapshotCatalog.height3D, to: url)
             manifest.append([
                 "index": shot.index,
                 "id": shot.id,
@@ -1695,8 +1716,8 @@ func main() {
                 "rain": shot.rain,
                 "quality": shot.quality,
                 "debugView": shot.debugView,
-                "width": M36SnapshotCatalog.width3D,
-                "height": M36SnapshotCatalog.height3D,
+                "width": M37SnapshotCatalog.width3D,
+                "height": M37SnapshotCatalog.height3D,
                 "file": shot.id + ".png"
             ])
             done += 1
@@ -1737,10 +1758,10 @@ func main() {
             }
         }
         let manifestData = try JSONSerialization.data(withJSONObject: [
-            "version": M36Version.marketing,
-            "build": M36Version.build,
-            "width": M36SnapshotCatalog.width3D,
-            "height": M36SnapshotCatalog.height3D,
+            "version": M37Version.marketing,
+            "build": M37Version.build,
+            "width": M37SnapshotCatalog.width3D,
+            "height": M37SnapshotCatalog.height3D,
             "count": manifest.count,
             "shots": manifest
         ], options: [.prettyPrinted, .sortedKeys])

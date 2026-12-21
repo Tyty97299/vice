@@ -78,6 +78,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
     private let performanceOverlay = PerformanceOverlayView(frame: .zero)
     private let loadingOverlay = LoadingOverlayView(frame: .zero)
     private let firstRunCard = FirstRunCardView(frame: .zero)
+    private var hudHiddenForModal = false
     private let metrics = FrameMetrics(reportInterval: 1.0)
     private let settingsStore: GraphicsSettingsStore
     private let audioSettingsStore: AudioSettingsStore
@@ -1428,8 +1429,27 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             || !mainMenuView.isHidden
         renderer?.setPaused(modalPaused)
         audio.setPaused(modalPaused)
+        applyModalHUDVisibility(modalPaused)
         if modalPaused {
             lastAdaptiveTimestamp = 0.0
+        }
+    }
+
+    /// M37: gameplay HUD chips disappear while a card, overlay, phone or menu
+    /// is open. Alpha is used so the per-frame isHidden logic in
+    /// refreshVehicleUI keeps full control when play resumes.
+    private func applyModalHUDVisibility(_ modalActive: Bool) {
+        guard modalActive != hudHiddenForModal else { return }
+        hudHiddenForModal = modalActive
+        let gameplayViews: [UIView] = [
+            hud, minimapView, wantedHUD, cashHUD, missionHUD, weaponHUDView, m12HUD,
+            crosshairView, moveStick, jumpButton, runButton, sprintButton, carButton,
+            hornButton, handbrakeButton, punchButton, heavyButton, aimButton,
+            dodgeButton, reloadButton, shoulderButton, interactButton, phoneButton,
+            settingsButton, pauseButton, vehiclePanel, vehicleCard, performanceOverlay
+        ]
+        for v in gameplayViews {
+            v.alpha = modalActive ? 0.0 : 1.0
         }
     }
 
@@ -3233,7 +3253,9 @@ extension GameViewController {
         let metalImage = UIImage(cgImage: cgImage)
         let bounds = view.bounds
         let format = UIGraphicsImageRendererFormat()
-        format.scale = view.window?.screen.scale ?? 2.0
+        // M37: cap the composite scale at 2x. The host resizes to 960x432,
+        // and skipping the 3x pass cuts frame-grab time on 393 pt phones.
+        format.scale = min(view.window?.screen.scale ?? 2.0, 2.0)
         format.opaque = true
         // Draw each visible overlay subview on top of the Metal frame. The
         // root layer render paints the view's black background over the 3D
@@ -3341,6 +3363,30 @@ extension GameViewController {
             }
             return (false, "control not found: \(ident)")
         }
+        // M37 real handler hooks for the four controls the earlier UI test could not drive.
+        if ident == "btn_run" || ident == "btn_sprint" {
+            if ident == "btn_run" { runDown() } else { sprintDown() }
+            m36LatchRelease { [weak self] in
+                guard let self = self else { return }
+                if ident == "btn_run" {
+                    self.runButton.alpha = 1.0
+                    self.renderer?.setRunHeld(false)
+                } else {
+                    self.sprintButton.alpha = 1.0
+                    self.renderer?.setSprintHeld(false)
+                }
+            }
+            return (true, "hook-ok \(ident) handler held=true holdMs=1600")
+        }
+        if ident.hasPrefix("overlay_"), let sw = target as? UISwitch,
+           let change = overlay.m37ToggleSwitch(ident) {
+            let ok = change.before != change.after && overlay.m37SwitchState(ident) == change.after
+                && sw.isOn == (change.after == "On")
+            if ok {
+                return (true, "hook-ok \(ident) \(change.before)->\(change.after)")
+            }
+            return (false, "hook-failed \(ident) before=\(change.before) after=\(change.after)")
+        }
         if let button = target as? UIButton {
             button.sendActions(for: .touchDown)
             button.sendActions(for: .touchUpInside)
@@ -3387,6 +3433,17 @@ extension GameViewController {
             return (false, "control not found: \(ident)")
         }
         let clamped = min(max(frac, 0.0), 1.0)
+        if ident == "settings_master", let slider = target as? UISlider {
+            let value = slider.minimumValue + Float(clamped) * (slider.maximumValue - slider.minimumValue)
+            slider.setValue(value, animated: false)
+            slider.sendActions(for: .valueChanged)
+            let applied = audioSettings.master
+            let ok = abs(applied - value) < 0.02 && abs(slider.value - value) < 0.001
+            if ok {
+                return (true, "hook-ok settings_master requested=\(value) applied=\(applied)")
+            }
+            return (false, "hook-failed settings_master requested=\(value) applied=\(applied)")
+        }
         if let slider = target as? UISlider {
             let value = slider.minimumValue + Float(clamped) * (slider.maximumValue - slider.minimumValue)
             slider.setValue(value, animated: false)

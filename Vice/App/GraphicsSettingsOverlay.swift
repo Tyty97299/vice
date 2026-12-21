@@ -74,7 +74,7 @@ final class GraphicsSettingsOverlay: UIView {
         backgroundColor = .clear
 
         dimView.translatesAutoresizingMaskIntoConstraints = false
-        dimView.backgroundColor = UIColor.black.withAlphaComponent(0.48)
+        dimView.backgroundColor = UIColor.black.withAlphaComponent(0.72)
         addSubview(dimView)
 
         card.translatesAutoresizingMaskIntoConstraints = false
@@ -103,13 +103,16 @@ final class GraphicsSettingsOverlay: UIView {
         preferredWidth.priority = UILayoutPriority(750)
         preferredWidth.isActive = true
 
-        // M17: cap the card to the safe width/height on short or narrow screens
-        // and let the inner scroll view keep every control reachable.
+        // M37: hard-cap the card to the safe area. The scroll view inside fills
+        // the card, so every control is reachable on 375 pt screens.
+        card.widthAnchor.constraint(lessThanOrEqualToConstant: 720).isActive = true
+        card.widthAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.widthAnchor, constant: -24).isActive = true
         let safeWidth = card.widthAnchor.constraint(equalTo: safeAreaLayoutGuide.widthAnchor, constant: -32)
-        safeWidth.priority = UILayoutPriority(500)
+        safeWidth.priority = UILayoutPriority(750)
         safeWidth.isActive = true
+        card.heightAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.heightAnchor, constant: -20).isActive = true
         let safeHeight = card.heightAnchor.constraint(equalTo: safeAreaLayoutGuide.heightAnchor, constant: -20)
-        safeHeight.priority = UILayoutPriority(500)
+        safeHeight.priority = UILayoutPriority(999)
         safeHeight.isActive = true
 
         configureControls()
@@ -193,8 +196,12 @@ final class GraphicsSettingsOverlay: UIView {
             label.font = UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
             label.textColor = .white
             label.textAlignment = .right
+            label.numberOfLines = 1
+            label.adjustsFontSizeToFitWidth = true
+            label.minimumScaleFactor = 0.8
             label.setContentHuggingPriority(.required, for: .horizontal)
             label.setContentCompressionResistancePriority(.required, for: .horizontal)
+            label.heightAnchor.constraint(greaterThanOrEqualToConstant: 15).isActive = true
         }
 
         qualitySummary.numberOfLines = 0
@@ -241,9 +248,13 @@ final class GraphicsSettingsOverlay: UIView {
         let headerSpacer = UIView()
         headerSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let header = UIStackView(arrangedSubviews: [titleLabel, headerSpacer, doneButton])
+        header.translatesAutoresizingMaskIntoConstraints = false
         header.axis = .horizontal
         header.alignment = .center
         header.spacing = CGFloat(M19HUDTokens.spacingS)
+        titleLabel.adjustsFontSizeToFitWidth = true
+        titleLabel.minimumScaleFactor = 0.75
+        titleLabel.numberOfLines = 1
 
         // Left column: quality, sky preset, debug view.
         let leftColumn = UIStackView(arrangedSubviews: [
@@ -290,7 +301,9 @@ final class GraphicsSettingsOverlay: UIView {
         columns.alignment = .fill
         columns.spacing = 12
 
-        let content = UIStackView(arrangedSubviews: [header, statusLabel, columns])
+        // M37: the header (with DONE) stays pinned at the top of the card, and
+        // the controls scroll in a real scroll view below it.
+        let content = UIStackView(arrangedSubviews: [statusLabel, columns])
         content.axis = .vertical
         content.alignment = .fill
         content.spacing = CGFloat(M19HUDTokens.spacingS)
@@ -299,25 +312,31 @@ final class GraphicsSettingsOverlay: UIView {
         let scrollView = UIScrollView()
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.showsVerticalScrollIndicator = true
-        scrollView.alwaysBounceVertical = false
+        scrollView.alwaysBounceVertical = true
+        scrollView.isScrollEnabled = true
+        scrollView.delaysContentTouches = false
+        scrollView.canCancelContentTouches = true
+        scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.backgroundColor = .clear
+        card.contentView.addSubview(header)
         card.contentView.addSubview(scrollView)
         scrollView.addSubview(content)
 
         viceActivateConstraints([
+            header.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor, constant: 20),
+            header.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor, constant: -20),
+            header.topAnchor.constraint(equalTo: card.contentView.topAnchor, constant: 14),
+            doneButton.heightAnchor.constraint(equalToConstant: 44),
             scrollView.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor),
-            scrollView.topAnchor.constraint(equalTo: card.contentView.topAnchor),
+            scrollView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 8),
             scrollView.bottomAnchor.constraint(equalTo: card.contentView.bottomAnchor),
             content.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor, constant: 20),
             content.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor, constant: -20),
-            content.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 14),
-            content.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -16),
+            content.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 4),
+            content.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -18),
             content.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor, constant: -40)
         ])
-        let fitHeight = scrollView.heightAnchor.constraint(equalTo: content.heightAnchor, constant: 30)
-        fitHeight.priority = UILayoutPriority(750)
-        fitHeight.isActive = true
     }
 
     private func makeSectionLabel(_ text: String) -> UILabel {
@@ -335,14 +354,67 @@ final class GraphicsSettingsOverlay: UIView {
 
     private func makeToggleRow(_ title: String, toggle: UISwitch) -> UIStackView {
         let label = makeSectionLabel(title)
+        label.numberOfLines = 1
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.75
+        label.isUserInteractionEnabled = false
         let spacer = UIView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        spacer.isUserInteractionEnabled = false
         let row = UIStackView(arrangedSubviews: [label, spacer, toggle])
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = 8
-        toggle.transform = CGAffineTransform(scaleX: 0.82, y: 0.82)
+        row.isLayoutMarginsRelativeArrangement = true
+        row.layoutMargins = UIEdgeInsets(top: 0, left: 2, bottom: 0, right: 2)
+        row.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        let tap = UITapGestureRecognizer(target: self, action: #selector(toggleRowTapped(_:)))
+        tap.cancelsTouchesInView = false
+        row.addGestureRecognizer(tap)
         return row
+    }
+
+    @objc private func toggleRowTapped(_ gesture: UITapGestureRecognizer) {
+        guard let row = gesture.view as? UIStackView,
+              let sw = row.arrangedSubviews.compactMap({ $0 as? UISwitch }).first else { return }
+        sw.setOn(!sw.isOn, animated: false)
+        sw.sendActions(for: .valueChanged)
+    }
+
+    // MARK: - M37 host test hooks
+
+    func m37SwitchState(_ ident: String) -> String {
+        let on: Bool
+        switch ident {
+        case "overlay_grain": on = settings.filmGrainEnabled
+        case "overlay_perf": on = settings.showPerformanceOverlay
+        case "overlay_debuginfo": on = settings.showDebugInfo
+        case "overlay_motionblur": on = settings.motionBlurEnabled
+        case "overlay_bloom": on = settings.bloomEnabled
+        case "overlay_shake": on = settings.cameraShakeEnabled
+        default: return "unknown"
+        }
+        return on ? "On" : "Off"
+    }
+
+    /// Toggles one real graphics switch through its valueChanged handler and
+    /// returns the before/after values read back from the saved settings.
+    func m37ToggleSwitch(_ ident: String) -> (before: String, after: String)? {
+        let sw: UISwitch
+        switch ident {
+        case "overlay_grain": sw = grainSwitch
+        case "overlay_perf": sw = perfSwitch
+        case "overlay_debuginfo": sw = debugInfoSwitch
+        case "overlay_motionblur": sw = motionBlurSwitch
+        case "overlay_bloom": sw = bloomSwitch
+        case "overlay_shake": sw = shakeSwitch
+        default: return nil
+        }
+        let before = m37SwitchState(ident)
+        sw.setOn(!sw.isOn, animated: false)
+        sw.sendActions(for: .valueChanged)
+        let after = m37SwitchState(ident)
+        return (before, after)
     }
 
     private func makeSliderHeader(_ title: String, valueLabel: UILabel) -> UIStackView {

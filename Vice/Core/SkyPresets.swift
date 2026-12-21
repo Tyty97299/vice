@@ -5,6 +5,7 @@ import simd
 /// cases keep the static M1/M2 presets.
 enum SkyPreset: String, CaseIterable {
     case sunset
+    case goldenHour
     case dusk
     case night
     case cycle
@@ -12,15 +13,17 @@ enum SkyPreset: String, CaseIterable {
     var title: String {
         switch self {
         case .sunset: return "Sunset"
+        case .goldenHour: return "Golden"
         case .dusk: return "Dusk"
         case .night: return "Night"
-        case .cycle: return "Day/Night"
+        case .cycle: return "Cycle"
         }
     }
 
     var state: SkyState {
         switch self {
         case .sunset: return SkyState.sunset
+        case .goldenHour: return SkyState.goldenHour
         case .dusk: return SkyState.dusk
         case .night: return SkyState.night
         case .cycle: return SkyState.night
@@ -32,6 +35,7 @@ enum SkyPreset: String, CaseIterable {
     var staticLightsOnFactor: Float {
         switch self {
         case .sunset: return 0.0
+        case .goldenHour: return 0.18
         case .dusk: return 0.65
         case .night: return 1.0
         case .cycle: return 1.0
@@ -102,6 +106,33 @@ struct SkyState: Equatable {
         bloomIntensity: 0.95,
         exposureBias: 1.0,
         exposureKey: 0.22
+    )
+
+    /// M37 golden hour: low warm sun, amber horizon, soft blue-violet zenith.
+    static let goldenHour = SkyState(
+        sunDirection: normalize(SIMD3<Float>(-0.50, 0.12, -0.85)),
+        keyDirection: normalize(SIMD3<Float>(-0.42, 0.50, 0.75)),
+        keyColor: SIMD3<Float>(3.45, 2.20, 1.22),
+        rimColor: SIMD3<Float>(3.90, 1.65, 0.68),
+        skyAmbient: SIMD3<Float>(0.26, 0.28, 0.42),
+        groundAmbient: SIMD3<Float>(0.14, 0.085, 0.065),
+        horizonColor: SIMD3<Float>(1.32, 0.58, 0.22),
+        middleColor: SIMD3<Float>(0.55, 0.22, 0.32),
+        zenithColor: SIMD3<Float>(0.030, 0.060, 0.205),
+        sunLowColor: SIMD3<Float>(5.6, 2.10, 0.72),
+        sunHighColor: SIMD3<Float>(5.4, 3.65, 1.45),
+        oceanNearColor: SIMD3<Float>(0.115, 0.070, 0.150),
+        oceanFarColor: SIMD3<Float>(0.014, 0.024, 0.060),
+        hazeColor: SIMD3<Float>(1.05, 0.62, 0.28),
+        fogColor: SIMD3<Float>(0.72, 0.42, 0.28),
+        fogDensity: 0.019,
+        fogHeightFalloff: 0.052,
+        sunRadius: 0.118,
+        starIntensity: 0.12,
+        sunIntensity: 0.95,
+        bloomIntensity: 1.05,
+        exposureBias: 0.98,
+        exposureKey: 0.20
     )
 
     static let dusk = SkyState(

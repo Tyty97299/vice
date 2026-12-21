@@ -11,8 +11,8 @@ xcodebuild \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY="" \
-  MARKETING_VERSION="${MARKETING_VERSION:-1.26.0}" \
-  CURRENT_PROJECT_VERSION="${CURRENT_PROJECT_VERSION:-38}" \
+  MARKETING_VERSION="${MARKETING_VERSION:-1.27.0}" \
+  CURRENT_PROJECT_VERSION="${CURRENT_PROJECT_VERSION:-39}" \
   build 2>&1 | tee /tmp/xcodebuild.log
 APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name 'Vice.app' -print -quit)
 echo "$APP_PATH" > /tmp/vice_app_path
@@ -54,13 +54,13 @@ SHORT_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "
 BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")
 echo "Bundle: $BUNDLE_ID version $SHORT_VERSION build $BUILD_NUMBER"
 test "$BUNDLE_ID" = "com.tyty97299.vice"
-test "$SHORT_VERSION" = "1.26.0"
-test "$BUILD_NUMBER" = "38"
-rm -rf Payload Vice_v1.26.0.ipa
+test "$SHORT_VERSION" = "1.27.0"
+test "$BUILD_NUMBER" = "39"
+rm -rf Payload Vice_v1.27.0.ipa
 mkdir -p Payload
 cp -R "$APP_PATH" Payload/
-ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.26.0.ipa
-SIZE=$(stat -f%z Vice_v1.26.0.ipa)
+ditto -c -k --sequesterRsrc --keepParent Payload Vice_v1.27.0.ipa
+SIZE=$(stat -f%z Vice_v1.27.0.ipa)
 echo "IPA size in bytes: $SIZE"
 test "$SIZE" -gt 100000
 test "$SIZE" -le 157286400

@@ -662,6 +662,9 @@ final class M29MainMenuView: UIView {
         titleLabel.font = UIFont.systemFont(ofSize: 68, weight: .black)
         titleLabel.textColor = UIColor(red: 0.22, green: 0.88, blue: 0.96, alpha: 1)
         titleLabel.textAlignment = .center
+        titleLabel.adjustsFontSizeToFitWidth = true
+        titleLabel.minimumScaleFactor = 0.7
+        titleLabel.numberOfLines = 1
         addSubview(titleLabel)
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
         subtitleLabel.text = "MARISOL"
@@ -679,19 +682,31 @@ final class M29MainMenuView: UIView {
         stack.axis = .vertical
         stack.spacing = 12
         stack.distribution = .fillEqually
-        addSubview(stack)
+        // M37: logo and buttons live in one vertical stack with a real gap, so
+        // the title can never sit on top of CONTINUE or SETTINGS.
+        let logoStack = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
+        logoStack.translatesAutoresizingMaskIntoConstraints = false
+        logoStack.axis = .vertical
+        logoStack.alignment = .center
+        logoStack.spacing = -2
+        let root = UIStackView(arrangedSubviews: [logoStack, stack])
+        root.translatesAutoresizingMaskIntoConstraints = false
+        root.axis = .vertical
+        root.alignment = .center
+        root.spacing = 26
+        addSubview(root)
 
         viceActivateConstraints([
             dim.leadingAnchor.constraint(equalTo: leadingAnchor), dim.trailingAnchor.constraint(equalTo: trailingAnchor),
             dim.topAnchor.constraint(equalTo: topAnchor), dim.bottomAnchor.constraint(equalTo: bottomAnchor),
-            titleLabel.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
-            titleLabel.centerYAnchor.constraint(equalTo: safeAreaLayoutGuide.centerYAnchor, constant: -110),
-            subtitleLabel.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
-            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: -8),
-            stack.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
-            stack.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 30),
             stack.widthAnchor.constraint(equalToConstant: 280),
-            stack.heightAnchor.constraint(equalToConstant: 116)
+            stack.heightAnchor.constraint(equalToConstant: 116),
+            root.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
+            root.centerYAnchor.constraint(equalTo: safeAreaLayoutGuide.centerYAnchor, constant: -6),
+            root.leadingAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.leadingAnchor, constant: 24),
+            root.trailingAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.trailingAnchor, constant: -24),
+            root.topAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.topAnchor, constant: 10),
+            root.bottomAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.bottomAnchor, constant: -10)
         ])
     }
 

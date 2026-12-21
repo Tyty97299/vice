@@ -1448,7 +1448,7 @@ final class PhoneMenuView: UIView {
         backgroundColor = .clear
 
         dimView.translatesAutoresizingMaskIntoConstraints = false
-        dimView.backgroundColor = UIColor.black.withAlphaComponent(0.46)
+        dimView.backgroundColor = UIColor.black.withAlphaComponent(0.66)
         addSubview(dimView)
 
         phoneCard.cornerRadius = 32
@@ -1470,19 +1470,34 @@ final class PhoneMenuView: UIView {
                 .kern: 2.2
             ]
         )
+        titleLabel.numberOfLines = 1
+        titleLabel.adjustsFontSizeToFitWidth = true
+        titleLabel.minimumScaleFactor = 0.65
+        titleLabel.lineBreakMode = .byClipping
+        titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         let titleStack = UIStackView(arrangedSubviews: [titleLabel, clockLabel])
         titleStack.axis = .vertical
         titleStack.alignment = .leading
         titleStack.spacing = 1
         titleStack.setContentHuggingPriority(.required, for: .horizontal)
         titleStack.setContentCompressionResistancePriority(.required, for: .horizontal)
-        statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let header = UIStackView(arrangedSubviews: [titleStack, statusLabel, closeButton])
+        let headerSpacer = UIView()
+        headerSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let header = UIStackView(arrangedSubviews: [titleStack, headerSpacer, closeButton])
         header.translatesAutoresizingMaskIntoConstraints = false
         header.axis = .horizontal
         header.alignment = .center
         header.spacing = 12
         phoneCard.addSubview(header)
+        // M37: status messages sit on their own row between the header and the
+        // tab bar, so the tabs can never cover the VICE PHONE title.
+        statusLabel.translatesAutoresizingMaskIntoConstraints = false
+        statusLabel.numberOfLines = 1
+        statusLabel.adjustsFontSizeToFitWidth = true
+        statusLabel.minimumScaleFactor = 0.7
+        statusLabel.lineBreakMode = .byTruncatingTail
+        statusLabel.textAlignment = .left
+        phoneCard.addSubview(statusLabel)
         closeButton.accessibilityIdentifier = "phone_close"
 
         tabBar.translatesAutoresizingMaskIntoConstraints = false
@@ -1493,6 +1508,9 @@ final class PhoneMenuView: UIView {
         phoneCard.addSubview(tabBar)
 
         let tabTitles = ["MAP", "MISSIONS", "MONEY", "WEAPONS", "OUTFITS", "GRAPHICS", "AUDIO", "SETTINGS"]
+        // M37: short visible labels fit eight tabs at 375 pt; the full name is
+        // kept as the accessibility label and identifier.
+        let tabDisplayTitles = ["MAP", "JOBS", "MONEY", "GUNS", "OUTFITS", "GFX", "AUDIO", "SETUP"]
         let tabIcons = [
             "M21IconPhoneMap", "M21IconPhoneMissions", "M21IconPhoneMoney", "M21IconPhoneWeapons",
             "M21IconPhoneOutfits", "M21IconPhoneGraphics", "M21IconPhoneAudio", "M21IconPhoneSettings"
@@ -1500,20 +1518,22 @@ final class PhoneMenuView: UIView {
         for (index, title) in tabTitles.enumerated() {
             let button = UIButton(type: .system)
             button.translatesAutoresizingMaskIntoConstraints = false
-            button.setTitle(title, for: .normal)
+            button.setTitle(tabDisplayTitles[index], for: .normal)
+            button.titleLabel?.numberOfLines = 1
+            button.titleLabel?.lineBreakMode = .byClipping
             let iconSize = CGFloat(M18ReviewRules.tabIconPointSize)
             let tabIcon = M21UIAssets.image(tabIcons[index])?.preparingThumbnail(of: CGSize(width: iconSize, height: iconSize))?.withRenderingMode(.alwaysOriginal)
             button.setImage(tabIcon, for: .normal)
             button.imageView?.contentMode = .scaleAspectFit
             button.titleLabel?.font = UIFont.systemFont(ofSize: 9, weight: .heavy)
             button.titleLabel?.adjustsFontSizeToFitWidth = true
-            button.titleLabel?.minimumScaleFactor = 0.7
+            button.titleLabel?.minimumScaleFactor = 0.6
             button.accessibilityLabel = title.capitalized
             button.accessibilityIdentifier = "phone_tab_\(title.lowercased())"
             button.layer.cornerRadius = 12
             button.layer.cornerCurve = .continuous
             button.layer.borderWidth = 0.8
-            button.heightAnchor.constraint(equalToConstant: 30).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 34).isActive = true
             button.addAction(UIAction { [weak self] _ in
                 guard let self = self else { return }
                 if self.selectedTabIndex != index {
@@ -1562,9 +1582,14 @@ final class PhoneMenuView: UIView {
             header.trailingAnchor.constraint(equalTo: phoneCard.trailingAnchor, constant: -18),
             header.topAnchor.constraint(equalTo: phoneCard.topAnchor, constant: 12),
 
+            statusLabel.leadingAnchor.constraint(equalTo: phoneCard.leadingAnchor, constant: 18),
+            statusLabel.trailingAnchor.constraint(equalTo: phoneCard.trailingAnchor, constant: -18),
+            statusLabel.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 2),
+            statusLabel.heightAnchor.constraint(equalToConstant: 14),
+
             tabBar.leadingAnchor.constraint(equalTo: phoneCard.leadingAnchor, constant: 14),
             tabBar.trailingAnchor.constraint(equalTo: phoneCard.trailingAnchor, constant: -14),
-            tabBar.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 8),
+            tabBar.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 4),
 
             contentContainer.leadingAnchor.constraint(equalTo: phoneCard.leadingAnchor, constant: 14),
             contentContainer.trailingAnchor.constraint(equalTo: phoneCard.trailingAnchor, constant: -14),

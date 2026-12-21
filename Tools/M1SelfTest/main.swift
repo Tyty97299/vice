@@ -169,7 +169,10 @@ check(CascadeMath.snapToTexel(.nan, texelWorld: 0.05).isNaN, "snapToTexel passes
 // MARK: - Sky presets
 
 let skyStates: [(SkyPreset, SkyState)] = SkyPreset.allCases.map { ($0, $0.state) }
-checkEqual(skyStates.count, 4, "three static sky presets plus the day/night cycle")
+checkEqual(skyStates.count, 5, "four static sky presets plus the day/night cycle")
+check(SkyPreset.goldenHour.staticLightsOnFactor > 0.0 && SkyPreset.goldenHour.staticLightsOnFactor < SkyPreset.dusk.staticLightsOnFactor, "golden hour has a few early city lights")
+check(SkyState.goldenHour.exposureKey > SkyState.dusk.exposureKey && SkyState.goldenHour.keyColor.x > SkyState.goldenHour.keyColor.z, "golden hour is warm and brighter than dusk")
+check(SkyPreset.goldenHour.title == "Golden", "golden hour preset has a short control title")
 checkNear(SkyPreset.sunset.staticLightsOnFactor, 0.0, tolerance: 0.0001, "sunset keeps city lights off")
 check(SkyPreset.dusk.staticLightsOnFactor > 0.0 && SkyPreset.dusk.staticLightsOnFactor < 1.0, "dusk has partial city lights")
 checkNear(SkyPreset.night.staticLightsOnFactor, 1.0, tolerance: 0.0001, "night turns city lights on")
@@ -287,6 +290,7 @@ for quality in GraphicsQuality.allCases {
     check(quality.renderScale > 0.5 && quality.renderScale <= 1.0, "\(quality.rawValue) render scale in range")
     check(quality.ssaoSamples >= 8 && quality.ssaoSamples <= 32, "\(quality.rawValue) SSAO sample count in range")
 }
+check(GraphicsQuality.low.usesFXAA == false && GraphicsQuality.medium.usesFXAA && GraphicsQuality.high.usesFXAA && GraphicsQuality.ultra.usesFXAA, "FXAA runs on Medium and above while Low stays single pass")
 check(GraphicsQuality.low.allowsEDR == false, "low quality is SDR only")
 check(GraphicsQuality.high.allowsEDR == true, "high quality allows EDR")
 check(GraphicsQuality.low.shadowCascadeCount == 2, "low quality has two shadow cascades")
@@ -12997,15 +13001,15 @@ check(M34Version.marketing == "1.24.0" && M34Version.build == 36 && M34Version.t
       && M34Version.label.contains("1.24.0") && M34Version.label.contains("M34")
       && M34Version.settingsLabel == "VICE 1.24.0 · BUILD 36",
       "M34 version is 1.24.0 build 36 with tag v1.24.0, asset names and UI labels")
-check(M13Version.marketing == M36Version.marketing && M13Version.build == String(M36Version.build)
-      && M13Version.buildNumber == M36Version.build && M13Version.releaseTag == M36Version.tag
-      && M13Version.ipaName == M36Version.ipaName && M13Version.label == M36Version.label
-      && M13Version.settingsLabel == M36Version.settingsLabel,
-      "M13Version forwards M36 1.26.0 build 38")
+check(M13Version.marketing == M37Version.marketing && M13Version.build == String(M37Version.build)
+      && M13Version.buildNumber == M37Version.build && M13Version.releaseTag == M37Version.tag
+      && M13Version.ipaName == M37Version.ipaName && M13Version.label == M37Version.label
+      && M13Version.settingsLabel == M37Version.settingsLabel,
+      "M13Version forwards M37 1.27.0 build 39")
 check(M33ReleaseRules.expectedShotCount == 254 && M33ReleaseRules.expectedAssetCount == 39
-      && M33ReleaseRules.expectedMarketing == "1.26.0" && M33ReleaseRules.expectedBuild == "38"
-      && M33ReleaseRules.expectedIPAName == "Vice_v1.26.0.ipa"
-      && M33ReleaseRules.expectedScreenshotsName == "Vice_v1.26.0_screenshots.zip"
+      && M33ReleaseRules.expectedMarketing == "1.27.0" && M33ReleaseRules.expectedBuild == "39"
+      && M33ReleaseRules.expectedIPAName == "Vice_v1.27.0.ipa"
+      && M33ReleaseRules.expectedScreenshotsName == "Vice_v1.27.0_screenshots.zip"
       && M34ReleaseRules.expectedShotCount == 278
       && M34ReleaseRules.expectedMarketing == "1.24.0" && M34ReleaseRules.expectedBuild == "36"
       && M34ReleaseRules.expectedIPAName == "Vice_v1.24.0.ipa"
@@ -13445,9 +13449,9 @@ if let m33Sheet = try? String(contentsOfFile: m28Root + "/Tools/make_m23_contact
     check(false, "Tools/make_m23_contact_sheet.py is readable for the M33 check")
 }
 if let m33Snap = try? String(contentsOfFile: m28Root + "/Tools/M23Snapshots/main.swift", encoding: .utf8) {
-    check(m33Snap.contains("M36SnapshotCatalog.shots") && m33Snap.contains("M36SnapshotCatalog.uiShots")
-          && m33Snap.contains("M36Version.marketing") && m33Snap.contains("M36Version.build")
-          && m33Snap.contains("M36SnapshotCatalog.smokePuffs(for: shot.id)")
+    check(m33Snap.contains("M37SnapshotCatalog.shots") && m33Snap.contains("M37SnapshotCatalog.uiShots")
+          && m33Snap.contains("M37Version.marketing") && m33Snap.contains("M37Version.build")
+          && m33Snap.contains("M37SnapshotCatalog.smokePuffs(for: shot.id)")
           && m33Snap.contains("M34 Glass") && m33Snap.contains("M34 Soft Smoke"),
           "M36 snapshot harness renders the 300-shot catalog with soft smoke billboards, glass pass and M36 metadata")
 } else {
@@ -13735,11 +13739,11 @@ check(M35Version.marketing == "1.25.0" && M35Version.build == 37 && M35Version.t
       && M35Version.label.contains("1.25.0") && M35Version.label.contains("M35")
       && M35Version.settingsLabel == "VICE 1.25.0 · BUILD 37",
       "M35 version is 1.25.0 build 37 with tag v1.25.0, asset names and UI labels")
-check(M13Version.marketing == M36Version.marketing && M13Version.build == String(M36Version.build)
-      && M13Version.buildNumber == M36Version.build && M13Version.releaseTag == M36Version.tag
-      && M13Version.ipaName == M36Version.ipaName && M13Version.label == M36Version.label
-      && M13Version.settingsLabel == M36Version.settingsLabel,
-      "M13Version forwards M36 1.26.0 build 38")
+check(M13Version.marketing == M37Version.marketing && M13Version.build == String(M37Version.build)
+      && M13Version.buildNumber == M37Version.build && M13Version.releaseTag == M37Version.tag
+      && M13Version.ipaName == M37Version.ipaName && M13Version.label == M37Version.label
+      && M13Version.settingsLabel == M37Version.settingsLabel,
+      "M13Version forwards M37 1.27.0 build 39")
 check(M35ReleaseRules.expectedShotCount == 288 && M35ReleaseRules.expectedAssetCount == 39
       && M35ReleaseRules.expectedMarketing == "1.25.0" && M35ReleaseRules.expectedBuild == "37"
       && M35ReleaseRules.expectedIPAName == "Vice_v1.25.0.ipa"
@@ -14034,8 +14038,8 @@ if let m36Phone = try? String(contentsOfFile: m28Root + "/Vice/App/PhoneMenuView
     check(false, "PhoneMenuView.swift is readable for the M36 check")
 }
 if let m36Snap = try? String(contentsOfFile: m28Root + "/Tools/M23Snapshots/main.swift", encoding: .utf8) {
-    check(m36Snap.contains("M36SnapshotCatalog.shots") && m36Snap.contains("M36SnapshotCatalog.uiShots")
-          && m36Snap.contains("M36Version.marketing") && m36Snap.contains("M36Version.build")
+    check(m36Snap.contains("M37SnapshotCatalog.shots") && m36Snap.contains("M37SnapshotCatalog.uiShots")
+          && m36Snap.contains("M37Version.marketing") && m36Snap.contains("M37Version.build")
           && m36Snap.contains("M36FixRules.drawSeparateDamagedBumper")
           && m36Snap.contains("m35ShadowTiles") && m36Snap.contains("m35GIRaw")
           && m36Snap.contains("m35GIBlur") && m36Snap.contains("m35GIPipeline")
@@ -14046,90 +14050,98 @@ if let m36Snap = try? String(contentsOfFile: m28Root + "/Tools/M23Snapshots/main
     check(false, "Tools/M23Snapshots/main.swift is readable for the M36 check")
 }
 if let m36Project = try? String(contentsOfFile: m28Root + "/Vice.xcodeproj/project.pbxproj", encoding: .utf8) {
-    let marketingCount = m36Project.components(separatedBy: "MARKETING_VERSION = 1.26.0;").count - 1
-    let buildCount = m36Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 38;").count - 1
+    let marketingCount = m36Project.components(separatedBy: "MARKETING_VERSION = 1.27.0;").count - 1
+    let buildCount = m36Project.components(separatedBy: "CURRENT_PROJECT_VERSION = 39;").count - 1
     check(marketingCount == 2 && buildCount == 2
           && m36Project.contains("M36Core.swift in Sources")
           && m36Project.contains("M35Core.swift in Sources")
           && m36Project.contains("CityMeshesM35.swift in Sources")
           && !m36Project.contains("MARKETING_VERSION = 1.25.0;"),
-          "M36 Xcode project compiles M36Core, M35Core and CityMeshesM35 and sets 1.26.0 build 38")
+          "M37 Xcode project compiles M36Core, M35Core and CityMeshesM35 and sets 1.27.0 build 39")
 } else {
     check(false, "project.pbxproj is readable for the M36 check")
 }
 if let m36Workflow = try? String(contentsOfFile: m28Root + "/.github/workflows/build-ipa.yml", encoding: .utf8) {
-    check(m36Workflow.contains("Run M1 to M36 math self-test")
-          && m36Workflow.contains("MARKETING_VERSION=1.26.0") && m36Workflow.contains("CURRENT_PROJECT_VERSION=38")
-          && m36Workflow.contains("test \"$SHORT_VERSION\" = \"1.26.0\"") && m36Workflow.contains("test \"$BUILD_NUMBER\" = \"38\"")
-          && m36Workflow.contains("Render the 300 M36 test pictures") && m36Workflow.contains("M36 offscreen snapshots")
-          && m36Workflow.contains("Vice_v1.26.0.ipa") && m36Workflow.contains("Vice_v1.26.0_screenshots.zip")
-          && m36Workflow.contains("Vice_v1.26.0-ipa") && m36Workflow.contains("m36-screenshots")
-          && m36Workflow.contains("tag_name: v1.26.0")
-          && m36Workflow.contains("M36 update: cloud UI test, 300 offscreen shots and visual fixes"),
-          "M36 workflow runs M1 to M36 tests, renders 300 shots, checks Info.plist 1.26.0 build 38 and publishes v1.26.0")
+    check(m36Workflow.contains("Run M1 to M37 math self-test")
+          && m36Workflow.contains("MARKETING_VERSION=1.27.0") && m36Workflow.contains("CURRENT_PROJECT_VERSION=39")
+          && m36Workflow.contains("test \"$SHORT_VERSION\" = \"1.27.0\"") && m36Workflow.contains("test \"$BUILD_NUMBER\" = \"39\"")
+          && m36Workflow.contains("Render the 324 M37 test pictures") && m36Workflow.contains("M37 offscreen snapshots")
+          && m36Workflow.contains("Vice_v1.27.0.ipa") && m36Workflow.contains("Vice_v1.27.0_screenshots.zip")
+          && m36Workflow.contains("Vice_v1.27.0-ipa") && m36Workflow.contains("m37-screenshots")
+          && m36Workflow.contains("tag_name: v1.27.0")
+          && m36Workflow.contains("M37 update: layout and control hooks")
+          && !m36Workflow.contains("1.26.0") && !m36Workflow.contains("300 M36"),
+          "M37 workflow runs M1 to M37 tests, renders 324 shots, checks Info.plist 1.27.0 build 39 and publishes v1.27.0")
 } else {
     check(false, "build-ipa.yml is readable for the M36 check")
 }
 if let m36UIWorkflow = try? String(contentsOfFile: m28Root + "/.github/workflows/ui-test.yml", encoding: .utf8) {
     check(m36UIWorkflow.contains("runs-on: macos-15\n") && m36UIWorkflow.contains("xcrun simctl")
           && m36UIWorkflow.contains("iphonesimulator") && m36UIWorkflow.contains("Tools/m36_ui_test.py")
-          && m36UIWorkflow.contains("ui-shots") && m36UIWorkflow.contains("ui-test-report")
+          && m36UIWorkflow.contains("m37-ui-shots") && m36UIWorkflow.contains("m37-ui-report")
+          && m36UIWorkflow.contains("Vice v1.27.0 cloud UI test")
+          && m36UIWorkflow.contains("MARKETING_VERSION=1.27.0") && m36UIWorkflow.contains("CURRENT_PROJECT_VERSION=39")
+          && m36UIWorkflow.contains("--deadline-seconds 1500")
           && m36UIWorkflow.contains("timeout-minutes: 60")
           && m36UIWorkflow.contains("-m36uitest") && m36UIWorkflow.contains("--sequential"),
-          "M36 UI workflow builds the simulator app, launches it with simctl, drives the app command link, saves 500+ shots and a report inside 60 minutes")
+          "M37 UI workflow builds the simulator app for 1.27.0 build 39, gives each device a full budget, saves 500+ shots and a report inside 60 minutes")
 } else {
     check(false, ".github/workflows/ui-test.yml is readable for the M36 check")
 }
 if let m36Readme = try? String(contentsOfFile: m28Root + "/README.md", encoding: .utf8) {
-    check(m36Readme.contains("Status: v1.26.0 (build 38)") && m36Readme.contains("### M36 update")
-          && m36Readme.contains("M36Core.swift") && m36Readme.contains("CityMeshesM35.swift")
-          && m36Readme.contains("M36SnapshotCatalog") && m36Readme.contains("Vice_v1.26.0.ipa")
-          && m36Readme.contains("Vice_v1.26.0_screenshots.zip") && m36Readme.contains("93 Swift files")
-          && m36Readme.contains("300 shots") && m36Readme.contains("M36FixRules")
+    check(m36Readme.contains("Status: v1.27.0 (build 39)") && m36Readme.contains("### M37 update")
+          && m36Readme.contains("M36Core.swift") && m36Readme.contains("M37SnapshotCatalog")
+          && m36Readme.contains("Vice_v1.27.0.ipa") && m36Readme.contains("Vice_v1.27.0_screenshots.zip")
+          && m36Readme.contains("93 Swift files") && m36Readme.contains("324 shots")
+          && m36Readme.contains("324 offscreen shots") && m36Readme.contains("300-shot catalog")
           && m36Readme.contains("ui-test.yml") && m36Readme.contains("Tools/m36_ui_test.py"),
-          "M36 README names 1.26.0 build 38, the M36 update, 300-shot catalog, UI test, 93 Swift files and both release assets")
+          "M37 README names 1.27.0 build 39, the M37 update, 324 shots keeping 300, UI test, 93 Swift files and both release assets")
 } else {
     check(false, "README.md is readable for the M36 check")
 }
 if let m36Map = try? String(contentsOfFile: m28Root + "/docs/ARCHITECTURE_MAP.md", encoding: .utf8) {
-    check(m36Map.contains("v1.26.0 / M36") && m36Map.contains("93 Swift files: 13 App, 58 Core, 22 Renderer")
+    check(m36Map.contains("v1.27.0 / M37") && m36Map.contains("93 Swift files: 13 App, 58 Core, 22 Renderer")
           && m36Map.contains("Vice/Core/M36Core.swift") && m36Map.contains("CityMeshesM35.swift")
+          && m36Map.contains("## 25. M37 Layout, Control Hooks and AAA Graphics Pass")
           && m36Map.contains("## 24. M36 Cloud UI Test and Visible Fixes")
-          && m36Map.contains("M36UIRules") && m36Map.contains("M36SnapshotCatalog")
+          && m36Map.contains("M37Version") && m36Map.contains("M37SnapshotCatalog")
           && m36Map.contains("## 23. M35 Graphics Overhaul Phase 2"),
-          "M36 engine map lists all 93 Swift files, v1.26.0 / M36 and the M36 section")
+          "M37 engine map lists all 93 Swift files, v1.27.0 / M37, the M37 section and M36 history")
 } else {
     check(false, "ARCHITECTURE_MAP.md is readable for the M36 check")
 }
 if let m36Prov = try? String(contentsOfFile: m28Root + "/docs/ASSET_PROVENANCE.md", encoding: .utf8) {
-    check(m36Prov.contains("M36 Cloud UI Test and Visual Fixes (v1.26.0, build 38)")
+    check(m36Prov.contains("M37 Layout, Control Hooks, AAA Graphics Pass and 324 Shots (v1.27.0, build 39)")
+          && m36Prov.contains("M36 Cloud UI Test and Visual Fixes (v1.26.0, build 38)")
           && m36Prov.contains("M35 Graphics Overhaul Phase 2 (v1.25.0, build 37)")
-          && m36Prov.contains("Vice/M29Assets") && m36Prov.contains("300 PNGs")
-          && m36Prov.contains("Vice_v1.26.0_screenshots.zip") && m36Prov.contains("500-10,000 UI evidence shots"),
-          "M36 asset ledger records reused M29 art, M35 history, procedural M36 shots and UI evidence shots")
+          && m36Prov.contains("Vice/M29Assets") && m36Prov.contains("324 PNGs")
+          && m36Prov.contains("Vice_v1.27.0_screenshots.zip") && m36Prov.contains("500-10,000 UI evidence shots"),
+          "M37 asset ledger records reused M29 art, M36 history, 324 procedural shots and UI evidence shots")
 } else {
     check(false, "docs/ASSET_PROVENANCE.md is readable for the M36 check")
 }
 if let m36ReleaseBody = try? String(contentsOfFile: m28Root + "/.github/release_body.md", encoding: .utf8) {
-    check(m36ReleaseBody.contains("1.26.0") && m36ReleaseBody.contains("build 38")
-          && m36ReleaseBody.contains("M36") && m36ReleaseBody.contains("300 offscreen")
+    check(m36ReleaseBody.contains("1.27.0") && m36ReleaseBody.contains("build 39")
+          && m36ReleaseBody.contains("M37") && m36ReleaseBody.contains("324 offscreen")
           && m36ReleaseBody.contains("93 Swift files") && m36ReleaseBody.contains("ui-test.yml")
-          && m36ReleaseBody.contains("Vice_v1.26.0.ipa") && m36ReleaseBody.contains("Vice_v1.26.0_screenshots.zip"),
-          "M36 release body names 1.26.0 build 38, M36, 300 offscreen shots, UI evidence, 93 Swift files and both assets")
+          && m36ReleaseBody.contains("Vice_v1.27.0.ipa") && m36ReleaseBody.contains("Vice_v1.27.0_screenshots.zip")
+          && !m36ReleaseBody.contains("Vice_v1.26.0.ipa"),
+          "M37 release body names 1.27.0 build 39, M37, 324 offscreen shots, UI evidence, 93 Swift files and both assets")
 } else {
     check(false, ".github/release_body.md is readable for the M36 check")
 }
 if let m36Check = try? String(contentsOfFile: m28Root + "/Tools/check_changelog.py", encoding: .utf8) {
-    check(m36Check.contains("\"1.26.0\"") && m36Check.contains("CURRENT = \"1.26.0\"")
-          && m36Check.contains("build 38") && m36Check.contains("\"1.25.0\""),
-          "M36 check_changelog gates 1.26.0 and build 38 while keeping 1.25.0 history")
+    check(m36Check.contains("\"1.27.0\"") && m36Check.contains("CURRENT = \"1.27.0\"")
+          && m36Check.contains("build 39") && m36Check.contains("\"1.26.0\""),
+          "M37 check_changelog gates 1.27.0 and build 39 while keeping 1.26.0 history")
 } else {
     check(false, "Tools/check_changelog.py is readable for the M36 check")
 }
 if let m36Sheet = try? String(contentsOfFile: m28Root + "/Tools/make_m23_contact_sheet.py", encoding: .utf8) {
-    check(m36Sheet.contains("m36_*.png") && m36Sheet.contains("M36 contact sheet") && m36Sheet.contains("m35_*.png")
+    check(m36Sheet.contains("m37_*.png") && m36Sheet.contains("M37 contact sheet")
+          && m36Sheet.contains("m36_*.png") && m36Sheet.contains("m35_*.png")
           && m36Sheet.contains("m34_*.png"),
-          "M36 contact sheet includes the m36 glob and label while keeping m35 history")
+          "M37 contact sheet includes the m37 glob and label while keeping m36 and m35 history")
 } else {
     check(false, "Tools/make_m23_contact_sheet.py is readable for the M36 check")
 }
@@ -14156,10 +14168,123 @@ if let m36Docs = try? String(contentsOfFile: m28Root + "/docs/CI-FAILURES.md", e
     check(false, "docs/CI-FAILURES.md is readable for the M36 check")
 }
 
-if failures.isEmpty {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22+M23+M24+M25+M26+M27+M28+M29+M30+M31+M32+M34+M35+M36 self-test passed: \(totalChecks) checks")
+// MARK: - M37 v1.27.0 layout hooks, AAA graphics pass and 324 shots
+
+check(M37Version.marketing == "1.27.0" && M37Version.build == 39 && M37Version.tag == "v1.27.0"
+      && M37Version.ipaName == "Vice_v1.27.0.ipa" && M37Version.screenshotsName == "Vice_v1.27.0_screenshots.zip"
+      && M37Version.label == "v1.27.0 · build 39" && M37Version.settingsLabel == "v1.27.0 · 39"
+      && M37Version.displayName == "Vice v1.27.0",
+      "M37 version is 1.27.0 build 39 with tag v1.27.0, asset names and labels")
+check(M37ReleaseRules.expectedShotCount == 324 && M37ReleaseRules.expected3DShotCount == 300
+      && M37ReleaseRules.expectedUIShotCount == 24 && M37ReleaseRules.expectedNew3DShots == 24
+      && M37ReleaseRules.expectedFirstNewIndex == 300 && M37ReleaseRules.expectedAssetCount == 39
+      && M37ReleaseRules.expectedMarketing == "1.27.0" && M37ReleaseRules.expectedBuild == "39"
+      && M37ReleaseRules.expectedIPAName == "Vice_v1.27.0.ipa"
+      && M37ReleaseRules.expectedScreenshotsName == "Vice_v1.27.0_screenshots.zip",
+      "M37 release rules expect 324 offscreen shots and 1.27.0 build 39 names")
+check(M37SnapshotCatalog.totalCount == 324 && M37SnapshotCatalog.shots.count == 300
+      && M37SnapshotCatalog.uiShots.count == 24 && M37SnapshotCatalog.inherited3DCount == 300
+      && M37SnapshotCatalog.extra3DCount == 24 && M37SnapshotCatalog.firstM37Index == 300
+      && M37SnapshotCatalog.m37ShotIDs.count == 24 && M37SnapshotCatalog.m37Shots().count == 24
+      && M37SnapshotCatalog.allImageIDs().count == 324 && M37SnapshotCatalog.allIDsAreUnique()
+      && M37SnapshotCatalog.inheritedIDsUnchanged() && M37SnapshotCatalog.catalogIsValid()
+      && M37SnapshotCatalog.shots[0].id == M36SnapshotCatalog.shots[0].id
+      && M37SnapshotCatalog.shots[299].id == M36SnapshotCatalog.shots[299].id
+      && M37SnapshotCatalog.shots[300].id == "m37_300_ocean_drive_day"
+      && M37SnapshotCatalog.shots[323].id == "m37_323_marina_wetNight"
+      && M37SnapshotCatalog.shotIndex(forID: "m37_300_ocean_drive_day") == 300
+      && M37SnapshotCatalog.shot(at: 300)?.id == "m37_300_ocean_drive_day"
+      && M37SnapshotCatalog.conditionNames == ["day", "goldenHour", "dusk", "night", "rain", "wetNight"]
+      && M37SnapshotCatalog.featureDistricts.count == 4
+      && M37SnapshotCatalog.shots(inGroup: "m37Feature").count == 24
+      && M37SnapshotCatalog.uiShots.map { $0.id } == M36SnapshotCatalog.uiShots.map { $0.id }
+      && M37SnapshotCatalog.shots[300...323].allSatisfy { $0.camera != $0.target && $0.fovDegrees > 10.0 && $0.id.hasPrefix("m37_") },
+      "M37 catalog keeps all 300 M36 shots unchanged and appends 24 feature shots across six conditions and four districts")
+if let m37Core = try? String(contentsOfFile: m28Root + "/Vice/Core/M36Core.swift", encoding: .utf8) {
+    check(m37Core.contains("enum M37Version") && m37Core.contains("enum M37ReleaseRules")
+          && m37Core.contains("enum M37SnapshotCatalog") && m37Core.contains("m37_%03d_%@_%@")
+          && m37Core.contains("featureDistricts") && m37Core.contains("goldenHour"),
+          "M36Core.swift defines the M37 version, release rules and 324-shot catalog")
 } else {
-    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22+M23+M24+M25+M26+M27+M28+M29+M30+M31+M32+M34+M35+M36 self-test FAILED: \(failures.count) of \(totalChecks) checks")
+    check(false, "M36Core.swift is readable for the M37 check")
+}
+if let m37Shader = try? String(contentsOfFile: m28Root + "/Vice/Renderer/Shaders.metal", encoding: .utf8) {
+    check(m37Shader.contains("M37 FXAA anti-aliasing") && m37Shader.contains("fxaaFragment")
+          && m37Shader.contains("M37: keep a readable clearcoat glint")
+          && m37Shader.contains("M37: real clearcoat sky/lamp reflections")
+          && m37Shader.contains("M37: stronger falling-rain ripple")
+          && m37Shader.contains("M37: restore crisp night clearcoat")
+          && m37Shader.contains("M37: wet night streets mirror"),
+          "Shaders.metal adds the FXAA pass, night clearcoat reflections, rain ripples and wet-night puddle boost")
+} else {
+    check(false, "Shaders.metal is readable for the M37 check")
+}
+if let m37Renderer = try? String(contentsOfFile: m28Root + "/Vice/Renderer/Renderer.swift", encoding: .utf8) {
+    check(m37Renderer.contains("M37 FXAA SDR") && m37Renderer.contains("fxaaPipeline")
+          && m37Renderer.contains("M37 FXAA Color") && m37Renderer.contains("settings.quality.usesFXAA")
+          && m37Renderer.contains("M37 FXAA\"") && m37Renderer.contains("runFXAA"),
+          "Renderer.swift tone-maps into the AA target and runs FXAA on Medium and above")
+} else {
+    check(false, "Renderer.swift is readable for the M37 check")
+}
+if let m37Harness = try? String(contentsOfFile: m28Root + "/Tools/M23Snapshots/main.swift", encoding: .utf8) {
+    check(m37Harness.contains("M37SnapshotCatalog.shots") && m37Harness.contains("M37SnapshotCatalog.uiShots")
+          && m37Harness.contains("M37Version.marketing") && m37Harness.contains("fxaaPipeline")
+          && m37Harness.contains("aaTexture") && m37Harness.contains("M37 FXAA"),
+          "M37 snapshot harness runs FXAA into the output texture and renders the 324-shot catalog")
+} else {
+    check(false, "Tools/M23Snapshots/main.swift is readable for the M37 check")
+}
+if let m37App = try? String(contentsOfFile: m28Root + "/Vice/App/GameViewController.swift", encoding: .utf8) {
+    check(m37App.contains("hudHiddenForModal") && m37App.contains("applyModalHUDVisibility")
+          && m37App.contains("hook-ok") && m37App.contains("m37ToggleSwitch")
+          && m37App.contains("settings_master"),
+          "GameViewController hides HUD chips under modals and verifies run, sprint, switch and master slider hooks")
+} else {
+    check(false, "GameViewController.swift is readable for the M37 check")
+}
+if let m37Overlay = try? String(contentsOfFile: m28Root + "/Vice/App/GraphicsSettingsOverlay.swift", encoding: .utf8) {
+    check(m37Overlay.contains("UIScrollView") && m37Overlay.contains("toggleRowTapped")
+          && m37Overlay.contains("m37ToggleSwitch") && m37Overlay.contains("m37SwitchState"),
+          "GraphicsSettingsOverlay scrolls with 44 pt tappable rows, unscaled switches and readback hooks")
+} else {
+    check(false, "GraphicsSettingsOverlay.swift is readable for the M37 check")
+}
+if let m37Phone = try? String(contentsOfFile: m28Root + "/Vice/App/PhoneMenuView.swift", encoding: .utf8) {
+    check(m37Phone.contains("statusLabel") && m37Phone.contains("\"MAP\", \"JOBS\", \"MONEY\"")
+          && m37Phone.contains("phone_tab_\("),
+          "PhoneMenuView gives the title and status row their own space above the tab bar")
+} else {
+    check(false, "PhoneMenuView.swift is readable for the M37 check")
+}
+if let m37Sky = try? String(contentsOfFile: m28Root + "/Vice/Core/SkyPresets.swift", encoding: .utf8) {
+    check(m37Sky.contains("case goldenHour") && m37Sky.contains("static let goldenHour = SkyState(")
+          && SkyPreset.allCases.contains(.goldenHour),
+          "SkyPresets.swift adds the golden hour preset")
+} else {
+    check(false, "SkyPresets.swift is readable for the M37 check")
+}
+if let m37Changelog = try? String(contentsOfFile: m28Root + "/CHANGELOG.md", encoding: .utf8) {
+    check(m37Changelog.contains("## [1.27.0]") && m37Changelog.contains("### Build log v1.27.0")
+          && m37Changelog.contains("build 39") && m37Changelog.contains("### Added")
+          && m37Changelog.contains("### Changed") && m37Changelog.contains("### Fixed")
+          && m37Changelog.contains("### CI run") && m37Changelog.contains("## [1.26.0]"),
+          "M37 changelog has the 1.27.0 block with build 39, build log, all sections and 1.26.0 history")
+} else {
+    check(false, "CHANGELOG.md is readable for the M37 check")
+}
+if let m37Docs = try? String(contentsOfFile: m28Root + "/docs/CI-FAILURES.md", encoding: .utf8) {
+    check(m37Docs.contains("Merged failure-section rows (newest first)")
+          && m37Docs.contains("CI-FAILURES-2026-12-21d.md"),
+          "docs/CI-FAILURES.md holds the merged newest-first rows from the five M36 section files")
+} else {
+    check(false, "docs/CI-FAILURES.md is readable for the M37 check")
+}
+
+if failures.isEmpty {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22+M23+M24+M25+M26+M27+M28+M29+M30+M31+M32+M34+M35+M36+M37 self-test passed: \(totalChecks) checks")
+} else {
+    print("M1+M2+M3+M4+M5+M6+M7+M8+M9+M10+M11+M12+M13+M13.1+M14+M15+M16+M17+M18+M19+M20+M21+M22+M23+M24+M25+M26+M27+M28+M29+M30+M31+M32+M34+M35+M36+M37 self-test FAILED: \(failures.count) of \(totalChecks) checks")
     for failure in failures {
         print("  FAIL: \(failure)")
     }

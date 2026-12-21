@@ -1034,7 +1034,8 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         }
         float baseMask = isWater ? 1.0 : puddleMask(in.worldPosition.xz);
         float puddle = isWater ? 1.0 : saturate(baseMask * smoothstep(0.08, 0.72, weatherWet) + weatherWet * 0.10);
-        float rippleStrength = (isWater ? 0.22 : 0.11) * saturate(rainAmt + weatherWet * 0.35);
+        // M37: stronger falling-rain ripple rings on wet roads.
+        float rippleStrength = (isWater ? 0.24 : 0.15) * saturate(rainAmt + weatherWet * 0.40);
         float2 ripple = rainRippleGradient(in.worldPosition.xz * (isWater ? 1.5 : 1.0), time) * rippleStrength;
         float asphaltNormal = isWater ? 0.04 : 0.20;
         normal = normalize(normal + float3(detailNx, 0.0, detailNy) * asphaltNormal
@@ -1656,7 +1657,8 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         );
         // M35: damp the razor clearcoat highlight after dark so street lamps
         // draw a soft sheen, not thin pink/white streaks across pillars.
-        float ccNight = 1.0 - 0.92 * saturate(frame.cycleParams.x);
+        // M37: keep a readable clearcoat glint at night without hot streaks.
+        float ccNight = 1.0 - 0.78 * saturate(frame.cycleParams.x);
         direct += ccDirect * shadow.visibility * clearcoat * m21ShadowContrast * 0.84 * ccNight;
     }
 
@@ -1811,8 +1813,9 @@ fragment SceneOut meshFragment(MeshOut in [[stage_in]],
         // M35: clean single clearcoat layer only. The M34 procedural neon
         // band and city glow are removed so paint never draws moving streak
         // lines at night; real lamps, signs and environment supply glints.
-        float coatNight = 1.0 - 0.90 * saturate(frame.cycleParams.x);
-        indirect += coatEnv * coatFresnel * clearcoat * 0.62 * coatNight;
+        // M37: real clearcoat sky/lamp reflections stay visible after dark.
+        float coatNight = 1.0 - 0.55 * saturate(frame.cycleParams.x);
+        indirect += coatEnv * coatFresnel * clearcoat * 0.78 * coatNight;
     }
 
     // Neon belts, lamp lanterns, lit windows, and other emissive surfaces.
@@ -2843,7 +2846,8 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
         // M35: paint reflections stay restrained at night so thin body edges
         // do not mirror bright neon into long streaks.
         float carNight = saturate(frame.cycleParams.x);
-        float carWeight = ((maskBits & 4u) != 0u) ? mix(0.78, 0.02, carNight) : mix(0.85, 0.55, carNight);
+        // M37: restore crisp night clearcoat reflections at a safe weight.
+        float carWeight = ((maskBits & 4u) != 0u) ? mix(0.78, 0.30, carNight) : mix(0.85, 0.55, carNight);
         reflectMask = max(reflectMask, clamp(wetMask * carWeight, 0.0, 0.85));
     }
     float ao = aoTexture.sample(linearSampler, uv).r;
@@ -2955,6 +2959,8 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     if (frame.shadowParams.w > 0.5) {
         // M34 High: stronger wet-road and puddle mirror reflections.
         m14ReflectBoost *= 1.18;
+        // M37: wet night streets mirror lamps and neon more clearly.
+        m14ReflectBoost *= 1.0 + 0.22 * saturate(frame.cycleParams.x) * puddle;
     }
     float reflectionWeight = saturate(puddle * 1.15) * fresnel * roughnessFactor * 1.35 * postReflection * m14ReflectBoost;
 
@@ -3051,6 +3057,60 @@ fragment float4 toneMapFragment(FullScreenOut in [[stage_in]],
     }
 
     return float4(max(mapped, float3(0.0)), 1.0);
+}
+
+// MARK: - M37 FXAA anti-aliasing (Medium/High/Ultra)
+
+struct FXAAOut {
+    float4 position [[position]];
+    float2 uv;
+};
+
+vertex FXAAOut fxaaVertex(uint vertexID [[vertex_id]]) {
+    FXAAOut out;
+    float2 ndc = fullScreenNDC(vertexID);
+    out.position = float4(ndc, 0.0, 1.0);
+    out.uv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    return out;
+}
+
+static float fxaaLuma(float3 c) {
+    return dot(c, float3(0.299, 0.587, 0.114));
+}
+
+/// Edge-directed FXAA blend on the tone-mapped LDR image. params.xy = 1/size,
+/// params.z = enabled. Keeps text-free 3D edges crisp with fewer stair steps.
+fragment float4 fxaaFragment(FXAAOut in [[stage_in]],
+                             texture2d<float, access::sample> src [[texture(0)]],
+                             constant float4 &params [[buffer(0)]]) {
+    constexpr sampler fxaaSampler(coord::normalized, filter::linear, address::clamp_to_edge);
+    float3 center = src.sample(fxaaSampler, in.uv).rgb;
+    if (params.z < 0.5) { return float4(center, 1.0); }
+    float2 texel = params.xy;
+    float3 nw = src.sample(fxaaSampler, in.uv + float2(-1.0, -1.0) * texel).rgb;
+    float3 ne = src.sample(fxaaSampler, in.uv + float2( 1.0, -1.0) * texel).rgb;
+    float3 sw = src.sample(fxaaSampler, in.uv + float2(-1.0,  1.0) * texel).rgb;
+    float3 se = src.sample(fxaaSampler, in.uv + float2( 1.0,  1.0) * texel).rgb;
+    float lNW = fxaaLuma(nw);
+    float lNE = fxaaLuma(ne);
+    float lSW = fxaaLuma(sw);
+    float lSE = fxaaLuma(se);
+    float lM = fxaaLuma(center);
+    float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+    float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+    if ((lMax - lMin) < max(0.0312, lMax * 0.125)) {
+        return float4(center, 1.0);
+    }
+    float2 dir = float2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+    float dirReduce = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0);
+    float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+    dir = clamp(dir * rcpDirMin, float2(-8.0), float2(8.0)) * texel;
+    float3 rgbA = 0.5 * (src.sample(fxaaSampler, in.uv + dir * (1.0 / 3.0 - 0.5)).rgb
+                       + src.sample(fxaaSampler, in.uv + dir * (2.0 / 3.0 - 0.5)).rgb);
+    float3 rgbB = rgbA * 0.5 + 0.25 * (src.sample(fxaaSampler, in.uv + dir * -0.5).rgb
+                                     + src.sample(fxaaSampler, in.uv + dir * 0.5).rgb);
+    float lB = fxaaLuma(rgbB);
+    return float4((lB < lMin || lB > lMax) ? rgbA : rgbB, 1.0);
 }
 
 // MARK: - M35 Phase 2 GI kernels

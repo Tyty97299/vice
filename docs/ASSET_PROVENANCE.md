@@ -195,3 +195,18 @@ Generator: Freebuff generate_image (original art) + Tools/generate_m21_assets.py
 - **Snapshots**: 24 new M34 3D shots (`m34_254_*` to `m34_277_*`) join the 254
   v1.23.0 shots for 278 PNGs plus manifest and contact sheet in
   `Vice_v1.24.0_screenshots.zip`.
+
+## M37 Layout, Control Hooks, AAA Graphics Pass and 324 Shots (v1.27.0, build 39)
+
+- **Art**: no new art files. M37 reuses the 39 original @3x PNGs in
+  `Vice/M29Assets`. FXAA, night clearcoat reflections, wet-night puddle
+  reflection boost, rain ripples and the golden-hour sky preset are procedural
+  in `Vice/Core/M36Core.swift` (`M37Version`, `M37SnapshotCatalog`),
+  `Vice/Core/SkyPresets.swift`, `Vice/Core/RenderSettings.swift`,
+  `Shaders.metal` and `Renderer.swift`.
+- **Snapshots**: 24 new M37 feature shots (`m37_300_*` to `m37_323_*`) join
+  the 300 M36 shots for 324 PNGs plus manifest and contact sheet in
+  `Vice_v1.27.0_screenshots.zip`.
+- **UI evidence**: the cloud UI test saves 500-10,000 UI evidence shots
+  under `ui-shots` and a report (`ui-test-report.json`, `ui-test-report.md`)
+  as `ui-test.yml` artifacts; these are not packed into the offscreen zip.

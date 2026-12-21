@@ -1,27 +1,20 @@
-# Vice 1.26.0 (build 38) — M36 Cloud UI Test and Visible Fixes
+# Vice 1.27.0 (build 39) — M37 Layout, Control Hooks, AAA Graphics Pass and 324 Offscreen Shots
 
-Vice 1.26.0 is an unsigned iPhone build of the M36 pass. It adds a real cloud UI test on GitHub-hosted macOS runners, captures 500-10,000 gameplay screenshots as artifacts, fixes the visible v1.25.0 flaws and keeps all 288 earlier offscreen shots with 12 new close-up shots after them (300 offscreen shots).
+Vice 1.27.0 is an unsigned iPhone build of the M37 pass. It fixes the v1.26.0 layout faults, adds real control-hook round trips, merges the CI failure notes, runs the AAA graphics pass (FXAA anti-aliasing, restored night clearcoat reflections, stronger wet-night puddle reflections and rain ripples, golden-hour sky preset), keeps all 300 earlier offscreen shots and adds 24 M37 feature shots across day, golden hour, dusk, night, rain and wet night in four districts (324 offscreen shots). It leaves the v1.26.0 tag and release untouched.
 
-## What changed in M36
+## What changed in M37
 
-- **Cloud UI test**: new `.github/workflows/ui-test.yml` builds the app for the iPhone simulator on the arm64 `macos-15` runner, boots 393 pt and 375 pt iPhone simulators, launches the app with `xcrun simctl`, drives every screen and control through the app's `-m36uitest` host command link (`Documents/m36_cmd.json` commands in, `Documents/m36_dump.json` on-screen layout dump out), captures the screen with an in-process Metal/UIKit frame grab (`Documents/m36_shot_<seq>.jpg`, with `xcrun simctl io screenshot` as fallback), saves resized PNG screenshots into `ui-shots` (500-10,000 shot gate) and writes `ui-test-report.json` plus `ui-test-report.md`. The report lists every screen and control visited, HUD overlap and clipped text findings measured from real UIKit frames, controls that did nothing, crashes, hangs, frame drops and the screenshot count. Each job is capped at 60 minutes. Final run [50734971552](https://github.com/Tyty97299/vice/actions/runs/50734971552) passed with 570 PNGs (d393 499, d375 71) in 21.4 minutes, all 11 screens, 0 dead controls, 0 crashes, 0 hangs; artifacts `m36-ui-shots` and `m36-ui-report`.
-- **UI test driver**: `Tools/m36_ui_test.py` plans the scenario matrix (day, sunset, night, rain; beach, downtown, residential and industrial districts; landscape both ways and portrait lock evidence; 393 pt and 375 pt devices), drives the simulators one at a time through the app link, checks screen diffs and layout-dump changes, and logs the report. The app-side command link (`M36UILink` in `GameViewController.swift`) runs the real button, slider, switch, segmented-control, stick, camera, zoom and scroll handlers on the main thread.
-- **Test hooks**: `Vice/Core/M36Core.swift` adds `M36LaunchOptions`, which parses `-m36uitest` plus scenario, quality, screen, time, district, wanted, damage, in-car, roadblock and first-run flags. `GameViewController.swift` applies the options, latches hold buttons for screenshots, and exposes accessibility identifiers on every HUD, menu, overlay and phone control.
-- **Glass**: removed the speckle dots on car glass by taking glass out of the reflection composite, SSAO and SSGI paths, sampling the sky cubemap with an up-vector reflection, damping lamp specular on glass and zeroing clearcoat in the glass branch.
-- **Night red paint**: damped direct night paint, lamp paint diffuse and specular, and the M34 light paint contribution so hot red rim streaks no longer appear.
-- **Characters**: more natural faces, larger flatter palms with four separated curled fingers and a forward thumb, relaxed bent idle elbows with gentle arm sway.
-- **Damaged cars**: removed the separate hanging bumper slabs and detached pieces; the one-piece damaged cover stays attached and the broken lamp recess is lighter so no dark hole remains.
-- **Police roof bar**: near-black matte base and legs with permanent red and blue lenses instead of a dark brown block.
-- **Buildings**: broke the long lit window strips into framed bays and individual panes, added floor bands and corner pilasters, and calmed the window emission.
-- **Car silhouettes**: raked coupe and sedan cabins, narrower roofs, deeper shoulder roll-in and rocker tuck, fuller fender haunch and rounder roof crown for less boxy 1980s silhouettes.
-- **Sidewalks**: darker warm-grey concrete, larger slabs, softer joints and lighter normal relief so the grid lines no longer glare.
-- **Kept**: roofs, clear headlights, road material, skyline haze and night light pools stay as they looked in v1.25.0.
+- **Layout fixes**: main menu VICE/MARISOL logo stack no longer overlaps CONTINUE/SETTINGS; first-run card, graphics overlay, phone and pause hide the gameplay HUD underneath; phone tab bar sits below the PHONE title and status row; the graphics overlay uses a real scroll view with a sticky title/DONE header, 44 pt fully tappable rows and unscaled switches, and fits 375 pt devices; clipped 375 pt labels wrap, shrink or shorten.
+- **Control hooks**: `btn_run`, `btn_sprint`, `overlay_*` switches and `settings_master` slider report `hook-ok` only after the real handler changes state, and the UI driver checks those round trips; the 375 pt device gets its own full time budget while 393 pt frame grabs stay cheap.
+- **CI notes**: merged the five section files in `docs/CI-FAILURES-2026-12-20.md` through `-2026-12-21d.md` into `docs/CI-FAILURES.md` newest-first and deleted them; workflow files are updated through the GitHub app, never from inside a workflow.
+- **Graphics**: FXAA edge anti-aliasing on Medium, High and Ultra (Low stays direct single-pass); clearcoat car paint keeps real sky and lamp reflections at night without hot streak artifacts; wet-night puddles and wet roads mirror lamps and neon more clearly; falling-rain ripples are stronger; a new Golden hour sky preset sits alongside Sunset, Dusk and Night.
+- **Shots**: 324 offscreen pictures = 300 inherited shots with unchanged ids and cameras plus 24 M37 feature shots (`m37_300_*` to `m37_323_*`, six conditions x four districts), plus manifest and contact sheet.
+- **Kept**: the 300-shot catalog, the 39 reused @3x PNGs in `Vice/M29Assets`, 93 Swift files (13 App, 58 Core, 22 Renderer), 32 shader functions, light Low tier and the 150 MB IPA cap.
 
 ## Build
 
-- Version 1.26.0, build 38, tag `v1.26.0`.
-- Assets: `Vice_v1.26.0.ipa` and `Vice_v1.26.0_screenshots.zip` (all 300 offscreen shots, manifest and contact sheet; the cloud UI evidence shots are in the `ui-test.yml` artifacts).
-- Unsigned IPA for sideloading. Low graphics tier stays light.
-- 93 Swift files (13 App, 58 Core, 22 Renderer), reusing the 39 @3x PNGs in `Vice/M29Assets`.
-- Self-test covers M1 to M36 (version, release rules, fix rules, UI test rules and launch options, 300-shot catalog, fix markers, docs, workflow, changelog).
-- `CHANGELOG.md` records every v1.26.0 CI run and fix plus the full build log; `docs/CI-FAILURES.md` logs every failed cloud run and the final passed UI run 50734971552 (570 screenshots, 0 dead controls, 0 crashes, 0 hangs; report flags 89 HUD overlap and 75 clipped-text entries for follow-up).
+- Version 1.27.0, build 39, tag `v1.27.0`.
+- Assets: `Vice_v1.27.0.ipa` and `Vice_v1.27.0_screenshots.zip` (324 offscreen shots, manifest and contact sheet; UI evidence shots are in the `ui-test.yml` artifacts).
+- Unsigned IPA for sideloading.
+- Self-test covers M1 to M37 (version, release rules, 324-shot catalog, layout hooks, FXAA/golden-hour markers, docs, workflows and changelog).
+- `CHANGELOG.md` records every v1.27.0 CI run and fix plus the full build log; `docs/CI-FAILURES.md` logs every failed cloud run.

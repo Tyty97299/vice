@@ -8,9 +8,9 @@ Vice is its own game. It is not a port, clone, or fan project of any existing
 title. The city, characters, story, brands, radio, map, art, and audio are
 original to this project.
 
-## Status: v1.26.0 (build 38) — M36 Cloud UI Test and Visible Fixes
+## Status: v1.27.0 (build 39) — M37 Layout, Control Hooks, AAA Graphics Pass and 324 Shots
 
-Vice 1.26.0 is the current release (93 Swift files: 13 App, 58 Core, 22 Renderer; 30 shader functions). It builds on v1.25.0 (M35 graphics Phase 2, closed roofs and clear headlights), v1.24.0 (M34 graphics Phase 1, handling and pursuit), v1.23.0 (M33 HUD, smoke, crowd and car polish), v1.22.0 (M32 car body shape
+Vice 1.27.0 is the current release (93 Swift files: 13 App, 58 Core, 22 Renderer; 32 shader functions). It builds on v1.26.0 (M36 cloud UI test and visible fixes), v1.25.0 (M35 graphics Phase 2, closed roofs and clear headlights), v1.24.0 (M34 graphics Phase 1, handling and pursuit), v1.23.0 (M33 HUD, smoke, crowd and car polish), v1.22.0 (M32 car body shape
 pass), v1.21.0 (M31 vehicle craft pass), v1.20.0 (M30 UI + graphics pass),
 v1.19.0 (M29 gameplay + HUD pass),
 v1.18.0 (M28 quality pass),
@@ -26,6 +26,30 @@ sweep), v1.7.0 (M17 city look and bug sweep), v1.6.0 (M16 animation and
 street life), v1.5.0 (M15 HUD, art polish and slower wanted), v1.4.0 (M14
 look pass), v1.3.1 (launch crash hotfix, LayoutSafety) and v1.3.0 (M13
 combat, firearms and consequences), and keeps every earlier feature.
+
+### M37 update
+
+- **Layout and control hooks**: main menu logo/button stacks are laid out
+  without overlap; HUD chips hide under first-run, graphics, phone and pause
+  modals; the phone tab bar clears the PHONE title; the graphics overlay is a
+  real ScrollView with a sticky header, 44 pt tappable rows, unscaled switches
+  and 375 pt-safe labels. `btn_run`, `btn_sprint`, overlay switches and the
+  master slider verify their real handlers and return `hook-ok`.
+- **CI notes**: `docs/CI-FAILURES.md` now holds the merged newest-first rows
+  from the five M36 CI section files, which are deleted.
+- **Graphics**: FXAA on Medium and above, restored night clearcoat
+  reflections, stronger wet-night puddle and rain ripples, and a new Golden
+  hour sky preset; Low stays single-pass and light.
+- **Core**: `M36Core.swift` adds `M37Version` (1.27.0, build 39),
+  `M37ReleaseRules` and `M37SnapshotCatalog` (324 shots). `M13Version` and
+  `M33Version` forward to `M37Version`.
+- **Release**: `Vice_v1.27.0.ipa` and `Vice_v1.27.0_screenshots.zip` under tag
+  `v1.27.0`; 324 offscreen shots (the 300-shot catalog kept with the same ids
+  and cameras plus 24 M37 feature shots across six conditions and four
+  districts).
+- **Shots**: `M37SnapshotCatalog` keeps the 300 shots and adds `m37_300_*` to
+  `m37_323_*` (day, golden hour, dusk, night, rain, wet night; Ocean Drive,
+  Downtown, Coral Hotel, Marina).
 
 ### M36 update
 

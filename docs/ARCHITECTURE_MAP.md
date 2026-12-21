@@ -1,4 +1,4 @@
-# Vice Engine Map (v1.26.0 / M36)
+# Vice Engine Map (v1.27.0 / M37)
 
 This map is the reference for the Phase 1 engine work. It lists every source
 file, the render pass order, the shader functions, the uniform layouts, the
@@ -8,7 +8,7 @@ Keep it in step with the code when a file, pass, shader or flag changes.
 ## 1. Source layout
 
 93 Swift files: 13 App, 58 Core, 22 Renderer. One Metal shader file
-(`Vice/Renderer/Shaders.metal`, 27 functions). One self-test
+(`Vice/Renderer/Shaders.metal`, 32 functions). One self-test
 (`Tools/M1SelfTest/main.swift`).
 
 ### App (13)
@@ -765,6 +765,34 @@ flag.
 - **Changelog**: `M33ChangelogRules` and `Tools/check_changelog.py` require
   every version from 1.0.0 to 1.23.0, build 35, a dated CI run log and the
   `### Build log v1.23.0` section.
+
+## 25. M37 Layout, Control Hooks and AAA Graphics Pass
+
+- **Version and release**: `M37Version` defines 1.27.0 build 39, tag `v1.27.0`,
+  `Vice_v1.27.0.ipa` and `Vice_v1.27.0_screenshots.zip`; `M13Version` and
+  `M33Version` forward to it. `M37ReleaseRules` checks 324 offscreen shots and
+  the v1.27.0 asset names.
+- **Catalog**: `M37SnapshotCatalog` keeps all 300 M36 shots unchanged and adds
+  24 feature shots (`m37_300_*` to `m37_323_*`) across six conditions (day,
+  goldenHour, dusk, night, rain, wetNight) and four districts.
+- **Layout**: `M29HUDViews.swift` centers the main menu logo and button
+  stacks; `GameViewController.swift` hides gameplay HUD chips under modals;
+  `PhoneMenuView.swift` separates the title, status row and tab bar;
+  `GraphicsSettingsOverlay.swift` uses a real `UIScrollView` with sticky
+  title/DONE, 44 pt tappable rows and unscaled switches.
+- **Control hooks**: `btn_run`, `btn_sprint`, overlay switches and the master
+  slider check their real handlers and report `hook-ok`; the driver gives the
+  375 pt device its own full time budget and the 393 pt shots cheap frame
+  grabs.
+- **Graphics**: `Shaders.metal` adds `fxaaVertex`/`fxaaFragment` edge AA;
+  `Renderer.swift` tone-maps into an offscreen LDR target and runs FXAA on
+  Medium/High/Ultra (`GraphicsQuality.usesFXAA`), while Low stays direct.
+  Night clearcoat reflection weights, wet-night puddle boost and rain ripples
+  are raised; `SkyPresets.swift` adds `goldenHour`.
+- **Snapshots and docs**: `Tools/M23Snapshots/main.swift` runs the FXAA pass
+  and writes the 324-shot archive; `Tools/make_m23_contact_sheet.py` includes
+  `m37_*.png`; `docs/CI-FAILURES.md` holds the merged CI rows; `Tools/check_changelog.py`
+  gates 1.27.0 build 39.
 
 ## 24. M36 Cloud UI Test and Visible Fixes
 
