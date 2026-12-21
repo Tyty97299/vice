@@ -535,6 +535,8 @@ class DeviceRunner:
 
     def analyze_dump(self, data, elements, label):
         label = label or self.scenario
+        # Elements covered by a visible full-screen modal are not on screen.
+        elements = [e for e in elements if not e.get("covered")]
         win = data.get("window") if isinstance(data.get("window"), dict) else {}
         try:
             vw = float(win.get("w", self.pt_w))
@@ -584,7 +586,7 @@ class DeviceRunner:
                         "note": "label text does not fit its bounds (textW=%s textH=%s)" % (
                             round(float(e.get("textW", 0)), 1), round(float(e.get("textH", 0)), 1)),
                     })
-            if (text or ident) and (x < -3 or y < -3 or x + w > vw + 3 or y + h > vh + 3):
+            if (text or ident) and not e.get("scroll") and (x < -3 or y < -3 or x + w > vw + 3 or y + h > vh + 3):
                 ckey = (self.tag, (text or ident)[:50], "viewport")
                 if ckey not in self.clipped_keys and len(self.clipped) < 60:
                     self.clipped_keys.add(ckey)

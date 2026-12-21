@@ -51,7 +51,7 @@ final class M12StatusHUDView: UIView {
     // change, and fade back down. Interior and toast text hide in minimal HUD.
     private let card = M7GlassCardView(frame: .zero, style: .systemUltraThinMaterialDark)
     private let interiorLabel = M7Style.label("", size: 8.5, weight: .heavy, color: M7Style.cyan, alignment: .center)
-    private let messageLabel = M7Style.label("", size: 10.5, weight: .bold, color: .white, lines: 2, alignment: .center)
+    private let messageLabel = M7Style.label("", size: 10.5, weight: .bold, color: .white, lines: 3, alignment: .center)
     private let healthIcon = UIImageView(image: M29UIAssets.image("M29IconHealth") ?? M21UIAssets.image("M21IconHealth"))
     private let armorIcon = UIImageView(image: M29UIAssets.image("M29IconArmor") ?? M21UIAssets.image("M21IconArmor"))
     private let healthBar = UIProgressView(progressViewStyle: .bar)

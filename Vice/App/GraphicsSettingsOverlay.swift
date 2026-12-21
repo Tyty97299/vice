@@ -318,24 +318,29 @@ final class GraphicsSettingsOverlay: UIView {
         scrollView.canCancelContentTouches = true
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.backgroundColor = .clear
-        card.contentView.addSubview(header)
-        card.contentView.addSubview(scrollView)
+        // M37: header and scroll view live in one vertical stack. The layout
+        // safety helper only activates constraints between a view and its own
+        // ancestor, so sibling constraints would be skipped; a stack view
+        // keeps the header pinned without them and lets the scroll view fill
+        // the rest of the card.
+        let rootStack = UIStackView(arrangedSubviews: [header, scrollView])
+        rootStack.translatesAutoresizingMaskIntoConstraints = false
+        rootStack.axis = .vertical
+        rootStack.alignment = .fill
+        rootStack.spacing = 8
+        card.contentView.addSubview(rootStack)
         scrollView.addSubview(content)
 
         viceActivateConstraints([
-            header.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor, constant: 20),
-            header.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor, constant: -20),
-            header.topAnchor.constraint(equalTo: card.contentView.topAnchor, constant: 14),
-            doneButton.heightAnchor.constraint(equalToConstant: 44),
-            scrollView.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor),
-            scrollView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 8),
-            scrollView.bottomAnchor.constraint(equalTo: card.contentView.bottomAnchor),
-            content.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor, constant: 20),
-            content.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor, constant: -20),
+            rootStack.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor, constant: 20),
+            rootStack.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor, constant: -20),
+            rootStack.topAnchor.constraint(equalTo: card.contentView.topAnchor, constant: 14),
+            rootStack.bottomAnchor.constraint(equalTo: card.contentView.bottomAnchor, constant: -14),
+            content.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor),
             content.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 4),
             content.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -18),
-            content.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor, constant: -40)
+            content.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor)
         ])
     }
 

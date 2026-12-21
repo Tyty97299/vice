@@ -1488,16 +1488,16 @@ final class PhoneMenuView: UIView {
         header.axis = .horizontal
         header.alignment = .center
         header.spacing = 12
-        phoneCard.addSubview(header)
         // M37: status messages sit on their own row between the header and the
-        // tab bar, so the tabs can never cover the VICE PHONE title.
+        // tab bar, so the tabs can never cover the VICE PHONE title. The rows
+        // are arranged in a stack view because the layout safety helper skips
+        // constraints between sibling views.
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         statusLabel.numberOfLines = 1
         statusLabel.adjustsFontSizeToFitWidth = true
         statusLabel.minimumScaleFactor = 0.7
         statusLabel.lineBreakMode = .byTruncatingTail
         statusLabel.textAlignment = .left
-        phoneCard.addSubview(statusLabel)
         closeButton.accessibilityIdentifier = "phone_close"
 
         tabBar.translatesAutoresizingMaskIntoConstraints = false
@@ -1505,7 +1505,6 @@ final class PhoneMenuView: UIView {
         tabBar.distribution = .fillEqually
         tabBar.alignment = .fill
         tabBar.spacing = 6
-        phoneCard.addSubview(tabBar)
 
         let tabTitles = ["MAP", "MISSIONS", "MONEY", "WEAPONS", "OUTFITS", "GRAPHICS", "AUDIO", "SETTINGS"]
         // M37: short visible labels fit eight tabs at 375 pt; the full name is
@@ -1547,7 +1546,6 @@ final class PhoneMenuView: UIView {
 
         contentContainer.translatesAutoresizingMaskIntoConstraints = false
         contentContainer.backgroundColor = .clear
-        phoneCard.addSubview(contentContainer)
 
         tabViews = [mapView, missionsView, moneyView, weaponsView, outfitsView, graphicsView, audioView, settingsView]
         for view in tabViews {
@@ -1559,6 +1557,18 @@ final class PhoneMenuView: UIView {
                 view.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor)
             ])
         }
+
+        let rootStack = UIStackView(arrangedSubviews: [header, statusLabel, tabBar, contentContainer])
+        rootStack.translatesAutoresizingMaskIntoConstraints = false
+        rootStack.axis = .vertical
+        rootStack.alignment = .fill
+        rootStack.spacing = 8
+        rootStack.isLayoutMarginsRelativeArrangement = true
+        rootStack.layoutMargins = UIEdgeInsets(top: 0, left: 4, bottom: 0, right: 4)
+        rootStack.setCustomSpacing(2, after: header)
+        rootStack.setCustomSpacing(4, after: statusLabel)
+        rootStack.setCustomSpacing(8, after: tabBar)
+        phoneCard.addSubview(rootStack)
 
         viceActivateConstraints([
             wallpaperView.leadingAnchor.constraint(equalTo: phoneCard.leadingAnchor),
@@ -1578,23 +1588,11 @@ final class PhoneMenuView: UIView {
             phoneCard.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 6),
             phoneCard.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -6),
 
-            header.leadingAnchor.constraint(equalTo: phoneCard.leadingAnchor, constant: 18),
-            header.trailingAnchor.constraint(equalTo: phoneCard.trailingAnchor, constant: -18),
-            header.topAnchor.constraint(equalTo: phoneCard.topAnchor, constant: 12),
-
-            statusLabel.leadingAnchor.constraint(equalTo: phoneCard.leadingAnchor, constant: 18),
-            statusLabel.trailingAnchor.constraint(equalTo: phoneCard.trailingAnchor, constant: -18),
-            statusLabel.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 2),
-            statusLabel.heightAnchor.constraint(equalToConstant: 14),
-
-            tabBar.leadingAnchor.constraint(equalTo: phoneCard.leadingAnchor, constant: 14),
-            tabBar.trailingAnchor.constraint(equalTo: phoneCard.trailingAnchor, constant: -14),
-            tabBar.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 4),
-
-            contentContainer.leadingAnchor.constraint(equalTo: phoneCard.leadingAnchor, constant: 14),
-            contentContainer.trailingAnchor.constraint(equalTo: phoneCard.trailingAnchor, constant: -14),
-            contentContainer.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 8),
-            contentContainer.bottomAnchor.constraint(equalTo: phoneCard.bottomAnchor, constant: -12)
+            rootStack.leadingAnchor.constraint(equalTo: phoneCard.leadingAnchor, constant: 14),
+            rootStack.trailingAnchor.constraint(equalTo: phoneCard.trailingAnchor, constant: -14),
+            rootStack.topAnchor.constraint(equalTo: phoneCard.topAnchor, constant: 10),
+            rootStack.bottomAnchor.constraint(equalTo: phoneCard.bottomAnchor, constant: -12),
+            statusLabel.heightAnchor.constraint(equalToConstant: 14)
         ])
         let preferredWidth = phoneCard.widthAnchor.constraint(equalToConstant: 760)
         preferredWidth.priority = .defaultHigh

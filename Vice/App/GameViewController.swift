@@ -805,13 +805,13 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             minimal: controlSettings.minimalHUD,
             isOverlay: false
         ))
-        minimapView.alpha = root
-        wantedHUD.alpha = root
-        cashHUD.alpha = root
-        m12HUD.alpha = root
-        weaponHUDView.alpha = root
-        vehicleCard.alpha = root
-        pauseButton.alpha = root
+        minimapView.alpha = hudAlpha(root)
+        wantedHUD.alpha = hudAlpha(root)
+        cashHUD.alpha = hudAlpha(root)
+        m12HUD.alpha = hudAlpha(root)
+        weaponHUDView.alpha = hudAlpha(root)
+        vehicleCard.alpha = hudAlpha(root)
+        pauseButton.alpha = hudAlpha(root)
         m12HUD.isMinimal = controlSettings.minimalHUD
     }
 
@@ -1435,22 +1435,41 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         }
     }
 
+    private var modalHUDViews: [UIView] {
+        [hud, minimapView, wantedHUD, cashHUD, missionHUD, weaponHUDView, m12HUD,
+         crosshairView, moveStick, jumpButton, runButton, sprintButton, carButton,
+         hornButton, handbrakeButton, punchButton, heavyButton, aimButton,
+         dodgeButton, reloadButton, shoulderButton, interactButton, phoneButton,
+         settingsButton, pauseButton, vehiclePanel, vehicleCard, performanceOverlay]
+    }
+
     /// M37: gameplay HUD chips disappear while a card, overlay, phone or menu
     /// is open. Alpha is used so the per-frame isHidden logic in
-    /// refreshVehicleUI keeps full control when play resumes.
+    /// refreshVehicleUI keeps full control when play resumes; the per-frame
+    /// alpha writes are gated by hudHiddenForModal and re-applied at the end
+    /// of the HUD update so no chip can flash through a modal.
     private func applyModalHUDVisibility(_ modalActive: Bool) {
-        guard modalActive != hudHiddenForModal else { return }
+        let changed = modalActive != hudHiddenForModal
         hudHiddenForModal = modalActive
-        let gameplayViews: [UIView] = [
-            hud, minimapView, wantedHUD, cashHUD, missionHUD, weaponHUDView, m12HUD,
-            crosshairView, moveStick, jumpButton, runButton, sprintButton, carButton,
-            hornButton, handbrakeButton, punchButton, heavyButton, aimButton,
-            dodgeButton, reloadButton, shoulderButton, interactButton, phoneButton,
-            settingsButton, pauseButton, vehiclePanel, vehicleCard, performanceOverlay
-        ]
-        for v in gameplayViews {
-            v.alpha = modalActive ? 0.0 : 1.0
+        if modalActive {
+            for v in modalHUDViews { v.alpha = 0.0 }
+        } else if changed {
+            for v in modalHUDViews { v.alpha = 1.0 }
+            applyHUDLayout()
+            if let renderer = renderer {
+                refreshVehicleUI(renderer.worldSnapshot())
+            }
+            applyPerformanceOverlayVisibility()
         }
+    }
+
+    private func hudAlpha(_ value: CGFloat) -> CGFloat {
+        hudHiddenForModal ? 0.0 : value
+    }
+
+    private func reapplyModalHUDVisibility() {
+        guard hudHiddenForModal else { return }
+        for v in modalHUDViews where v.alpha != 0.0 { v.alpha = 0.0 }
     }
 
     private func applyControlSettings(_ newSettings: ControlSettings, persist: Bool) {
@@ -2040,6 +2059,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             lastPhoneRefresh = timestamp
             phoneMenu.update(stats: stats)
         }
+        reapplyModalHUDVisibility()
 
         if let sample = sample {
             let timing = renderer.latestTiming
@@ -2097,7 +2117,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         if let prompt = stats.nearShopPrompt, !stats.inCar, !stats.playerDownActive {
             interactButton.isHidden = false
             interactButton.isEnabled = true
-            interactButton.alpha = 1.0
+            interactButton.alpha = hudAlpha(1.0)
             interactButton.setTitle("USE · \(prompt)", for: .normal)
         } else {
             interactButton.isHidden = true
@@ -2108,7 +2128,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             for button in combatButtons { button.isHidden = true }
         }
         if stats.inCar {
-            carButton.alpha = 1.0
+            carButton.alpha = hudAlpha(1.0)
             carButton.isEnabled = true
             carButton.setTitle("GET OUT", for: .normal)
             carButton.layer.borderColor = UIColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 0.92).cgColor
@@ -2117,8 +2137,8 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             sprintButton.isHidden = true
             hornButton.isHidden = false
             handbrakeButton.isHidden = false
-            hornButton.alpha = 1.0
-            handbrakeButton.alpha = 1.0
+            hornButton.alpha = hudAlpha(1.0)
+            handbrakeButton.alpha = hudAlpha(1.0)
             vehicleCard.update(stats: stats)
             vehicleCard.isHidden = false
             vehiclePanel.isHidden = true
@@ -2127,29 +2147,29 @@ final class GameViewController: UIViewController, MTKViewDelegate {
         if stats.playerDownActive { return }
         let firearm = stats.m13EquippedWeapon.isFirearm
         punchButton.isHidden = false
-        punchButton.alpha = 1.0
+        punchButton.alpha = hudAlpha(1.0)
         punchButton.setTitle(firearm ? "FIRE" : "PUNCH", for: .normal)
         heavyButton.isHidden = firearm
-        heavyButton.alpha = firearm ? 0.0 : 1.0
+        heavyButton.alpha = hudAlpha(firearm ? 0.0 : 1.0)
         dodgeButton.isHidden = false
-        dodgeButton.alpha = 1.0
+        dodgeButton.alpha = hudAlpha(1.0)
         aimButton.isHidden = false
         aimButton.setTitle(stats.m13AimActive ? "AIM ON" : "AIM", for: .normal)
-        aimButton.alpha = stats.m13AimActive ? 1.0 : 0.86
+        aimButton.alpha = hudAlpha(stats.m13AimActive ? 1.0 : 0.86)
         reloadButton.isHidden = !firearm
-        reloadButton.alpha = firearm ? (stats.m13ReloadProgress > 0.0 ? 0.45 : 1.0) : 0.0
+        reloadButton.alpha = hudAlpha(firearm ? (stats.m13ReloadProgress > 0.0 ? 0.45 : 1.0) : 0.0)
         reloadButton.setTitle(stats.m13ReloadProgress > 0.0 ? "RELOADING" : "RELOAD", for: .normal)
         shoulderButton.isHidden = false
-        shoulderButton.alpha = 0.9
+        shoulderButton.alpha = hudAlpha(0.9)
         shoulderButton.setTitle(stats.m14ShoulderLeft ? "SWAP L" : "SWAP R", for: .normal)
         jumpButton.isHidden = false
         runButton.isHidden = false
         sprintButton.isHidden = false
         hornButton.isHidden = true
         handbrakeButton.isHidden = true
-        sprintButton.alpha = stats.stamina < 1.0 ? 0.45 : (sprintButton.isHighlighted ? 0.7 : 1.0)
+        sprintButton.alpha = hudAlpha(stats.stamina < 1.0 ? 0.45 : (sprintButton.isHighlighted ? 0.7 : 1.0))
         if let near = stats.nearCarName {
-            carButton.alpha = 1.0
+            carButton.alpha = hudAlpha(1.0)
             carButton.isEnabled = true
             carButton.setTitle("GET IN", for: .normal)
             carButton.layer.borderColor = UIColor(red: 0.35, green: 0.95, blue: 1.0, alpha: 0.92).cgColor
@@ -2157,7 +2177,7 @@ final class GameViewController: UIViewController, MTKViewDelegate {
             vehiclePanel.isHidden = true
             vehicleCard.isHidden = true
         } else {
-            carButton.alpha = 0.5
+            carButton.alpha = hudAlpha(0.5)
             carButton.isEnabled = false
             carButton.setTitle("CAR", for: .normal)
             carButton.layer.borderColor = UIColor.white.withAlphaComponent(0.20).cgColor
@@ -3516,11 +3536,17 @@ extension GameViewController {
             return (tw, th, clipped)
         }
 
-        func walk(_ v: UIView) {
+        func walk(_ v: UIView, covered: Bool = false) {
             if v.isHidden || v.alpha <= 0.01 { return }
             if v is UILabel && v.superview is UIButton { return }
             let frame = v.convert(v.bounds, to: window)
             if frame.width < 0.5 || frame.height < 0.5 { return }
+            var inScroll = false
+            var ancestor = v.superview
+            while let a = ancestor {
+                if a is UIScrollView { inScroll = true; break }
+                ancestor = a.superview
+            }
             let ident = v.accessibilityIdentifier ?? ""
             let aLabel = v.accessibilityLabel ?? ""
             var text = ""
@@ -3562,9 +3588,23 @@ extension GameViewController {
                 if !ident.isEmpty { item["id"] = ident }
                 if !aLabel.isEmpty { item["label"] = aLabel }
                 if !text.isEmpty { item["text"] = text }
+                if covered { item["covered"] = true }
+                if inScroll { item["scroll"] = true }
                 items.append(item)
             }
-            for sub in v.subviews { walk(sub) }
+            // Views below a visible full-screen modal are covered by it; mark
+            // them so overlap checks ignore hidden background labels.
+            var topModal: Int?
+            for (index, sub) in v.subviews.enumerated() where sub.accessibilityViewIsModal && !sub.isHidden && sub.alpha > 0.01 {
+                let f = sub.convert(sub.bounds, to: window)
+                if f.width >= win.width * 0.6 && f.height >= win.height * 0.6 {
+                    topModal = index
+                }
+            }
+            for (index, sub) in v.subviews.enumerated() {
+                let subCovered = covered || (topModal.map { index < $0 } ?? false)
+                walk(sub, covered: subCovered)
+            }
         }
         walk(view)
 

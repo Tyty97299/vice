@@ -14252,7 +14252,7 @@ if let m37Overlay = try? String(contentsOfFile: m28Root + "/Vice/App/GraphicsSet
 }
 if let m37Phone = try? String(contentsOfFile: m28Root + "/Vice/App/PhoneMenuView.swift", encoding: .utf8) {
     check(m37Phone.contains("statusLabel") && m37Phone.contains("\"MAP\", \"JOBS\", \"MONEY\"")
-          && m37Phone.contains("phone_tab_\("),
+          && m37Phone.contains("phone_tab_"),
           "PhoneMenuView gives the title and status row their own space above the tab bar")
 } else {
     check(false, "PhoneMenuView.swift is readable for the M37 check")
