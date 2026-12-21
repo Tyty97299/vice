@@ -3129,7 +3129,8 @@ final class M36FrameGrab {
     static let shared = M36FrameGrab()
     var pendingSeq = 0
     var handledSeq = 0
-    var handler: ((Int, CGImage) -> Void)?
+    var requestedAt: TimeInterval = 0
+    var handler: ((Int, CGImage, Int, Int) -> Void)?
 }
 
 final class M36UILink {
@@ -3150,8 +3151,8 @@ extension GameViewController {
         link.dir = dir
         link.lastSeq = -1
         link.stickToken += 1
-        M36FrameGrab.shared.handler = { [weak self] seq, image in
-            self?.m36DeliverShot(seq: seq, metalImage: image)
+        M36FrameGrab.shared.handler = { [weak self] seq, image, drawMs, readMs in
+            self?.m36DeliverShot(seq: seq, metalImage: image, drawDelayMs: drawMs, readMs: readMs)
         }
         try? FileManager.default.removeItem(at: dir.appendingPathComponent("m36_cmd.json"))
         link.timer?.invalidate()
@@ -3207,16 +3208,22 @@ extension GameViewController {
             renderer?.adjustCameraZoom(byScale: scale)
             detail = "zoom \(scale)"
         case "shot":
-            M36FrameGrab.shared.pendingSeq = seq
             detail = "shot \(seq)"
         default:
             ok = false
             detail = "unknown op \(op)"
         }
+        // Every real action also grabs the next frame, so the host gets the
+        // evidence image for that action without a second command round-trip.
+        if ok && (op == "tap" || op == "set" || op == "stick" || op == "camera" || op == "zoom" || op == "shot") {
+            M36FrameGrab.shared.pendingSeq = seq
+            M36FrameGrab.shared.requestedAt = Date().timeIntervalSince1970
+        }
         m36WriteDump(seq: seq, op: op, ok: ok, detail: detail)
     }
 
-    fileprivate func m36DeliverShot(seq: Int, metalImage cgImage: CGImage) {
+    fileprivate func m36DeliverShot(seq: Int, metalImage cgImage: CGImage, drawDelayMs: Int = 0, readMs: Int = 0) {
+        let shotStart = Date().timeIntervalSince1970
         guard let dir = M36UILink.shared.dir else { return }
         let metalImage = UIImage(cgImage: cgImage)
         let bounds = view.bounds
@@ -3244,6 +3251,19 @@ extension GameViewController {
             try FileManager.default.moveItem(at: tmp, to: dst)
         } catch {
             // The driver falls back to simctl io screenshot when the file is missing.
+        }
+        let totalMs = Int((Date().timeIntervalSince1970 - M36FrameGrab.shared.requestedAt) * 1000)
+        let composeMs = Int((Date().timeIntervalSince1970 - shotStart) * 1000)
+        let line = "\(seq) draw=\(drawDelayMs)ms read=\(readMs)ms compose=\(composeMs)ms total=\(totalMs)ms bytes=\(jpeg.count)\n"
+        if let data = line.data(using: .utf8) {
+            let logURL = dir.appendingPathComponent("m36_shot_timing.log")
+            if let handle = try? FileHandle(forWritingTo: logURL) {
+                handle.seekToEndOfFile()
+                handle.write(data)
+                try? handle.close()
+            } else {
+                try? data.write(to: logURL)
+            }
         }
         M36FrameGrab.shared.handledSeq = seq
     }

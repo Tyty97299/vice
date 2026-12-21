@@ -6803,6 +6803,7 @@ final class Renderer {
         // M36 UI test: when a frame grab is pending, copy the finished drawable
         // to a shared texture so the app can write a JPEG on the next callback.
         var m36GrabSeq = 0
+        var m36GrabDrawDelayMs = 0
         let m36PendingSeq = M36FrameGrab.shared.pendingSeq
         if m36PendingSeq > 0 && M36FrameGrab.shared.handledSeq != m36PendingSeq {
             let sourceTexture = drawable.texture
@@ -6829,6 +6830,7 @@ final class Renderer {
                 )
                 blit.endEncoding()
                 m36GrabSeq = m36PendingSeq
+                m36GrabDrawDelayMs = max(0, Int((Date().timeIntervalSince1970 - M36FrameGrab.shared.requestedAt) * 1000))
                 M36FrameGrab.shared.handledSeq = m36PendingSeq
             }
         }
@@ -6882,6 +6884,7 @@ final class Renderer {
         if m36GrabSeq > 0, let grabTexture = m36GrabTexture {
             commandBuffer.addCompletedHandler { completed in
                 guard completed.status == .completed else { return }
+                let m36ReadStart = Date().timeIntervalSince1970
                 let width = grabTexture.width
                 let height = grabTexture.height
                 let bytesPerRow = width * 4
@@ -6904,8 +6907,9 @@ final class Renderer {
                         bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: bitmapInfo,
                         provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
                       ) else { return }
+                let m36ReadMs = max(0, Int((Date().timeIntervalSince1970 - m36ReadStart) * 1000))
                 DispatchQueue.main.async {
-                    M36FrameGrab.shared.handler?(m36GrabSeq, image)
+                    M36FrameGrab.shared.handler?(m36GrabSeq, image, m36GrabDrawDelayMs, m36ReadMs)
                 }
             }
         }

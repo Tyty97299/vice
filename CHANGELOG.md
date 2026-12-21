@@ -133,6 +133,11 @@ It keeps all 288 v1.25.0 offscreen shots plus 12 new M36 close-ups for 300.
   grab (`Renderer.draw` blits the Metal drawable into a shared texture,
   `m36DeliverShot` composites the UIKit layers and writes
   `Documents/m36_shot_<seq>.jpg`); `simctl io screenshot` stays as fallback.
+  Run 50716342216 then produced 274 real composite shots with 0 hangs and 0
+  crashes (d393 203, d375 71) but still hit the 35-minute deadline; actions now
+  request their frame grab with the same command sequence, the app logs
+  per-shot timing to `m36_shot_timing.log`, and the driver logs slow/fallback
+  captures to find the remaining stalls.
 
 ## [1.25.0] - 2026-12-19
 

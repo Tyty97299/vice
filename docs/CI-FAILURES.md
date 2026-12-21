@@ -6,6 +6,32 @@ the follow-up commit or change.
 
 ## v1.26.0 (build 38, M36)
 
+### 2026-12-21 03:27 UTC - M36 cloud UI test run 50716342216 (failure, 274 screenshots, 35 min deadline)
+- Workflow: `.github/workflows/ui-test.yml`, commit `723b2a3`, arm64 runner
+  `macos-15`.
+- Failing job/step: simulator build and boot passed; `Run the M36 cloud UI
+  test` failed at the 35-minute deadline with **274 real screenshots**
+  (d393: 203, d375: 71), **0 hangs, 0 crashes**, every screen except
+  `graphics_overlay`, `hud_damage`, `police_chase` and `roadblock` visited, and
+  all controls visited that were attempted (only `quality_low` reported
+  `no_effect`, `slider_*` and `enter_car`/`drive_*`/`graphics_*` not reached
+  before the deadline).
+- The in-process Metal/UIKit frame grab works: all 274 shots are full
+  composites (luma 22.8-205.7, no black frames; menu, pause, gameplay day and
+  sunset checked by eye) and no capture failed. The problem is speed: d393
+  averaged 7.3 s per shot in day, 5.7 s in sunset, 8.1 s in night and 9.6 s in
+  downtown, while rain, beach and the secondary device ran at 1-3.3 s per
+  shot. Slow phases start after controls that are hidden or covered
+  (`shoulder`, `interact`, `horn`, `phone`) and look like a missed app grab
+  followed by the simctl fallback.
+- Fix for the next run: every app action (`tap`, `set`, `stick`, `camera`,
+  `zoom`) now also requests the frame grab with the same sequence number, so
+  the driver gets the evidence image without a second `shot` round-trip; the
+  app appends `m36_shot_timing.log` (draw delay, readback, composite, total ms)
+  and the driver copies it to diagnostics with average/p90/max; driver logs
+  slow or fallback captures with method and seconds; PNG saving uses
+  `compress_level=3` instead of full optimisation.
+
 ### 2026-12-21 02:37 UTC - M36 cloud UI test run 50705486210 (failure, 57 screenshots, 35 min deadline)
 - Workflow: `.github/workflows/ui-test.yml`, commit `5cf82f9`, arm64 runner
   `macos-15`.

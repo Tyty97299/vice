@@ -409,23 +409,31 @@ class DeviceRunner:
 
     # ---------- captures ----------
 
-    def capture(self, label, expect_landscape=True):
+    def capture(self, label, expect_landscape=True, grab_seq=None):
         if self.shot_count >= MAX_SHOTS:
             return None
         if time.time() > self.deadline:
             raise DeadlineReached("deadline reached during capture %s" % label)
+        started = time.time()
         index = self.shot_count + 1
         raw = os.path.join(self.tmp_dir, "raw_%04d.jpg" % index)
         if os.path.exists(raw):
             os.remove(raw)
         got = False
-        # Fast path: ask the app for an in-process frame grab (Metal drawable +
-        # UIKit overlay layers) and copy the JPEG from the app container.
-        data = self.send_cmd("shot", timeout=8)
-        if data is not None and self.data_dir:
+        method = "app"
+        # Fast path: the app writes an in-process frame grab (Metal drawable +
+        # UIKit overlay layers) for every action or shot command.
+        ready = grab_seq is not None
+        seq = grab_seq
+        if not ready:
+            data = self.send_cmd("shot", timeout=6)
+            ready = data is not None
             seq = self.cmd_seq
+            if not ready:
+                self.log("shot command seq=%d got no reply in 6s" % seq)
+        if ready and self.data_dir:
             shot_file = os.path.join(self.data_dir, "m36_shot_%d.jpg" % seq)
-            end = time.time() + 6.0
+            end = time.time() + 5.0
             while time.time() < end and time.time() < self.deadline:
                 if os.path.exists(shot_file) and os.path.getsize(shot_file) > 2000:
                     try:
@@ -434,13 +442,14 @@ class DeviceRunner:
                         break
                     except Exception:
                         pass
-                time.sleep(0.04)
+                time.sleep(0.03)
         if not got:
             # Fallback: CoreSimulator screenshot service.
-            code, out, err = self.xcrun("io", self.udid, "screenshot", raw, timeout=20)
+            method = "simctl"
+            code, out, err = self.xcrun("io", self.udid, "screenshot", raw, timeout=15)
             got = code == 0 and os.path.exists(raw) and os.path.getsize(raw) > 2000
         if not got:
-            self.log("capture %s failed" % label)
+            self.log("capture %s failed (app grab seq=%s, simctl fallback)" % (label, seq))
             self.errors.append("capture failed: %s" % label)
             return None
         try:
@@ -450,7 +459,10 @@ class DeviceRunner:
             img = ImageOps.fit(img, (SHOT_W, SHOT_H), Image.LANCZOS)
             name = "%s_%04d_%s.png" % (self.tag, index, sanitize(label))
             path = os.path.join(self.shots_dir, name)
-            img.save(path, "PNG", optimize=True)
+            img.save(path, "PNG", compress_level=3)
+            elapsed = time.time() - started
+            if method != "app" or elapsed > 4.0:
+                self.log("capture %s via %s %.1fs (seq=%s)" % (label, method, elapsed, seq))
             stat = ImageStat.Stat(img)
             luma = sum(stat.mean) / 3.0
             self.last_probe = img
@@ -688,7 +700,8 @@ class DeviceRunner:
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.25)
-        shot = self.capture(capture_label or ("tap_%s" % (key or control_id)))
+        shot = self.capture(capture_label or ("tap_%s" % (key or control_id)),
+                           grab_seq=self.cmd_seq if ok else None)
         changed = self._visual_change(before_sig, before_img) if ok else False
         if not ok:
             status = "not_found"
@@ -709,7 +722,8 @@ class DeviceRunner:
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.25)
-        shot = self.capture(capture_label or ("tap_%s" % (key or control_id)))
+        shot = self.capture(capture_label or ("tap_%s" % (key or control_id)),
+                           grab_seq=self.cmd_seq if ok else None)
         changed = self._visual_change(before_sig, before_img) if ok else False
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
@@ -722,7 +736,8 @@ class DeviceRunner:
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.25)
-        shot = self.capture(capture_label or ("drag_%s" % (key or control_id)))
+        shot = self.capture(capture_label or ("drag_%s" % (key or control_id)),
+                           grab_seq=self.cmd_seq if ok else None)
         changed = self._visual_change(before_sig, before_img) if ok else False
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
@@ -756,7 +771,7 @@ class DeviceRunner:
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.35)
-        shot = self.capture(capture_label or ("stick_%s" % direction))
+        shot = self.capture(capture_label or ("stick_%s" % direction), grab_seq=self.cmd_seq if ok else None)
         changed = self._visual_change(before_sig, before_img) if ok else False
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
@@ -770,7 +785,7 @@ class DeviceRunner:
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.30)
-        shot = self.capture(capture_label or ("camera_%s" % direction))
+        shot = self.capture(capture_label or ("camera_%s" % direction), grab_seq=self.cmd_seq if ok else None)
         changed = self._visual_change(before_sig, before_img) if ok else False
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
@@ -783,7 +798,7 @@ class DeviceRunner:
         ok = bool(data and data.get("ok"))
         detail = str((data or {}).get("detail", "no response"))
         time.sleep(0.30)
-        shot = self.capture(capture_label or "camera_zoom")
+        shot = self.capture(capture_label or "camera_zoom", grab_seq=self.cmd_seq if ok else None)
         changed = self._visual_change(before_sig, before_img) if ok else False
         status = "not_found" if not ok else ("ok" if changed else "no_effect")
         self.record_control(key, status, detail)
@@ -827,6 +842,24 @@ class DeviceRunner:
             "note": "parsed from com.tyty97299.vice Frame category logs" if samples else "no frame_stats lines found in simulator log",
         }
         self.log("frame samples=%d avg_fps=%s slow=%d" % (len(samples), self.frame_stats["avg_fps"], len(slow)))
+        # Copy the app's frame-grab timing log into diagnostics and summarize it.
+        if self.data_dir:
+            timing_src = os.path.join(self.data_dir, "m36_shot_timing.log")
+            try:
+                if os.path.exists(timing_src):
+                    dst = os.path.join(self.diag_dir, "%s_shot_timing.log" % self.tag)
+                    with open(timing_src, "r", encoding="utf-8", errors="ignore") as src_h:
+                        text_timing = src_h.read()
+                    with open(dst, "w", encoding="utf-8") as dst_h:
+                        dst_h.write(text_timing)
+                    nums = [int(m) for m in re.findall(r"total=(\d+)ms", text_timing)]
+                    if nums:
+                        nums_sorted = sorted(nums)
+                        self.log("shot timing n=%d avg=%.0fms p90=%dms max=%dms" % (
+                            len(nums), sum(nums) / float(len(nums)),
+                            nums_sorted[int(len(nums) * 0.9) - 1 if len(nums) > 1 else 0], nums_sorted[-1]))
+            except Exception as exc:
+                self.log("shot timing copy failed: %s" % exc)
 
     # ---------- summary ----------
 
